@@ -39,7 +39,6 @@ public final class EventRouter {
     public enum Destination {
         SHARED,
         PERSONAL,
-        DIRECT,
         REVIEW,
         AUTOMATION
     }
@@ -65,9 +64,14 @@ public final class EventRouter {
             boolean acknowledge) {}
 
     public static List<Route> decide(Observed source, Facts facts) {
+        return decide(source, facts, false);
+    }
+
+    /** A replay can still supply context even after its window for answering has closed. */
+    public static List<Route> decide(Observed source, Facts facts, boolean late) {
         var event = source.event();
         if (!facts.readable() || facts.ownMessage() || event.actor() == Actor.SELF) return List.of();
-        boolean respond = facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
+        boolean respond = !late && facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
         boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED;
         boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
         boolean question = message && respond && (addressed || event.address() == Address.DIRECT);
@@ -75,7 +79,7 @@ public final class EventRouter {
             if (facts.account().isEmpty()) return List.of();
             return List.of(new Route(
                     source,
-                    event.address() == Address.DIRECT ? Destination.DIRECT : Destination.PERSONAL,
+                    Destination.PERSONAL,
                     respond && message ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Optional.empty(),
@@ -83,6 +87,8 @@ public final class EventRouter {
                     question && facts.canUndoReaction()));
         }
         var result = new ArrayList<Route>();
+        boolean closed = event.kind() == Observation.Kind.STATE
+                && (event.state().equals("closed") || event.state().equals("merged"));
         Effect effect = Effect.NOTE;
         if (respond) {
             effect = switch (event.kind()) {
@@ -93,13 +99,13 @@ public final class EventRouter {
                             || facts.findings().isEmpty()) yield Effect.TURN;
                     yield facts.findings().size() == 1 ? Effect.RECHECK : Effect.CLARIFY;
                 }
-                case STATE -> facts.discussionOpen() ? Effect.TURN : Effect.NOTE;
+                case STATE -> closed && facts.discussionOpen() ? Effect.TURN : Effect.NOTE;
                 default -> Effect.NOTE;
             };
         }
         result.add(new Route(
                 source,
-                effect == Effect.REVIEW || effect == Effect.RECHECK ? Destination.REVIEW : Destination.SHARED,
+                effect == Effect.REVIEW ? Destination.REVIEW : Destination.SHARED,
                 effect,
                 Optional.empty(),
                 effect == Effect.RECHECK ? facts.findings().stream().findFirst() : Optional.empty(),
@@ -109,7 +115,7 @@ public final class EventRouter {
             result.add(new Route(
                     source,
                     Destination.PERSONAL,
-                    Effect.NOTE,
+                    closed && respond ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Optional.empty(),
                     Optional.empty(),
@@ -126,5 +132,30 @@ public final class EventRouter {
                             Optional.of(id),
                             false)));
         return List.copyOf(result);
+    }
+
+    /** Completion is a decision of Reviews. A webhook that reports our own review cannot make the same turn. */
+    public static List<Route> reviewed(Observed completion, Facts facts) {
+        if (!facts.readable() || facts.silent() || !facts.current()) return List.of();
+        var routes = new ArrayList<Route>();
+        if (completion.event().address() == Address.SHARED)
+            routes.add(new Route(
+                    completion,
+                    Destination.SHARED,
+                    Effect.TURN,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    false));
+        if (facts.account().isPresent())
+            routes.add(new Route(
+                    completion,
+                    Destination.PERSONAL,
+                    Effect.TURN,
+                    facts.account(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    false));
+        return List.copyOf(routes);
     }
 }

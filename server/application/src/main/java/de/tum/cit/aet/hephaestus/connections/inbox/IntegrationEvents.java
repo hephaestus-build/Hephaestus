@@ -62,9 +62,7 @@ public abstract class IntegrationEvents<E> implements EventHandler {
             for (int index = 0; index < observations.size(); index++) {
                 var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + index, event.receivedAt());
                 var observed = new Observed(cause, Optional.of(id), observations.get(index));
-                EventRouter.decide(observed, routing.facts(observed)).stream()
-                        .filter(route -> !late || route.effect() == EventRouter.Effect.NOTE)
-                        .forEach(routing::apply);
+                EventRouter.decide(observed, routing.facts(observed), late).forEach(routing::apply);
             }
         });
         return new Answer.Done();
