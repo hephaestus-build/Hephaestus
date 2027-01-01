@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
@@ -63,6 +65,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -104,6 +107,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles("test")
 @Import({TestAsyncConfiguration.class, DatabaseTestUtils.class, TestTool.Stored.class})
 @Tag("integration")
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 class ConnectionsStartsAloneIntegrationTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus";
     private static final Set<String> MODULES = withItsDeclaredModules("connections");
@@ -127,7 +131,7 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceRoots.ToolOrganizations.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
-            List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class);
+            List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class, TextErasure.class);
 
     private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS = List.of(
             Owner.MENTORING, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);

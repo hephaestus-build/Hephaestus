@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -40,6 +42,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // Bearer clients must pass the same recent-sign-in gate as the SPA.
 class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
@@ -320,7 +323,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .findByWorkspaceIdAndSlug(workspace.getId(), "own-provider")
                 .orElseThrow()
                 .getId());
-        String storedKey = sealedKey(connectionId);
+        String storedKey = sealedKey(workspace.getId(), connectionId);
         assertThat(storedKey).isNotNull();
 
         webTestClient
@@ -339,7 +342,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .get()
                 .extracting(WorkspaceLlmConnection::getDisplayName)
                 .isEqualTo("Own provider");
-        assertThat(sealedKey(connectionId)).isEqualTo(storedKey);
+        assertThat(sealedKey(workspace.getId(), connectionId)).isEqualTo(storedKey);
         assertThat(authEventRepository.findByAccountSince(
                         persistedId(admin.getId()), Instant.now().minusSeconds(60)))
                 .filteredOn(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_LLM_CONNECTION_CHANGE)
@@ -386,6 +389,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     void aStaleInstanceAdminIsAskedToConfirmAccessBeforeAppointingAnOwnerAndNothingChanges() {
         Workspace workspace = workspace("stale-owner-appointment");
         Account admin = persistAdmin("Stale Admin Abe");
+        join(workspace, admin, Membership.WorkspaceRole.MEMBER);
         Account member = persistUser("Member Max");
         join(workspace, member, Membership.WorkspaceRole.MEMBER);
 
@@ -645,18 +649,20 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     /** Adopting an installation creates a workspace with the admin as owner, so a stale session cannot. */
     @Test
-    void aStaleAdminCannotAdoptAGitHubInstallation() {
-        Account admin = persistAdmin("Stale Adopter Ada");
+    @UnboundEntryPoint
+    void aStaleAdminCannotAdoptAGitHubInstallation(@Autowired TransactionTemplate transactions) {
+        String token = fixtureSql.first().bind().call(() -> tokenFor(persistAdmin("Stale Adopter Ada"), staleSignIn()));
         long installationId = 7_700_001L;
-        jdbc.update(
-                "INSERT INTO github.installation (installation_id, account_id, account_login, account_type,"
-                        + " status, received_at) VALUES (?, 7700002, 'stale-adoption', 'ORGANIZATION', 'PENDING', now())",
-                installationId);
+        InstallationWork.bind()
+                .run(() -> transactions.executeWithoutResult(status -> jdbc.update(
+                        "INSERT INTO github.installation (installation_id, account_id, account_login, account_type,"
+                                + " status, received_at) VALUES (?, 7700002, 'stale-adoption', 'ORGANIZATION', 'PENDING', now())",
+                        installationId)));
 
         webTestClient
                 .post()
                 .uri("/admin/github-installations/{id}/adopt", installationId)
-                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -664,12 +670,16 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
 
-        assertThat(jdbc.queryForObject(
+        var installationState = InstallationWork.bind()
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject(
                         "SELECT status FROM github.installation WHERE installation_id = ?",
                         String.class,
-                        installationId))
-                .isEqualTo("PENDING");
-        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                        installationId))));
+        assertThat(installationState).isEqualTo("PENDING");
+        assertThat(fixtureSql
+                        .first()
+                        .bind()
+                        .call(() -> recordedConnections.findInstallationWorkspaceId(installationId)))
                 .isEmpty();
     }
 
@@ -796,9 +806,12 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .getRole();
     }
 
-    private @Nullable String sealedKey(long connectionId) {
+    private @Nullable String sealedKey(long workspaceId, long connectionId) {
         return jdbc.queryForObject(
-                "SELECT api_key FROM workspace_llm_connection WHERE id = ?", String.class, connectionId);
+                "SELECT api_key FROM workspace_llm_connection WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspaceId,
+                connectionId);
     }
 
     private Instant staleSignIn() {
@@ -814,6 +827,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     private Account persistAdmin(String displayName) {
         Account account = new Account(displayName);
         account.setAppRole(Account.AppRole.APP_ADMIN);
+        account.setOrganizationAdmin(true);
         return accountRepository.save(account);
     }
 

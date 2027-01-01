@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -64,6 +66,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private final ExecutorService threads = Executors.newCachedThreadPool();
@@ -204,10 +207,10 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var start = new CountDownLatch(1);
         List<Future<Opened>> pending = new ArrayList<>();
         for (int i = 0; i < calls; i++)
-            pending.add(threads.submit(() -> {
+            pending.add(threads.submit(OrganizationJobs.captureCall(() -> {
                 await(start);
                 return open(workspace, OWN_PROVIDER, DIME);
-            }));
+            })));
         start.countDown();
         List<LlmBudgetHold> verdicts = new ArrayList<>();
         for (var call : pending) verdicts.add(call.get(60, TimeUnit.SECONDS).verdict());
@@ -233,7 +236,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         var held = new CountDownLatch(1);
         var insert = new CountDownLatch(1);
         var holder = new AtomicInteger();
-        Future<LlmBudgetHold> first = threads.submit(() -> transactions.execute(tx -> {
+        Future<LlmBudgetHold> first = threads.submit(OrganizationJobs.captureCall(() -> transactions.execute(tx -> {
             holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
             var verdict = budget.hold(
                     workspace,
@@ -245,10 +248,11 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             await(insert);
             recorder.open(call(workspace, OWN_PROVIDER, bound, Instant.now().plusSeconds(600)));
             return verdict;
-        }));
+        })));
         assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 
-        Future<Opened> second = threads.submit(() -> open(workspace, OWN_PROVIDER, bound));
+        Future<Opened> second =
+                threads.submit(OrganizationJobs.captureCall(() -> open(workspace, OWN_PROVIDER, bound)));
         awaitWaiterOnPurseLock(holder.get());
         assertThat(second.isDone()).as("the second hold waits for the first").isFalse();
         insert.countDown();
@@ -270,7 +274,8 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 first, workspace, new LlmUsageRecorder.CallUsage(50_000, 0, 0, 0, 0, 0)))
                         .isTrue());
 
-        var next = CompletableFuture.supplyAsync(() -> open(workspace, OWN_PROVIDER, new BigDecimal("0.90")), threads);
+        var next = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> open(workspace, OWN_PROVIDER, new BigDecimal("0.90"))), threads);
         completion.commitAfter(next, () -> assertThat(next).isNotDone());
 
         assertThat(next.get(10, TimeUnit.SECONDS).verdict()).isEqualTo(LlmBudgetHold.FITS);

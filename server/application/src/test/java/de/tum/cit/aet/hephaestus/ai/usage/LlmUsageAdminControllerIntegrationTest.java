@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -39,6 +40,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @Tag("integration")
 class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @BeforeEach

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.servlet.Filter;
 import java.lang.reflect.Method;
@@ -68,6 +69,7 @@ class OrganizationJobArchitectureTest extends HephaestusArchitectureTest {
 
     private static boolean serviceTest(JavaClass type) {
         return type.isAssignableTo(BaseIntegrationTest.class)
+                || type.isAssignableTo(RealAuthIntegrationTest.class)
                 || type.getEnclosingClass()
                         .map(OrganizationJobArchitectureTest::serviceTest)
                         .orElse(false);

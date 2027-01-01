@@ -66,9 +66,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -266,7 +263,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRecoverTheBudgetWhenThePriceFromTheTenthIsCompletedAfterARiseOnTheTwentieth() {
         var workspace = setupWorkspace("ledger-price-history");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", BigDecimal.TEN);
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", BigDecimal.TEN);
         var model = instanceModel("ledger-price-history");
         var month = YearMonth.now(ZoneOffset.UTC);
         var rise = month.atDay(20).atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -355,7 +352,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void recordAppendsOneLedgerRowUsingTheAdmissionPriceSnapshot() {
         Workspace workspace = setupWorkspace("ledger-instance-priced");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
         UUID sourceId = UUID.randomUUID();
 
         record(
@@ -426,7 +423,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void noChargeAdmissionIsRecordedAsZeroCostAndNeverAlerts() {
         Workspace workspace = setupWorkspace("ledger-instance-free");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("50.00"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("50.00"));
         double before = meterRegistry.counter("llm.budget.exhausted").count();
         LlmPriceSnapshot noCharge = new LlmPriceSnapshot(
                 UsageFundingSource.INSTANCE, UsagePricingState.NO_CHARGE, 43L, null, null, null, null, null);
@@ -455,7 +452,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void workspaceFundedSpendNeverCountsTowardTheInstanceBudget() {
         Workspace workspace = setupWorkspace("ledger-byo");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("1.00"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("1.00"));
         LlmPriceSnapshot workspacePrice = new LlmPriceSnapshot(
                 UsageFundingSource.WORKSPACE,
                 UsagePricingState.PRICED,
@@ -506,7 +503,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void crossingTheBudgetOnMeasuredSpendFiresTheExhaustedCounterWhileAnOpenCallHoldsABoundAboveTheCap() {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         transactionTemplate.executeWithoutResult(status -> recorder.open(new LlmUsageRecorder.OpenCall(
                 workspace.getId(),
@@ -533,7 +530,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void crossingTheBudgetFiresTheExhaustedCounterOnce() {
         Workspace workspace = setupWorkspace("ledger-cross");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         double before = meterRegistry.counter("llm.budget.exhausted").count();
 
@@ -549,7 +546,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsBlockedForAnExhaustedWorkspace() {
         Workspace workspace = setupWorkspace("ledger-block");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("0.50"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("0.50"));
         LlmPriceSnapshot price = pricedInstance("500.00", "0.00"); // $0.50 per 1000 input tokens
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, price));
 
@@ -562,7 +559,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsNotBlockedByTheInstanceCapWhenPracticeReviewRunsOnTheWorkspacesOwnProvider() {
         Workspace workspace = setupWorkspace("ledger-block-byo-open");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("0.50")); // host cap already reached
+        BudgetFixtures.choose(
+                fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("0.50")); // host cap already reached
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, pricedInstance("500.00", "0.00")));
 
         var decision = budgetService.decide(workspace.getId()).forFunding(UsageFundingSource.WORKSPACE);
@@ -573,7 +571,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void submitIsBlockedByTheWorkspacesOwnCapForOwnProviderPracticeReview() {
         Workspace workspace = setupWorkspace("ledger-block-byo");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", BigDecimal.ZERO); // an immediate pause switch
+        BudgetFixtures.choose(
+                fixtureRows, workspace.getId(), "WORKSPACE", BigDecimal.ZERO); // an immediate pause switch
 
         var decision = budgetService.decide(workspace.getId()).forFunding(UsageFundingSource.WORKSPACE);
 
@@ -583,7 +582,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void theWorkspacesOwnCapNeverPausesSharedModelPracticeReview() {
         Workspace workspace = setupWorkspace("ledger-byo-cap-instance-work");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", BigDecimal.ZERO);
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "WORKSPACE", BigDecimal.ZERO);
 
         var decision = budgetService.decide(workspace.getId()).forFunding(UsageFundingSource.INSTANCE);
 
@@ -598,8 +597,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void theWorkspacesOwnCapReadsOnlyOwnProviderLedgerRows() {
         Workspace workspace = setupWorkspace("ledger-byo-reads");
-        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("100.00"));
-        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "WORKSPACE", new BigDecimal("100.00"));
+        BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
         // An unpriced INSTANCE-funded event: it makes the host's month unverifiable, nothing more.
         record(
                 workspace.getId(),
@@ -956,7 +955,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @ValueSource(booleans = {false, true})
         void shouldPreserveHistoricalCostAndBudgetBasisWhenVerificationIsUnknown(boolean priced) {
             Workspace workspace = setupWorkspace("reprice-historical-unknown-" + priced);
-            BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
+            BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
             UUID sourceId = UUID.randomUUID();
             LlmPriceSnapshot admitted = new LlmPriceSnapshot(
                     UsageFundingSource.INSTANCE,

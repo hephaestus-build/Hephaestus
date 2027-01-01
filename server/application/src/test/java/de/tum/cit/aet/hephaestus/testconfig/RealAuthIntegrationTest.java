@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
@@ -55,6 +56,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
     MeetingTransactions.class
 })
 @Tag("integration")
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 @MockitoSpyBean(types = LinkedIntegrationRows.class)
 public abstract class RealAuthIntegrationTest {
     @Autowired
