@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import org.mockito.Mock;
 
 @Tag("unit")
@@ -68,7 +69,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         when(recentReads.waitingRepositories(WORKSPACE_ID, 1L, IntegrationKind.GITLAB, null))
                 .thenReturn(List.of(SyncTargetTestBuilder.syncTarget().id(77L).build()));
-        assertThat(runner.sourcesWait(WORKSPACE_ID, 1L)).isTrue();
+        assertThat(runner.sourcesWait(new Receiver(WORKSPACE_ID, 1L))).isTrue();
         runner.readWaiting(ref, handle);
         verify(scopeSync).readWaiting(WORKSPACE_ID, Set.of(77L), handle);
         verifyNoInteractions(firstRead);

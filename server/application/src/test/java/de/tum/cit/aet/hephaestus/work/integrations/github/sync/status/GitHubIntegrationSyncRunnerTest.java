@@ -35,6 +35,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
@@ -115,7 +116,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         when(dataSync.syncAddedTarget(added)).thenReturn(true);
 
         assertThat(runner.schedule()).isEqualTo("0 0 3 * * *");
-        assertThat(runner.sourcesWait(WORKSPACE_ID, ref.connectionId())).isTrue();
+        assertThat(runner.sourcesWait(new Receiver(WORKSPACE_ID, ref.connectionId()))).isTrue();
         runner.readWaiting(ref, handle);
 
         verify(dataSync).syncAddedTarget(added);
