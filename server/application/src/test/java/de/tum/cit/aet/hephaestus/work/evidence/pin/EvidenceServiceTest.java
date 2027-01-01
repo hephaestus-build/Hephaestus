@@ -288,8 +288,8 @@ class EvidenceServiceTest {
 
     private void openedRecord() {
         var result = JSON.readTree("""
-                {"state":"opened","item":"4","part":"record","version":"a",
-                 "content":[{"place":"item/description.md","kind":"text","content":"old"}]}
+                {"state":"opened","item":"4","part":"record","version":"a","title":"A private title",
+                 "content":[{"place":"item/description.md","placeName":"An admitted name","kind":"text","content":"old"}]}
                 """);
         var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
         when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
@@ -309,6 +309,21 @@ class EvidenceServiceTest {
         }
         var response = evidence.read(reader, review, run, operation, pin, RECORD);
         assertThat(response.at("/receipt/status").asString()).isEqualTo("complete");
+        if (operation.equals("open")) {
+            assertThat(response.at("/result/title").asString()).isEqualTo("A private title");
+            var proof = copies.values().stream()
+                    .filter(row ->
+                            Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                    .findFirst()
+                    .orElseThrow();
+            var identity = Objects.requireNonNull(proof.metadata())
+                    .pin()
+                    .required("identity")
+                    .asString();
+            assertThat(new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC), "receipt")
+                            .decrypt(7, identity, proof))
+                    .doesNotContain("A private title", "An admitted name", "old");
+        }
         when(tools.pinned(reader, review, 4, "a", operation, RECORD))
                 .thenThrow(new AssertionError("The provider is offline"));
         var closure = JSON.createObjectNode()

@@ -32,7 +32,7 @@ final class PartReceipt {
         return hash;
     }
 
-    static JsonNode answer(PinnedRead work, JsonNode query, JsonNode result) {
+    static ObjectNode answer(PinnedRead work, JsonNode query, JsonNode result) {
         var answer = EvidenceService.JSON.createObjectNode();
         answer.set("result", result);
         var receipt = answer.putObject("receipt");

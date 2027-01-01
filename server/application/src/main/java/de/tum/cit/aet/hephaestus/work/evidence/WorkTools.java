@@ -23,11 +23,17 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +66,7 @@ public class WorkTools {
 
     private final PersonIdentityResolver people;
     private final WorkspaceMemberships members;
+    private final RegisteredItemLabels labels;
 
     public WorkTools(
             WorkReads work,
@@ -67,8 +74,10 @@ public class WorkTools {
             ItemReaders readers,
             ItemDescriptorRegistry descriptors,
             PersonIdentityResolver people,
-            WorkspaceMemberships members)
+            WorkspaceMemberships members,
+            RegisteredItemLabels labels)
             throws IOException {
+        this.labels = labels;
         this.people = people;
         this.members = members;
         this.descriptors = descriptors;
@@ -346,7 +355,9 @@ public class WorkTools {
         if (result instanceof Unread unread) return gap(unread.reason());
         var opened = (Opened) result;
         onOpen.accept(opened);
-        var answer = describe(reader, opened.reference().address());
+        var address = opened.reference().address();
+        var answer = describe(reader, address);
+        names(reader, Map.of(address, List.of(answer)));
         answer.put("item", token)
                 .put("state", "opened")
                 .put("evidence", opened.reference().object().toString());
@@ -385,6 +396,7 @@ public class WorkTools {
                     }
                     var entry = content.addObject()
                             .put("place", part.place())
+                            .put("placeName", part.placeName(answer.path("part").asString("")))
                             .put("kind", lower(part.kind()))
                             .put("content", text.substring(start, end));
                     var byline = part.byline();
@@ -430,24 +442,81 @@ public class WorkTools {
                 candidates.completeAt());
     }
 
-    private static JsonNode list(Map<Long, Authorized> connections, Matches matches) {
+    private JsonNode list(Map<Long, Authorized> connections, Matches matches) {
         if (matches.items().isEmpty()
                 && matches.gap().isPresent()
                 && matches.next().isEmpty()) return gap(matches.gap().orElseThrow());
         var result = JSON.createObjectNode().put("state", "candidates");
         var items = result.putArray("items");
+        var batches = new HashMap<Authorized, Map<Address, List<ObjectNode>>>();
         for (var match : matches.items()) {
             var source = connections.get(match.connectionId());
             if (source == null) return gap(Gap.REFUSED);
             var item = describe(source, match.address());
-            match.place().ifPresent(place -> item.put("place", place));
+            batches.computeIfAbsent(source, _ -> new HashMap<>())
+                    .computeIfAbsent(match.address(), _ -> new ArrayList<>())
+                    .add(item);
+            match.place()
+                    .ifPresent(place -> item.put("place", place)
+                            .put(
+                                    "placeName",
+                                    match.address().part().replace('_', ' ').replace('-', ' ')));
             if (!match.sourcePlaces().isEmpty()) item.set("sourcePlaces", JSON.valueToTree(match.sourcePlaces()));
             items.add(item);
         }
+        batches.forEach(this::names);
         matches.next().ifPresent(page -> result.put("cursor", Integer.toString(page.offset())));
         matches.gap().ifPresent(reason -> result.put("gap", lower(reason)));
         matches.completeAt().ifPresent(version -> result.put("completeAt", version));
         return result;
+    }
+
+    /** Look up model-safe labels in batches scoped to the connection whose reader admitted the address. */
+    private void names(Authorized source, Map<Address, List<ObjectNode>> batch) {
+        var refs = new HashMap<Address, ItemRef>();
+        for (var address : batch.keySet()) {
+            descriptors.all().stream()
+                    .map(ItemDescriptor::kind)
+                    .filter(kind -> kind.value().equals(address.kind()) && !kind.isCapturedWork())
+                    .findFirst()
+                    .ifPresent(kind -> refs.put(
+                            address,
+                            new ItemRef(
+                                    source.workspaceId(),
+                                    Long.parseLong(address.item()),
+                                    kind,
+                                    source.connectionId())));
+        }
+        if (refs.isEmpty()) return;
+        try {
+            var visible = labels.modelLabels(source.workspaceId(), Set.copyOf(refs.values()));
+            batch.forEach((address, entries) -> {
+                var ref = refs.get(address);
+                if (ref == null) return;
+                var label = visible.get(ref.itemId());
+                if (label == null) return;
+                if (!source.covers(address)) throw new SecurityException();
+                for (var entry : entries) {
+                    entry.put("title", label.title());
+                    if (label.number() != null) entry.put("nativeKey", label.label());
+                    var url = label.url();
+                    if (url != null && publicLink(url)) entry.put("link", url);
+                }
+            });
+        } catch (ItemCaptureException gone) {
+            throw new SecurityException(gone);
+        }
+    }
+
+    private static boolean publicLink(String value) {
+        try {
+            var uri = URI.create(value);
+            return uri.getHost() != null
+                    && uri.getRawUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     private static ObjectNode describe(Authorized reader, Address address) {

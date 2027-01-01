@@ -25,11 +25,21 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
 
     private record Proof(ObjectNode result, String source, Optional<UUID> part, List<String> accounts) {}
 
+    /** Labels help people navigate. They are neither evidence nor another stored copy of an author's title. */
+    private static ObjectNode evidence(ObjectNode value) {
+        var result = value.deepCopy();
+        var names = List.of("title", "nativeKey", "link", "placeName");
+        result.remove(names);
+        for (var item : result.path("items")) ((ObjectNode) item).remove(names);
+        for (var section : result.path("content")) ((ObjectNode) section).remove("placeName");
+        return result;
+    }
+
     JsonNode keep(UUID review, JsonNode query, WorkTools.Answer answer) {
         var result = (ObjectNode) answer.result();
-        var response = PartReceipt.answer(work, query, result);
+        var response = PartReceipt.answer(work, query, evidence(result));
         var key = identity(query, EvidenceQuery.text(response.path("receipt"), "id"));
-        var shape = result.deepCopy();
+        var shape = ((ObjectNode) response.required("result")).deepCopy();
         var accounts = new ArrayList<String>();
         var dependencies = work.snapshot().dependencies();
         var people = work.snapshot().accounts();
@@ -64,7 +74,7 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
                 key,
                 EvidenceService.JSON.createObjectNode().put("address", key),
                 null);
-        return response;
+        return response.set("result", result);
     }
 
     private Optional<ArtifactIndex.Stored> original(UUID id) {
@@ -115,6 +125,9 @@ record StoredReceipts(long workspace, PinnedRead work, ArtifactIndex index, Evid
                 Integer.parseInt(query.path("cursor").asString("0")),
                 _ -> Optional.of(accounts.next()).filter(value -> !value.isEmpty()));
         return new WorkTools.Answer(
-                PartReceipt.answer(work, query, page), body.writers(), new SourceKind(proof.source()), proof.part());
+                PartReceipt.answer(work, query, evidence((ObjectNode) page)),
+                body.writers(),
+                new SourceKind(proof.source()),
+                proof.part());
     }
 }
