@@ -176,14 +176,14 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(serverId, recipient.subject(), recipient.teamId())), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = contributor.select(scope);
+        var selected = PersonDataBundles.select(contributor, scope);
 
         var exported = PersonDataBundles.records(contributor, selected, scope);
 
         assertThat(exported).hasSize(1);
         assertThat(exported.getFirst().toString()).contains(id.toString(), recipient.subject());
-        transactions.executeWithoutResult(
-                status -> assertThat(contributor.erase(selected, scope)).isEqualTo(1));
+        transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
+                .isEqualTo(1));
         assertThat(exists(id)).isFalse();
         assertThat(exists(other)).isTrue();
     }
@@ -292,7 +292,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
                 enqueue(workspace.getId(), new PersonIdentity(otherProvider, recipient.subject(), recipient.teamId()));
         var scope = new PersonScope(accountA, List.of(identity), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = contributor.select(scope);
+        var selected = PersonDataBundles.select(contributor, scope);
 
         var exported = PersonDataBundles.records(contributor, selected, scope);
 
@@ -306,8 +306,8 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(exported.stream().map(row -> row.path("id").asString()).toList())
                 .doesNotContain(otherTeam.toString(), otherInstance.toString());
 
-        transactions.executeWithoutResult(
-                status -> assertThat(contributor.erase(selected, scope)).isEqualTo(3));
+        transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
+                .isEqualTo(3));
 
         assertThat(present(own)).isFalse();
         assertThat(present(natives)).isFalse();
@@ -326,10 +326,10 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID other = roleNotice(accountB, "accountId", accountA);
         var scope = new PersonScope(accountA, List.of(), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = contributor.select(scope);
+        var selected = PersonDataBundles.select(contributor, scope);
 
-        transactions.executeWithoutResult(
-                status -> assertThat(contributor.erase(selected, scope)).isEqualTo(2));
+        transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
+                .isEqualTo(2));
 
         assertThat(present(overlap)).isFalse();
         assertThat(mapper.readTree(payloadText(other))
@@ -348,10 +348,10 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         String before = payloadText(reference);
         var scope = new PersonScope(null, List.of(recipient), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = contributor.select(scope);
+        var selected = PersonDataBundles.select(contributor, scope);
 
-        transactions.executeWithoutResult(
-                status -> assertThat(contributor.erase(selected, scope)).isEqualTo(1));
+        transactions.executeWithoutResult(status -> assertThat(PersonDataBundles.erase(contributor, selected, scope))
+                .isEqualTo(1));
 
         assertThat(present(natives)).isFalse();
         assertThat(payloadText(reference)).isEqualTo(before);
@@ -365,10 +365,10 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID reference = roleNotice(accountB, "actorAccountId", accountA);
         var scope = new PersonScope(accountA, List.of(), List.of());
         var contributor = catalog.contributors().getFirst();
-        var selected = contributor.select(scope);
+        var selected = PersonDataBundles.select(contributor, scope);
         link(accountA, recipient);
 
-        transactions.executeWithoutResult(status -> contributor.erase(selected, scope));
+        transactions.executeWithoutResult(status -> PersonDataBundles.erase(contributor, selected, scope));
 
         assertThat(present(natives))
                 .as("the frozen scope did not name this identity")

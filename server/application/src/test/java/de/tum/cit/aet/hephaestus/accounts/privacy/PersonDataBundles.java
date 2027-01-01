@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -16,13 +17,32 @@ import tools.jackson.databind.JsonNode;
  * The preview's records, read in one repeatable-read snapshot, for the store tests. No route returns them.
  */
 public final class PersonDataBundles {
+    /** A store has no caller here, so this class takes the place of the service, which spans the workspaces. */
+    private static final String REASON = "a store test reads or erases the rows of one person in every workspace";
+
     private PersonDataBundles() {}
 
     /** Store tests exercise the local projection, including the rows that must be withheld. */
     public static List<JsonNode> records(
             PersonDataContributor contributor, PersonDataSelection keys, PersonScope scope) {
-        if (contributor instanceof PersonDataCatalog.Store store) return store.export(keys, scope);
-        throw new AssertionError("Missing projection for " + contributor.store());
+        if (!(contributor instanceof PersonDataCatalog.Store store)) {
+            throw new AssertionError("Missing projection for " + contributor.store());
+        }
+        try (var _ = TenancyBypass.open(REASON)) {
+            return store.export(keys, scope);
+        }
+    }
+
+    public static PersonDataSelection select(PersonDataContributor contributor, PersonScope scope) {
+        try (var _ = TenancyBypass.open(REASON)) {
+            return contributor.select(scope);
+        }
+    }
+
+    public static long erase(PersonDataContributor contributor, PersonDataSelection keys, PersonScope scope) {
+        try (var _ = TenancyBypass.open(REASON)) {
+            return contributor.erase(keys, scope);
+        }
     }
 
     public static JsonNode of(

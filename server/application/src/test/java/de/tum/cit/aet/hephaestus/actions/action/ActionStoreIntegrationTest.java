@@ -862,7 +862,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
         var contributor = erasure.contributors().getFirst();
 
-        var exported = PersonDataBundles.records(contributor, contributor.select(scope), scope);
+        var exported = PersonDataBundles.records(contributor, PersonDataBundles.select(contributor, scope), scope);
 
         assertThat(exported)
                 .filteredOn(row -> row.path("id").asString().equals(other.toString()))

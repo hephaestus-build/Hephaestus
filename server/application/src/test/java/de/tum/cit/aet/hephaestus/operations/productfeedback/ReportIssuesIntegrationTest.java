@@ -449,13 +449,13 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
 
     private List<JsonNode> export(String store) {
         var scope = new PersonScope(reporter, List.of(), List.of());
-        return PersonDataBundles.records(store(store), store(store).select(scope), scope);
+        return PersonDataBundles.records(store(store), PersonDataBundles.select(store(store), scope), scope);
     }
 
     private void erase(String store) {
         var scope = new PersonScope(reporter, List.of(), List.of());
         transactions.executeWithoutResult(
-                status -> store(store).erase(store(store).select(scope), scope));
+                status -> PersonDataBundles.erase(store(store), PersonDataBundles.select(store(store), scope), scope));
     }
 
     private PersonDataContributor store(String name) {
