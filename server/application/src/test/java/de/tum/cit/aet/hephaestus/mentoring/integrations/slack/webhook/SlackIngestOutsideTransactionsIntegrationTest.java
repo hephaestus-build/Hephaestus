@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -154,6 +155,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 .getId();
         var monitored = new SlackMonitoredChannel();
         monitored.setWorkspaceId(workspaceId);
+        monitored.setServerId(WorkFixtures.slackServer(workspaceId));
         source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, team);
         monitored.setConnectionId(source.connection().connectionId());
         monitored.setSlackTeamId(team);

@@ -373,6 +373,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
+        channel.setServerId(WorkFixtures.slackServer(workspace));
         channel.setSlackTeamId(team);
         channel.setConnectionId(connection.getId());
         channel.setSlackChannelId("C1");

@@ -59,7 +59,7 @@ public class SlackAccess {
         JOIN active_connection k ON k.workspace_id=i.workspace_id AND k.connection_id=i.connection_id AND k.provider_id=i.server_id
              AND k.kind='SLACK' AND k.provider_team_id=t.slack_team_id
         JOIN slack.channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id
-             AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
+             AND c.server_id=k.provider_id AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.last_ts IS NOT NULL
           AND c.consent_state='ACTIVE' AND c.archived_at IS NULL AND c.readers_notice_at IS NOT NULL
           AND (:system OR EXISTS (
