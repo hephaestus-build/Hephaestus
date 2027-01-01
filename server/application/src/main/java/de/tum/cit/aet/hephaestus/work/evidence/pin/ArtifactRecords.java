@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateR
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -36,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWriters {
+public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWriters, CaseEvidence.Removal {
     /** What the {@code metadata} column keeps. The people and the sources of a copy have rows of their own. */
     record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
@@ -286,6 +288,16 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public void retireReviews(long workspaceId, List<UUID> reviews) {
         bind(workspaceId);
         retire(workspaceId, rows.ofReviews(workspaceId, reviews.toArray(UUID[]::new), null), Reason.PURGED);
+    }
+
+    @Override
+    public void removeCase(long workspaceId, UUID id, long itemId) {
+        String key = EvidenceKeys.request(id, itemId);
+        var requests = new ArrayList<>(List.of(key));
+        for (int part = 2; find(workspaceId, EvidenceKeys.part(key, part)).isPresent(); part++)
+            requests.add(EvidenceKeys.part(key, part));
+        retireRequests(workspaceId, requests);
+        release(workspaceId, "CASE", id);
     }
 
     @Override

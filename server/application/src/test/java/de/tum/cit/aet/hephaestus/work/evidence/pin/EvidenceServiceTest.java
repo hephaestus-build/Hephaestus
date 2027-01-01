@@ -199,11 +199,17 @@ class EvidenceServiceTest {
         when(sources.permitsCase(admin.authority(), "4", List.of(3L), List.of("origin")))
                 .thenReturn(false);
         assertThatThrownBy(() -> later.readCase(admin, review, pin, query)).isInstanceOf(SecurityException.class);
+    }
 
-        stored.set(Optional.empty());
-        evidence.removeCase(7, review, 4);
-        verify(index).retireRequests(7, List.of(EvidenceKeys.request(review, 4)));
-        verify(index).release(7, "CASE", review);
+    @Test
+    void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
+        var rows = mock(ArtifactRepository.class);
+        var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock());
+        var copy = UUID.randomUUID();
+        when(rows.owned(7, "CASE", review)).thenReturn(List.of(copy));
+        records.removeCase(7, review, 4);
+        verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
+        verify(rows).release(7, "CASE", review, new UUID[] {copy});
     }
 
     @Test

@@ -990,14 +990,15 @@ public class OutlineDocumentSyncService {
         String id = Objects.requireNonNull(reported.id());
         var previous = existing.get(id);
         if (previous == null || previous.isDeleted()) return;
+        var removalTime = reported.removalTime();
         // A list without a time cannot supersede a dated copy. A tree node already has a direct read.
-        if (listed && previous.outlineUpdatedAt() != null && reported.removalTime() == null) {
+        if (listed && previous.outlineUpdatedAt() != null && removalTime == null) {
             var current =
                     MirrorRead.document(ctx.read(Part.READABLE_DOCUMENT, id)).orElse(null);
             if (current == null || !id.equals(current.id()) || isPublished(current)) return;
-            reported = current;
+            removalTime = current.removalTime();
         }
-        retention.tombstone(ctx.grant(), id, now, existing, reported.removalTime(), attempt);
+        retention.tombstone(ctx.grant(), id, now, existing, removalTime, attempt);
     }
 
     private Optional<SyncContext> resolveContext(Access grant, Mode mode) {
