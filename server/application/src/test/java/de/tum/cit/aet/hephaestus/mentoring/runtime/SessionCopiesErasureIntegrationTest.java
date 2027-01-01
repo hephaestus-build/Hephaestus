@@ -255,17 +255,26 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         // The seeder resolves no foreign keys.
         transactions.executeWithoutResult(status -> {
             jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbcTemplate)
-                    .insert(
-                            "slack.message",
-                            Map.of(
-                                    "workspace_id", workspace,
-                                    "connection_id", stored,
-                                    "slack_team_id", "T-LOOKS",
-                                    "slack_channel_id", "C-LOOKS",
-                                    "slack_ts", "1700000000.000100",
-                                    "author_slack_user_id", "U-ERASED",
-                                    "text", REPEATED));
+            var seeder = new SchemaRowSeeder(jdbcTemplate);
+            // A message always has its channel, which names the server that its author is known at.
+            seeder.insert(
+                    "slack.channel",
+                    Map.of(
+                            "workspace_id", workspace,
+                            "connection_id", stored,
+                            "server_id", slack,
+                            "slack_team_id", "T-LOOKS",
+                            "slack_channel_id", "C-LOOKS"));
+            seeder.insert(
+                    "slack.message",
+                    Map.of(
+                            "workspace_id", workspace,
+                            "connection_id", stored,
+                            "slack_team_id", "T-LOOKS",
+                            "slack_channel_id", "C-LOOKS",
+                            "slack_ts", "1700000000.000100",
+                            "author_slack_user_id", "U-ERASED",
+                            "text", REPEATED));
         });
         return new PersonIdentity(slack, "U-ERASED", "T-LOOKS");
     }
