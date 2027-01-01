@@ -77,7 +77,8 @@ class FigmaFileRepository {
              FROM figma.file f
              JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
              JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file' AND i.removed_at IS NULL
-             JOIN connection c ON c.workspace_id=f.workspace_id AND c.id=f.connection_id AND c.kind='FIGMA' AND c.state='ACTIVE'
+             JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
+                 AND c.kind='FIGMA' AND c.provider_id=i.server_id
              WHERE f.workspace_id=?
             """;
 
@@ -158,7 +159,7 @@ class FigmaFileRepository {
 
     public Optional<Selected> shared(Principal owner, String item) {
         if (!owner.integration().equals("figma")) return Optional.empty();
-        return jdbc.sql(COLUMNS + FROM + " AND s.workspace_visible AND c.server_id=? AND f.item_id::text=?")
+        return jdbc.sql(COLUMNS + FROM + " AND s.workspace_visible AND c.provider_id=? AND f.item_id::text=?")
                 .params(owner.workspace(), owner.connection(), owner.server(), item)
                 .query(FigmaFileRepository::read)
                 .optional();
@@ -167,7 +168,7 @@ class FigmaFileRepository {
     public Map<Long, Version> versions(long workspace, Long[] ids, Collection<ItemRef> items) {
         var result = new HashMap<Long, Version>();
         jdbc.sql(COLUMNS
-                        + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
+                        + ", f.connection_id,c.provider_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
                         + SHARED_FROM + " AND s.workspace_visible AND f.item_id=ANY(CAST(? AS bigint[]))")
                 .params(workspace, ids)
                 .query((row, index) -> Map.entry(
