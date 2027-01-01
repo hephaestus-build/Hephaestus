@@ -2403,17 +2403,26 @@
 	{
 		"operation": "GET /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator", "webapp"]
+		"callers": [
+			"operator",
+			"webapp"
+		]
 	},
 	{
 		"operation": "PUT /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator", "webapp"]
+		"callers": [
+			"operator",
+			"webapp"
+		]
 	},
 	{
 		"operation": "DELETE /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator", "webapp"]
+		"callers": [
+			"operator",
+			"webapp"
+		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{id}/reviews",
@@ -2445,6 +2454,58 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections/{selection}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/organizations",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/figma/check",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/figma/files",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/figma/files/{itemId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/links/resolve",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/organizations",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/files",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/return",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections",
 		"access": "internal"
 	}
 ]
