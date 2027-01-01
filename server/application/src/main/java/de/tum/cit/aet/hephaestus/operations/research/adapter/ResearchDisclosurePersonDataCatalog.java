@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchRecoverySubjects;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +43,7 @@ public class ResearchDisclosurePersonDataCatalog implements PersonDataCatalog, R
     }
 
     @Override
+    @WorkspaceAgnostic("Recovery needs every disclosure that names this account, including former workspaces")
     public List<UUID> releasesFor(long accountId) {
         return jdbc.query(
                 "SELECT DISTINCT disclosure_id FROM research_disclosure_subject WHERE account_id = :account",

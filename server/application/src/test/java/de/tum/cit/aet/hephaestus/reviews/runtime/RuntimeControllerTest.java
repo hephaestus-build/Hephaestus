@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +36,8 @@ class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
     private final SessionCallbacks personal = mock(SessionCallbacks.class);
     private final TextCallbacks texts = mock(TextCallbacks.class);
-    private final RuntimeOrganizations organizations = mock(RuntimeOrganizations.class);
+    private final RuntimeDirectory directory = mock();
+    private final OrganizationJobs jobs = mock();
     private final OrganizationContext customer = new OrganizationContext(12, "second.example", false);
     private final SessionWaits waits = mock();
     private final RuntimeController controller = new RuntimeController(
@@ -43,18 +45,19 @@ class RuntimeControllerTest {
             new SessionOperations(
                     List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class), waits),
             new TextOperations(texts),
-            organizations);
+            new RuntimeOrganizations(directory, jobs));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @BeforeEach
     void directory() {
-        when(organizations.workspace(7L)).thenReturn(customer);
-        when(organizations.report("draft:1")).thenReturn(customer);
+        when(directory.workspace(7L)).thenReturn(Optional.of(12L));
+        when(directory.report(run)).thenReturn(Optional.of(12L));
+        when(jobs.active(12L)).thenReturn(Optional.of(customer));
     }
 
     @Test
     void shouldRefuseAWorkspaceWithoutAnActiveOrganization() throws IOException {
-        when(organizations.workspace(7L)).thenThrow(new SecurityException("denied"));
+        when(jobs.active(12L)).thenReturn(Optional.empty());
         assertThat(controller
                         .invoke("record", request("7", run.toString(), "1"))
                         .path("reason")
@@ -178,9 +181,10 @@ class RuntimeControllerTest {
                 .thenReturn(RuntimeProtocol.object().put("id", "bound"));
         var request = session("personal:7/4", "PERSONAL", "account:4");
         request.setContent("""
-                {"op":"model","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
-                """.getBytes(StandardCharsets.UTF_8));
-        assertThat(controller.invoke("model", request).at("/value/id").asString()).isEqualTo("bound");
+            {"op":"model","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
+            """.getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.invoke("model", request).at("/value/id").asString())
+                .isEqualTo("bound");
         var registered = ArgumentCaptor.forClass(UUID.class);
         verify(waits).register(eq(7L), eq("personal:7/4"), registered.capture());
         verify(waits).clear(7, "personal:7/4", registered.getValue());
@@ -195,37 +199,41 @@ class RuntimeControllerTest {
         request.addHeader("X-Runtime-Audience", audience);
         request.addHeader("X-Runtime-Generation", generation);
         request.setContent("""
-                {"op":"%s","key":"1","workspace":"instance","body":%s}
-                """.formatted(op, body).getBytes(StandardCharsets.UTF_8));
+            {"op":"%s","key":"1","workspace":"instance","body":%s}
+            """.formatted(op, body).getBytes(StandardCharsets.UTF_8));
         return request;
     }
 
+    private static final String DRAFT = "draft:00000000-0000-0000-0000-000000000001:1";
     private static final String END = """
-            {"run":"draft:1","position":1,"kind":"text","state":"finished","text":"An answer"}""";
+        {"run":"%s","position":1,"kind":"text","state":"finished","text":"An answer"}\
+        """.formatted(DRAFT);
 
     @Test
     void shouldTakeTheScopeOfTheInstanceOnlyFromATextRunOfTheSystem() throws IOException {
         for (var refused : List.of(
-                instance("run:draft:1", "account:4", "OPERATIONAL", "1", "record", END),
-                instance("run:draft:1", "system", "PERSONAL", "1", "record", END),
-                instance("run:draft:1", "system", "OPERATIONAL", "2", "record", END),
+                instance("run:" + DRAFT, "account:4", "OPERATIONAL", "1", "record", END),
+                instance("run:" + DRAFT, "system", "PERSONAL", "1", "record", END),
+                instance("run:" + DRAFT, "system", "OPERATIONAL", "2", "record", END),
                 instance("personal:4", "system", "OPERATIONAL", "1", "record", END),
                 instance("run:draft:2", "system", "OPERATIONAL", "1", "record", END)))
             assertThat(controller.invoke("record", refused).path("reason").asString(""))
                     .isEqualTo("denied");
         for (String op : List.of("close", "read", "context"))
             assertThat(controller
-                            .invoke(op, instance("run:draft:1", "system", "OPERATIONAL", "1", op, """
-                                    {"run":"draft:1","owner":{"kind":"run","id":"draft:1"}}"""))
+                            .invoke(op, instance("run:" + DRAFT, "system", "OPERATIONAL", "1", op, """
+                                {"run":"%s","owner":{"kind":"run","id":"%s"}}\
+                                """.formatted(
+                                            DRAFT, DRAFT)))
                             .path("ok")
                             .asBoolean())
                     .isFalse();
         verifyNoInteractions(texts, operations, personal);
 
         var accepted =
-                controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END));
+                controller.invoke("record", instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", END));
         assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
-        verify(texts).ended("draft:1", "An answer", null);
+        verify(texts).ended(DRAFT, "An answer", null);
     }
 
     @Test
@@ -233,11 +241,13 @@ class RuntimeControllerTest {
         for (String text : List.of("", "A\\u0000B"))
             controller.invoke(
                     "record",
-                    instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END.replace("An answer", text)));
-        verify(texts, times(2)).ended("draft:1", null, "INVALID_ANSWER");
-        controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", """
-                {"run":"draft:1","position":1,"kind":"text","state":"failed","reason":"TIME_LIMIT"}"""));
-        verify(texts).ended("draft:1", null, "TIME_LIMIT");
+                    instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", END.replace("An answer", text)));
+        verify(texts, times(2)).ended(DRAFT, null, "INVALID_ANSWER");
+        controller.invoke(
+                "record", instance("run:" + DRAFT, "system", "OPERATIONAL", "1", "record", """
+                    {"run":"%s","position":1,"kind":"text","state":"failed","reason":"TIME_LIMIT"}\
+                    """.formatted(DRAFT)));
+        verify(texts).ended(DRAFT, null, "TIME_LIMIT");
     }
 
     @Test
