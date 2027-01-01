@@ -82,7 +82,7 @@ import {
 	awaitSlackReply,
 	slackFailureEvidence,
 	slackReplyConfirmed,
-	slackReplyTs,
+	slackReceipt,
 	slackSignature,
 	slackTs,
 	type SlackTurnState,
@@ -1937,9 +1937,15 @@ async function sendSlackMessage(
 /** The whole wait for the Slack reply, after the event was stored. */
 const SLACK_REPLY_MINUTES = 5;
 
-/** The request id of a Slack direct message: team, channel and message `ts` (`MentorSlack.submit`). */
-function slackRequestId(ts: string): string {
-	return `slack:${FAKE_TEAM.id}:${SLACK_DM}:${ts}`;
+/** Match only the signed input and the delivery of its personal answer. */
+function slackDeliveryRow(ts: string) {
+	if (!/^\d+\.\d{6}$/u.test(ts)) {
+		throw new Error("Invalid Slack timestamp");
+	}
+	return `FROM personal_message_place p LEFT JOIN personal_message_delivery d
+        ON d.organization_id=p.organization_id AND d.workspace_id=p.workspace_id
+        AND d.account_id=p.account_id AND d.place_id=p.id
+        WHERE p.workspace_id=${ROLL_WORKSPACE_REF.id} AND p.channel='${SLACK_DM}' AND p.native_id='${ts}'`;
 }
 
 async function slackSnapshot(
@@ -1948,16 +1954,20 @@ async function slackSnapshot(
 	ts: string,
 	signal: AbortSignal,
 ): Promise<SlackTurnState | null> {
-	const replyTs = slackReplyTs(
+	const receipt = slackReceipt(
 		await psql(
-			`SELECT a.readback_ref FROM agent_action a WHERE ${slackReplyAction(ts)} AND a.readback_ref IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
+			`SELECT json_build_object('place',p.id,'revision',p.revision,'ts',d.native_id) ${slackDeliveryRow(ts)}`,
 			signal,
 		),
 	);
+	if (!receipt) {
+		return null;
+	}
+	const { requestId, replyTs } = receipt;
 	// Read after the receipt: the delivery that the owner sees is then never older than the receipt beside it.
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
 	const rows = await ownerPage(`${workspace}/conversation/entries`, token, signal);
-	const requestId = slackRequestId(ts);
+
 	const question = rows.find((row) => row.requestId === requestId && row.surface === "TOOL");
 	if (!question) {
 		return null;
@@ -1971,61 +1981,12 @@ async function slackSnapshot(
 	};
 }
 
-/** The condition for the outbox row `a` of the reply to the message `ts` (`SlackNoticeActions.mentorPrefix`). */
-function slackReplyAction(ts: string): string {
-	return `a.workspace_id = ${ROLL_WORKSPACE_REF.id} AND a.kind = 'SLACK_NOTICE' AND starts_with(a.idempotency_key, 'slack_notice:${ROLL_WORKSPACE_REF.id}:${FAKE_TEAM.id}:${SLACK_DM}:${ts}:mentor:')`;
-}
-
-/** SlackRefusal logs the action ID even when the request never reached the fake. */
-export function loggedSlackRefusal(log: string, id: string): boolean {
-	return log.split("\n").some((line) => {
-		if (!line.includes("slack.write.refused")) {
-			return false;
-		}
-		let record: unknown;
-		try {
-			record = parseJson(line);
-		} catch {
-			return false;
-		}
-		const context = isRecord(record) ? record.context : undefined;
-		return (
-			isRecord(context) &&
-			isRecord(context.event) &&
-			context.event.name === "slack.write.refused" &&
-			isRecord(context.action) &&
-			context.action.id === id
-		);
-	});
-}
-
-/** The outbox row of the reply to the message `ts`, as JSON, without its payload. */
-async function slackAction(
-	ts: string,
-	signal: AbortSignal,
-	servers: ReadonlyMap<string, string>,
-): Promise<string> {
-	const row = await psql(
-		`SELECT coalesce(json_agg(json_build_object('id', a.id, 'state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM agent_action a WHERE ${slackReplyAction(ts)}`,
+/** A failed turn can have a place even when no delivery was attempted. */
+async function slackAction(ts: string, signal: AbortSignal): Promise<string> {
+	return psql(
+		`SELECT coalesce(json_agg(json_build_object('id',d.message_id,'state',d.state,'updated_at',d.updated_at)), '[]'::json) ${slackDeliveryRow(ts)}`,
 		signal,
 	);
-	const [action] = asArray(parseJson(row), "Slack outbox");
-	if (!isRecord(action) || typeof action.id !== "string") {
-		return row;
-	}
-	const { id } = action;
-	const pods = await Promise.all(
-		[...servers.values()].map(async (pod) => {
-			// Never include log contents or command errors in the evidence.
-			const log = await kubectl(
-				["-n", NAMESPACE, "logs", pod, "-c", "server", "--since=10m"],
-				undefined,
-				signal,
-			).catch(() => "");
-			return loggedSlackRefusal(log, id) ? pod : null;
-		}),
-	);
-	return JSON.stringify({ ...action, refusalPods: pods.filter((pod) => pod !== null) });
 }
 
 /** How long each read of the evidence may take after the Slack reply failed. */
@@ -2139,7 +2100,7 @@ async function slackTurn(base: string, token: string): Promise<void> {
 		const evidence = await slackFailureEvidence({
 			servers,
 			calls: async () => slackReceived(0, 0, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
-			action: async () => slackAction(ts, AbortSignal.timeout(SLACK_EVIDENCE_MS), servers),
+			action: async () => slackAction(ts, AbortSignal.timeout(SLACK_EVIDENCE_MS)),
 		});
 		process.stderr.write(`${evidence.join("\n")}\n`);
 		throw error;
