@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -83,8 +84,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldSayWhereAMembershipComesFromAndNameOnlyAGroupThatTheReaderSees() {
         rows.gitLabMember(space, group, developer, "DEVELOPER", "DIRECT", null);
-        fixtureRows.update(
-                "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
+        OrganizationJobs.workspace(space)
+                .run(() -> fixtureRows.update(
+                        "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?",
+                        group));
         rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
         rows.gitLabMember(
@@ -139,9 +142,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         var blocked = onGitLab("blocked");
         rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
         rows.gitLabMember(space, subgroup, blocked, "NO_ACCESS", "DIRECT", null);
-        fixtureRows.update(
-                "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
-                developer.getId());
+        OrganizationJobs.workspace(space)
+                .run(() -> fixtureRows.update(
+                        "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
+                        developer.getId()));
 
         assertThat(keys(
                         read("/groups/" + subgroupId() + "/members", TestAuthUtils.withCurrentUser()),

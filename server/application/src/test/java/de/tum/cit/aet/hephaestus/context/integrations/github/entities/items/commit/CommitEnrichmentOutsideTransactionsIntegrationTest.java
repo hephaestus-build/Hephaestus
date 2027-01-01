@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -196,7 +195,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldSelectEveryPushedCommitAgainAfterTheInstallationRefusesTheBatch() {
         var first = sha();
@@ -220,7 +218,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(secondId)).isEqualTo("COMPLETED");
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
         String sha = sha();
@@ -265,7 +262,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
-    @UnboundEntryPoint
     @Test
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
@@ -544,7 +540,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(askedInTransaction).hasSize(11);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
         String sha = sha();

@@ -220,11 +220,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         admin.workspaceId(),
                         () -> operations.permitsCase(admin, work, saved.accounts(), saved.dependencies())))
                 .isTrue();
-        assertThat(operations.permitsCase(
-                        new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL"),
-                        work,
-                        saved.accounts(),
-                        saved.dependencies()))
+        var deniedCase = new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL");
+        assertThat(in(space, () -> operations.permitsCase(deniedCase, work, saved.accounts(), saved.dependencies())))
                 .isFalse();
         list(space, connected, place, Set.of());
         assertThat(in(

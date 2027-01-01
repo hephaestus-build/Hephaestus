@@ -99,6 +99,7 @@ public abstract class RealAuthIntegrationTest {
             organization.bind().call(() -> {
                 if (test
                         && caller.isPresent()
+                        && !(context.getRequiredTestInstance() instanceof ServiceWorkspace.SelectedByTest)
                         && OrganizationJobs.currentWorkspace().isEmpty())
                     return OrganizationJobs.workspace(caller.orElseThrow().serviceWorkspaceId())
                             .call(invocation::proceed);

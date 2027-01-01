@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -770,11 +769,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             restrict(ERASED_ID);
             for (String name : storeNames) {
-                PersonDataContributor store = tools.stream()
+                var store = personDataSteps.of(tools.stream()
                         .flatMap(tool -> tool.stores().stream())
                         .filter(contributor -> contributor.store().equals(name))
                         .findFirst()
-                        .orElseThrow();
+                        .orElseThrow());
                 store.erase(store.select(scope), scope);
             }
         });

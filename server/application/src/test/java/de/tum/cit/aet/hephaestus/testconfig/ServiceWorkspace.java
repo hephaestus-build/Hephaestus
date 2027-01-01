@@ -6,4 +6,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
  */
 public interface ServiceWorkspace {
     long serviceWorkspaceId();
+
+    /** A nested class with two workspaces. It selects each explicitly, not the workspace of the class around it. */
+    interface SelectedByTest {}
 }

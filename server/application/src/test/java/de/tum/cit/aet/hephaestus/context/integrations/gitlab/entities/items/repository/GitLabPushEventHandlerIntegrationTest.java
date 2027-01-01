@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
@@ -163,11 +164,12 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         group.setWorkspaceId(workspace.getId());
         group.setConnectionId(
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId()));
-        project.setGroup(groups.save(group));
-        this.project = projects.save(project);
-        connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
-
         this.workspace = workspace;
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            project.setGroup(groups.save(group));
+            this.project = projects.save(project);
+            connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(this.workspace.getId(), this.project));
+        });
     }
 
     @Test

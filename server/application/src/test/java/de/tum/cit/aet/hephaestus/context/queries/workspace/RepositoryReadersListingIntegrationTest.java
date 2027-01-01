@@ -515,8 +515,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(1);
         assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitLab, reader)))
                 .isEmpty();
-        assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM github.repository_access WHERE reader_native_id = ?", Long.class, reader))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT id FROM github.repository_access WHERE reader_native_id = ?",
+                                Long.class,
+                                reader))
                 .isEmpty();
     }
 
