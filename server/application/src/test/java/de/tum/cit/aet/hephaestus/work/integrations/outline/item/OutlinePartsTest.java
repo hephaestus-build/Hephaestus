@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
-import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
@@ -107,13 +106,8 @@ class OutlinePartsTest {
                 .thenReturn(List.of(new Comment(COMMENT, null, "writer", NOW, NOW, "Why?", null, null, null)));
         var integration = reader.outline(new OutlineActions(mock()));
         var origin = new PartReads<>(integration, grants, "SHARED");
-        var part = integration.read().parts().sharedPart(KIND).orElseThrow();
-        var items = new ItemReads<>(grants, integration.access(), integration.read());
-        assertThat(items.get(new Request("SHARED", Set.of("collection")), "41")).isEmpty();
-        var selectedDocument =
-                items.get(new Request("SHARED", Set.of(part)), "41").orElseThrow();
-        var destination = BODY.at(selectedDocument.version());
-        assertThat(destination.version()).contains("2");
+        var destination = origin.destination(KIND, "41");
+        assertThat(destination).isEqualTo(BODY.at("2"));
         Shared audience = (connection, target, projection, workspace, members) ->
                 destination.item().equals(target.item())
                         && origin.visibleToItemReaders(destination, target, projection);
