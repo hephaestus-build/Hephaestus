@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
@@ -32,10 +34,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookEventHandler extends IntegrationEvents<Payload> {
+public class OutlineWebhookEventHandler implements EventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookEventHandler.class);
 
+    private final IntegrationEvents<Payload> events;
     private final Outline access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
@@ -46,12 +49,12 @@ public class OutlineWebhookEventHandler extends IntegrationEvents<Payload> {
             Integration<?, ?, Payload, ?> integration,
             ObjectMapper mapper,
             TransactionTemplate transactions,
-            Routing routing,
+            IntegrationEvents.Routing routing,
             Outline access,
             OutlineDocumentSyncService syncService,
             OutlineMirrorRetentionService retention,
             OutlineObservations observations) {
-        super(
+        this.events = new IntegrationEvents<>(
                 integration,
                 event -> new OutlineWebhookEvents.Notice(mapper.readTree(event.content())),
                 transactions,
@@ -63,12 +66,21 @@ public class OutlineWebhookEventHandler extends IntegrationEvents<Payload> {
     }
 
     @Override
+    public String tool() {
+        return IntegrationKind.OUTLINE.path();
+    }
+
+    @Override
+    public Answer handle(Event event, EventSteps steps) {
+        return events.handle(this, event, steps, this::refresh);
+    }
+
+    @Override
     public String eventName() {
         return "document";
     }
 
-    @Override
-    protected Optional<Payload> refresh(Receiver receiver, Event delivery, Payload payload, EventSteps attempt) {
+    private Optional<Payload> refresh(Receiver receiver, Event delivery, Payload payload, EventSteps attempt) {
         var proof = access.delivery(Objects.requireNonNull(delivery.connection()));
         if (proof.source().workspaceId() != receiver.workspaceId()
                 || proof.source().connectionId() != receiver.connectionId())

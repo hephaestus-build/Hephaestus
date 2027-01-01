@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -31,7 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 @ConditionalOnServerRole
-final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
+final class FigmaEvents implements EventHandler {
+    private final IntegrationEvents<FigmaEvent> events;
     private final FigmaSync sync;
     private final JdbcClient jdbc;
     private final ConnectionClients clients;
@@ -41,12 +43,12 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
     FigmaEvents(
             Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> integration,
             TransactionTemplate transactions,
-            Routing routing,
+            IntegrationEvents.Routing routing,
             FigmaSync sync,
             JdbcClient jdbc,
             ConnectionClients clients,
             ItemImports imports) {
-        super(
+        this.events = new IntegrationEvents<>(
                 integration,
                 event -> new FigmaEvent((FigmaNotice) Objects.requireNonNull(event.connection()), List.of()),
                 transactions,
@@ -56,6 +58,16 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
         this.clients = clients;
         this.imports = imports;
         this.transactions = transactions;
+    }
+
+    @Override
+    public String tool() {
+        return IntegrationKind.FIGMA.path();
+    }
+
+    @Override
+    public Answer handle(Event event, EventSteps steps) {
+        return events.handle(this, event, steps, this::refresh);
     }
 
     @Override
@@ -88,8 +100,7 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                 .optional()));
     }
 
-    @Override
-    protected Optional<FigmaEvent> refresh(Receiver receiver, Event delivery, FigmaEvent payload, EventSteps steps) {
+    Optional<FigmaEvent> refresh(Receiver receiver, Event delivery, FigmaEvent payload, EventSteps steps) {
         var notice = payload.delivery();
         var before = selected(receiver, notice);
         if (before.isEmpty()) return Optional.empty();
