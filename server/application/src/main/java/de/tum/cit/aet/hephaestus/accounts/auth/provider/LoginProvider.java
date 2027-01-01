@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -132,7 +133,7 @@ public class LoginProvider extends OrganizationOwned {
     @Column(name = "base_url", nullable = false, length = 512)
     private String baseUrl;
 
-    @ManyToOne(optional = false, cascade = CascadeType.PERSIST)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.PERSIST)
     @JoinColumn(name = "app_id", nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private IntegrationApp app = new IntegrationApp();

@@ -30960,6 +30960,7 @@ components:
       - ALREADY_CURRENT
       - WAITING
       - UNAVAILABLE
+      - START_UNCONFIRMED
       - WITHHELD
     ChannelEnding:
       type: object
@@ -42473,12 +42474,12 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AppliesWhen"
           - type: "null"
+        commentAtPlace:
+          type: boolean
         criteria:
           type: string
         guidance:
           $ref: "#/components/schemas/PracticeGuidance"
-        lineNotes:
-          type: boolean
         name:
           type: string
         reads:
@@ -42494,9 +42495,9 @@ components:
       required:
       - about
       - appliesWhen
+      - commentAtPlace
       - criteria
       - guidance
-      - lineNotes
       - name
       - reads
       - reviewOn
@@ -42513,7 +42514,7 @@ components:
       - REVIEWED_BY
       - CRITERIA
       - SCRIPT
-      - LINE_NOTES
+      - COMMENT_AT_PLACE
       - GUIDANCE
     PracticeDefinitionInput:
       type: object
@@ -42527,13 +42528,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AppliesWhen"
           - type: "null"
+        commentAtPlace:
+          type: boolean
         criteria:
           type: string
           minLength: 1
         guidance:
           $ref: "#/components/schemas/PracticeGuidance"
-        lineNotes:
-          type: boolean
         name:
           type: string
           minLength: 1
@@ -42550,9 +42551,9 @@ components:
       required:
       - about
       - appliesWhen
+      - commentAtPlace
       - criteria
       - guidance
-      - lineNotes
       - name
       - reads
       - reviewOn

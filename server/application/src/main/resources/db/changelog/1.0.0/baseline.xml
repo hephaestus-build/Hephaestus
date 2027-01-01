@@ -18,7 +18,7 @@
             INSERT INTO public.emergency_stop (id) VALUES (1);
             INSERT INTO public.connection_public_address (id) VALUES (1);
             INSERT INTO public.llm_budget (id, purse, version)
-            VALUES (gen_random_uuid(), 'INSTALLATION', 0), (gen_random_uuid(), 'PERSONAL', 0);
+            VALUES (gen_random_uuid(), 'INSTALLATION', 0);
             INSERT INTO public.instance_llm_settings (id, allowed_egress_hosts, allow_workspace_connections)
             VALUES (1, NULL, TRUE);
             SELECT partman.create_parent(p_parent_table := 'public.auth_event', p_control := 'occurred_at',

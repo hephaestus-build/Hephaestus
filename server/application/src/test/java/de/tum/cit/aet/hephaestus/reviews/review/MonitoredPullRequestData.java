@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Review scenarios on real monitored provider work, for readers that check an item's sources. */
 @TestComponent
+@Transactional
 @RequiredArgsConstructor
 public class MonitoredPullRequestData {
     private final ConnectionRepository connections;
@@ -77,7 +78,6 @@ public class MonitoredPullRequestData {
     }
 
     /** Another pull request through the same repository connection and author. */
-    @Transactional
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
         var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject(
                         """

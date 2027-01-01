@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -63,6 +66,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,6 +168,43 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         // The runtime answers from the rows, as in production.
         when(runtime.activeJobIds(anyLong(), any()))
                 .thenAnswer(call -> statistics.activeRunsOf(call.getArgument(0), call.getArgument(1)));
+    }
+
+    @Test
+    void withdrawsOnlyProofThatQuotesThePersonAndRetainsTheDisagreement(
+            @Autowired ReviewText text, @Autowired @FixtureSql.Rows JdbcTemplate rows) {
+        var pending = running(base);
+        var check = admissions
+                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
+                .getFirst();
+        var other = data.check(on(ItemKind.GITHUB_PULL_REQUEST), CheckOutcome.MET, Instant.now());
+        var reply = UUID.randomUUID();
+        String comment = "I disagree with the suggested fix.";
+        assertThat(rows.update("""
+            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment)
+            SELECT ?,workspace_id,id,'DISAGREE',? FROM finding WHERE workspace_id=? AND check_id=?
+            """, reply, comment, workspace, check)).isOne();
+        var author = new PersonScope(base.account().getId(), List.of(), List.of());
+        var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
+        var originals = new ArrayList<String>();
+        text.collect(request, originals::add);
+        assertThat(originals).contains(comment).doesNotContain("Check the changed branch");
+        assertThat(text.replace(request, value -> value.replace(comment, "[erased]")))
+                .isOne();
+        assertThat(rows.queryForObject("""
+            SELECT comment FROM feedback_response WHERE workspace_id=? AND id=? AND resolution='DISAGREE'
+            """, String.class, workspace, reply)).isEqualTo("[erased]");
+        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+                .isPositive();
+        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+                .isZero();
+        assertThat(rows.queryForList(
+                        "SELECT id FROM review_check WHERE workspace_id=? AND id IN (?,?)",
+                        UUID.class,
+                        workspace,
+                        check,
+                        other.getId()))
+                .containsExactly(other.getId());
     }
 
     @ParameterizedTest

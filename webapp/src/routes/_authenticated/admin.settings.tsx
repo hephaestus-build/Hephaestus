@@ -8,6 +8,8 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { ArchiveRestore, Building2, ChartColumn, Gauge, Globe, KeyRound, Mail } from "lucide-react";
 import { useState } from "react";
+import { OrganizationsCard } from "@/areas/accounts/admin/instance/OrganizationsCard";
+import { useOrganizationSettings } from "@/areas/accounts/hooks/use-organization-settings";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
@@ -135,6 +137,7 @@ function WorkspaceSettingsPage() {
 
 	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const organizations = useOrganizationSettings(setChallenge);
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
@@ -560,6 +563,12 @@ function WorkspaceSettingsPage() {
 								}}
 							/>
 						),
+					},
+					{
+						id: "organizations",
+						label: "Organizations",
+						icon: <Building2 aria-hidden />,
+						content: <OrganizationsCard {...organizations} />,
 					},
 					{
 						id: "public-address",

@@ -12,6 +12,12 @@
 --     ext-e2e and item 922111 in ext-e2e-alternate.
 -- Run after dev-login has created the `e2e` and `e2e-dev` accounts. Re-running resets both reviews.
 BEGIN;
+-- The instance-switch test discovers the API on a second host without sharing the first host's accounts.
+INSERT INTO organization (host, name)
+SELECT CASE host WHEN 'localhost' THEN '127.0.0.1' ELSE 'localhost' END, 'Extension E2E second host'
+FROM organization WHERE first_organization
+ON CONFLICT (host) DO NOTHING;
+
 SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
 INSERT INTO integration_server (type, server_url)
 VALUES ('GITHUB', 'https://github.com')

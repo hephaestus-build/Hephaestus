@@ -23,7 +23,8 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
     @Query("DELETE FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
     void end(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    @Query("SELECT q FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
+    @Query(
+            "SELECT q FROM PersonQuiet q JOIN FETCH q.moment WHERE q.id.workspaceId = :workspaceId AND q.id.accountId = :accountId")
     Optional<PersonQuiet> find(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query("""
@@ -51,7 +52,7 @@ interface PersonQuietRepository extends Repository<PersonQuiet, PersonQuiet.Id> 
     List<Long> workspacesWithQuietOver(@Param("now") Instant now);
 
     @Query("""
-            SELECT q FROM PersonQuiet q WHERE q.id.workspaceId = :workspaceId AND q.moment.dueAt <= :now
+            SELECT q FROM PersonQuiet q JOIN FETCH q.moment WHERE q.id.workspaceId = :workspaceId AND q.moment.dueAt <= :now
             ORDER BY q.id.accountId
             """)
     List<PersonQuiet> over(@Param("workspaceId") long workspaceId, @Param("now") Instant now);
