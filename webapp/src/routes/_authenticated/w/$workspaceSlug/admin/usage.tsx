@@ -1,14 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { toast } from "@/lib/toast";
-
-import {
-	getLlmUsageReportOptions,
-	getLlmUsageReportQueryKey,
-	updateWorkspaceLlmBudgetMutation,
-} from "@/api/@tanstack/react-query.gen";
+import { getLlmUsageReportOptions } from "@/api/@tanstack/react-query.gen";
+import { useWorkspaceBudget } from "@/areas/ai/budgets/hooks/use-workspace-budget";
 import {
 	monthOf,
 	USAGE_SEARCH_PARAMS,
@@ -20,10 +13,10 @@ import {
 	WorkspaceLlmUsagePage,
 } from "@/areas/ai/usage/admin/WorkspaceLlmUsagePage";
 import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai/usage/admin/WorkspaceSetOwnProviderBudgetDialog";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { useNow } from "@/lib/hooks/use-now";
 import { panelState } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/usage")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-usage"]),
@@ -33,16 +26,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/usa
 });
 
 function AdminUsageContainer() {
-	const queryClient = useQueryClient();
 	const { workspaceSlug } = Route.useParams();
 	const month = monthOf(Route.useSearch());
-	const [isEditingOwnProviderCap, setIsEditingOwnProviderCap] = useState(false);
-	const isCapDialogOnScreenRef = useRef(false);
-	const editOwnProviderCap = (isEditing: boolean) => {
-		isCapDialogOnScreenRef.current = isEditing;
-		setIsEditingOwnProviderCap(isEditing);
-	};
-
+	const { onEditOwnProviderCap, dialog } = useWorkspaceBudget(workspaceSlug);
 	const reportQuery = useQuery({
 		...getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month } }),
 		placeholderData: keepPreviousData,
@@ -52,26 +38,6 @@ function AdminUsageContainer() {
 		status: "ready" as const,
 		report: data,
 	}));
-
-	const updateOwnProviderCap = useMutation({
-		...updateWorkspaceLlmBudgetMutation(),
-		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({
-				queryKey: getLlmUsageReportQueryKey({ path: { workspaceSlug } }),
-			});
-			toast.success(
-				variables.body.unlimited === true
-					? "No limit saved. New calls resume within a minute."
-					: "Cap saved. New calls resume within a minute.",
-			);
-			editOwnProviderCap(false);
-		},
-		onError: (saveError) => {
-			if (!isCapDialogOnScreenRef.current) {
-				toast.error("We could not save the cap", { description: problemDetailOf(saveError) });
-			}
-		},
-	});
 
 	const isCurrentMonth = isCurrentMonthUtc(month);
 	const canGoNext = canStepForwardFrom(month);
@@ -86,32 +52,14 @@ function AdminUsageContainer() {
 				canGoNext={canGoNext}
 				workspaceSlug={workspaceSlug}
 				view={view}
-				onEditOwnProviderCap={() => editOwnProviderCap(true)}
+				onEditOwnProviderCap={onEditOwnProviderCap}
 			/>
 			<WorkspaceSetOwnProviderBudgetDialog
-				open={isEditingOwnProviderCap}
+				{...dialog}
 				currentCapUsd={report?.ownProviderMonthlyBudgetUsd ?? null}
 				currentChoice={report?.ownProviderBudgetChoice ?? "NOT_CHOSEN"}
 				fx={report?.fx}
 				isCurrentMonth={isCurrentMonth}
-				pending={updateOwnProviderCap.isPending}
-				serverError={
-					updateOwnProviderCap.error == null
-						? null
-						: problemDetailOf(updateOwnProviderCap.error, "We could not save the cap")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						editOwnProviderCap(false);
-						updateOwnProviderCap.reset();
-					}
-				}}
-				onSubmit={(monthlyBudgetUsd) =>
-					updateOwnProviderCap.mutate({
-						path: { workspaceSlug },
-						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-					})
-				}
 			/>
 		</>
 	);

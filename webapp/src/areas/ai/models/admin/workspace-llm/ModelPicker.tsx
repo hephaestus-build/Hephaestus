@@ -1,9 +1,9 @@
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { AvailableLlmModel } from "@/api/types.gen";
+import { PURSE_DEFS } from "@/areas/ai/budgets/purse-defs";
 import { priceLabel } from "@/areas/ai/lib/llm-pricing";
 import { DataHandlingMark } from "@/areas/ai/vocabulary/DataHandlingMark";
-import { PURSE_DEFS } from "@/areas/ai/vocabulary/purse-defs";
 import { AiMark } from "@/components/icons/AiMark";
 import {
 	requireSelection,

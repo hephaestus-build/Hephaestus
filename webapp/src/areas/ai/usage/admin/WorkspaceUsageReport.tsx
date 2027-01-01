@@ -3,8 +3,8 @@ import { CircleDollarSign } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { CAP_STATE_DEFS, type CapState } from "@/areas/ai/vocabulary/cap-state-defs";
-import { PURSE_DEFS, type Purse } from "@/areas/ai/vocabulary/purse-defs";
+import { CAP_STATE_DEFS, type CapState } from "@/areas/ai/budgets/cap-state-defs";
+import { PURSE_DEFS, type Purse } from "@/areas/ai/budgets/purse-defs";
 import { StatTile } from "@/components/patterns/metrics/StatTile";
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";

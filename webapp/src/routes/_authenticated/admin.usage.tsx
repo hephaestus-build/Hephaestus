@@ -1,22 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { panelState } from "@/lib/panel-state";
-import { toast } from "@/lib/toast";
-
 import {
-	adminClearInstallationLlmBudgetMutation,
-	adminUpdateInstallationLlmBudgetMutation,
-	getPersonalAiReadinessQueryKey,
 	adminGetLlmUsageReportOptions,
-	adminGetLlmUsageReportQueryKey,
-	adminUpdateWorkspaceLlmBudgetMutation,
 	getLlmUsageReportOptions,
-	getLlmUsageReportQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
+import { useInstanceBudgets } from "@/areas/ai/budgets/hooks/use-instance-budgets";
 import { AdminInstanceLlmUsageTable } from "@/areas/ai/usage/admin/AdminInstanceLlmUsageTable";
 import { AdminSetBudgetDialog } from "@/areas/ai/usage/admin/AdminSetBudgetDialog";
 import { InstallationBudget } from "@/areas/ai/usage/admin/InstallationBudget";
@@ -32,9 +23,10 @@ import {
 import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { instanceAdminHead } from "@/domain/navigation/page-title";
 import { useNow } from "@/lib/hooks/use-now";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 
 const instanceUsageSearchSchema = usageSearchSchema.extend({
@@ -57,7 +49,6 @@ export const Route = createFileRoute("/_authenticated/admin/usage")({
 });
 
 function AdminInstanceUsagePage() {
-	const queryClient = useQueryClient();
 	const search = Route.useSearch();
 	const month = monthOf(search);
 	const setSearch = useSearchState();
@@ -67,12 +58,7 @@ function AdminInstanceUsagePage() {
 		desc: search.desc ?? DEFAULT_VIEW.desc,
 		page: search.page ?? DEFAULT_VIEW.page,
 	};
-	const [editing, setEditing] = useState<AdminWorkspaceLlmUsage | null>(null);
-	const onScreenWorkspaceRef = useRef<AdminWorkspaceLlmUsage | null>(null);
-	const editBudgetFor = (workspace: AdminWorkspaceLlmUsage | null) => {
-		onScreenWorkspaceRef.current = workspace;
-		setEditing(workspace);
-	};
+	const { editBudgetFor, workspaceBudget, installationBudget } = useInstanceBudgets();
 	const [expanded, setExpanded] = useState<AdminWorkspaceLlmUsage | null>(null);
 
 	const listQuery = useQuery({
@@ -88,62 +74,9 @@ function AdminInstanceUsagePage() {
 		enabled: expanded != null,
 	});
 
-	const updateBudget = useMutation({
-		...adminUpdateWorkspaceLlmBudgetMutation(),
-		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() });
-			void queryClient.invalidateQueries({
-				queryKey: getLlmUsageReportQueryKey({
-					path: { workspaceSlug: variables.path.workspaceSlug },
-				}),
-			});
-			toast.success(
-				variables.body.unlimited === true
-					? "No limit saved. New calls resume within a minute."
-					: "Budget saved. New calls resume within a minute.",
-			);
-			editBudgetFor(null);
-		},
-		onError: (error, variables) => {
-			if (onScreenWorkspaceRef.current?.workspaceSlug !== variables.path.workspaceSlug) {
-				toast.error("We could not save the budget", { description: problemDetailOf(error) });
-			}
-		},
-	});
-
-	const [editingInstallation, setEditingInstallation] = useState(false);
-	const installationSaved = async () => {
-		setEditingInstallation(false);
-		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey() }),
-		]);
-		toast.success("Installation budget updated");
-	};
-	const setInstallation = useMutation({
-		...adminUpdateInstallationLlmBudgetMutation(),
-		onSuccess: installationSaved,
-	});
-	const clearInstallation = useMutation({
-		...adminClearInstallationLlmBudgetMutation(),
-		onSuccess: installationSaved,
-		onError: (error) =>
-			toast.error("We could not clear the budget", { description: problemDetailOf(error) }),
-	});
-
 	const canGoNext = canStepForwardFrom(month);
 	const isCurrentMonth = isCurrentMonthUtc(month);
 	const now = new Date(useNow());
-
-	const handleSubmitBudget = (monthlyBudgetUsd: number | null) => {
-		if (!editing) {
-			return;
-		}
-		updateBudget.mutate({
-			path: { workspaceSlug: editing.workspaceSlug },
-			body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-		});
-	};
 
 	return (
 		<PageLayout>
@@ -173,25 +106,7 @@ function AdminInstanceUsagePage() {
 					organizations={listQuery.data.organizations}
 					fx={fx}
 					current={isCurrentMonth}
-					editing={editingInstallation}
-					pending={setInstallation.isPending || clearInstallation.isPending}
-					serverError={
-						setInstallation.error
-							? problemDetailOf(setInstallation.error, "We could not save the budget")
-							: undefined
-					}
-					onClear={() => clearInstallation.mutate({})}
-					onEdit={(open) => {
-						setEditingInstallation(open);
-						if (!open) {
-							setInstallation.reset();
-						}
-					}}
-					onSubmit={(monthlyBudgetUsd) =>
-						setInstallation.mutate({
-							body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-						})
-					}
+					{...installationBudget}
 				/>
 			)}
 			<AdminInstanceLlmUsageTable
@@ -229,24 +144,7 @@ function AdminInstanceUsagePage() {
 				onEditSharedModelBudget={editBudgetFor}
 			/>
 
-			<AdminSetBudgetDialog
-				workspace={editing}
-				fx={fx}
-				isCurrentMonth={isCurrentMonth}
-				pending={updateBudget.isPending}
-				serverError={
-					updateBudget.error == null
-						? null
-						: problemDetailOf(updateBudget.error, "We could not save the budget")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						editBudgetFor(null);
-						updateBudget.reset();
-					}
-				}}
-				onSubmit={handleSubmitBudget}
-			/>
+			<AdminSetBudgetDialog {...workspaceBudget} fx={fx} isCurrentMonth={isCurrentMonth} />
 		</PageLayout>
 	);
 }

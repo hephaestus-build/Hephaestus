@@ -18,8 +18,8 @@ import type {
 	LlmUnmeasuredUsage,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
-import { CAP_STATE_DEFS, type CapState } from "@/areas/ai/vocabulary/cap-state-defs";
-import type { Purse } from "@/areas/ai/vocabulary/purse-defs";
+import { CAP_STATE_DEFS, type CapState } from "@/areas/ai/budgets/cap-state-defs";
+import type { Purse } from "@/areas/ai/budgets/purse-defs";
 import { Section } from "@/components/patterns/page/Section";
 import {
 	type DataTableFeatures,
