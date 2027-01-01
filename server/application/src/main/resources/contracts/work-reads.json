@@ -1,0 +1,451 @@
+{
+	"inputs": {
+		"find": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"description": "Choose an available kind of work.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"filter": {
+					"type": "string",
+					"description": "Use the filter syntax for this kind. An empty filter lists items.",
+					"maxLength": 1024
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"kind",
+				"filter"
+			],
+			"additionalProperties": false
+		},
+		"open": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"part": {
+					"type": "string",
+					"description": "Choose one of the parts declared for this item.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"member": {
+					"type": "string",
+					"description": "Use the returned identifier of a file, comment or other member.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item",
+				"part"
+			],
+			"additionalProperties": false
+		},
+		"search": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"part": {
+					"type": "string",
+					"description": "Choose one of the parts declared for this item.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"member": {
+					"type": "string",
+					"description": "Use the returned identifier of a file, comment or other member.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"text": {
+					"type": "string",
+					"description": "Search for this text in the part.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item",
+				"part",
+				"text"
+			],
+			"additionalProperties": false
+		},
+		"follow": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"part": {
+					"type": "string",
+					"description": "Choose one of the parts declared for this item.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"member": {
+					"type": "string",
+					"description": "Use the returned identifier of a file, comment or other member.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"relation": {
+					"type": "string",
+					"description": "Choose a relation declared for this item, or links for references in the text.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"incoming": {
+					"type": "boolean",
+					"description": "Follow incoming references. The default is outgoing."
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item",
+				"part",
+				"relation"
+			],
+			"additionalProperties": false
+		}
+	},
+	"page": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "candidates"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"item": {
+									"type": "string"
+								},
+								"kind": {
+									"type": "string"
+								},
+								"common": {
+									"type": "string"
+								},
+								"instructions": {
+									"type": "string"
+								},
+								"filterHelp": {
+									"type": "string"
+								},
+								"parts": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"relations": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "string"
+								},
+								"member": {
+									"type": "string"
+								},
+								"place": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"item",
+								"kind",
+								"common",
+								"instructions",
+								"filterHelp",
+								"parts",
+								"relations",
+								"part"
+							],
+							"additionalProperties": false
+						},
+						"maxItems": 100
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete"
+						]
+					},
+					"completeAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"state",
+					"items"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete"
+						]
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"part",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	},
+	"open": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "opened"
+					},
+					"item": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"common": {
+						"type": "string"
+					},
+					"instructions": {
+						"type": "string"
+					},
+					"filterHelp": {
+						"type": "string"
+					},
+					"parts": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"relations": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"part": {
+						"type": "string"
+					},
+					"member": {
+						"type": "string"
+					},
+					"place": {
+						"type": "string"
+					},
+					"version": {
+						"type": "string"
+					},
+					"evidence": {
+						"type": "string"
+					},
+					"content": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"place": {
+									"type": "string"
+								},
+								"kind": {
+									"enum": [
+										"text",
+										"code",
+										"table",
+										"image",
+										"file",
+										"frame",
+										"unreadable"
+									]
+								},
+								"content": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"place",
+								"kind",
+								"content"
+							],
+							"additionalProperties": false
+						}
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete"
+						]
+					}
+				},
+				"required": [
+					"state",
+					"item",
+					"kind",
+					"common",
+					"instructions",
+					"filterHelp",
+					"parts",
+					"relations",
+					"part",
+					"version",
+					"evidence",
+					"content"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete"
+						]
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"part",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	}
+}
