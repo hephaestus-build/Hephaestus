@@ -14320,6 +14320,30 @@ END $$;
 REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
 
+-- A restore turns the emergency stop on before any organization is bound, so its audit event names no organization.
+CREATE FUNCTION public.audit_restore_stop(stopped_at timestamptz)
+    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    INSERT INTO public.auth_event (organization_id, occurred_at, event_type, result, details)
+    VALUES (NULL, stopped_at, 'EMERGENCY_STOP_CHANGED', 'SUCCESS', json_build_object('engaged', true)::text)
+    RETURNING id
+$$;
+REVOKE ALL ON FUNCTION public.audit_restore_stop(timestamptz) FROM PUBLIC, hephaestus_app;
+
+CREATE FUNCTION public.record_stop_after_restore()
+    RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE stopped timestamptz;
+BEGIN
+    SELECT stop.stopped_at INTO stopped FROM public.emergency_stop stop
+     WHERE stop.engaged
+       AND EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'A restore and an emergency stop must be active.' USING ERRCODE='42501';
+    END IF;
+    RETURN public.audit_restore_stop(stopped);
+END $$;
+REVOKE ALL ON FUNCTION public.record_stop_after_restore() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_stop_after_restore() TO hephaestus_app;
+
 -- A restore puts one hold on the installation. Mark and count actions across organizations
 -- without returning any organization, workspace, recipient or payload to the caller.
 CREATE FUNCTION public.mark_restored_actions(held timestamptz, kinds text[])

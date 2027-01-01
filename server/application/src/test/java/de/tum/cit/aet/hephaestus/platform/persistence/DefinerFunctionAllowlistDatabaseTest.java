@@ -38,6 +38,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
             "public.lift_restore_barrier()",
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
+            "public.record_stop_after_restore()",
             "public.app_connection_count(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
@@ -117,6 +118,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
             "public.mark_restored_actions", // One barrier covers all sends after a restore.
             "public.lift_restore_barrier", // Every organization must finish its checks before the lift.
+            "public.record_stop_after_restore", // No organization is bound when a restore turns the stop on.
             "public.silence_organizations"); // An installation stop or a restore silences every organization.
 
     @Test

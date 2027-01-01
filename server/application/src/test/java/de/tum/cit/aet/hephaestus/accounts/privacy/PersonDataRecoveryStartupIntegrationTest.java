@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.util.Objects;
@@ -201,11 +202,15 @@ class PersonDataRecoveryStartupIntegrationTest {
         holds.start();
 
         assertThat(barrier.lastHeldSince()).contains(raised);
-        transactions.executeWithoutResult(
-                status -> assertThat(jdbc.queryForObject("""
-                    SELECT count(*) FROM auth_event
-                    WHERE organization_id IS NULL AND event_type = 'EMERGENCY_STOP_CHANGED'
-                    """, Long.class)).isOne());
+        // Only the owner reads an event without an organization.
+        var owner = PostgreSQLTestContainer.ownerJdbc(
+                new TestDatabase(environment.getRequiredProperty("spring.datasource.url"), "", ""));
+        assertThat(owner.queryForList("""
+                SELECT event.details::jsonb ->> 'engaged' FROM auth_event event JOIN emergency_stop stop
+                    ON stop.stopped_at = event.occurred_at
+                WHERE event.organization_id IS NULL AND event.event_type = 'EMERGENCY_STOP_CHANGED'
+                    AND event.acting_account_id IS NULL AND event.result = 'SUCCESS'
+                """, String.class)).containsExactly("true");
         assertThat(first.call(checks::lift)).isFalse();
         first.run(() ->
                 assertThat(ActionTestSupport.claim(server, executor, FIRST)).isEmpty());

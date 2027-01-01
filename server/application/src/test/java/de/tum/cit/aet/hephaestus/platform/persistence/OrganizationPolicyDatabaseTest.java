@@ -115,6 +115,11 @@ class OrganizationPolicyDatabaseTest {
                     .hasRootCauseInstanceOf(SQLException.class)
                     .hasMessageContaining("A restore or an emergency stop must be active.");
             owner.execute("UPDATE emergency_stop SET engaged = true, stopped_at = now()");
+            // An admin's stop is not a restore, so it cannot write an event without an organization.
+            assertThatThrownBy(() -> jdbc.execute("SELECT public.audit_restore_stop(now())"))
+                    .hasStackTraceContaining("permission denied");
+            assertThatThrownBy(() -> jdbc.queryForObject("SELECT public.record_stop_after_restore()", Long.class))
+                    .hasMessageContaining("A restore and an emergency stop must be active.");
             assertThat(jdbc.queryForObject(stop, Integer.class)).isEqualTo(2);
             assertThat(owner.queryForList("""
                     SELECT concat_ws(':', organization_id, reason, changed_by_account_id)

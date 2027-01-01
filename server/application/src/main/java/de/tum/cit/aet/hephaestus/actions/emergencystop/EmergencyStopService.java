@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("The emergency stop ends the work of the whole instance")
 public class EmergencyStopService implements EmergencyStop {
     private static final Logger log = LoggerFactory.getLogger(EmergencyStopService.class);
+    private static final String ON = "Emergency stop ON — reviews, model calls and sends stop";
 
     private final EmergencyStopRepository repository;
     private final AccountIssuanceHolds accounts;
@@ -88,13 +89,15 @@ public class EmergencyStopService implements EmergencyStop {
 
     /**
      * Turns the stop on in the transaction of a new restore hold, without an admin. The backup does not know a stop from
-     * after it, so each restore stops the work until an admin releases it. The hold turns silent mode on too.
+     * after it, so each restore stops the work until an admin releases it. The hold turns silent mode on too. No
+     * organization is bound here, so the database writes the audit event, and a stop without one does not commit.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void turnOnAfterRestore() {
         var _ = repository.lock();
         repository.turnOn();
-        var _ = changed(true, null);
+        log.warn("{}: after a restore", ON);
+        var _ = repository.recordStopAfterRestore();
     }
 
     /** Ends only the stop: silent mode stays on until an admin allows the sends again. */
@@ -108,8 +111,8 @@ public class EmergencyStopService implements EmergencyStop {
         return changed(false, actor);
     }
 
-    private State changed(boolean on, @Nullable Long actor) {
-        log.warn("Emergency stop {}: actor={}", on ? "ON — reviews, model calls and sends stop" : "OFF", actor);
+    private State changed(boolean on, long actor) {
+        log.warn("{}: actor={}", on ? ON : "Emergency stop OFF", actor);
         audit.adminAction(new AdminAction.EmergencyStopChanged(on));
         return read();
     }

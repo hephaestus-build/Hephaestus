@@ -35,6 +35,11 @@ interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
             """, nativeQuery = true)
     void turnOn();
 
+    /** Writes the audit event of a stop that no organization made. The database refuses it without a restore hold. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT public.record_stop_after_restore()", nativeQuery = true)
+    long recordStopAfterRestore();
+
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
     Instant now();
 
