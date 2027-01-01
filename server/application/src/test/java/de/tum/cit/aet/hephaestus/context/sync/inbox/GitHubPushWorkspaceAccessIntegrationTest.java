@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -73,6 +74,9 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private static final String SHA = "5e25fac12d5c56488a01b1e4375828fe7d30d64e";
     private static final long REPOSITORY_NATIVE_ID = 998279771L;
     private static final long INSTALLATION = 30001L;
+
+    @Autowired
+    private OrganizationJobs jobs;
 
     @Autowired
     private GitHubSubjectKeyDeriver deriver;
@@ -230,8 +234,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                         "push-workspace-access",
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo(new Stored(2));
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, jobs)).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, jobs)).isTrue();
         assertThat(jdbc.queryForList(
                         "SELECT state FROM provider_event WHERE delivery_key = 'push-workspace-access'", String.class))
                 .containsExactly("DONE", "DONE");
