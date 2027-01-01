@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,12 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return ThreadEvents.THREAD;
+    }
+
+    /** A thread is known by its team, its channel and its first message. The people of a channel read all its threads. */
+    @Override
+    public Optional<String> sharedPlace(String nativeId) {
+        return Optional.of(nativeId.substring(0, nativeId.lastIndexOf('/')));
     }
 
     @Override

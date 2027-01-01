@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput.Reach;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
@@ -54,7 +55,7 @@ public class GitHubActions {
                         reply,
                         Set.of(GitHubRequests.REPLY),
                         Set.of(GitHubRequests.REMOVE),
-                        new Usage<>("Answer the thread where the author asked.", Target::of)),
+                        new Usage<>("Answer the thread where the author asked.", Target::of, Set.of(Reach.TOP))),
                 new Act<>(
                         Operation.EDIT,
                         edit,
@@ -76,8 +77,20 @@ public class GitHubActions {
             String text,
             Optional<String> line,
             Optional<Location> message,
-            String originalKey)
+            String originalKey,
+            boolean top)
             implements ActionHandler.EditTarget {
+        Target(
+                String item,
+                Optional<String> thread,
+                ProviderVersion revision,
+                String text,
+                Optional<String> line,
+                Optional<Location> message,
+                String originalKey) {
+            this(item, thread, revision, text, line, message, originalKey, false);
+        }
+
         @Override
         public Location location() {
             return message.orElseThrow();
@@ -108,7 +121,8 @@ public class GitHubActions {
                             body(r.text(), r.provenance()),
                             Optional.empty(),
                             Optional.empty(),
-                            "");
+                            "",
+                            r.reach() == Reach.TOP);
                 case ActionInput.React r ->
                     new Target(
                             a.item(),
@@ -143,11 +157,14 @@ public class GitHubActions {
         boolean review() {
             return message.map(m -> m.object().startsWith("review:"))
                     .orElseGet(() -> line.isPresent()
-                            || thread.filter(id -> !id.startsWith("issue:")).isPresent());
+                            || (!top
+                                    && thread.filter(id -> !id.startsWith("issue:"))
+                                            .isPresent()));
         }
 
         Optional<String> parent() {
-            return thread.map(id -> id.startsWith("issue:") ? id : "review:" + id);
+            // A comment on the whole item answers no other comment.
+            return thread.filter(id -> !top).map(id -> id.startsWith("issue:") ? id : "review:" + id);
         }
 
         Map<String, Object> fields(String marker) {

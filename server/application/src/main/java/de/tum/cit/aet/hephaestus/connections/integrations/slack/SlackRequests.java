@@ -24,7 +24,7 @@ public final class SlackRequests {
     public static final Change<Write, Result> REACT = new Change<>("reactions.add");
     public static final Change<Write, Result> UNREACT = new Change<>("reactions.remove");
 
-    public sealed interface Destination permits ChannelThread, Direct, Member {
+    public sealed interface Destination permits ChannelThread, Channel, Direct, Member {
         String channel();
 
         @Nullable
@@ -51,10 +51,27 @@ public final class SlackRequests {
         }
     }
 
-    public record ChannelThread(String channel, String root) implements Destination {
+    /** @param broadcast whether the channel shows a reply to this thread too */
+    public record ChannelThread(String channel, String root, boolean broadcast) implements Destination {
+        public ChannelThread(String channel, String root) {
+            this(channel, root, false);
+        }
+
         public ChannelThread {
             if (!channel.matches("[CG][A-Z0-9]{1,31}") || !root.matches("[0-9]{10}[.][0-9]{6}"))
                 throw new IllegalArgumentException("Invalid Slack thread");
+        }
+    }
+
+    /** A new message outside every thread. */
+    public record Channel(String channel) implements Destination {
+        public Channel {
+            if (!channel.matches("[CG][A-Z0-9]{1,31}")) throw new IllegalArgumentException("Invalid Slack channel");
+        }
+
+        @Override
+        public @Nullable String root() {
+            return null;
         }
     }
 

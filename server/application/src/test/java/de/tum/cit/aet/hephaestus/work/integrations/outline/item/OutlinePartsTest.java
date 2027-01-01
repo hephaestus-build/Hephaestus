@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -282,6 +283,35 @@ class OutlinePartsTest {
 
     private Optional<Gap> gap(Address address) {
         return ((Content) reads.open(address)).gap();
+    }
+
+    @Test
+    void theTalkOfADocumentIsItsOpenThreads() {
+        var system = new OutlineReaders.Reader(List.of(), List.of(), NOW.minusSeconds(60), NOW, 3, 4, 41);
+        when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
+        when(viewers.shared(7, server, 41)).thenReturn(Optional.of(system));
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader", "writer"));
+        when(documents.entries(eq(7L), eq(server), eq(system), eq(41L), any(), isNull()))
+                .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", null)));
+        when(documents.occurrences(eq(7L), eq(server), eq(system), eq(41L), any(), any()))
+                .thenReturn(List.of(first));
+        when(documents.content(7, server, system, 41, first))
+                .thenReturn(Optional.of(new OutlineWorkRepository.Content(19, "Plan", null, null)));
+        when(documents.comments(7, server, system, 41, first))
+                .thenReturn(List.of(
+                        new Comment(COMMENT, null, "reader", "Anita", NOW, NOW, "Why?", "Plan", null, null),
+                        new Comment("child", COMMENT, "reader", "Anita", NOW, NOW, "Because.", null, null, null),
+                        new Comment("done", null, "reader", "Anita", NOW, NOW, "Old", "Plan", NOW, "reader"),
+                        new Comment("late", "done", "reader", "Anita", NOW, NOW, "Old reply", null, null, null)));
+        assertThat(reads.discussion(BODY.at("2")))
+                .as("a person does not read for everybody")
+                .isEmpty();
+        var shared = new PartReads<>(
+                reader.outline(new OutlineActions(mock())), grants, "SHARED", Optional.of((_, _, _, _, _) -> true));
+        assertThat(shared.discussion(BODY.at("2")).orElseThrow().messages())
+                .extracting(
+                        ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::top, ItemParts.Posted::text)
+                .containsExactly(tuple(COMMENT, COMMENT, false, "Why?"), tuple(COMMENT, "child", false, "Because."));
     }
 
     @Test

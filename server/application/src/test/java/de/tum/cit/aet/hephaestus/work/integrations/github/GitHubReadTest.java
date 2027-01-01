@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -212,6 +213,7 @@ class GitHubReadTest extends BaseUnitTest {
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, edit));
         var references = new CapturedReferences();
         var whole = (ItemParts.Content) references.during(() -> provider.open(access, discussion));
@@ -222,6 +224,12 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(whole.gap()).isEmpty();
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.value().parts()).extracting(part -> part.place()).contains("review:5:body", "review:6:body");
+        // The names are those of the events, or a question would not find itself.
+        assertThat(provider.discussion(access, discussion).orElseThrow().messages())
+                .extracting(
+                        ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::top, ItemParts.Posted::text)
+                .containsExactlyInAnyOrder(
+                        tuple("5", "review:5", false, root.body()), tuple("5", "review:6", false, reply.body()));
         var member = new ItemParts.Address(
                 ItemKind.GITHUB_PULL_REQUEST, "44", "discussion", Optional.of("review:6"), Optional.empty());
         var answer = (ItemParts.Content) provider.open(access, member);

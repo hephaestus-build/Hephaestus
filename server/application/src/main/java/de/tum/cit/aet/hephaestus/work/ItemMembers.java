@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
@@ -15,8 +17,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** A part in reading order. Opening one member strips its prefix from each place. */
@@ -79,6 +85,40 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
             }
         }
         return digest.hex();
+    }
+
+    private static Optional<String> text(Member member, String place) {
+        return member.fields().stream()
+                .filter(field -> field.place().equals(place))
+                .map(ItemContent.Part::content)
+                .findFirst();
+    }
+
+    /**
+     * Each comment as a message of its thread. A comment without a time has no place in the order, so it is left out.
+     *
+     * @param thread the name that an event gives the thread
+     */
+    public Messages discussion(String item, UnaryOperator<String> thread, Predicate<String> top) {
+        return new Messages(members.stream()
+                .flatMap(member -> {
+                    var byline = member.fields().stream()
+                            .map(ItemContent.Part::byline)
+                            .filter(Objects::nonNull)
+                            .findFirst();
+                    var name = text(member, "thread").map(thread);
+                    if (byline.isEmpty() || name.isEmpty()) return Stream.<Posted>empty();
+                    return Stream.of(new Posted(
+                            item,
+                            name.get(),
+                            member.key(),
+                            top.test(name.get()),
+                            byline.get().writer(),
+                            byline.get().name(),
+                            byline.get().time(),
+                            text(member, "body").orElse("")));
+                })
+                .toList());
     }
 
     public Answer open(Address address) {

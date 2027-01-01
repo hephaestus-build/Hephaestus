@@ -31,6 +31,12 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
         return ScmItemEvents.ISSUE;
     }
 
+    /** GitHub gives a comment on the whole item no thread of its own. */
+    @Override
+    public boolean onItem(String thread) {
+        return thread.startsWith("issue:");
+    }
+
     @Override
     public WorkWords words() {
         return new WorkWords("Issue", new Words("issue", "issues"), new Words("entry", "entries"));

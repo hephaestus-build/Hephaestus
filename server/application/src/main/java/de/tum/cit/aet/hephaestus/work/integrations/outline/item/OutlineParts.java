@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -26,9 +27,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -211,6 +214,40 @@ class OutlineParts implements ItemParts<Scope> {
                 && address.version().isEmpty()
                 && !INDEPENDENT.contains(address.part())) return Gap.REFUSED;
         return selected(access, address, opens);
+    }
+
+    @Override
+    public Optional<String> discussionPart(String kind) {
+        return Optional.of("comments");
+    }
+
+    /** A document has no comments outside its threads. A resolved thread is no longer part of the talk. */
+    @Override
+    public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
+        var grant = grant(access, address).orElse(null);
+        if (grant == null) return Optional.empty();
+        var entry = one(access, grant, address).orElse(null);
+        var server = grant.server();
+        var provider = server.serverId();
+        var rows = entry == null ? List.<OutlineWorkRepository.Occurrence>of() : reading.rows(grant, entry.item(), 1);
+        if (rows.isEmpty() || provider == null) return Optional.empty();
+        var comments = reading.comments(grant, rows.getFirst());
+        var resolved = comments.stream()
+                .filter(row -> row.resolved() != null)
+                .map(OutlineWorkRepository.Comment::id)
+                .collect(Collectors.toSet());
+        return Optional.of(new Messages(comments.stream()
+                .filter(row -> !resolved.contains(Objects.requireNonNullElse(row.parent(), row.id())))
+                .map(row -> new Posted(
+                        address.item(),
+                        Objects.requireNonNullElse(row.parent(), row.id()),
+                        row.id(),
+                        false,
+                        PersonIdentity.of(provider, row.author(), server.providerTeamId()),
+                        row.authorName(),
+                        row.created(),
+                        row.body()))
+                .toList()));
     }
 
     /** @param opens whether somebody reads this part now. A list of documents only asks whether the part is visible. */

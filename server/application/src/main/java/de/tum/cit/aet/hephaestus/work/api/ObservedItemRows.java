@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -18,6 +19,38 @@ import org.springframework.transaction.annotation.Transactional;
 class ObservedItemRows implements ObservedItems {
     private final JdbcClient jdbc;
     private final ItemDescriptorRegistry descriptors;
+
+    private record Native(ItemKind kind, String id, long server) {}
+
+    private Native item(long workspaceId, long itemId) {
+        return jdbc.sql("SELECT kind, native_id, server_id FROM item WHERE workspace_id=? AND id=?")
+                .params(workspaceId, itemId)
+                .query((rs, n) -> new Native(
+                        new ItemKind(rs.getString(1)), Objects.requireNonNullElse(rs.getString(2), ""), rs.getLong(3)))
+                .optional()
+                .orElseThrow(() -> new SecurityException("Not an item of this workspace"));
+    }
+
+    /** A channel can be connected in two workspaces, and two servers can use one ID. */
+    @Override
+    @Transactional(readOnly = true)
+    public String place(long workspaceId, long itemId) {
+        var item = item(workspaceId, itemId);
+        return descriptors
+                .descriptorFor(item.kind())
+                .flatMap(descriptor -> descriptor.sharedPlace(item.id()))
+                .map(name -> workspaceId + "/" + item.server() + "/" + name)
+                .orElseGet(() -> Long.toString(itemId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean onItem(long workspaceId, long itemId, String thread) {
+        return descriptors
+                .descriptorFor(item(workspaceId, itemId).kind())
+                .filter(descriptor -> descriptor.onItem(thread))
+                .isPresent();
+    }
 
     @Override
     @Transactional(readOnly = true)

@@ -9,6 +9,11 @@ import java.util.Optional;
 public interface ObservedItems {
     record Selected(String provider, Optional<Long> connection) {}
 
+    /** The name of the place where people talk about this item: its own ID, or the name that its items share. */
+    String place(long workspaceId, long itemId);
+
+    boolean onItem(long workspaceId, long itemId, String thread);
+
     Optional<Selected> selected(long workspaceId, long itemId);
 
     Optional<Long> acting(long workspaceId, long itemId);

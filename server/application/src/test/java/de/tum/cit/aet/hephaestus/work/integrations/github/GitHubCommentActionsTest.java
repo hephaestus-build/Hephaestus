@@ -49,7 +49,9 @@ class GitHubCommentActionsTest implements Requests.Transport {
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
-                    .isEqualTo("/repos/org/repo/pulls/12/comments?per_page=100&page={page}");
+                    .isIn(
+                            "/repos/org/repo/pulls/12/comments?per_page=100&page={page}",
+                            "/repos/org/repo/issues/12/comments?per_page=100&page={page}");
             return ResponseEntity.ok(messages.toArray(Message[]::new));
         }
         if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
@@ -119,6 +121,20 @@ class GitHubCommentActionsTest implements Requests.Transport {
                         "PATCH /repos/org/repo/pulls/comments/8",
                         "DELETE /repos/org/repo/pulls/comments/8");
         assertThat(guards).containsExactly("github.reply", "github.edit", "github.remove");
+    }
+
+    /** A person who asks in a thread of the code can want everybody to read the answer. */
+    @Test
+    void writesAnAnswerForEverybodyUnderThePullRequestAndNotInTheThread() {
+        var reply = action(
+                "reply",
+                "first",
+                new ActionInput.Reply(thread, "It is fixed.", Optional.empty(), ActionInput.Reach.TOP));
+        var posted = (ActionHandler.Performed) dispatcher.perform(reply, client, guards::add);
+        assertThat(posted.locations()).containsExactly(new ActionHandler.Location("issue:8", "org/repo#12"));
+        assertThat(writes).containsExactly("POST /repos/org/repo/issues/12/comments");
+        var both = new ActionInput.Reply(thread, "It is fixed.", Optional.empty(), ActionInput.Reach.BOTH);
+        assertThatThrownBy(() -> action("reply", "second", both)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

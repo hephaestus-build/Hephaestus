@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -16,6 +17,19 @@ public interface ItemDescriptor extends SourceSections {
     /** The native revision for parts that share the item's Review version. */
     default ProviderVersion providerVersion(ItemVersion revision) {
         return new ProviderVersion(revision.value());
+    }
+
+    /**
+     * What this item shares with other items when people talk in all of them as in one place, such as the channel of a
+     * thread. Empty when the item itself is the place.
+     */
+    default Optional<String> sharedPlace(String nativeId) {
+        return Optional.empty();
+    }
+
+    /** Whether this thread is one comment on the item itself. Such comments follow each other and open no thread. */
+    default boolean onItem(String thread) {
+        return false;
     }
 
     /** An imported child declares the required parent kinds in order, from its direct parent to its root. */

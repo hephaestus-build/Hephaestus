@@ -109,6 +109,11 @@ public record Integration<T, P, E, A extends AccessParameters>(
     @NamedInterface(name = "integrations", propagate = false)
     public sealed interface Instructions<T extends ActionHandler.Destination> permits Usage, Start {
         String instructions();
+
+        /** Where else this tool can show a reply than in its thread. */
+        default Set<ActionInput.Reach> reach() {
+            return Set.of();
+        }
     }
 
     private record Start() implements Instructions<ActionInput.DirectMessage> {
@@ -119,9 +124,15 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Usage<T extends ActionHandler.Target>(String instructions, BiFunction<ActionInput, State, T> mapping)
+    public record Usage<T extends ActionHandler.Target>(
+            String instructions, BiFunction<ActionInput, State, T> mapping, Set<ActionInput.Reach> reach)
             implements Instructions<T> {
+        public Usage(String instructions, BiFunction<ActionInput, State, T> mapping) {
+            this(instructions, mapping, Set.of());
+        }
+
         public Usage {
+            reach = Set.copyOf(reach);
             if (instructions.isBlank()) throw new IllegalArgumentException("Explain when to use this action");
             Objects.requireNonNull(mapping);
         }
@@ -149,6 +160,10 @@ public record Integration<T, P, E, A extends AccessParameters>(
                     ? undo.isEmpty()
                     : !operation.input().isInstance(input))
                 throw new IllegalArgumentException("Wrong input for " + operation);
+            if (input instanceof ActionInput.Reply reply
+                    && reply.reach() != ActionInput.Reach.THREAD
+                    && !usage.reach().contains(reply.reach()))
+                throw new IllegalArgumentException("This tool cannot show a reply there");
             if (!(usage instanceof Usage<?> mapping)) throw new IllegalArgumentException("Expected an item action");
             var target = mapping.target(input, seen);
             if (!input.address().item().equals(target.item())

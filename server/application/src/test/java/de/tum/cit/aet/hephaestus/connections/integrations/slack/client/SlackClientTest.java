@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput.Reach;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
@@ -187,7 +188,7 @@ class SlackClientTest extends BaseUnitTest {
         var access = mock(SlackAccess.class);
         String root = "1790000000.000001";
         String stamp = "1790000001.000002";
-        when(access.addressed(client.principal(), 14, "", root))
+        when(access.inChannel(client.principal(), 14, root))
                 .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
         var location = new ActionHandler.Location(stamp, root);
         var posted = new ActionHandler.Performed(List.of(location));
@@ -201,7 +202,7 @@ class SlackClientTest extends BaseUnitTest {
                 "slack.reply",
                 "answer",
                 "receipt",
-                new SlackReplies.Post("14", Optional.of(root), "See https://docs.example.org/decision"));
+                new SlackReplies.Post("14", Optional.of(root), "See https://docs.example.org/decision", Reach.THREAD));
         var guard = new ArrayList<String>();
         api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"1790000001.000002\"}"));
         var disabled = connection(Set.of());
@@ -213,7 +214,8 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
         assertThat(first.getBody()).isNotNull();
         assertThat(first.getBody().utf8())
-                .contains("thread_ts=" + root, "channel=C1", "receipt", "blocks=", "markdown");
+                .contains("thread_ts=" + root, "channel=C1", "receipt", "blocks=", "markdown")
+                .doesNotContain("reply_broadcast=1");
         var edit = new UnconfirmedAction<>(
                 client.principal(),
                 "slack.edit",
@@ -236,6 +238,36 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8()).contains("ts=" + stamp, "channel=C1");
         assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TOP,1790000001.000002", "BOTH,1790000000.000001"})
+    void shouldShowAnAnswerToTheWholeChannelAsOneMessage(Reach reach, String place) throws Exception {
+        var client = connection(Set.of(Operation.REPLY));
+        var access = mock(SlackAccess.class);
+        String root = "1790000000.000001";
+        String stamp = "1790000001.000002";
+        when(access.inChannel(client.principal(), 14, root))
+                .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
+        var posted = new ActionHandler.Performed(List.of(new ActionHandler.Location(stamp, place)));
+        var dispatcher = new ActionDispatcher(
+                new SlackReplies(access, workspaceId -> Set.of()).declarations(),
+                key -> Optional.of(new ActionDispatcher.Recorded(
+                        client.principal(), "slack.reply", "answer", "14", Optional.of(root), posted)));
+        var reply = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.reply",
+                "answer",
+                "receipt",
+                new SlackReplies.Post("14", Optional.of(root), "The release is out.", reach));
+        api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"" + stamp + "\"}"));
+        assertThat(dispatcher.perform(reply, client, _ -> {})).isEqualTo(posted);
+        var sent = Objects.requireNonNull(api.takeRequest().getBody()).utf8();
+        if (reach == Reach.TOP) assertThat(sent).contains("channel=C1").doesNotContain("thread_ts=");
+        else assertThat(sent).contains("thread_ts=" + root, "reply_broadcast=1");
+        api.enqueue(answer("{\"ok\":true}"));
+        assertThat(dispatcher.undo(reply, client, _ -> {})).isEqualTo(ActionHandler.UndoResult.UNDONE);
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8()).contains("ts=" + stamp, "channel=C1");
     }
 
     @Test

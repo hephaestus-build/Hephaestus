@@ -344,6 +344,16 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
     }
 
     @Override
+    public Optional<String> discussionPart(String kind) {
+        return Optional.of("discussion");
+    }
+
+    @Override
+    public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
+        return selected(access, address).flatMap(row -> discussion.messages(row, address));
+    }
+
+    @Override
     public ImageRead image(ItemAccess<Scope> access, Address address) {
         if (!address.part().equals("repository")) return Gap.UNSUPPORTED;
         var row = selected(access, address).orElse(null);

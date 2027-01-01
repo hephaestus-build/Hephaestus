@@ -130,7 +130,13 @@ public interface IntegrationActions {
 
     record Changed(Source source, Optional<State> current) {}
 
-    record Offered(String name, Operation operation, String instructions, boolean reversible) {}
+    /** @param reach where else than in its thread a reply can be shown */
+    record Offered(
+            String name, Operation operation, String instructions, boolean reversible, Set<ActionInput.Reach> reach) {
+        public Offered(String name, Operation operation, String instructions, boolean reversible) {
+            this(name, operation, instructions, reversible, Set.of());
+        }
+    }
 
     record Original(Source source, Location location, Set<Finding> findings) {}
 

@@ -293,6 +293,23 @@ record FigmaRead(
     }
 
     @Override
+    public Optional<String> discussionPart(String kind) {
+        return Optional.of("comments");
+    }
+
+    @Override
+    public Optional<Messages> discussion(ItemAccess<Access> access, Address address) {
+        var file = files.item(access, address.item()).orElse(null);
+        if (file == null || !stillAllowed(access, file)) return Optional.empty();
+        try {
+            return Optional.of(
+                    FigmaFileComments.read(client(access), file.key()).messages(file.item()));
+        } catch (Failure | ProviderReply.ThrottleException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public ImageRead image(ItemAccess<Access> access, Address address) {
         if (!address.part().equals("image")
                 || address.member().isEmpty()

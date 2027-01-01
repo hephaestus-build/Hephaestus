@@ -60,6 +60,12 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
         return ScmItemEvents.PULL_REQUEST;
     }
 
+    /** GitHub gives a comment on the whole item no thread of its own. */
+    @Override
+    public boolean onItem(String thread) {
+        return thread.startsWith("issue:");
+    }
+
     @Override
     public WorkWords words() {
         return new WorkWords("Work", new Words("work", "work"), new Words("file", "files"), "Code changes", List.of());

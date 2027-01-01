@@ -88,7 +88,8 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                         act.binding().name(),
                         act.operation(),
                         act.usage().instructions(),
-                        !act.undo().isEmpty()))
+                        !act.undo().isEmpty(),
+                        act.usage().reach()))
                 .sorted(Comparator.comparing(Offered::name))
                 .toList();
     }

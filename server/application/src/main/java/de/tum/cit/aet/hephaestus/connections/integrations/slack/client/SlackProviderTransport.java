@@ -163,6 +163,8 @@ class SlackProviderTransport implements ProviderTransport {
                         if (post) {
                             var response = api.chatPostMessage(r -> r.channel(channel)
                                     .threadTs(write.thread().root())
+                                    .replyBroadcast(write.thread() instanceof SlackRequests.ChannelThread thread
+                                            && thread.broadcast())
                                     .text(write.value())
                                     .blocks(write.blocks())
                                     .metadata(new Message.Metadata(

@@ -81,6 +81,27 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
         return new FigmaFileComments(server, List.of(root, message)).content(item, List.of(message));
     }
 
+    /** A file has no comments outside its threads. A resolved thread is no longer part of the talk. */
+    ItemParts.Messages messages(String item) {
+        var found = new ArrayList<ItemParts.Posted>();
+        for (var message : messages) {
+            String parent = text(message, "parent_id");
+            var root = parent.isEmpty() ? message : get(parent).orElse(null);
+            var byline = byline(server, message, revision());
+            if (root == null || byline == null || !text(root, "resolved_at").isEmpty()) continue;
+            found.add(new ItemParts.Posted(
+                    item,
+                    required(root, "id"),
+                    required(message, "id"),
+                    false,
+                    byline.writer(),
+                    byline.name(),
+                    byline.time(),
+                    required(message, "message")));
+        }
+        return new ItemParts.Messages(found);
+    }
+
     String revision() {
         var digest = new CanonicalDigest();
         messages.forEach(message -> digest.add(message.toString()));

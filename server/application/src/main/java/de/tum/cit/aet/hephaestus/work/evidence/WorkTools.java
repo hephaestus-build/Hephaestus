@@ -256,6 +256,21 @@ public class WorkTools {
         }
     }
 
+    /** What people wrote where this item is discussed, for the session that answers there. */
+    public Optional<ItemParts.Messages> discussion(long workspace, long item) {
+        try {
+            var root = selected(workspace, item).orElseThrow(SecurityException::new);
+            var destination = readers.shared(
+                    workspace, Objects.requireNonNull(root.connectionId()), root.kind(), Long.toString(item));
+            return destination
+                    .reader()
+                    .discussion(destination.address())
+                    .filter(_ -> selected(workspace, item).equals(Optional.of(root)));
+        } catch (SecurityException denied) {
+            return Optional.empty();
+        }
+    }
+
     public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
         try {
             var root = selected(workspace, item).orElseThrow(SecurityException::new);

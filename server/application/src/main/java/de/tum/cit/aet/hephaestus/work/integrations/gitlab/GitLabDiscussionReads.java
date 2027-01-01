@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
@@ -115,6 +116,17 @@ class GitLabDiscussionReads {
         return opened instanceof Content content
                 ? Optional.of(address.at(content.value().version()))
                 : Optional.empty();
+    }
+
+    Optional<Messages> messages(Work work, Address address) {
+        try {
+            return Optional.of(read(work, address).discussion(address.item(), key -> key, _ -> false));
+        } catch (RuntimeException failure) {
+            log.debug(
+                    "Could not read the discussion: error={}",
+                    failure.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
     Answer open(Work work, Address address) {

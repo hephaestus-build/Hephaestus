@@ -300,6 +300,20 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return answer;
     }
 
+    /** Only a session that writes for every reader of the item asks for this. */
+    @Override
+    public Optional<ItemParts.Messages> discussion(Address destination) {
+        if (accountId() != 0 || !purpose.equals("SHARED") || !covers(destination)) return Optional.empty();
+        var address = source.discussionPart(destination.kind())
+                .map(part ->
+                        new Address(destination.kind(), destination.item(), part, Optional.empty(), Optional.empty()))
+                .filter(part -> visibility(part).isPresent());
+        var found = address.flatMap(part -> reads.read(request(part), access -> source.discussion(access, part)));
+        // Access can end while the tool answers.
+        return found.filter(
+                _ -> covers(destination) && address.flatMap(this::visibility).isPresent());
+    }
+
     @Override
     public ItemParts.ImageRead image(Address address) {
         if (!declared(address)

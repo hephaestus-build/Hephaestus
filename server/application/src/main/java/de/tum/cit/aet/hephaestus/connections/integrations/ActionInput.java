@@ -27,8 +27,22 @@ public sealed interface ActionInput {
         }
     }
 
+    /** Where a reply is shown. Every tool shows it in the thread of its address. */
     @NamedInterface(name = "integrations", propagate = false)
-    record Reply(Address address, String text, Optional<String> provenance) implements ActionInput {
+    enum Reach {
+        THREAD,
+        /** As a new message outside every thread. */
+        TOP,
+        /** In the thread, and outside it too. */
+        BOTH
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Reply(Address address, String text, Optional<String> provenance, Reach reach) implements ActionInput {
+        public Reply(Address address, String text, Optional<String> provenance) {
+            this(address, text, provenance, Reach.THREAD);
+        }
+
         public Reply(Address address, String text) {
             this(address, text, Optional.empty());
         }
@@ -70,7 +84,7 @@ public sealed interface ActionInput {
         boolean invalid = switch (this) {
             case Comment c ->
                 c.text().isBlank() || c.place().filter(String::isBlank).isPresent();
-            case Reply r -> r.text().isBlank() || r.address().thread().isEmpty();
+            case Reply r -> r.text().isBlank() || r.address().thread().isEmpty() || r.reach() == null;
             case React r -> r.emoji().isBlank() || r.message() == null;
             case Edit e -> e.text().isBlank() || e.originalKey().isBlank() || e.message() == null;
             case Remove r -> r.originalKey().isBlank();

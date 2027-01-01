@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
@@ -312,6 +314,16 @@ class FigmaCourseTest {
         assertThat(unrelated.discussion("9", "101").value().version())
                 .isEqualTo(objection.value().version());
         assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
+        assertThat(comments.messages("9").messages())
+                .extracting(ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::text)
+                .containsExactlyInAnyOrder(
+                        tuple("100", "101", "Which button?"), tuple("100", "100", "The button hides the saved card."));
+        var resolved =
+                json.readTree(ROOT.replace("\"message\"", "\"resolved_at\":\"2026-03-05T14:00:00Z\",\"message\""));
+        assertThat(new FigmaFileComments(1, List.of(resolved, json.readTree(QUESTION)))
+                        .messages("9")
+                        .messages())
+                .isEmpty();
         assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
         assertThat(objection.writers()).hasSize(1);
         assertThat(thread.writers()).hasSize(2);

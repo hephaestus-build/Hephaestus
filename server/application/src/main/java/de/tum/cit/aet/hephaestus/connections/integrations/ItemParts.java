@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import java.net.URI;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
@@ -67,7 +69,40 @@ public interface ItemParts<A extends AccessParameters> {
 
         Answer open(Address address);
 
+        /** What people wrote where this shared destination is discussed. Empty when the tool cannot say now. */
+        Optional<Messages> discussion(Address destination);
+
         ImageRead image(Address address);
+    }
+
+    /**
+     * One message in a place where people talk.
+     *
+     * @param item the item that the message belongs to. A channel holds more than one
+     * @param thread the thread, as an event of this tool names it
+     * @param top whether everybody in the place sees it without opening a thread
+     */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Posted(
+            String item,
+            String thread,
+            String id,
+            boolean top,
+            PersonIdentity writer,
+            @Nullable String name,
+            Instant at,
+            String text) {
+        @Override
+        public String toString() {
+            return "Posted[redacted]";
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Messages(List<Posted> messages) {
+        public Messages {
+            messages = List.copyOf(messages);
+        }
     }
 
     /** Independent parts, such as comments on a commit, fix their own version when first opened. */
@@ -341,6 +376,16 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Ordinary destination for shared sessions. It must use the current item version returned by Read.get. */
     default Optional<String> sharedPart(String kind) {
+        return Optional.empty();
+    }
+
+    /** The part that holds what people wrote about an item of this kind. */
+    default Optional<String> discussionPart(String kind) {
+        return Optional.empty();
+    }
+
+    /** Leave out what only some readers of the item can open, such as an internal note. */
+    default Optional<Messages> discussion(ItemAccess<A> access, Address address) {
         return Optional.empty();
     }
 
