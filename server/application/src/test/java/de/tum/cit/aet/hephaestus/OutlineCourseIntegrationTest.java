@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
         properties = {
             "spring.config.additional-location=classpath:application-test.yml,classpath:application-e2e.yml",
             "hephaestus.background-work.enabled=true",
+            "hephaestus.item-event-ledger.quiet-window=12s",
             "hephaestus.workspace.creation-policy=ADMIN_ONLY",
             "hephaestus.integration.outline.enabled=true",
             "hephaestus.integration.outline.allowed-origins=https://outline.example.test",
@@ -51,5 +56,25 @@ class OutlineCourseIntegrationTest {
     void followsAnObjectionFromCollectionToTheAuthorsPrivatePage(@TempDir Path directory)
             throws IOException, InterruptedException {
         COURSE.run(server, directory, Map.of());
+        var jdbc = COURSE.database();
+        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(jdbc.queryForList("""
+                    SELECT name FROM item_event WHERE name LIKE 'outline.document.%'
+                    ORDER BY occurred_at, recorded_at
+                    """, String.class))
+                    .containsExactly(
+                            "outline.document.updated",
+                            "outline.document.published",
+                            "outline.document.updated",
+                            "outline.document.archived");
+            assertThat(jdbc.queryForList("""
+                    SELECT state FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')
+                    ORDER BY occurred_at
+                    """, String.class)).containsExactly("STARTED", "WITHHELD", "WITHHELD");
+            assertThat(jdbc.queryForList("""
+                    SELECT reason FROM review_occasion WHERE name IN ('outline.document.published','outline.document.updated')
+                    AND state='WITHHELD'
+                    """, String.class)).containsExactly("ITEM_CLOSED", "ITEM_CLOSED");
+        });
     }
 }

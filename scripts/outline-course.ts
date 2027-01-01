@@ -332,6 +332,8 @@ async function course() {
 	document.revision += 1;
 	document.text = `${example.passage}\n\n${example.explanation}`;
 	document.updatedAt = new Date().toISOString();
+	await notify("documents.update", document, 2);
+	// Outline can also send the same update under a fresh delivery ID.
 	await notify("documents.update", document);
 	const reviewId = await firstReview(owner, place, connectionId, document.title);
 	const first = await eventually("a comment on the passage", async () => comments[0], {
@@ -358,6 +360,62 @@ async function course() {
 	assert.ok(changed.includes(example.correction));
 	await checkPrivateReviews(owner, place, reviewId);
 	assert.equal(comments.length, 2);
+	const reconciliation = asRecord(
+		await owner.json("POST", `${endpoint}/sync/jobs`, { type: "RECONCILIATION" }),
+		"reconciliation",
+	);
+	await eventually(
+		"the same document on the next sync",
+		async () => {
+			const status = asRecord(await owner.json("GET", `${endpoint}/sync`), "sync");
+			const job = asRecord(status.lastJob ?? {}, "last sync");
+			if (job.id !== reconciliation.id) {
+				return;
+			}
+			assert.notEqual(job.status, "FAILED");
+			return job.status === "SUCCEEDED" ? true : undefined;
+		},
+		{ seconds: 60 },
+	);
+	const waiting = async (event: string) =>
+		eventually(
+			`the ${event} occasion`,
+			async () => {
+				const latest = asRecord(
+					await owner.json(
+						"GET",
+						`${place}/practices/reviews/connections/${connectionId}/last-change`,
+					),
+					"latest Review",
+				);
+				if (latest.change == null) {
+					return;
+				}
+				const change = asRecord(latest.change, "occasion");
+				return change.event === event && change.reason === "WAITING" ? true : undefined;
+			},
+			{ seconds: 30 },
+		);
+	document.revision += 1;
+	document.publishedAt = new Date().toISOString();
+	document.updatedAt = document.publishedAt;
+	await notify("documents.publish", document);
+	await waiting("published");
+	document.revision += 1;
+	document.updatedAt = new Date().toISOString();
+	document.text += "\n\nKeep this value until the next trial.";
+	await notify("documents.update", document);
+	await waiting("new_version");
+	const archivedAt = new Date().toISOString();
+	await notify("documents.archive", { ...document, updatedAt: archivedAt, archivedAt });
+	await eventually(
+		"archive to withdraw the document",
+		async () => {
+			const list = asRecord(await owner.json("GET", docs), "documents");
+			return asArray(list.content, "content").length === 0 ? true : undefined;
+		},
+		{ seconds: 30 },
+	);
 	assert.equal(edits.length, 1);
 }
 
