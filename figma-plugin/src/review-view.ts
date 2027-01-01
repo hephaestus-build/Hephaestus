@@ -199,12 +199,12 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		});
 	}
 
-	function drawObservations(lines: readonly Line[], open: boolean) {
+	function drawChecks(lines: readonly Line[], open: boolean) {
 		const details = root.createElement("details");
-		details.className = "observations";
+		details.className = "checks";
 		details.open = open;
 		const summary = root.createElement("summary");
-		summary.textContent = "Observations";
+		summary.textContent = "Checks";
 		details.append(summary);
 		let card: HTMLElement = details;
 		for (const part of drawLines(lines)) {
@@ -219,9 +219,9 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 
 	function drawCard(review: ReviewCard, newest: boolean, before: HTMLElement | undefined) {
 		const parts = drawLines(review.lines);
-		if (review.observations.length > 0) {
-			const open = before?.querySelector<HTMLDetailsElement>("details.observations")?.open === true;
-			parts.push(drawObservations(review.observations, open));
+		if (review.checks.length > 0) {
+			const open = before?.querySelector<HTMLDetailsElement>("details.checks")?.open === true;
+			parts.push(drawChecks(review.checks, open));
 		}
 		if (newest) {
 			const card = root.createElement("article");
