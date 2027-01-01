@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -122,7 +122,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     }
 
     public void connect(long workspaceId, ActiveConnection source, @Nullable String token) {
-        connect(workspaceId, new Row(source, token == null ? null : new AccessToken(token, null)));
+        connect(workspaceId, new Row(source, token == null ? null : new BearerToken(token, null)));
     }
 
     public void connect(long workspaceId, Row row) {
@@ -142,13 +142,13 @@ public final class ConnectedWorkspaces extends StoredCredentials {
                 new Row(
                         connection.fencingToken(),
                         connection.config(),
-                        token == null ? null : new AccessToken(token, null),
+                        token == null ? null : new BearerToken(token, null),
                         connection.serverId()));
     }
 
     /** Every workspace that has no row of its own has this one. */
     public ConnectedWorkspaces connectEverywhere(ActiveConnection source, String token) {
-        everywhere = new Row(source, new AccessToken(token, null));
+        everywhere = new Row(source, new BearerToken(token, null));
         return this;
     }
 

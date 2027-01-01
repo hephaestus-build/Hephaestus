@@ -73,7 +73,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ExactPersonIdentityResolver resolver;
 
-
     @Autowired
     private PersonDataService personData;
 

@@ -159,7 +159,8 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : gitLabUrl;
         long provider = provider(type, url);
         var words = new ScmCaptureConsent.Contributor(
-                new PersonIdentity(provider, subject, null), new PersonCopyIdentity(type.name(), provider, subject, null));
+                new PersonIdentity(provider, subject, null),
+                new PersonCopyIdentity(type.name(), provider, subject, null));
         var before = List.of(words.copy());
         assertThat(capture.mayRead(words)).isTrue();
         assertThat(choices.anyRefusesAi(before)).isFalse();
