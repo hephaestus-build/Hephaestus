@@ -19,8 +19,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
@@ -106,14 +104,9 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     private GitLabCommitMergeRequestLinker commitMergeRequestLinker;
 
     private GitLabPushEventHandler handler;
-    private IdentityProvider gitLabProvider;
 
     @BeforeEach
     void setUp() {
-        gitLabProvider = new IdentityProvider();
-        gitLabProvider.setId(PROVIDER_ID);
-        gitLabProvider.setType(IdentityProviderType.GITLAB);
-        gitLabProvider.setServerUrl(DEFAULT_SERVER_URL);
 
         var transactions = new PassThroughTransactionTemplate();
         var pushCommits = new GitLabPushCommits(
@@ -436,7 +429,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         String path = Objects.requireNonNull(projectInfo.pathWithNamespace());
         repository.setPathWithNamespace(path);
         repository.setNativeId(Objects.requireNonNull(projectInfo.id()));
-        repository.setServerId(Objects.requireNonNull(gitLabProvider.getId()));
+        repository.setServerId(PROVIDER_ID);
         lenient()
                 .when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, path))
                 .thenReturn(Optional.of(repository));

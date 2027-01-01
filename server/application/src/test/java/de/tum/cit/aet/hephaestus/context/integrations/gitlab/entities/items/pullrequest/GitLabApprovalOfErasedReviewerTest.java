@@ -13,8 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
@@ -41,7 +39,6 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,20 +75,15 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     private Removals removals;
 
     private GitLabMergeRequestReadiness readiness;
-    private IdentityProvider gitLab;
     private MergeRequest pr;
 
     @BeforeEach
     void setUp() {
         readiness = new GitLabMergeRequestReadiness(pullRequests, approvals, reviewers, users, events, removals);
-        gitLab = new IdentityProvider();
-        gitLab.setId(PROVIDER_ID);
-        gitLab.setType(IdentityProviderType.GITLAB);
-        gitLab.setServerUrl("https://gitlab.com");
         var repository = new Project();
         repository.setId(10L);
         repository.setNativeId(PROJECT);
-        repository.setServerId(Objects.requireNonNull(gitLab.getId()));
+        repository.setServerId(PROVIDER_ID);
         pr = new MergeRequest();
         pr.setId(20L);
         pr.setServerId(PROVIDER_ID);
@@ -295,7 +287,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         user.setId(nativeId + 1000);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
-        user.setServerId(Objects.requireNonNull(gitLab.getId()));
+        user.setServerId(PROVIDER_ID);
         return user;
     }
 

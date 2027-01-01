@@ -21,7 +21,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -119,7 +118,6 @@ class GitLabEventPreparationTest {
     private final GitLabUserService userService = mock(GitLabUserService.class);
     private final SyncTargetProvider syncTargets = mock(SyncTargetProvider.class);
     private final Workspace workspace = new Workspace();
-    private final IdentityProvider provider = new IdentityProvider();
     private GitLabEventPreparation.AdmittedRoute route;
 
     private final List<GitLabProjectResponse> reportedProjects = new ArrayList<>();
@@ -190,11 +188,7 @@ class GitLabEventPreparationTest {
                 projectAdmission,
                 routeWrites);
 
-        provider.setId(PROVIDER_ID);
-        provider.setType(IdentityProviderType.GITLAB);
-        provider.setServerUrl(ORIGIN + "/");
-        when(identityProviders.findId(IdentityProviderType.GITLAB, ORIGIN))
-                .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
+        when(identityProviders.findId(IdentityProviderType.GITLAB, ORIGIN)).thenReturn(Optional.of(PROVIDER_ID));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
         when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
@@ -872,9 +866,7 @@ class GitLabEventPreparationTest {
             assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "-other/p")))
                     .isFalse();
             Project elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
-            IdentityProvider github = new IdentityProvider();
-            github.setId(PROVIDER_ID + 1);
-            elsewhere.setServerId(Objects.requireNonNull(github.getId()));
+            elsewhere.setServerId(PROVIDER_ID + 1);
             assertThat(routeWrites.admitProject(route, elsewhere)).isFalse();
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
@@ -1021,7 +1013,7 @@ class GitLabEventPreparationTest {
         repository.setId(nativeId);
         repository.setNativeId(nativeId);
         repository.setPathWithNamespace(nameWithOwner);
-        repository.setServerId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(PROVIDER_ID);
         if (route.contains(nameWithOwner)) permittedRepositories.add(repository);
         return repository;
     }
