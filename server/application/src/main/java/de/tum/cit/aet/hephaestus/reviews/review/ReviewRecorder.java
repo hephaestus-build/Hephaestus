@@ -27,8 +27,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Records a planned review in the locked step of its request: the review, its practice assignments with the source
- * fingerprints they queue, and its memberships. Then it closes a review that withholds every
+ * Records a planned review in the locked step of its request: the review, its practice assignments and its memberships. Then it closes a review that withholds every
  * membership, or publishes {@link ReviewRequested} for any other.
  */
 @Component
@@ -43,17 +42,11 @@ class ReviewRecorder {
     private final Clock clock;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
-    private final ReviewSourceReads sourceReads;
     private final FeedbackSending sending;
     private final JsonMapper json;
 
-    UUID record(
-            ReviewRequest request,
-            ReviewWorkspace workspace,
-            ItemSnapshot pinned,
-            ReviewPlanner.Plan plan,
-            ReviewSourceReads.UnlockedRead unlocked) {
-        return record(request, workspace, pinned, plan, unlocked, null);
+    UUID record(ReviewRequest request, ReviewWorkspace workspace, ItemSnapshot pinned, ReviewPlanner.Plan plan) {
+        return record(request, workspace, pinned, plan, null);
     }
 
     UUID record(
@@ -61,7 +54,6 @@ class ReviewRecorder {
             ReviewWorkspace workspace,
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
-            ReviewSourceReads.UnlockedRead unlocked,
             @Nullable UUID savedCaseId) {
         // A review of a board is for who opens that board, and it reads the version that its requester sent.
         if (pinned.item().kind().isCapturedWork() != (request.audience() == ReviewAudience.BOARD)
@@ -70,8 +62,6 @@ class ReviewRecorder {
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
-        var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
-        var queuedSources = sourceReads.queuedSources(kinds, unlocked);
         var cause = request.cause();
         var question = request.question();
         var review = reviews.save(Review.builder()
@@ -117,7 +107,6 @@ class ReviewRecorder {
                     .practiceId(practice.id())
                     .practiceVersionId(version.id())
                     .about(about)
-                    .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build();
             entities.persist(assignment);

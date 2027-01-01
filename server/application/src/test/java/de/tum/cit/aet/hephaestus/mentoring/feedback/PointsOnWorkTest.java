@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -50,8 +49,7 @@ class PointsOnWorkTest extends BaseUnitTest {
     private final Checks stored = mock(Checks.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
     private final Removals removals = mock(Removals.class);
-    private final PointsOnWork points =
-            new PointsOnWork(findings, reviews, checks, mock(CheckFreshness.class), stored, gate, removals);
+    private final PointsOnWork points = new PointsOnWork(findings, reviews, checks, stored, gate, removals);
 
     private final UUID review = UUID.randomUUID();
     private final UUID finding = UUID.randomUUID();

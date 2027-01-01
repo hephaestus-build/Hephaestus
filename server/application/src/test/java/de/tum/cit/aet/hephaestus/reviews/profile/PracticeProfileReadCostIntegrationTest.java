@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -50,7 +52,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.sql.Timestamp;
@@ -66,9 +67,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -81,6 +80,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -88,7 +88,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The reads behind the Practice profile page cost a fixed number of statements, however many checks and how
  * much Practice page feedback the developer's work has. Every row passes custody and source checks, so the whole
- * authorization path runs with explicit provider fingerprints for the synthetic work.
+ * authorization path runs with explicit provider revisions for the synthetic work.
  */
 class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -162,15 +162,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     int seeded;
 
-    @MockitoBean
-    ScmSourceFingerprints sourceFingerprints;
+    @MockitoSpyBean
+    ProductItemQuery revisions;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        when(sourceFingerprints.supports(any())).thenReturn(true);
-        when(sourceFingerprints.fingerprints(any(), any(), any(), any()))
-                .thenReturn(Map.of(new SourceKind("scm.pull-request.diff"), "a".repeat(64)));
+        doReturn(Currentness.CURRENT).when(revisions).compareRevision(any(), any());
         scenario = data.scenario();
         works = List.of(scenario, onNewWork(), onNewWork());
         signInIdentity();
@@ -272,10 +270,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldReadEachPieceOfWorkOnceWhenThePracticesQuotedOnItReadDifferentSources() {
-        when(sourceFingerprints.fingerprints(any(), any(), any(), any())).thenAnswer(call -> {
-            Set<SourceKind> kinds = call.getArgument(1);
-            return kinds.stream().collect(Collectors.toMap(Function.identity(), kind -> "a".repeat(64)));
-        });
         var at = Instant.now().minus(1, ChronoUnit.HOURS);
         var diff = "scm.pull-request.diff";
         var core = "scm.pull-request.core";
@@ -283,13 +277,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         for (int index = 0; index < sources.size(); index++) {
             var practice = practiceReading("reads-sources-" + index, sources.get(index));
             for (var work : works)
-                withCustody(data.checkWithDeclaredSources(
+                withCustody(data.check(
                         new Scenario(scenario.workspace(), scenario.account(), practice, work.item()),
                         CheckOutcome.MET,
                         at.plusSeconds(index)));
         }
 
-        clearInvocations(sourceFingerprints);
+        clearInvocations(revisions);
         long started = System.nanoTime();
         var read = standings.getStandings(scenario.workspace().getId(), QuoteAccess.CLOSED);
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
@@ -298,7 +292,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(standing -> standing.slug().startsWith("reads-sources-"))
                 .hasSize(sources.size())
                 .allSatisfy(standing -> assertThat(standing.strengths()).hasSize(works.size()));
-        assertThat(fingerprintReads()).isEqualTo(works.size());
+        assertThat(revisionReads()).isEqualTo(works.size());
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -319,13 +313,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         });
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
 
-        clearInvocations(sourceFingerprints);
+        clearInvocations(revisions);
         long started = System.nanoTime();
         var read = overview.getOverview(context);
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         assertThat(read.latestReview()).isNotNull();
-        assertThat(fingerprintReads()).isPositive().isLessThanOrEqualTo(works.size());
+        assertThat(revisionReads()).isPositive().isLessThanOrEqualTo(works.size());
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -339,7 +333,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
 
-        clearInvocations(sourceFingerprints);
+        clearInvocations(revisions);
         long started = System.nanoTime();
         var page =
                 reviewList.list(context, new OwnReviewFilter(null, null, null, null, null, true), PageRequest.of(0, 5));
@@ -349,7 +343,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .hasSize(5)
                 .allSatisfy(review -> assertThat(review.checks())
                         .allSatisfy(check -> assertThat(check.currentness()).isEqualTo(Currentness.STALE)));
-        assertThat(fingerprintReads()).isZero();
+        assertThat(revisionReads()).isZero();
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -364,12 +358,12 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         works = IntStream.range(0, 24).mapToObj(index -> onNewWork()).toList();
         seed(works.size());
 
-        clearInvocations(sourceFingerprints);
+        clearInvocations(revisions);
         var cards = practicePageFeedback.getOwnPracticePageFeedback(
                 scenario.workspace().getId());
 
         assertThat(cards).isNotEmpty();
-        assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
+        assertThat(revisionReads()).isLessThanOrEqualTo(cards.size());
     }
 
     /** The page reads the practices of its cards at once, so 50 checks cost it no more statements than one. */
@@ -680,7 +674,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         return costs;
     }
 
-    /** How many times each standing read asks the mirror for the current fingerprints of a piece of work. */
+    /** How many times each standing read asks the mirror for the current revision of a piece of work. */
     private Map<String, Long> workReads() {
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
         Map<String, Runnable> reads = new LinkedHashMap<>();
@@ -695,16 +689,16 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         context, new OwnReviewFilter(null, null, null, null, null, false), PageRequest.of(0, 5)));
         Map<String, Long> counts = new LinkedHashMap<>();
         reads.forEach((name, read) -> {
-            clearInvocations(sourceFingerprints);
+            clearInvocations(revisions);
             read.run();
-            counts.put(name, fingerprintReads());
+            counts.put(name, revisionReads());
         });
         return counts;
     }
 
-    private long fingerprintReads() {
-        return mockingDetails(sourceFingerprints).getInvocations().stream()
-                .filter(invocation -> invocation.getMethod().getName().equals("fingerprints"))
+    private long revisionReads() {
+        return mockingDetails(revisions).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("compareRevision"))
                 .count();
     }
 

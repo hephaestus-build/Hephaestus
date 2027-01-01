@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -313,9 +313,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldReadTheReviewsOfABatchWithTheWorkspaceInTheQuery() {
         var piece = onWork(checkWithStateFilter("state", "open"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         var byIdOnly = Pattern.compile("from review \\w+ where \\w+\\.id in");
         var inWorkspace = Pattern.compile("from review \\w+ where \\w+\\.workspace_id=\\? and \\w+\\.id in");
 
@@ -366,21 +364,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void changeWork() {
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(supportedItem), any());
     }
 
-    /** Only the capture of this check differs from the work, so the other checks about the work stay current. */
     private void changeWorkSince(ReviewCheck check) {
-        assertThat(jdbc.update(
-                        "UPDATE review_practice SET capture_decision=?::jsonb"
-                                + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                        mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "b".repeat(64)))),
-                        workspace.getId(),
-                        check.getReviewId(),
-                        check.getPracticeId()))
-                .isOne();
+        doReturn(ReadVersions.State.CHANGED).when(versions).compare(any(), eq(check.getId()), anyLong(), any());
     }
 
     private void changePractice() {
@@ -433,17 +421,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var first = Objects.requireNonNull(supportedFeedback);
         var unavailable = checkWithStateFilter("state", "open");
         var second = onWork(unavailable);
-        var comments = new SourceKind("scm.pull-request.comments");
-        jdbc.update(
-                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                mapper.writeValueAsString(Map.of(
-                        "sourceFingerprints", Map.of(CORE.value(), "a".repeat(64), comments.value(), "b".repeat(64)))),
-                workspace.getId(),
-                reviewId,
-                unavailable.getPracticeId());
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), eq(Set.of(CORE, comments)), any(), isNull());
+        doReturn(ReadVersions.State.UNAVAILABLE)
+                .when(versions)
+                .compare(any(), eq(unavailable.getId()), anyLong(), any());
         when(authorization.permitsForNewDelivery(
                         eq(workspace.getId()), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenAnswer(invocation -> invocation.<Collection<ReviewCheck>>getArgument(1).stream()
@@ -465,9 +445,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldWithholdUnavailableCurrentProofWithoutClaimingTheWorkChanged() {
         var stored = checkWithStateFilter("state", "open");
         supportOnWorkFeedback(stored);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         var check = gateDecision();
         assertThat(check.allowed()).isFalse();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
@@ -484,9 +462,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var stored = checkWithStateFilter("state", "open");
         supportOnWorkFeedback(stored);
         bind(piece, stored);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "SOURCE_NOT_READY"))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
                 .isEqualTo(FeedbackStopReason.UNCORROBORATED);
 
@@ -502,9 +478,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v2"));
         changeWork();
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
-        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.CURRENT).when(productItems).compareRevision(eq(supportedItem), any());
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "closed", "v1"));
         var check = gateDecision();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.ITEM_STATE_INELIGIBLE);
@@ -544,9 +518,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldNameUnreadableWorkInsteadOfItsUnverifiableSources() {
         supportOnWorkFeedback(checkWithStateFilter("state", "open"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "ITEM_NOT_VISIBLE"))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         when(source.pin(supportedItem, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unavailable"));
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
@@ -961,9 +933,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         // The work now names its repository, so the stubs of the work without one no longer match.
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot(supportedItem, "open", "v1"));
-        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
-                .when(productItems)
-                .read(any(), any(), any(), isNull());
+        doReturn(Currentness.CURRENT).when(productItems).compareRevision(any(), any());
     }
 
     @Test

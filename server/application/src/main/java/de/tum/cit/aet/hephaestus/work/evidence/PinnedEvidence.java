@@ -20,17 +20,23 @@ public interface PinnedEvidence {
      * @param sections the texts of the pin, also those that the closure does not quote
      */
     record Verified(
-            Map<String, PinnedSources.Entry> cited, List<SourceOperations.Section> sections, List<Set<UUID>> findings) {
+            Map<String, PinnedSources.Entry> cited,
+            List<SourceOperations.Section> sections,
+            List<Set<UUID>> findings,
+            Set<UUID> receipts) {
         public Verified {
             cited = Map.copyOf(cited);
             sections = List.copyOf(sections);
             findings = List.copyOf(findings);
+            receipts = Set.copyOf(receipts);
         }
     }
 
     Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
 
     /** The caller has persisted this Finding in the same transaction. */
+    void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts);
+
     void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
 
     /** Recheck after verification, in the same transaction that saves the result. */

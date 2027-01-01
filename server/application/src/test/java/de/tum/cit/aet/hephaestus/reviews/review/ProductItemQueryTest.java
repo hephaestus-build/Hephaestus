@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,9 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -43,9 +45,9 @@ import org.springframework.transaction.interceptor.DefaultTransactionAttribute;
 import org.springframework.transaction.interceptor.NameMatchTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.json.JsonMapper;
 
 class ProductItemQueryTest extends BaseUnitTest {
+    final ItemDescriptorRegistry descriptors = mock();
     final WorkItems rows = mock(WorkItems.class);
     final ItemSource source = mock(ItemSource.class);
     final ProductItemQuery query = queryFor(source);
@@ -58,8 +60,7 @@ class ProductItemQueryTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                new JsonMapper(),
-                List.of(),
+                descriptors,
                 mock(ReviewWriters.class));
     }
 
@@ -167,35 +168,25 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCompareThePinnedRevisionWithTheWholeCurrentVersionWithoutReadingContent() {
-        var item = new ItemRef(1, 2, new ItemKind("example.file"), 3L);
-        var version = new ItemVersion("41", "first");
-        var pinned = new ItemSnapshot(
-                item,
-                version,
-                null,
-                Map.of(),
-                List.of(),
-                new ItemLabel(2, "File", "File", "file", null, null, null, null));
-        var kinds = Set.of(new SourceKind("example.pages"), new SourceKind("example.text"));
-        var queued = query.queued(pinned, kinds, null);
-        assertThat(queued.keySet()).isEqualTo(kinds);
-        verifyNoInteractions(source);
+    void aPullRequestTracksTheHeadAndLeavesDescriptionChangesToTheActualReads() {
+        var item = new ItemRef(1, 2, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), 3L);
+        var base = "a".repeat(40);
+        var head = "b".repeat(40);
+        var version = ScmVersion.pullRequest(base, head, "title", "before");
+        when(descriptors.require(item.kind())).thenReturn(new PullRequestItemDescriptor());
         when(source.supports(item)).thenReturn(true);
         when(source.currentVersion(item))
-                .thenReturn(Optional.of(version))
-                .thenReturn(Optional.of(new ItemVersion("41", "second")))
-                .thenReturn(Optional.of(new ItemVersion("42", "first")))
+                .thenReturn(Optional.of(ScmVersion.pullRequest(base, head, "title", "after")))
+                .thenReturn(Optional.of(ScmVersion.pullRequest(base, "c".repeat(40), "title", "after")))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Hidden"));
-        assertThat(query.read(item, kinds, null, null).fingerprints()).isEqualTo(queued);
-        assertThat(query.read(item, kinds, null, null).fingerprints()).isNotEqualTo(queued);
-        assertThat(query.read(item, kinds, null, null).fingerprints()).isNotEqualTo(queued);
-        assertThat(query.read(item, kinds, null, null).unreadReason()).isEqualTo("NO_CURRENT_WORK");
-        verify(source, never()).capture(any(), any());
+        assertThat(query.compareRevision(item, version)).isEqualTo(Currentness.CURRENT);
+        assertThat(query.compareRevision(item, version)).isEqualTo(Currentness.STALE);
+        assertThat(query.compareRevision(item, version)).isEqualTo(Currentness.UNVERIFIABLE);
+        verify(source, never()).pin(any(), any());
     }
 
     @Test
-    void shouldSayThatTheWorkIsGoneWhenASubmittedVersionEndsBetweenItsPinAndItsCapture() {
+    void aSubmittedBoardIsComparedWithTheSubmissionItNames() {
         var item = new ItemRef(1, 2, new ItemKind("design.board"), null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);
         var pinned = new ItemSnapshot(
@@ -206,12 +197,12 @@ class ProductItemQueryTest extends BaseUnitTest {
                 List.of(),
                 new ItemLabel(2, "Captured board", "Captured board", "board", null, null, null, null));
         when(source.supports(item)).thenReturn(true);
-        when(source.pin(item, version)).thenReturn(pinned);
-        when(source.capture(eq(pinned), any()))
+        when(source.pin(item, version))
+                .thenReturn(pinned)
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Ended"));
-
-        assertThat(query.read(item, Set.of(new SourceKind("design.work.elements")), null, version))
-                .isEqualTo(new ProductItemQuery.FingerprintRead(Map.of(), "NO_CURRENT_WORK"));
+        assertThat(query.compareRevision(item, version)).isEqualTo(Currentness.CURRENT);
+        assertThat(query.compareRevision(item, version)).isEqualTo(Currentness.STALE);
+        verify(source, never()).currentVersion(any());
     }
 
     // The source first reports support when the caller reads the stored item.

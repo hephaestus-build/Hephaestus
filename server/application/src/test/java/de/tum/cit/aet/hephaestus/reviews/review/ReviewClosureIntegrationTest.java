@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -23,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -35,7 +37,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -76,16 +77,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var review = data.activeReview(
                 scenario, Objects.requireNonNull(scenario.account().getId()), ReviewStatus.QUEUED, ordered, null);
         long workspace = review.getWorkspaceId();
-        var ref = productItems.require(workspace, review.getItemId());
-        var source = new SourceKind("scm.pull-request.core");
-        jdbc.update(
-                "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
-                "{\"sourceFingerprints\":{\"scm.pull-request.core\":\"" + "a".repeat(64) + "\"}}",
-                workspace,
-                review.getId());
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, "b".repeat(64)), null))
-                .when(productItems)
-                .read(ref, Set.of(source), null, null);
+        changedHead(review);
         var event = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
@@ -246,7 +238,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 Instant.now().minusSeconds(60),
                 null);
         long workspace = review.getWorkspaceId();
-        fingerprinted(review, "b".repeat(64));
+        changedHead(review);
 
         var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
 
@@ -285,19 +277,9 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .isEqualTo("QUEUED");
     }
 
-    /** The review's practice read one source when it was captured, and that source now reads {@code current}. */
-    private void fingerprinted(Review review, String current) {
-        long workspace = review.getWorkspaceId();
-        var ref = productItems.require(workspace, review.getItemId());
-        var source = new SourceKind("scm.pull-request.core");
-        jdbc.update(
-                "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=?",
-                "{\"sourceFingerprints\":{\"scm.pull-request.core\":\"" + "a".repeat(64) + "\"}}",
-                workspace,
-                review.getId());
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, current), null))
-                .when(productItems)
-                .read(ref, Set.of(source), null, null);
+    private void changedHead(Review review) {
+        var ref = productItems.require(review.getWorkspaceId(), review.getItemId());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(ref), any());
     }
 
     private double ended(String status, String reason) {

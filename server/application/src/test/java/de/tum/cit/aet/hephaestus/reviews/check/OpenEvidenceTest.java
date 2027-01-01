@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.check;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -46,6 +48,7 @@ class OpenEvidenceTest {
     private final ReviewCheck check = mock();
     private final CheckProofMapper proofs = mock();
     private final EvidenceAuthorization authorization = mock();
+    private final CheckFreshness freshness = mock();
     private final ProductItemQuery items = mock();
     private final EvidenceReader.Local adapter = mock();
     private final CheckComment feedback = mock();
@@ -57,7 +60,7 @@ class OpenEvidenceTest {
             proofs,
             authorization,
             items,
-            mock(),
+            freshness,
             List.of(adapter),
             json,
             feedback,
@@ -68,6 +71,7 @@ class OpenEvidenceTest {
         when(developer.currentDeveloperIdElseThrow()).thenReturn(7L);
         when(checks.find(1, id, 7)).thenReturn(Optional.of(check));
         when(check.getId()).thenReturn(id);
+        when(freshness.context(anyLong(), any(), any())).thenReturn(new CheckFreshness.Context(null, Set.of()));
         when(check.getWorkspaceId()).thenReturn(1L);
         when(check.getReviewId()).thenReturn(UUID.randomUUID());
         when(check.getAboutAccountId()).thenReturn(7L);
@@ -111,7 +115,7 @@ class OpenEvidenceTest {
                 proofs,
                 authorization,
                 items,
-                mock(),
+                freshness,
                 List.of(checked),
                 json,
                 feedback,

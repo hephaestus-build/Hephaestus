@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
@@ -337,12 +338,34 @@ class EvidenceServiceTest {
         var step = closure.putArray("coverage").addObject().put("step", "inspect");
         for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
         step.putArray("receipts").add(response.required("receipt"));
-        assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+        var verified = evidence.verified(reader, review, run, closure).orElseThrow();
+        var receipt = copies.values().stream()
+                .filter(row ->
+                        Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(verified.receipts()).containsExactly(receipt.id());
+        var check = UUID.randomUUID();
+        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+        var current = ((ObjectNode) response.required("result")).deepCopy();
+        var version = new ItemVersion("a", null);
+        when(tools.current(eq(reader), eq(check), eq(4L), eq(version), eq(operation), eq(RECORD)))
+                .thenReturn(current);
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+        if (operation.equals("open")) current.put("version", "b");
+        else
+            current.withArray("items")
+                    .addObject()
+                    .put("item", "8")
+                    .put("part", "description")
+                    .put("version", "b");
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.CHANGED);
         var query = (ObjectNode) step.at("/receipts/0/query");
         query.put("cursor", "99");
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         query.remove("cursor");
         copies.clear();
+        assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.UNAVAILABLE);
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
     }
 

@@ -7,7 +7,6 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -102,7 +101,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -840,7 +838,14 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private UUID admittedBy(String workflow, long version, ReviewAdmissionData.Pending pending, CheckOutcome outcome) {
         long workspace = scenario.workspace().getId();
         var closed = new CheckAdmission.Closed(
-                admissions.candidate(pending, outcome), null, null, workflow, version, null, CapturedTextProbe.NONE);
+                admissions.candidate(pending, outcome),
+                null,
+                null,
+                workflow,
+                version,
+                null,
+                CapturedTextProbe.NONE,
+                Set.of());
         return Objects.requireNonNull(new TransactionTemplate(transactions)
                         .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
                 .check()
@@ -1066,7 +1071,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         if (end == TrialEnd.KEPT) admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
         if (end.member != null) withholdMember(pending, end.member);
         String decided = switch (end) {
-            case VERSION_ENDED_WHILE_QUEUED -> "status='QUEUED', capture_decision=NULL";
+            case VERSION_ENDED_WHILE_QUEUED -> "status='QUEUED'";
             case CAPTURE_FAILED -> "status='FAILED', reason='PREPARATION_FAILED'";
             default -> null;
         };
@@ -1535,29 +1540,14 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 null);
     }
 
-    private void captureFingerprint(ReviewCheck check, String digest) {
-        var row = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        check.getWorkspaceId(), check.getReviewId(), check.getPracticeId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put("scm.pull-request.core", digest);
-        row.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(row);
-    }
-
     @Test
     void shouldSayWhyAResultNoLongerHoldsOnceItsWorkChangedAndANewerResultCame() {
         var input = eventInput();
         var at = input.occurredAt().truncatedTo(ChronoUnit.MICROS);
         long workspace = input.workspaceId();
         var current = data.check(scenario, CheckOutcome.NOT_MET, at.minusSeconds(30));
-        captureFingerprint(current, "a".repeat(64));
         var source = productItems.require(workspace, input.itemId());
-        doReturn(new ProductItemQuery.FingerprintRead(
-                        Map.of(new SourceKind("scm.pull-request.core"), "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(source), anySet(), any(), isNull());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
         var other = data.scenario();
         var untouched = data.check(other, CheckOutcome.MET, at.minusSeconds(30));
         assertThat(now.lapsed(workspace, List.of(current)))
@@ -1569,7 +1559,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 at.plusSeconds(1),
                 at.plusSeconds(1),
                 Objects.requireNonNull(input.itemVersion()));
-        captureFingerprint(later, "b".repeat(64));
         assertThat(now.lapsed(workspace, List.of(current, later)))
                 .isEqualTo(Map.of(current.getId(), NoLongerHolds.NEWER_CHECK));
     }
@@ -1581,7 +1570,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long workspace = input.workspaceId();
         var ended =
                 data.check(scenario, CheckOutcome.NOT_MET, input.occurredAt().minusSeconds(30));
-        captureFingerprint(ended, "a".repeat(64));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
             jdbcTemplate.update(
@@ -1591,16 +1579,11 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         });
         var source = productItems.require(workspace, input.itemId());
 
-        doReturn(new ProductItemQuery.FingerprintRead(
-                        Map.of(new SourceKind("scm.pull-request.core"), "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(source), anySet(), any(), isNull());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(source), any());
         assertThat(freshness.states(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), Currentness.STALE));
         assertThat(now.lapsed(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), NoLongerHolds.WORK_CHANGED));
 
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(source), anySet(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(source), any());
         assertThat(freshness.states(workspace, List.of(ended)))
                 .isEqualTo(Map.of(ended.getId(), Currentness.UNVERIFIABLE));
     }

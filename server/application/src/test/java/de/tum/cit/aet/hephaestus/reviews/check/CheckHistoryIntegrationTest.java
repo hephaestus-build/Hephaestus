@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
@@ -47,11 +46,9 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
@@ -62,7 +59,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
@@ -668,25 +664,14 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void readAt(ReviewCheck recorded, Instant time) {
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        assignment.setCaptureDecision(json.createObjectNode().put("decidedAt", time.toString()));
-        captureDecisions.saveAndFlush(assignment);
+        doReturn(Map.of(recorded.getId(), time)).when(reads).times(eq(recorded.getWorkspaceId()), any());
     }
 
-    @Autowired
-    ReviewPracticeRepository captureDecisions;
+    @MockitoSpyBean
+    ReadVersions reads;
 
     @Autowired
     CheckViewQuery checkViews;
-
-    @Autowired
-    ScmItemService captureSource;
-
-    @Autowired
-    JobFolderIndexBuilder captureIndex;
 
     @Autowired
     CheckPresentation presentation;
@@ -727,20 +712,10 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.practice(),
                 itemRows.findById(ref.itemId()).orElseThrow());
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        var kind = new SourceKind("scm.pull-request.core");
-        var contribution = captureSource.capture(
-                productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.5.0", 3));
-        var facts = json.createObjectNode();
-        try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
-            facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));
-        }
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        assignment.setCaptureDecision(facts);
-        captureDecisions.saveAndFlush(assignment);
+        var version = storedVersion(work);
+        doAnswer(_ -> storedVersion(work).equals(version) ? ReadVersions.State.SAME : ReadVersions.State.CHANGED)
+                .when(reads)
+                .compare(any(), eq(recorded.getId()), eq(ref.itemId()), any());
         return recorded;
     }
 
@@ -774,25 +749,13 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(problem -> assertThat(problem.getCheckId()).isEqualTo(recorded.getId()));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"missing", "invalid-kind", "invalid-hash", "scalar", "unsupported"})
-    void shouldNotRenderAResultWithoutUsableCapturedFingerprintsAsCurrent(String fault) {
+    @Test
+    void shouldNotRenderAResultWithoutItsReceiptAsCurrent() {
         var work = monitoredPullRequest();
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        switch (fault) {
-            case "invalid-kind" -> facts.putObject("sourceFingerprints").put("not a source", "a".repeat(64));
-            case "invalid-hash" -> facts.putObject("sourceFingerprints").put("scm.pull-request.core", "invalid");
-            case "scalar" -> facts.put("sourceFingerprints", "invalid");
-            case "unsupported" -> facts.putObject("sourceFingerprints").put("retired.source", "a".repeat(64));
-            default -> {}
-        }
-        assignment.setCaptureDecision(facts);
-        captureDecisions.saveAndFlush(assignment);
+        doReturn(ReadVersions.State.UNAVAILABLE)
+                .when(reads)
+                .compare(any(), eq(recorded.getId()), eq(recorded.getItemId()), any());
         assertCurrentness(recorded, Currentness.UNVERIFIABLE);
         assertOpenProblem(recorded, 0);
     }

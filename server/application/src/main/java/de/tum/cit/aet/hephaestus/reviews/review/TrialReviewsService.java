@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
+import de.tum.cit.aet.hephaestus.reviews.spi.NotReadLine;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -66,9 +67,16 @@ class TrialReviewsService implements TrialReviews {
 
     @Override
     public List<TrialPractice> practices(long workspaceId, UUID reviewId) {
+        var omitted = new HashMap<Long, String>();
+        for (var row : practices.trialCoverage(workspaceId, reviewId)) {
+            var line = NotReadLine.from(row.getClosure());
+            if (line != null) omitted.put(row.getPracticeId(), line);
+        }
         return practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
                 .map(practice -> new TrialPractice(
-                        practice.getPracticeId(), practice.getPracticeVersionId(), practice.getCaptureDecision()))
+                        practice.getPracticeId(),
+                        practice.getPracticeVersionId(),
+                        omitted.get(practice.getPracticeId())))
                 .toList();
     }
 

@@ -868,6 +868,16 @@ class ItemEvidenceTest {
                 .result();
         assertThat(first.required("version").asString()).isEqualTo("v1");
         provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
+        var count = rows.size();
+        var current = tools.current(
+                access,
+                read.cause(),
+                3,
+                new ItemVersion("document-revision", null),
+                "open",
+                input.deepCopy().put("version", "v1"));
+        assertThat(current.required("version").asString()).isEqualTo("v2");
+        assertThat(rows).hasSize(count);
         assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result())
                 .isEqualTo(first);

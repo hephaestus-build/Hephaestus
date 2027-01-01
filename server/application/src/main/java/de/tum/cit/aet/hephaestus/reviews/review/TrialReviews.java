@@ -81,22 +81,12 @@ public interface TrialReviews {
         }
     }
 
-    /** @param captureDecision the facts that the trial's capture recorded for the practice */
     @NamedInterface(name = "review", propagate = false)
     @RawCheckAccess
     record TrialPractice(
             long practiceId,
             @Nullable Long practiceVersionId,
-            @Nullable JsonNode captureDecision) {
-        public TrialPractice {
-            captureDecision = captureDecision == null ? null : captureDecision.deepCopy();
-        }
-
-        @Override
-        public @Nullable JsonNode captureDecision() {
-            return captureDecision == null ? null : captureDecision.deepCopy();
-        }
-    }
+            @Nullable String notRead) {}
 
     @NamedInterface(name = "review", propagate = false)
     @RawCheckAccess

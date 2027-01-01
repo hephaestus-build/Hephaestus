@@ -1,20 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions.State;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** A listing is evidence too. An open keeps the page boundary and the original part, never a second copy of its text. */
 record StoredReceipts(
-        PinnedSources.Access access, PinnedRead work, ArtifactIndex index, EvidenceObjects objects, Clock clock)
-        implements EvidenceCoverage.StoredAnswers {
+        PinnedSources.Access access, PinnedRead work, ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private static final String RECEIPT = "receipt";
 
     private String identity(JsonNode query, String id) {
@@ -25,7 +27,8 @@ record StoredReceipts(
         return new SharedParts(index, objects, clock, RECEIPT);
     }
 
-    private record Proof(ObjectNode result, String source, Optional<UUID> part, List<String> accounts) {}
+    private record Proof(
+            JsonNode query, ObjectNode result, String source, Optional<UUID> part, List<String> accounts) {}
 
     /** Labels help people navigate. They are neither evidence nor another stored copy of an author's title. */
     private static ObjectNode evidence(ObjectNode value) {
@@ -64,7 +67,7 @@ record StoredReceipts(
             shape.putNull("content");
             if (shape.has("image")) shape.putNull("image");
         }
-        var proof = new Proof(shape, answer.source().value(), part, accounts);
+        var proof = new Proof(query, shape, answer.source().value(), part, accounts);
         var store = receipts();
         var text = EvidenceService.JSON.writeValueAsString(proof);
         if (part.isPresent() && !restore(query, proof).result().equals(response)) return unavailable(query);
@@ -95,8 +98,7 @@ record StoredReceipts(
                 EvidenceService.JSON.createObjectNode().put("state", "gap").put("reason", "unavailable"));
     }
 
-    @Override
-    public WorkTools.Answer get(JsonNode query, String id) {
+    WorkTools.Answer get(JsonNode query, String id, Set<UUID> receipts) {
         var key = identity(query, id);
         var object = index.version(access.workspaceId(), key);
         if (object.isEmpty()) {
@@ -105,6 +107,7 @@ record StoredReceipts(
             if (!id.equals(gap.at("/receipt/id").asString())) throw EvidenceQuery.invalid();
             return new WorkTools.Answer(gap, List.of());
         }
+        receipts.add(object.orElseThrow());
         var text = receipts().open(access.workspaceId(), key, object.orElseThrow());
         var proof = EvidenceService.JSON.readValue(text, Proof.class);
         if (proof.part().isEmpty())
@@ -147,5 +150,69 @@ record StoredReceipts(
                 body.writers(),
                 new SourceKind(proof.source()),
                 proof.part());
+    }
+
+    static State compare(JsonNode recorded, JsonNode current) {
+        if (!(current instanceof ObjectNode now)
+                || !(recorded instanceof ObjectNode then)
+                || (now.hasNonNull("gap") && !now.hasNonNull("cursor"))
+                || (then.hasNonNull("gap") && !then.hasNonNull("cursor"))) return State.UNAVAILABLE;
+        var state = then.path("state").asString("");
+        if ("candidates".equals(state) && "fixed".equals(now.path("state").asString(""))) {
+            var version = now.path("version");
+            if (!version.isString()) return State.UNAVAILABLE;
+            if (then.hasNonNull("completeAt") && !version.equals(then.path("completeAt"))) return State.CHANGED;
+            return then.path("items").valueStream().allMatch(entry -> version.equals(entry.path("version")))
+                    ? State.SAME
+                    : State.UNAVAILABLE;
+        }
+        if (!state.equals(now.path("state").asString(""))) return State.UNAVAILABLE;
+        if ("opened".equals(state)) {
+            var version = now.path("version").asString("");
+            if (version.isEmpty() || !then.hasNonNull("version")) return State.UNAVAILABLE;
+            return version.equals(then.path("version").asString("")) ? State.SAME : State.CHANGED;
+        }
+        if (!"candidates".equals(state) || !now.path("items").isArray()) return State.UNAVAILABLE;
+        return evidence(then).equals(evidence(now)) ? State.SAME : State.CHANGED;
+    }
+
+    static State current(
+            PinnedSources.Access access,
+            UUID check,
+            long item,
+            ItemVersion revision,
+            WorkTools tools,
+            ArtifactIndex index,
+            EvidenceObjects objects,
+            Clock clock,
+            Set<SourceKind> sources) {
+        var workspace = access.workspaceId();
+        var store = new SharedParts(index, objects, clock, RECEIPT);
+        var state = State.SAME;
+        for (var id : index.receipts(workspace, check)) {
+            var stored = index.requestFor(workspace, id)
+                    .flatMap(key -> index.find(workspace, key))
+                    .filter(row -> row.retained() && row.id().equals(id));
+            if (stored.isEmpty()) {
+                state = State.UNAVAILABLE;
+                continue;
+            }
+            var row = stored.orElseThrow();
+            var metadata = row.metadata();
+            if (metadata == null) {
+                state = State.UNAVAILABLE;
+                continue;
+            }
+            var text = store.decrypt(workspace, EvidenceQuery.text(metadata.pin(), "identity"), row);
+            var proof = EvidenceService.JSON.readValue(text, Proof.class);
+            var args = (ObjectNode) proof.query().deepCopy();
+            var op = EvidenceQuery.text(args, "op");
+            args.remove("op");
+            var result = compare(proof.result(), tools.current(access, check, item, revision, op, args));
+            if (result == State.CHANGED) return result;
+            if (result == State.UNAVAILABLE) state = result;
+            else if (op.equals("open")) sources.add(new SourceKind(proof.source()));
+        }
+        return state;
     }
 }
