@@ -90,6 +90,8 @@ export const ReadingAgain = meta.story({
 		const table = canvas.getByRole("table", { name: "Problems" });
 		await expect(table.closest('[aria-busy="true"]')).toHaveAttribute("data-stale", "true");
 		await expect(within(table).getAllByRole("row").length).toBeGreaterThan(1);
+		// The count belongs to the earlier filters, so it waits for the new list.
+		await expect(canvas.queryByText(/^\d+ problems?\b/u)).toBeNull();
 	},
 });
 

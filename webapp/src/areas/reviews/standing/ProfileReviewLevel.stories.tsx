@@ -379,7 +379,7 @@ const withFeedback = (feedbackAfterReview: FeedbackAfterReview) => ({
 	}),
 });
 
-export const PersonalFeedbackNotWritten = meta.story({
+export const PrivateFeedbackNotWritten = meta.story({
 	args: withFeedback({ work: "FEEDBACK", personal: "NOT_WRITTEN" }),
 	play: async () => {
 		const panel = await settledReviewPanel();
@@ -390,7 +390,7 @@ export const PersonalFeedbackNotWritten = meta.story({
 	},
 });
 
-export const PersonalFeedbackReady = meta.story({
+export const PrivateFeedbackReady = meta.story({
 	args: withFeedback({ work: "NO_FEEDBACK", personal: "FEEDBACK" }),
 });
 

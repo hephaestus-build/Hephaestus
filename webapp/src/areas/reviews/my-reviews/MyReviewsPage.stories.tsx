@@ -210,7 +210,7 @@ export const RequestStatus = meta.story({
 	},
 });
 
-export const PersonalFeedbackFailed = meta.story({
+export const PrivateFeedbackFailed = meta.story({
 	args: {
 		detail: {
 			status: "ready",
