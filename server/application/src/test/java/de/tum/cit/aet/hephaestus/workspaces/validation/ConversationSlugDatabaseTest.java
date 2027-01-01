@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.Connection;
@@ -19,6 +20,7 @@ class ConversationSlugDatabaseTest {
     @Test
     void shouldRejectConversationOnBothInsertAndUpdateAfterTheFullChain() throws Exception {
         var database = PostgreSQLTestContainer.createMigratedDatabase("conversation_slug_writes");
+        NativeOrganization.seed(database);
         assertThatThrownBy(() -> execute(database, """
                 INSERT INTO workspace(id, slug, account_login, account_type, created_at, display_name, status)
                 VALUES (998002, 'conversation', 'slug-policy', 'ORG', now(), 'Slug policy', 'ACTIVE')
@@ -78,6 +80,6 @@ class ConversationSlugDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 }
