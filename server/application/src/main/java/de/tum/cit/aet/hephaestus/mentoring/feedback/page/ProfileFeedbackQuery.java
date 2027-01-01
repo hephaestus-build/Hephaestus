@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.page;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -19,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ProfileFeedbackQuery implements ProfileFeedbackFacts {
-    private final FeedbackRepository feedbackRepository;
-    private final FeedbackDecisionRepository decisions;
+    private final DeliveredFeedback delivered;
     private final PracticePageFeedbackBasis feedbackEvidence;
     private final CheckViewQuery views;
     private final FeedbackResponseRepository responses;
@@ -41,22 +36,12 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
 
     @Override
     public Facts find(long ws, long account, Instant now, OverviewWindow window) {
-        var readable = feedbackRepository.findReadablePracticePage(ws, List.of(account)).stream()
-                .filter(f -> !f.getCreatedAt().isBefore(now.minus(OverviewWindow.LOOKBACK)))
+        var recent = delivered.read(ws, account).stream()
+                .filter(card -> !card.at().isBefore(now.minus(OverviewWindow.LOOKBACK)))
                 .toList();
-        var withdrawn = readable.isEmpty()
-                ? Set.<UUID>of()
-                : decisions
-                        .findCurrentVisibilityForFeedbackIds(
-                                ws, readable.stream().map(Feedback::getId).toList())
-                        .stream()
-                        .filter(d -> d.getAction() == FeedbackDecisionAction.WITHDRAW)
-                        .map(d -> d.getFeedbackId())
-                        .collect(Collectors.toSet());
-        var recent =
-                readable.stream().filter(f -> !withdrawn.contains(f.getId())).toList();
-        var ids = recent.stream().map(Feedback::getId).toList();
-        var shown = feedbackEvidence.cardEvidence(ws, recent);
+        var ids = recent.stream().map(DeliveredFeedback.Card::id).toList();
+        var shown = recent.stream().collect(Collectors.toMap(
+                DeliveredFeedback.Card::id, card -> List.of(card.check()), (first, ignored) -> first, LinkedHashMap::new));
         var changed = feedbackEvidence.practiceChangedAt(shown);
         var viewById = new HashMap<UUID, CheckView>();
         // The changes name the evidence's work and practice; none asks whether its sources are current.
@@ -76,9 +61,9 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
                                 FeedbackResponseRepository.AddressedFeedback::getCreatedAt));
         var at = new LinkedHashMap<UUID, Instant>();
         recent.stream()
-                .filter(f -> window.contains(f.getCreatedAt()))
-                .forEach(f -> at.put(f.getReviewId(), f.getCreatedAt()));
-        var resolutions = feedbackEvidence.workResolutions(ws, recent, shown, changed, window.until());
+                .filter(f -> window.contains(f.at()))
+                .forEach(f -> at.put(f.check().reviewId(), f.at()));
+        var resolutions = feedbackEvidence.workResolutions(ws, recent, changed, window.until());
         // One closure for each feedback, also one whose changed practice has no resolution.
         var closures = new HashMap<UUID, Closure>();
         for (var id : ids) {
@@ -89,12 +74,12 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
         }
         return new Facts(
                 recent.stream()
-                        .map(f -> new RecentFeedback(f.getId(), f.getReviewId()))
+                        .map(f -> new RecentFeedback(f.id(), f.check().reviewId()))
                         .toList(),
                 at,
                 projected,
                 resolutions,
-                feedbackEvidence.workResolutions(ws, recent, shown, changed, window.since()),
+                feedbackEvidence.workResolutions(ws, recent, changed, window.since()),
                 addressed.keySet(),
                 closures);
     }

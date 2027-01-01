@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -27,6 +29,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,9 +49,19 @@ public class DeliveredFeedback {
     private final CheckFactsQuery checks;
     private final CheckVisibilityPolicy visibility;
     private final ObjectMapper json;
+    private final CommentRemovals removals;
 
-    public record Card(UUID id, CheckFacts check, ItemRefDTO item, String text, Instant at) {}
-    private record Message(String text, Instant at) {}
+    public record Card(UUID id, CheckFacts check, ItemRefDTO item, String text, Instant at,
+            Delivery delivery, SessionComments.@Nullable Comment comment) {
+        public boolean onWork() {
+            return comment != null;
+        }
+
+        public boolean removable() {
+            return comment != null && comment.removable();
+        }
+    }
+    private record Message(String text, Instant at, SessionComments.@Nullable Comment comment) {}
     private record Proof(Delivery delivery, UUID finding, @Nullable UUID check, @Nullable String version, Message message) {}
 
     /** One Finding keeps its identity if Hephaestus repeats the point in a personal answer. */
@@ -58,7 +72,13 @@ public class DeliveredFeedback {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);
-        var visible = delivered.stream().filter(d -> available(open.get(d.item()))).toList();
+        // An answer can discuss several Findings. Never show a fragment of its proof with the full text.
+        var blocked = new HashSet<String>();
+        for (var point : delivered) {
+            if (!available(open.get(point.item())) || (point.key().place() == Place.PRIVATE && point.finding() == null))
+                blocked.add(point.receipt());
+        }
+        var visible = delivered.stream().filter(d -> !blocked.contains(d.receipt())).toList();
         var messages = answers(workspace, account, visible);
         var shared = new HashMap<Long, List<SessionComments.Comment>>();
         var proofs = new ArrayList<Proof>();
@@ -70,10 +90,10 @@ public class DeliveredFeedback {
                 continue;
             }
             for (var comment : shared.computeIfAbsent(point.item(), item -> comments.delivered(workspace, item))) {
-                if (!point.receipt().equals(comment.receipt())) continue;
-                for (var ref : comment.findings())
+                if (!point.receipt().equals(comment.receipt()) || !comment.intent().covers().contains(point.key())) continue;
+                for (var ref : comment.original().findings())
                     proofs.add(new Proof(point, UUID.fromString(ref.finding()), UUID.fromString(ref.check()),
-                            ref.version(), new Message(comment.text(), comment.at())));
+                            ref.version(), new Message(comment.text(), comment.original().source().cause().at(), comment)));
             }
         }
         if (proofs.isEmpty()) return List.of();
@@ -81,27 +101,56 @@ public class DeliveredFeedback {
         if (support.isEmpty()) return List.of();
         var facts = checks.facts(workspace, support.values().stream().map(CheckFactsQuery.Support::check).distinct().toList());
         var permitted = visibility.permitsShown(workspace, facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var rows = facts.stream().filter(c -> permitted.contains(c.id()) && Objects.equals(c.about().accountId(), account))
+        var rows = facts.stream().filter(c -> permitted.contains(c.id()))
                 .collect(Collectors.toMap(CheckFacts::id, Function.identity()));
         // A withdrawal or disconnect can arrive while either the runtime or a provider answers.
         var current = new HashSet<>(plans.delivered(workspace, account));
         var references = items.items(workspace, work);
-        var cards = new HashMap<UUID, Card>();
+        var candidates = new ArrayList<Card>();
         for (var proof : proofs) {
             var point = proof.delivery();
             var link = support.get(proof.finding());
             var item = references.get(point.item());
-            if (link == null || !link.problem().equals(point.key().problem()) || !current.contains(point)
-                    || item == null || !available(item)) continue;
-            var check = rows.get(link.check());
-            if (check == null || check.itemId() != point.item()
+            var check = link == null ? null : rows.get(link.check());
+            if (link == null || !current.contains(point) || item == null || !available(item)
+                    || check == null || check.itemId() != point.item()
                     || (proof.check() != null && (!check.id().equals(proof.check())
-                    || !Objects.equals(check.revision(), proof.version())))) continue;
+                    || !Objects.equals(check.revision(), proof.version())))) {
+                blocked.add(point.receipt());
+                continue;
+            }
+            if (!link.problem().equals(point.key().problem()) || !Objects.equals(check.about().accountId(), account)) {
+                if (point.key().place() == Place.PRIVATE) blocked.add(point.receipt());
+                continue;
+            }
             var message = proof.message();
-            cards.merge(proof.finding(), new Card(proof.finding(), check, item, message.text(), message.at()),
-                    (first, next) -> next.at().isAfter(first.at()) ? next : first);
+            candidates.add(new Card(proof.finding(), check, item, message.text(), message.at(), point, message.comment()));
+        }
+        var cards = new HashMap<UUID, Card>();
+        for (var card : candidates) {
+            if (!blocked.contains(card.delivery().receipt())) cards.merge(card.id(), card,
+                    (first, next) -> first.onWork() || !next.onWork() ? first : next);
         }
         return cards.values().stream().sorted(Comparator.comparing(Card::at).reversed().thenComparing(Card::id)).toList();
+    }
+
+    /** Serialize answers and comment removal with any correction of this delivery. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspace, long account, Card card) {
+        plans.hold(workspace, card.delivery().item());
+        if (!plans.delivered(workspace, account).contains(card.delivery()))
+            throw new EntityNotFoundException("Feedback", card.id().toString());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdraw(long workspace, Card card) {
+        var comment = card.comment();
+        if (comment == null || !comment.removable())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hephaestus cannot remove this comment.");
+        var decision = "author-removal:" + UUID.randomUUID();
+        if (!removals.save(workspace, card.delivery().item(), decision, comment.intent().covers()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The comment changed. Open the page again.");
+        comments.withdraw(comment, decision);
     }
 
     private static boolean available(@Nullable ItemRefDTO item) {
@@ -124,7 +173,7 @@ public class DeliveredFeedback {
                 if (batch.contains(id) && "ANSWER".equals(row.path("kind").asString(""))
                         && "APP".equals(row.path("surface").asString("")) && !row.path("deleted").asBoolean(true)
                         && !row.path("text").asString("").isBlank())
-                    messages.put(id, new Message(row.required("text").asString(), Instant.parse(row.required("createdAt").asString())));
+                    messages.put(id, new Message(row.required("text").asString(), Instant.parse(row.required("createdAt").asString()), null));
             }
         }
         return messages;

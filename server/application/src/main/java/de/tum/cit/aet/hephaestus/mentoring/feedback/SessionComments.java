@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -94,7 +93,7 @@ class SessionComments {
                 .toList();
     }
 
-    record Comment(String receipt, String text, Instant at, Set<Finding> findings) {}
+    record Comment(String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
 
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
     List<Comment> delivered(long workspace, long item) {
@@ -111,10 +110,24 @@ class SessionComments {
                         .orElse(null);
                 if (original == null || original.findings().isEmpty()) continue;
                 actions.preview(client, original, current.seen()).ifPresent(text -> result.add(new Comment(
-                        Objects.requireNonNull(intent.receipt()), text, original.source().cause().at(), original.findings())));
+                        Objects.requireNonNull(intent.receipt()), text, original, intent,
+                        current.offers().stream().anyMatch(offer -> offer.name().equals(original.source().action())
+                                && offer.reversible()))));
             }
         }
         return result;
+    }
+
+    void withdraw(Comment comment, String decision) {
+        var source = comment.original().source();
+        var now = clock.instant();
+        var withdrawal = new IntegrationActions.Source(
+                source.owner(), new Cause(source.cause().receiver(), Optional.empty(), decision, now),
+                source.authority(), decision, source.item(), source.thread(), source.seen(),
+                source.action(), source.key(), true, source.findings());
+        actions.enqueue(withdrawal,
+                new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
+                null, null, now.plus(Duration.ofMinutes(30)));
     }
 
     private static List<Input> inputs(Offered offer) {
