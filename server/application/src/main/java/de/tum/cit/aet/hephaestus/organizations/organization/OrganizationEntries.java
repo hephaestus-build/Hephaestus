@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads the directory before an organization is bound. */
+/** Reads the organization directory and the workspaces of a bound organization. */
 @Repository
 @RequiredArgsConstructor
 public class OrganizationEntries implements StoredOrganizations {
@@ -48,6 +48,14 @@ public class OrganizationEntries implements StoredOrganizations {
                 .param(organizationId)
                 .query(CONTEXT)
                 .single();
+    }
+
+    @Override
+    public List<Long> workspaces(long organizationId) {
+        return jdbc.sql("SELECT id FROM workspace WHERE organization_id = ?")
+                .param(organizationId)
+                .query((row, index) -> row.getLong(1))
+                .list();
     }
 
     @Override

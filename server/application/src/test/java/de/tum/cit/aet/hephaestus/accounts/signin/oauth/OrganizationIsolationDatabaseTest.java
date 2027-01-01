@@ -309,11 +309,14 @@ class OrganizationIsolationDatabaseTest {
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
             var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+            var jobs = new OrganizationEntries(JdbcClient.create(jdbc));
             var checks = new SoftAssertions();
             for (var customer : List.of(a, b)) {
                 var other = customer.equals(a) ? b : a;
                 tx.executeWithoutResult(status -> {
                     bind(jdbc, "hephaestus.organization_id", customer.id());
+                    checks.assertThat(jobs.workspaces(customer.id())).containsExactly(customer.workspace());
+                    checks.assertThat(jobs.workspaces(other.id())).isEmpty();
                     bind(jdbc, "hephaestus.owner_account", customer.account());
                     bind(jdbc, "hephaestus.owner_workspace", customer.workspace());
                     checks.assertThat(jdbc.queryForList(
@@ -385,7 +388,6 @@ class OrganizationIsolationDatabaseTest {
             }
             checks.assertAll();
 
-            var jobs = new OrganizationEntries(JdbcClient.create(jdbc));
             var first = new OrganizationContext(a.id(), "one.example.test", false);
             var second = new OrganizationContext(b.id(), "two.example.test", false);
             assertThat(jobs.active()).containsExactly(first, second);

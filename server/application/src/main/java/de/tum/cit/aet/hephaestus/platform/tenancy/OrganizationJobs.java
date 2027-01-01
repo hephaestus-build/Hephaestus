@@ -84,6 +84,12 @@ public class OrganizationJobs {
         return stored.all();
     }
 
+    /** Recovery must reserve IDs even in suspended workspaces. Read them in the transaction of the bound organization. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> workspaces() {
+        return stored.workspaces(requireCurrent().id());
+    }
+
     /** Delivery cannot infer the publisher from the default host or a worker's previous task. */
     public static OrganizationContext requireCurrent() {
         return OrganizationContext.current()
