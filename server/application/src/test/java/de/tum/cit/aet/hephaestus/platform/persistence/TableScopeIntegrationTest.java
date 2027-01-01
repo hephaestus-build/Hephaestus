@@ -140,12 +140,15 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 return;
             }
             // The queue and audit rows predate private runs. Only these shared references can block deletion.
-            // The erasure of an organization removes its rows itself, so its reference may stand in the way.
+            // The erasure of an organization removes its rows itself, so its reference may stand in the way. It deletes
+            // the provider events before their servers.
             var blocking = jdbc.queryForList("""
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'
                         AND confdeltype NOT IN ('c','n') AND confrelid <> 'public.organization'::regclass
                     """, String.class, relation);
-            assertThat(blocking).as("%s shared references", table).isSubsetOf("sfk_config_audit_event_workspace_id");
+            assertThat(blocking)
+                    .as("%s shared references", table)
+                    .isSubsetOf("sfk_config_audit_event_workspace_id", "fk_provider_event_server");
             return;
         }
 
