@@ -79,10 +79,14 @@ export interface Told {
 	words: string;
 	// At most so many characters were shown. Without it, the whole message was.
 	size?: number;
+	// Who wrote it, if the tool gives no name. Only for the number of that person.
+	who?: Id;
 }
-// A line without a name is Hephaestus's own.
+// A line without `by` and `who` is Hephaestus's own.
 export interface Line {
 	by?: string;
+	// A person whose name the tool does not give. The session gives them a number. An erasure names the same id.
+	who?: Id;
 	at: string;
 	text: string;
 }
@@ -104,6 +108,18 @@ export type PlaceNews =
 			told: readonly Told[];
 	  }
 	| { state: "unavailable" };
+// What the server could compare in its time. An item in no list was not read yet.
+export interface Comparison {
+	// Deleted, or with other words now.
+	gone: readonly Told[];
+	compared: readonly Id[];
+	// Nobody can read these now, so another try says the same.
+	unread: readonly Id[];
+	// The tool of these gives no answer now.
+	away: readonly Id[];
+	// When the tool takes requests again, if it says so.
+	until?: string;
+}
 export type Delivery =
 	| { state: "confirmed"; nativeId: string }
 	| { state: "pending" | "uncertain" | "refused" | "failed"; reason: string };

@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Envelope } from "#src/contract/session.ts";
+import type { Envelope, PlaceNews } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
 import { preferencesText } from "#src/together/render.ts";
@@ -30,7 +30,7 @@ import { cx } from "./index.ts";
 import { news, offers, type Java } from "./java.ts";
 import { addressed, destination, messageOf, newsText, told } from "./place.ts";
 import { results, readWork, workTools } from "./reads.ts";
-import { RefusedError } from "./refused.ts";
+import { AwayError, RefusedError, waits } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
 
 export const questionRequests = 6;
@@ -113,6 +113,8 @@ const questionEntry = z.object({
 		turn: z.uuid(),
 		cause: source,
 		thread: z.string(),
+		// The conversation that holds the question.
+		room: z.string(),
 		action: z.string(),
 		repair: z.boolean(),
 		version: z.string(),
@@ -228,7 +230,7 @@ const confirms = (checkpoint: unknown) => running.parse(checkpoint).phase === "c
 type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string };
 type Outcome = "admitted" | "refused" | "unanswered";
 type Phase =
-	| { phase: "submit"; refused?: Refused }
+	| { phase: "submit"; refused?: Refused; tries?: number }
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
 	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
@@ -236,7 +238,7 @@ export function questions(
 	java: Java,
 	conversations: Conversations,
 	// Whether everything that the session was told still stands. Otherwise no question starts.
-	fresh: () => Promise<boolean>,
+	fresh: (turn: string, room: string) => Promise<boolean>,
 ) {
 	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
 		try {
@@ -270,7 +272,7 @@ export function questions(
 				const before = await runtime.snapshot(admissions, ctx);
 				const since = before?.rooms[key]?.read;
 				let opened: Awaited<ReturnType<typeof question>>;
-				let heard: Awaited<ReturnType<typeof hear>> | undefined;
+				let heard: PlaceNews | undefined;
 				try {
 					if (task.input.again === true) {
 						const sent = await own.call("receipt", { key: `reply:${cause.id}` }, receipt);
@@ -285,15 +287,19 @@ export function questions(
 						}
 					}
 					// A repair goes on in the transcript that holds its question.
-					if (!repair && !(await fresh())) {
+					if (!repair && !(await fresh(task.input.turn, key))) {
 						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 					}
 					opened = await conversations.questionRead(
 						task.input.turn,
+						key,
 						async () => {
 							const found = await question(own, task.input);
 							// A repair goes on in the conversation that has heard it.
-							heard = found && !repair ? await hear(own, task.input, since) : undefined;
+							heard =
+								found && !repair
+									? conversations.named(await hear(own, task.input, since))
+									: undefined;
 							return found;
 						},
 						(found) => ({
@@ -303,7 +309,13 @@ export function questions(
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
-						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+						const tries = task.state.checkpoint.tries ?? 0;
+						const until = error instanceof AwayError ? error.until : 0;
+						return runtime.sleepUntil(
+							Math.max(runtime.now() + waits(tries), until),
+							{ ...task.state.checkpoint, tries: tries + 1 },
+							ctx,
+						);
 					}
 				}
 				if (opened === undefined) {
@@ -354,6 +366,7 @@ export function questions(
 								thread,
 								version,
 								item,
+								room: key,
 								action: opened.action,
 								repair,
 								told: {
@@ -616,6 +629,7 @@ export function questions(
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return conversations.questionRead(
 					`${active.turn}:${api.callId}`,
+					active.room,
 					async () => readWork(java.on(active.item), active, op, input, api),
 					(result) => ({
 						items: shownItems(input, result),

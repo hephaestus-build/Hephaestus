@@ -125,6 +125,7 @@ class GitLabDiscussionReads {
             log.debug(
                     "Could not read the discussion: error={}",
                     failure.getClass().getSimpleName());
+            ProviderReadFailure.throwIfAway(failure);
             return Optional.empty();
         }
     }

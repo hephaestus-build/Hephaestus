@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Author;
@@ -278,6 +282,33 @@ class GitHubReadTest extends BaseUnitTest {
         var unrelated = new ItemParts.Address(
                 ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51", "discussion", Optional.of("review:11"), Optional.empty());
         assertThat(provider.open(access, unrelated)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        // The head moved since the review. Its comments are still those of the pull request, where somebody can delete
+        // one.
+        when(selection.submission(access, "51"))
+                .thenReturn(Optional.of(new GitHubSelection.Submission(
+                        2, 8, work.repository(), work.number(), "51", "44", "older", review.review())));
+        when(transport.read(GitHubRequests.MESSAGES, issue)).thenReturn(List.of());
+        assertThat(provider.discussion(access, reviewComments)).hasValueSatisfying(talk -> {
+            assertThat(talk.messages())
+                    .extracting(ItemParts.Posted::item, ItemParts.Posted::id)
+                    .containsExactlyInAnyOrder(
+                            tuple("44", "review:10"), tuple("44", "review:11"), tuple("44", "review:6"));
+            assertThat(talk.complete()).containsExactly("44");
+        });
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(other, reply));
+        assertThat(provider.discussion(access, reviewComments).orElseThrow().messages())
+                .extracting(ItemParts.Posted::id)
+                .doesNotContain("review:10");
+        // A limit of GitHub is no answer about the comments.
+        var limit = Instant.parse("2026-04-04T12:00:00Z");
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenThrow(new ProviderReply.ThrottleException(limit));
+        assertThatThrownBy(() -> provider.discussion(access, discussion))
+                .isInstanceOfSatisfying(
+                        ItemParts.AwayException.class,
+                        away -> assertThat(away.until()).isEqualTo(limit));
+        doThrow(new SecurityException()).when(transport).read(GitHubRequests.MESSAGES, PULL);
+        assertThat(provider.discussion(access, discussion)).isEmpty();
+        doReturn(List.of(own, other, reply)).when(transport).read(GitHubRequests.MESSAGES, PULL);
         when(removals.isRemoved(3, "7", null)).thenReturn(true);
         assertThat(provider.open(access, matches.getFirst())).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply));

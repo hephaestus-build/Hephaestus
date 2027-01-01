@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Messages;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
@@ -18,16 +21,21 @@ import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A session asks at the start of a turn whether the messages that it was told still stand. */
@@ -80,28 +88,117 @@ class ToldMessagesTest {
                 said("4", "stays", "The build is green."),
                 said("4", "edited", "12 of 12 checks passed."),
                 said("4", "new", "Nobody was told this."));
-        assertThat(tools.gone(1, 0, TOLD)).extracting(Told::id).containsExactly("edited", "deleted");
+        assertThat(tools.compare(1, 0, TOLD).gone()).extracting(Told::id).containsExactly("edited", "deleted");
     }
 
     /** A list that is cut shows only the changes of what it holds. */
     @Test
     void aMessageMissingInAPartialListIsNotDeleted() {
         now(Set.of(), said("4", "stays", "The build is green."), said("4", "edited", "12 of 12 checks passed."));
-        assertThat(tools.gone(1, 0, TOLD)).extracting(Told::id).containsExactly("edited");
+        assertThat(tools.compare(1, 0, TOLD).gone()).extracting(Told::id).containsExactly("edited");
+    }
+
+    /** Who may not read says the same again. A tool that gives no answer can say more later. */
+    @Test
+    void tellsWorkThatNobodyCanReadFromAToolThatGivesNoAnswer() {
+        when(reader.discussion(any())).thenReturn(Optional.empty());
+        assertThat(tools.compare(1, 0, TOLD))
+                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of("4"), Set.of(), Optional.empty()));
+        when(reader.discussion(any())).thenThrow(new AwayException(START, new IllegalStateException()));
+        assertThat(tools.compare(1, 0, TOLD))
+                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of(), Set.of("4"), Optional.of(START)));
+        // The news for a question is missing then, and the session asks again.
+        assertThat(tools.discussion(1, 4)).isEmpty();
+        when(readers.shared(1, 2L, "note", "4")).thenThrow(new SecurityException());
+        assertThat(tools.compare(1, 0, TOLD).unread()).containsExactly("4");
+        when(readers.personal(1, 7)).thenThrow(new SecurityException());
+        assertThat(tools.compare(1, 7, TOLD).unread()).containsExactly("4");
+    }
+
+    /** One message on each of fifty items. The third one was deleted. */
+    private List<Told> fifty(Answer<Optional<Messages>> tool) {
+        var all = LongStream.rangeClosed(1, 50).boxed().toList();
+        when(items.items(anyLong(), any()))
+                .thenAnswer(call -> call.<Set<Long>>getArgument(1).stream()
+                        .map(item -> stored(item, null))
+                        .toList());
+        when(readers.shared(anyLong(), anyLong(), any(), any())).thenAnswer(call -> {
+            var address = new Address("note", call.getArgument(3), "body", Optional.empty(), Optional.of("v1"));
+            return new ItemReaders.Destination(reader, address);
+        });
+        when(reader.discussion(any())).thenAnswer(tool);
+        return all.stream()
+                .map(item -> Told.of(said(Long.toString(item), "m", "The build is green."), null))
+                .toList();
+    }
+
+    private static Optional<Messages> read(String item) {
+        return Optional.of(new Messages(
+                item.equals("3") ? List.of() : List.of(said(item, "m", "The build is green.")), Set.of(item)));
     }
 
     @Test
-    void endsNothingWhileTheToolCannotSay() {
-        when(reader.discussion(any())).thenReturn(Optional.empty());
-        assertThat(tools.gone(1, 0, TOLD)).isEmpty();
-        when(readers.shared(1, 2L, "note", "4")).thenThrow(new SecurityException());
-        assertThat(tools.gone(1, 0, TOLD)).isEmpty();
+    void comparesFiftyItemsWithASlowTool() {
+        var told = fifty(call -> {
+            Thread.sleep(100);
+            return read(call.<Address>getArgument(0).item());
+        });
+        var found = tools.compare(1, 0, told, Duration.ofSeconds(4));
+        assertThat(found.compared()).hasSize(50);
+        assertThat(found.gone()).extracting(Told::item).containsExactly("3");
+    }
+
+    /** The other items stay open, so the next call can go on with them. */
+    @Test
+    void keepsWhatIsDoneWhenTheTimeEnds() {
+        var told = fifty(call -> {
+            var item = call.<Address>getArgument(0).item();
+            if (Long.parseLong(item) > 5) Thread.sleep(60_000);
+            return read(item);
+        });
+        long start = System.nanoTime();
+        var found = tools.compare(1, 0, told, Duration.ofMillis(700));
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        assertThat(found.compared()).containsExactlyInAnyOrder("1", "2", "3", "4", "5");
+        assertThat(found.gone()).extracting(Told::item).containsExactly("3");
+        assertThat(found.unread()).isEmpty();
+        assertThat(found.away()).isEmpty();
+    }
+
+    @Test
+    void asksAToolNoMoreAfterItNamedALimit() {
+        var asked = new AtomicInteger();
+        var told = fifty(_ -> {
+            asked.incrementAndGet();
+            throw new AwayException(START, new IllegalStateException());
+        });
+        var found = tools.compare(1, 0, told);
+        assertThat(found.away()).hasSize(50);
+        assertThat(found.until()).contains(START);
+        // Those that started at the same time did not know it yet.
+        assertThat(asked.get()).isLessThanOrEqualTo(8);
+    }
+
+    /** All threads of a channel come with one read. */
+    @Test
+    void readsAChannelOnceForAllItsThreads() {
+        var asked = new AtomicInteger();
+        var everything = LongStream.rangeClosed(1, 50).mapToObj(Long::toString).collect(Collectors.toSet());
+        var told = fifty(_ -> {
+            asked.incrementAndGet();
+            return Optional.of(new Messages(List.of(), everything));
+        });
+        assertThat(tools.compare(1, 0, told).gone()).hasSize(50);
+        assertThat(asked.get()).isLessThanOrEqualTo(8);
     }
 
     @Test
     void everythingOnRemovedWorkIsGone() {
         when(items.items(anyLong(), any())).thenReturn(List.of(stored(4, START)));
-        assertThat(tools.gone(1, 0, TOLD)).isEqualTo(TOLD);
+        var found = tools.compare(1, 0, TOLD);
+        assertThat(found.gone()).isEqualTo(TOLD);
+        assertThat(found.compared()).containsExactly("4");
+        verifyNoInteractions(reader);
     }
 
     /** A person can have read work on a connection that is not the first one. */
@@ -112,7 +209,7 @@ class ToldMessagesTest {
         when(readers.personal(1, 7)).thenReturn(other);
         when(readers.linked(other)).thenReturn(List.of(reader));
         now(Set.of("4"), said("4", "stays", "The build is green."), said("4", "edited", "3 of 12 checks passed."));
-        assertThat(tools.gone(1, 7, TOLD)).extracting(Told::id).containsExactly("deleted");
+        assertThat(tools.compare(1, 7, TOLD).gone()).extracting(Told::id).containsExactly("deleted");
     }
 
     /** The places of an opened part carry the field too. Only the messages that it shows count as told. */
@@ -150,12 +247,20 @@ class ToldMessagesTest {
                     .isEqualTo(Told.of(said("4", "c1", "Hello."), null).words());
         });
 
-        // Nobody can name the messages now. So the next comparison ends this copy.
-        when(reader.discussion(any())).thenReturn(Optional.empty());
+        // A comment of a submitted review is a message of its pull request.
+        now(Set.of("3"), said("3", "c1", "Hello."));
         answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
-        now(Set.of("4"), said("4", "c1", "Hello."));
+        assertThat(answer.path("told").path(0).path("item").asString()).isEqualTo("3");
+
+        // Nobody can name the messages now. So the next comparison ends this copy.
+        when(reader.discussion(any())).thenThrow(new AwayException(null, new IllegalStateException()));
+        answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
+        doReturn(Optional.of(new Messages(List.of(said("4", "c1", "Hello.")), Set.of("4"))))
+                .when(reader)
+                .discussion(any());
         var unknown = answer.path("told").path(0);
-        assertThat(tools.gone(1, 7, List.of(new Told("4", unknown.path("id").asString(), "", null))))
+        assertThat(tools.compare(1, 7, List.of(new Told("4", unknown.path("id").asString(), "", null)))
+                        .gone())
                 .hasSize(1);
     }
 }

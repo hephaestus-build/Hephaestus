@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Java as Wire } from "#src/contract/boundary.ts";
-import type { PlaceNews, Subject, Told } from "#src/contract/session.ts";
+import type { Comparison, PlaceNews, Subject, Told } from "#src/contract/session.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
@@ -8,14 +8,26 @@ import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.
 
 import { RefusedError } from "./refused.ts";
 
-const line = z.strictObject({ by: z.string().optional(), at: z.string(), text: z.string() });
+const line = z.strictObject({
+	by: z.string().optional(),
+	who: id.optional(),
+	at: z.string(),
+	text: z.string(),
+});
 const told = z.strictObject({
 	item: id,
 	id,
 	words: z.string(),
 	size: z.int().positive().optional(),
+	who: id.optional(),
 }) satisfies z.ZodType<Told>;
-export const comparison = z.strictObject({ gone: z.array(told) });
+export const comparison = z.strictObject({
+	gone: z.array(told),
+	compared: z.array(id),
+	unread: z.array(id),
+	away: z.array(id),
+	until: z.iso.datetime().optional(),
+}) satisfies z.ZodType<Comparison>;
 export const news = z.discriminatedUnion("state", [
 	z.strictObject({
 		state: z.literal("read"),

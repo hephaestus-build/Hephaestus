@@ -130,8 +130,8 @@ class SessionCalls {
         };
     }
 
-    /** The messages that a session was told, and that were deleted or have other words now. */
-    JsonNode gone(long workspace, long account, JsonNode body) {
+    /** Which of the messages that a session was told were deleted or have other words now. */
+    JsonNode compare(long workspace, long account, JsonNode body) {
         var told = list(body.path("told")).stream()
                 .map(one -> new Told(
                         text(one, "item"),
@@ -142,15 +142,21 @@ class SessionCalls {
         if (told.stream()
                 .anyMatch(one -> !one.item().matches("[1-9][0-9]{0,17}") || (one.size() != null && one.size() < 1)))
             throw new IllegalArgumentException("invalid");
+        var found = tools.compare(workspace, account, told);
         var answer = JsonNodeFactory.instance.objectNode();
         var gone = answer.putArray("gone");
-        tools.gone(workspace, account, told).forEach(one -> told(gone.addObject(), one));
+        found.gone().forEach(one -> told(gone.addObject(), one));
+        found.compared().forEach(answer.putArray("compared")::add);
+        found.unread().forEach(answer.putArray("unread")::add);
+        found.away().forEach(answer.putArray("away")::add);
+        found.until().ifPresent(until -> answer.put("until", until.toString()));
         return answer;
     }
 
-    static void told(ObjectNode into, Told one) {
+    static ObjectNode told(ObjectNode into, Told one) {
         into.put("item", one.item()).put("id", one.id()).put("words", one.words());
         if (one.size() != null) into.put("size", one.size());
+        return into;
     }
 
     void endTrace(long workspace, String session, JsonNode body) {

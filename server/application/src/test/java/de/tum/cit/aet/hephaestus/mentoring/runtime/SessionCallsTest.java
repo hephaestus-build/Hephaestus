@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -81,6 +82,7 @@ class SessionCallsTest {
             mock(OnWork.class),
             mock(),
             mock(),
+            mock(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     @Test
@@ -107,13 +109,20 @@ class SessionCallsTest {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         var start = new Told("5", "m1", "digest", 240);
         var whole = new Told("6", "m2", "other", null);
-        when(tools.gone(11, 0, List.of(start, whole))).thenReturn(List.of(start));
+        when(tools.compare(11, 0, List.of(start, whole)))
+                .thenReturn(new WorkTools.Comparison(
+                        List.of(start),
+                        Set.of("5"),
+                        Set.of("7"),
+                        Set.of("6"),
+                        Optional.of(Instant.parse("2026-04-04T12:00:00Z"))));
         var channel = new Binding(11, "session:shared:11/3/T1/C1", 0, 1, "OPERATIONAL");
         var body = json.readTree("""
                 {"told":[{"item":"5","id":"m1","words":"digest","size":240},{"item":"6","id":"m2","words":"other"}]}
                 """);
         assertThat(work.invoke(channel, "told", body)).isEqualTo(json.readTree("""
-                {"gone":[{"item":"5","id":"m1","words":"digest","size":240}]}
+                {"gone":[{"item":"5","id":"m1","words":"digest","size":240}],
+                 "compared":["5"],"unread":["7"],"away":["6"],"until":"2026-04-04T12:00:00Z"}
                 """));
         assertThatThrownBy(() -> work.invoke(
                         channel, "told", json.readTree("{\"told\":[{\"item\":\"x\",\"id\":\"m\",\"words\":\"\"}]}")))

@@ -115,6 +115,10 @@ export function shownItems(input: object, result: Awaited<ReturnType<typeof read
 	}
 	if (result.state === "opened") {
 		items.add(itemId(result.item));
+		// A comment of a submitted review belongs to its pull request.
+		for (const { item } of result.told ?? []) {
+			items.add(item);
+		}
 	}
 	if (result.state === "candidates") {
 		for (const row of result.items) {
@@ -484,7 +488,7 @@ export function shared(desk: Desk) {
 			conversations.timeline.used(turn, "FILES", result.state === "opened");
 			desk.showed.set(api.callId, shownItems(input, result));
 			if (result.state === "opened") {
-				storage.transactionSync(() => conversations.tell(result.told ?? []));
+				storage.transactionSync(() => conversations.tell(result.told ?? [], turn.room));
 			}
 			return result;
 		}),

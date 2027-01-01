@@ -304,7 +304,10 @@ record FigmaRead(
         try {
             return Optional.of(
                     FigmaFileComments.read(client(access), file.key()).messages(file.item()));
-        } catch (Failure | ProviderReply.ThrottleException unavailable) {
+        } catch (ProviderReply.ThrottleException limited) {
+            throw new ItemParts.AwayException(limited.until(), limited);
+        } catch (Failure failed) {
+            if (failed.reason() == FigmaApi.Reason.UNAVAILABLE) throw new ItemParts.AwayException(null, failed);
             return Optional.empty();
         }
     }

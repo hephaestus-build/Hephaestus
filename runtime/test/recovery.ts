@@ -63,6 +63,7 @@ const attempts = z.array(z.object({ details: z.string(), key: z.string() })).def
 const state = z.object({
 	question: attempts,
 	news: attempts,
+	told: attempts,
 	stopping: attempts,
 	checking: attempts,
 	stopConfirm: attempts,
@@ -526,6 +527,10 @@ const edit = async (id: string) => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${id}`);
 	assert.ok(response.ok);
 };
+const tool = async (mode: "slow" | "away" | "works") => {
+	const response = await fetch(`http://127.0.0.1:${host.port}/tool?mode=${mode}`);
+	assert.ok(response.ok);
+};
 const ask = async (messageVersion: string) => {
 	const asked = crypto.randomUUID();
 	const sent = JSON.stringify({
@@ -592,6 +597,40 @@ const afterNext = await answerTo("beside");
 assert.equal(afterNext.question.length, afterBot.question.length + 1);
 assert.ok(fromStart(afterNext));
 assert.equal(fromStart(await answerTo("beside")), false, "nothing changed since");
+
+// The tool is too slow for all the work that the session was told about. The person still gets an answer, and the
+// words that nobody could compare in time are gone.
+await tool("slow");
+const many = await answerTo("beside");
+await tool("works");
+const slowly = await answerTo("beside");
+assert.equal(slowly.told.length, many.told.length + 2, "a turn asks two times at most");
+assert.ok(fromStart(slowly), "the words that were not compared in time are gone");
+assert.equal(fromStart(await answerTo("beside")), false);
+
+// The tool gives no answer. The question waits, no old word is used, and nothing asks the tool before its time.
+await tool("away");
+const beforeAway = state.parse(await request());
+const waits = await ask("beside");
+await wait("told", beforeAway.told.length + 1);
+await restart();
+await delay(1500);
+const during = state.parse(await request());
+assert.equal(during.told.length, beforeAway.told.length + 1, "the tool named a later time");
+assert.equal(during.question.length, beforeAway.question.length);
+assert.equal(during.reply.length, beforeAway.reply.length);
+await wait("told", beforeAway.told.length + 2);
+await tool("works");
+const back = await wait("done", beforeAway.done.length + 1);
+assert.equal(back.done.at(-1)?.key, waits);
+assert.equal(back.reply.length, beforeAway.reply.length + 1);
+assert.equal(back.told.length, beforeAway.told.length + 3);
+assert.equal(fromStart(back), false, "nothing was lost");
+
+// Two people have no name. Each kept their number over every turn and every stop of the process.
+await answerTo("v1");
+assert.equal(await held("Person 1"), true);
+assert.equal(await held("Person 3"), false);
 
 await restart();
 await removeCopies("42");

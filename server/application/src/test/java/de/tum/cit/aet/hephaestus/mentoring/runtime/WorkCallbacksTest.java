@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
@@ -34,7 +35,9 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -64,6 +67,7 @@ class WorkCallbacksTest {
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final OnWork work = mock(OnWork.class);
     private final ObservedItems items = mock(ObservedItems.class);
+    private final PlacePeople people = mock(PlacePeople.class);
     private final WorkCallbacks callbacks = new WorkCallbacks(
             members,
             workspaces,
@@ -76,6 +80,7 @@ class WorkCallbacksTest {
             work,
             mock(),
             items,
+            people,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private final BooleanSupplier stands = mock(BooleanSupplier.class);
@@ -124,8 +129,10 @@ class WorkCallbacksTest {
         when(items.place(11, 42)).thenReturn("11/3/T1/C1");
         when(items.place(11, 43)).thenReturn("11/3/T1/C2");
         var at = Instant.parse("2026-04-04T12:00:00Z");
-        var root = new PlaceNews.Line("Mia", at, "The release is today.");
-        var last = new PlaceNews.Line(null, at, "It is out.");
+        var nameless = new PersonIdentity(3, "lee", null);
+        var root = new PlaceNews.Line("Mia", null, at, "The release is today.");
+        var last = new PlaceNews.Line(null, nameless, at, "It is out.");
+        when(people.subjects(11, "shared:11/3/T1/C1", Set.of(nameless))).thenReturn(Map.of(nameless, "tool:9"));
         when(work.news(11, 42, "t", "m", Optional.of("before")))
                 .thenReturn(Optional.of(new PlaceNews(
                         List.of(),
@@ -135,7 +142,9 @@ class WorkCallbacksTest {
                         new LinkedHashSet<>(List.of("42", "44")),
                         false,
                         true,
-                        List.of(new Told("44", "m2", "digest", 240), new Told("42", "m1", "other", null)))));
+                        List.of(
+                                new PlaceNews.Heard(new Told("44", "m2", "digest", 240), nameless),
+                                new PlaceNews.Heard(new Told("42", "m1", "other", null), null)))));
         Function<String, JsonNode> ask = item -> callbacks.invoke(channel, "news", json.readTree("""
                 {%s"thread":"t","message":"m","since":"before"}
                 """.formatted(item)));
@@ -145,8 +154,8 @@ class WorkCallbacksTest {
                  "top":[{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."}],
                  "others":[{"thread":"t2","item":"44","messages":1,
                             "first":{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."},
-                            "last":{"at":"2026-04-04T12:00:00Z","text":"It is out."}}],
-                 "told":[{"item":"44","id":"m2","words":"digest","size":240},{"item":"42","id":"m1","words":"other"}]}
+                            "last":{"who":"tool:9","at":"2026-04-04T12:00:00Z","text":"It is out."}}],
+                 "told":[{"item":"44","id":"m2","words":"digest","size":240,"who":"tool:9"},{"item":"42","id":"m1","words":"other"}]}
                 """));
         assertThatThrownBy(() -> ask.apply("\"item\":\"43\",")).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> ask.apply("")).isInstanceOf(IllegalArgumentException.class);

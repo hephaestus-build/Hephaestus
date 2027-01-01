@@ -807,30 +807,33 @@ await test("a corrected answer can depend on a later message in the same direct 
 await test("what was told ends when it is not so any more", () => {
 	const conversations = new Conversations(store(), "shared:42", standing);
 	const words = (id: string, text: string) => ({ item: "42", id, words: text });
-	conversations.tell([words("a", "old"), words("b", "same")]);
-	conversations.tell([words("a", "new")]);
+	const left = (turn: string) => conversations.uncompared(turn, "main", false);
+	conversations.tell([words("a", "old"), words("b", "same")], "main");
+	conversations.tell([words("a", "new")], "main");
 	assert.deepEqual(
-		conversations.told(),
-		[words("a", "old"), words("b", "same")],
+		left("first"),
+		[{ item: "42", here: true, told: [words("a", "old"), words("b", "same")] }],
 		"a transcript holds the first words also after it heard the new ones",
 	);
-	conversations.compared([]);
+	conversations.compared("first", { gone: [], compared: ["42"] });
 	assert.equal(conversations.stale, undefined);
-	conversations.compared([words("a", "old")]);
+	assert.deepEqual(left("first"), [], "another try of the turn does not ask the tool again");
+	assert.equal(left("second").length, 1, "the next turn does");
+	conversations.compared("second", { gone: [words("a", "old")], compared: ["42"] });
 	assert.deepEqual(conversations.stale, [{ item: "42", id: "a" }]);
 	conversations.renew();
 	assert.equal(conversations.stale, undefined);
-	assert.deepEqual(conversations.told(), [], "no transcript and no note holds words any more");
+	assert.deepEqual(left("third"), [], "no transcript and no note holds words any more");
 });
 await test("a turn compares a limited number of items, and the oldest make room", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T00:00:00Z") });
 	try {
 		const conversations = new Conversations(store(), "shared:42", standing);
 		for (let i = 0; i <= toldItems; i += 1) {
-			conversations.tell([{ item: `item${String(i)}`, id: "a", words: "x" }]);
+			conversations.tell([{ item: `item${String(i)}`, id: "a", words: "x" }], "main");
 			mock.timers.tick(1000);
 		}
-		conversations.compared([]);
+		conversations.compared("turn", { gone: [], compared: [] });
 		assert.deepEqual(conversations.stale, [{ item: "item0", id: "a" }]);
 	} finally {
 		mock.timers.reset();
@@ -858,15 +861,106 @@ await test("a deletion takes the notes that were written after the message was t
 		};
 		const notes = () => conversations.memory.current().map(({ id }) => id);
 		note("before");
-		conversations.tell([{ item: "42", id: "a", words: "x" }]);
+		conversations.tell([{ item: "42", id: "a", words: "x" }], "main");
 		mock.timers.tick(1000);
 		note("after");
 		conversations.deleted("42", "never told");
 		assert.deepEqual(notes().toSorted(), ["after", "before"]);
 		conversations.deleted("42", "a");
 		assert.deepEqual(notes(), ["before"]);
-		assert.deepEqual(conversations.told(), []);
+		assert.deepEqual(conversations.uncompared("turn", "main", true), []);
 	} finally {
 		mock.timers.reset();
 	}
+});
+await test("a turn compares its own conversation first, and work of a note that it shows", () => {
+	const conversations = new Conversations(store(), "shared:42", standing);
+	const note = (id: string, item: string) => {
+		const at = new Date().toISOString();
+		return conversations.memory.write(
+			{
+				id,
+				text: id,
+				sources: [],
+				about: [],
+				readers: standing.readers,
+				by: "session",
+				copied: { from: at, to: at, items: [item] },
+			},
+			null,
+		);
+	};
+	const words = (item: string) => ({ item, id: "a", words: "x" });
+	conversations.tell([words("1"), words("2")], "elsewhere");
+	conversations.tell([words("3")], "main");
+	const kept = note("kept", "1");
+	const other = note("other", "7");
+	const items = (notes: boolean) =>
+		conversations.uncompared("turn", "main", notes).map(({ item, here }) => [item, here]);
+	assert.deepEqual(items(false), [["3", true]]);
+	assert.deepEqual(items(true), [
+		["3", true],
+		["1", false],
+	]);
+
+	// Nobody could read the work of the note in time. The note stays, and this turn does not show it.
+	conversations.compared("turn", { gone: [], compared: ["3"] });
+	conversations.unsure(conversations.uncompared("turn", "main", true), true);
+	assert.equal(conversations.stale, undefined);
+	assert.deepEqual(
+		[kept, other].map((one) => conversations.sure(one)),
+		[false, true],
+	);
+
+	// Nobody could read the work of the conversation in time. Its words go, and no note ends.
+	conversations.unsure(conversations.uncompared("next", "main", true), true);
+	assert.deepEqual(conversations.stale, []);
+	conversations.renew();
+	assert.deepEqual(items(false), []);
+	assert.deepEqual(
+		conversations.memory.current().map(({ id }) => id),
+		["kept", "other"],
+	);
+	conversations.unsure([], true);
+	assert.equal(conversations.sure(kept), true);
+});
+await test("a person without a name keeps one number, and nobody else gets it", () => {
+	const kv = store();
+	let conversations = new Conversations(kv, "shared:42", standing);
+	const at = "2027-01-01T00:00:00Z";
+	const told = (who: string) => ({ item: "42", id: `of ${who}`, words: "x", who });
+	const names = (...people: string[]) => {
+		const news = conversations.named({
+			state: "read",
+			read: "",
+			more: false,
+			fromTop: false,
+			items: ["42"],
+			here: people.map((who) => ({ who, at, text: "x" })),
+			top: [{ at, text: "mine" }],
+			others: [],
+			told: people.map(told),
+		});
+		assert.ok(news.state === "read");
+		assert.deepEqual(news.top, [{ at, text: "mine" }], "a line without a person is its own");
+		return news.here.map(({ by }) => by);
+	};
+	assert.deepEqual(names("writer:ana", "7"), ["Person 1", "Person 2"]);
+	assert.deepEqual(names("7"), ["Person 2"], "Ana's comment is gone");
+	// The process starts again.
+	conversations = new Conversations(kv, "shared:42", standing);
+	assert.deepEqual(names("8", "7", "writer:ana"), ["Person 3", "Person 2", "Person 1"]);
+
+	conversations.forget("7");
+	assert.deepEqual(
+		names("9", "7"),
+		["Person 4", "Person 5"],
+		"an erased number is never used again",
+	);
+
+	// No account names Ana. Their number goes with the last message that was told.
+	conversations.tell([told("writer:ana")], "main");
+	conversations.compared("turn", { gone: [told("writer:ana")], compared: ["42"] });
+	conversations.renew();
+	assert.deepEqual(names("writer:ana"), ["Person 6"]);
 });

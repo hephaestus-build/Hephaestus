@@ -48,16 +48,18 @@ class PlaceNewsTest {
         var news = PlaceNews.of(channel, "bot", "m1", false, "m5", Optional.empty());
         assertThat(texts(news.here())).containsExactly("The release is today.", "Who does it?");
         assertThat(news.top())
-                .containsExactly(new PlaceNews.Line("Person 1", START.plusSeconds(180), "The build is red."));
+                .containsExactly(new PlaceNews.Line(
+                        null, new PersonIdentity(3, "lee", "T1"), START.plusSeconds(180), "The build is red."));
         assertThat(news.others()).singleElement().satisfies(other -> {
             assertThat(other.thread()).isEqualTo("m3");
             assertThat(other.messages()).isEqualTo(1);
             assertThat(other.first().text()).isEqualTo("The build is red.");
-            // Without a name it is Hephaestus's own message.
-            assertThat(other.last()).isEqualTo(new PlaceNews.Line(null, START.plusSeconds(240), "A test fails."));
+            // Hephaestus itself has neither a name nor an identity here.
+            assertThat(other.last()).isEqualTo(new PlaceNews.Line(null, null, START.plusSeconds(240), "A test fails."));
         });
         assertThat(news.items()).containsExactlyInAnyOrder("item-m1", "item-m3");
         assertThat(news.fromTop()).isFalse();
+        assertThat(news.nameless()).containsExactly(new PersonIdentity(3, "lee", "T1"));
     }
 
     @Test
@@ -71,7 +73,7 @@ class PlaceNewsTest {
                 .isEmpty();
         assertThat(PlaceNews.of(later, "bot", "m1", false, "m9", Optional.empty())
                         .here())
-                .contains(new PlaceNews.Line(null, START.plusSeconds(420), "It is red."));
+                .contains(new PlaceNews.Line(null, null, START.plusSeconds(420), "It is red."));
         later.add(said(8, "m8", "mia", "@Hephaestus and now?"));
         later.add(said(9, "m1", "jonas", "@Hephaestus and now?"));
         var next = PlaceNews.of(later, "bot", "m1", false, "m9", Optional.of(first.read()));
@@ -93,11 +95,14 @@ class PlaceNewsTest {
     @Test
     void namesEveryMessageThatALineShows() {
         var news = PlaceNews.of(channel, "bot", "m1", false, "m5", Optional.empty());
-        assertThat(news.told()).extracting(Told::id).containsExactlyInAnyOrder("m1", "m2", "m3", "m3", "m4");
+        assertThat(news.told())
+                .extracting(heard -> heard.message().id())
+                .containsExactlyInAnyOrder("m1", "m2", "m3", "m3", "m4");
         var long1 = said(1, "m1", "mia", "a".repeat(300));
         var line = PlaceNews.of(List.of(long1, said(2, "m2", "mia", "?")), "bot", "m2", false, "m2", Optional.empty())
                 .told()
-                .getFirst();
+                .getFirst()
+                .message();
         assertThat(line.stands(long1)).isTrue();
         assertThat(line.stands(said(1, "m1", "mia", "a".repeat(299)))).isFalse();
         var start = Told.of(long1, 240);

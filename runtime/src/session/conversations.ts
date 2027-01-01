@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Java, TurnEnd, Unfinished } from "#src/contract/boundary.ts";
 import type { Cause } from "#src/contract/review.ts";
 import type {
+	Comparison,
 	Conversation,
 	Copied,
 	Delivery,
@@ -9,6 +10,9 @@ import type {
 	History,
 	HistoryPage,
 	Input,
+	Line,
+	Note,
+	PlaceNews,
 	Said,
 	Surface,
 	Told,
@@ -29,6 +33,16 @@ type Gone = Pick<Told, "item" | "id">;
 interface Known {
 	at: string;
 	messages: readonly (Told & { at: string })[];
+	// The conversations whose transcripts can hold these words.
+	rooms: readonly string[];
+	// The turn that compared them last. Another try of it does not ask the tool again.
+	compared?: { turn: string; at: number };
+}
+interface Uncompared {
+	item: string;
+	// The transcript of this conversation holds the words. Otherwise only a note rests on them.
+	here: boolean;
+	told: readonly Told[];
 }
 // A call to Java that changes something. While the turn is open it keeps what was asked and
 // what came back, so a transcript that is built again continues the turn and repeats nothing.
@@ -113,6 +127,8 @@ export const failures = 4;
 const pause = 300_000;
 // A turn compares what was told about so many items. The one that was told longest ago makes room.
 export const toldItems = 50;
+// What one try has compared holds for the next one, in milliseconds.
+const comparedFor = 60_000;
 const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 // The model answered and called no tool that ends a turn. Another turn would do the same again.
 export const undecided = "The turn ended without a decision.";
@@ -484,6 +500,7 @@ export class Conversations {
 	// Until the read returns, the set of items that can appear in the transcript is unknown.
 	async questionRead<T>(
 		call: string,
+		room: string,
 		fetch: () => Promise<T>,
 		shows: (result: T) => { items: readonly string[]; told?: readonly Told[] },
 	) {
@@ -496,7 +513,7 @@ export class Conversations {
 				throw new Error("Source removed");
 			}
 			const { items: shown, told = [] } = shows(result);
-			this.tell(told);
+			this.tell(told, room);
 			if (shown.length > 0) {
 				const name = "pi:copied:question";
 				this.kv.put(
@@ -1005,6 +1022,7 @@ export class Conversations {
 	// Ends what this session holds about a person or a tool account. Returns what it ended.
 	forget(subject: string) {
 		this.kv.put(`gone:${subject}`, true);
+		this.kv.delete(`nameless:${subject}`);
 		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
 		const notes = this.memory.forget(subject) + this.remove(named, true);
 		const cause = this.kv.get<Cause>("wakeCause");
@@ -1045,33 +1063,70 @@ export class Conversations {
 	}
 	// Something shows these messages to a transcript now. The words that were told first stay: a transcript
 	// holds them also after it heard the new ones.
-	tell(told: readonly Told[]) {
+	tell(told: readonly Told[], room: string) {
 		const at = new Date().toISOString();
 		for (const [item, messages] of Map.groupBy(told, (one) => one.item)) {
 			const name = `told:${item}`;
-			const known = this.kv.get<Known>(name)?.messages ?? [];
+			const known = this.kv.get<Known>(name);
+			const before = known?.messages ?? [];
 			const added = messages.filter(
-				({ id, size }) => !known.some((one) => one.id === id && one.size === size),
+				({ id, size }) => !before.some((one) => one.id === id && one.size === size),
 			);
-			this.kv.put(name, { at, messages: [...known, ...added.map((one) => ({ ...one, at }))] });
+			this.kv.put(name, {
+				...known,
+				at,
+				messages: [...before, ...added.map((one) => ({ ...one, at }))],
+				rooms: [...new Set([...(known?.rooms ?? []), room])],
+			} satisfies Known);
 		}
 	}
-	// What a turn compares with the tools before it starts.
-	told() {
-		return this.rows<Known>("told:").flatMap(({ messages }) =>
-			messages.map(({ item, id, words, size }) => ({
-				item,
-				id,
-				words,
-				...(size === undefined ? {} : { size }),
-			})),
-		);
+	// The items that a note rests on. Undefined: all of them.
+	private get noted() {
+		const copied = this.memory.current().flatMap((note) => (note.copied ? [note.copied] : []));
+		return copied.some(({ items }) => items === undefined)
+			? undefined
+			: new Set(copied.flatMap(({ items }) => items ?? []));
+	}
+	// What this turn uses and has not compared with the tools. Its own conversation comes first.
+	uncompared(turn: string, room: string, notes: boolean): Uncompared[] {
+		const { noted } = this;
+		return [...this.kv.list<Known>({ prefix: "told:" })]
+			.flatMap(([name, { messages, rooms, compared }]) => {
+				const item = name.slice(5);
+				const here = rooms.includes(room);
+				const used = here || (notes && (noted === undefined || noted.has(item)));
+				const done = compared?.turn === turn && Date.now() - compared.at < comparedFor;
+				return used && !done && messages.length > 0
+					? [
+							{
+								item,
+								here,
+								told: messages.map(({ id, words, size }) => ({
+									item,
+									id,
+									words,
+									...(size === undefined ? {} : { size }),
+								})),
+							},
+						]
+					: [];
+			})
+			.toSorted((one, other) => Number(other.here) - Number(one.here));
 	}
 	// What was told and is not so any more. No turn starts until it is gone from every transcript.
 	get stale() {
 		return this.kv.get<Gone[]>("stale");
 	}
-	compared(gone: readonly Gone[]) {
+	compared(turn: string, { gone, compared }: Pick<Comparison, "gone" | "compared">) {
+		for (const item of compared) {
+			const known = this.kv.get<Known>(`told:${item}`);
+			if (known) {
+				this.kv.put(`told:${item}`, {
+					...known,
+					compared: { turn, at: Date.now() },
+				} satisfies Known);
+			}
+		}
 		const oldest = [...this.kv.list<Known>({ prefix: "told:" })]
 			.toSorted(([, one], [, other]) => Date.parse(other.at) - Date.parse(one.at))
 			.slice(toldItems)
@@ -1080,6 +1135,72 @@ export class Conversations {
 		if (stale.length > 0) {
 			this.kv.put("stale", stale);
 		}
+	}
+	// Nobody could say in time whether these words still stand. The transcripts go and are told again. A note cannot be
+	// told again, so this turn only leaves it out.
+	unsure(left: readonly Uncompared[], notes: boolean) {
+		if (left.some(({ here }) => here)) {
+			this.kv.put("stale", this.stale ?? []);
+		}
+		if (notes) {
+			this.kv.put(
+				"unsure",
+				left.map(({ item }) => item),
+			);
+		}
+	}
+	sure({ copied }: Pick<Note, "copied">) {
+		const unsure = this.kv.get<string[]>("unsure") ?? [];
+		return (
+			copied === undefined ||
+			(copied.items === undefined
+				? unsure.length === 0
+				: !copied.items.some((item) => unsure.includes(item)))
+		);
+	}
+	// A person without a name keeps one number. Nobody else ever gets it, also after an erasure.
+	private number(who: string) {
+		const name = `nameless:${who}`;
+		const known = this.kv.get<number>(name);
+		if (known !== undefined) {
+			return known;
+		}
+		const next = (this.kv.get<number>("namelessLast") ?? 0) + 1;
+		this.kv.put("namelessLast", next);
+		this.kv.put(name, next);
+		return next;
+	}
+	// Somebody took over this account. If both had a number, the one of the person stays.
+	private renumber({ subject, now }: Change<"rename">) {
+		const old = this.kv.get<number>(`nameless:${subject}`);
+		if (old === undefined) {
+			return false;
+		}
+		this.kv.delete(`nameless:${subject}`);
+		if (this.kv.get(`nameless:${now}`) !== undefined) {
+			return true;
+		}
+		this.kv.put(`nameless:${now}`, old);
+		return false;
+	}
+	named(news: PlaceNews): PlaceNews {
+		if (news.state !== "read") {
+			return news;
+		}
+		const line = ({ by, who, at, text }: Line): Line => {
+			const name = by ?? (who === undefined ? undefined : `Person ${String(this.number(who))}`);
+			return { ...(name === undefined ? {} : { by: name }), at, text };
+		};
+		return {
+			...news,
+			here: news.here.map(line),
+			top: news.top.map(line),
+			others: news.others.map((other) => ({
+				...other,
+				first: line(other.first),
+				last: line(other.last),
+			})),
+		};
 	}
 	renew() {
 		const { stale } = this;
@@ -1105,26 +1226,34 @@ export class Conversations {
 	// written after these words were told. What Hephaestus said stays, as the reply of a person would.
 	private untell(gone: readonly Gone[]) {
 		const to = new Date().toISOString();
+		const writers = new Set<string>();
 		for (const [item, ids] of Map.groupBy(gone, (one) => one.item)) {
 			const messages = this.kv.get<Known>(`told:${item}`)?.messages ?? [];
 			const named = messages.filter((one) => ids.some(({ id }) => id === one.id));
 			const from = named.map(({ at }) => at).toSorted()[0] ?? to;
 			this.lose({ from, to, items: [item] });
+			named.forEach(({ who }) => who !== undefined && writers.add(who));
 			this.kv.put(`told:${item}`, {
 				at: to,
 				messages: messages.filter((one) => !named.includes(one)),
-			});
+				rooms: [],
+			} satisfies Known);
+		}
+		// No erasure names a writer without an account. Their number goes with the last message that was told.
+		const left = this.rows<Known>("told:").flatMap(({ messages }) => messages);
+		for (const who of writers) {
+			if (who.startsWith("writer:") && !left.some((one) => one.who === who)) {
+				this.kv.delete(`nameless:${who}`);
+			}
 		}
 		this.reset();
 		// Only a note can still rest on other messages.
-		const noted = this.memory.current().flatMap(({ copied }) => (copied ? [copied] : []));
-		for (const [name, { messages }] of this.kv.list<Known>({ prefix: "told:" })) {
-			const item = name.slice(5);
-			if (
-				messages.length === 0 ||
-				!noted.some(({ items }) => items === undefined || items.includes(item))
-			) {
+		const { noted } = this;
+		for (const [name, known] of this.kv.list<Known>({ prefix: "told:" })) {
+			if (known.messages.length === 0 || (noted && !noted.has(name.slice(5)))) {
 				this.kv.delete(name);
+			} else {
+				this.kv.put(name, { ...known, rooms: [] } satisfies Known);
 			}
 		}
 	}
@@ -1318,9 +1447,12 @@ export class Conversations {
 				if (this.kv.get(`gone:${body.now}`) === true) {
 					// The erasure of that person arrived first.
 					this.forget(body.subject);
-				} else if (this.memory.rename(body.subject, body.now)) {
-					// A transcript still has the old id.
-					this.reset();
+				} else {
+					const renumbered = this.renumber(body);
+					// A transcript still has the old id, or two numbers for one person.
+					if (this.memory.rename(body.subject, body.now) || renumbered) {
+						this.reset();
+					}
 				}
 				break;
 			}

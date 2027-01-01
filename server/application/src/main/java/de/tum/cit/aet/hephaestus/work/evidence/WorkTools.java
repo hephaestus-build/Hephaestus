@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
@@ -32,14 +33,18 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,10 +54,18 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -60,6 +73,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The host supplies the authenticated read and fixed revisions separately from the tool arguments. */
+@Slf4j
 @Service
 @ConditionalOnServerRole
 public class WorkTools {
@@ -74,6 +88,7 @@ public class WorkTools {
     private final PersonIdentityResolver people;
     private final WorkspaceMemberships members;
     private final RegisteredItemLabels labels;
+    private final ExecutorService comparisons = Executors.newVirtualThreadPerTaskExecutor();
 
     public WorkTools(
             WorkReads work,
@@ -264,66 +279,166 @@ public class WorkTools {
     /** What people wrote where this item is discussed, for the session that answers there. */
     public Optional<ItemParts.Messages> discussion(long workspace, long item) {
         try {
-            var root = selected(workspace, item).orElseThrow(SecurityException::new);
-            var destination = readers.shared(
-                    workspace, Objects.requireNonNull(root.connectionId()), root.kind(), Long.toString(item));
-            return destination
-                    .reader()
-                    .discussion(destination.address())
-                    .filter(_ -> selected(workspace, item).equals(Optional.of(root)));
-        } catch (SecurityException denied) {
+            return shared(workspace, item);
+        } catch (SecurityException | ItemParts.AwayException unavailable) {
             return Optional.empty();
         }
     }
 
+    private Optional<ItemParts.Messages> shared(long workspace, long item) {
+        var root = selected(workspace, item).orElseThrow(SecurityException::new);
+        var destination = readers.shared(
+                workspace, Objects.requireNonNull(root.connectionId()), root.kind(), Long.toString(item));
+        return destination
+                .reader()
+                .discussion(destination.address())
+                .filter(_ -> selected(workspace, item).equals(Optional.of(root)));
+    }
+
     /**
-     * Which of these messages were deleted or have other words now. A message that nobody can read now is not among
-     * them. Each item can ask its tool, so this runs in no transaction.
+     * What is left of the messages that a session was told. An item in no list was not read in time.
      *
-     * @param account the person of a personal session; 0 for a session that writes for every reader
+     * @param gone deleted, or with other words now
+     * @param unread the items that nobody can read now, so another try says the same
+     * @param away the items whose tool gives no answer now
+     * @param until when such a tool takes requests again, if it says so
      */
-    public List<Told> gone(long workspace, long account, List<Told> told) {
-        var numbers = told.stream().map(one -> Long.valueOf(one.item())).collect(Collectors.toSet());
-        var stored = items.items(workspace, numbers).stream()
+    public record Comparison(
+            List<Told> gone, Set<String> compared, Set<String> unread, Set<String> away, Optional<Instant> until) {}
+
+    /** Each item can ask its tool, so this runs in no transaction. The caller waits 15 seconds for its answer. */
+    private static final Duration COMPARE_TIME = Duration.ofSeconds(6);
+
+    private static final int COMPARED_AT_ONCE = 8;
+
+    /** @param account the person of a personal session; 0 for a session that writes for every reader */
+    public Comparison compare(long workspace, long account, List<Told> told) {
+        return compare(workspace, account, told, COMPARE_TIME);
+    }
+
+    Comparison compare(long workspace, long account, List<Told> told, Duration time) {
+        var order = told.stream().map(Told::item).distinct().toList();
+        var stored = items.items(workspace, order.stream().map(Long::valueOf).collect(Collectors.toSet())).stream()
                 .filter(row -> row.removedAt() == null)
                 .collect(Collectors.toMap(row -> Long.toString(row.id()), Function.identity()));
+        var removed = order.stream().filter(item -> !stored.containsKey(item)).collect(Collectors.toSet());
+        // Everything that people wrote there is gone too. The session drops its transcripts then, so no tool is asked.
+        if (!removed.isEmpty())
+            return new Comparison(
+                    told.stream().filter(one -> removed.contains(one.item())).toList(),
+                    removed,
+                    Set.of(),
+                    Set.of(),
+                    Optional.empty());
+        var rows = order.stream()
+                .map(item -> Objects.requireNonNull(stored.get(item)))
+                .toList();
+        Function<WorkItems.Stored, Optional<ItemParts.Messages>> read;
+        try {
+            read = account == 0 ? row -> shared(workspace, row.id()) : personal(workspace, account);
+        } catch (SecurityException denied) {
+            return new Comparison(List.of(), Set.of(), Set.copyOf(order), Set.of(), Optional.empty());
+        }
         var now = new HashMap<String, Map<String, Posted>>();
         var complete = new HashSet<String>();
-        for (var item : new LinkedHashSet<>(told.stream().map(Told::item).toList())) {
-            var row = stored.get(item);
-            if (row == null) {
-                // The work itself is gone, with everything that people wrote there.
-                complete.add(item);
-                continue;
-            }
-            if (complete.contains(item)) continue;
-            var found = account == 0 ? discussion(workspace, row.id()) : discussion(workspace, account, row);
-            found.ifPresent(messages -> {
-                complete.addAll(messages.complete());
-                for (var message : messages.messages())
+        var compared = new HashSet<String>();
+        var unread = new HashSet<String>();
+        var away = new HashSet<String>();
+        var until = Optional.<Instant>empty();
+        for (var one : looked(rows, read, time)) {
+            if (one.away() != null) {
+                away.add(one.item());
+                var next = Optional.ofNullable(one.away().until());
+                until = Stream.concat(until.stream(), next.stream()).max(Comparator.naturalOrder());
+            } else if (one.said() == null) unread.add(one.item());
+            else {
+                compared.add(one.item());
+                complete.addAll(one.said().complete());
+                for (var message : one.said().messages())
                     now.computeIfAbsent(message.item(), _ -> new HashMap<>()).put(message.id(), message);
-            });
+            }
         }
-        return told.stream()
+        order.stream().filter(complete::contains).forEach(compared::add);
+        unread.removeAll(compared);
+        away.removeAll(compared);
+        var gone = told.stream()
                 .filter(one -> {
                     var message = now.getOrDefault(one.item(), Map.of()).get(one.id());
                     return message == null ? complete.contains(one.item()) : !one.stands(message);
                 })
                 .toList();
+        return new Comparison(gone, compared, unread, away, until);
     }
 
-    private Optional<ItemParts.Messages> discussion(long workspace, long account, WorkItems.Stored row) {
+    /** @param said null while nobody can read it */
+    private record Looked(String item, ItemParts.@Nullable Messages said, ItemParts.@Nullable AwayException away) {}
+
+    /** Reads several items at the same time. What is not done in time is not in the answer. */
+    private List<Looked> looked(
+            List<WorkItems.Stored> rows, Function<WorkItems.Stored, Optional<ItemParts.Messages>> read, Duration time) {
+        long end = System.nanoTime() + time.toNanos();
+        var waiting = new ConcurrentLinkedQueue<>(rows);
+        var done = new ConcurrentLinkedQueue<Looked>();
+        // One read of a channel covers all its threads.
+        Set<String> complete = ConcurrentHashMap.newKeySet();
+        var limits = new ConcurrentHashMap<Long, ItemParts.AwayException>();
+        Callable<Boolean> reads = OrganizationJobs.captureCall(() -> {
+            for (var row = waiting.poll(); row != null && System.nanoTime() < end; row = waiting.poll()) {
+                var item = Long.toString(row.id());
+                if (complete.contains(item)) continue;
+                var connection = row.connectionId();
+                var limit = connection == null ? null : limits.get(connection);
+                if (connection == null || limit != null) {
+                    done.add(new Looked(item, null, limit));
+                    continue;
+                }
+                var one = look(item, row, read);
+                // Who was stopped at the end of the time did not find anything out.
+                if (one.said() == null && System.nanoTime() >= end) break;
+                if (one.said() != null) complete.addAll(one.said().complete());
+                if (one.away() != null && one.away().until() != null) limits.put(connection, one.away());
+                done.add(one);
+            }
+            return true;
+        });
         try {
-            var root = readers.personal(workspace, account);
-            return Stream.concat(Stream.of(root), readers.linked(root).stream())
-                    .filter(reader -> Objects.equals(reader.connectionId(), row.connectionId()))
-                    .findFirst()
-                    .flatMap(reader -> reader.discussionPart(row.kind())
-                            .flatMap(part -> reader.discussion(new Address(
-                                    row.kind(), Long.toString(row.id()), part, Optional.empty(), Optional.empty()))));
-        } catch (SecurityException denied) {
-            return Optional.empty();
+            comparisons.invokeAll(Collections.nCopies(COMPARED_AT_ONCE, reads), time.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
+        return List.copyOf(done);
+    }
+
+    private static Looked look(
+            String item, WorkItems.Stored row, Function<WorkItems.Stored, Optional<ItemParts.Messages>> read) {
+        try {
+            return new Looked(item, read.apply(row).orElse(null), null);
+        } catch (ItemParts.AwayException away) {
+            return new Looked(item, null, away);
+        } catch (SecurityException denied) {
+            return new Looked(item, null, null);
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Could not compare a discussion: error={}",
+                    failure.getClass().getSimpleName());
+            return new Looked(item, null, null);
+        }
+    }
+
+    @PreDestroy
+    void stop() {
+        comparisons.shutdownNow();
+    }
+
+    private Function<WorkItems.Stored, Optional<ItemParts.Messages>> personal(long workspace, long account) {
+        var root = readers.personal(workspace, account);
+        var all = Stream.concat(Stream.of(root), readers.linked(root).stream()).toList();
+        return row -> all.stream()
+                .filter(reader -> Objects.equals(reader.connectionId(), row.connectionId()))
+                .findFirst()
+                .flatMap(reader -> reader.discussionPart(row.kind())
+                        .flatMap(part -> reader.discussion(new Address(
+                                row.kind(), Long.toString(row.id()), part, Optional.empty(), Optional.empty()))));
     }
 
     public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
@@ -520,7 +635,7 @@ public class WorkTools {
                     boolean talk = Set.of("SHARED", "PERSONAL").contains(source.purpose())
                             && source.discussionPart(kind).equals(Optional.of(part));
                     // Before the part. So an edit between the two reads shows as a change, and never the other way.
-                    var said = talk ? source.discussion(address) : Optional.<ItemParts.Messages>empty();
+                    var said = talk ? said(source, address) : Optional.<ItemParts.Messages>empty();
                     var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
                     var answer = open(source, opened, page.offset(), token, onOpen);
                     if (talk && answer instanceof ObjectNode shown) told(shown, address, said);
@@ -561,6 +676,14 @@ public class WorkTools {
         }
     }
 
+    private static Optional<ItemParts.Messages> said(Authorized source, Address address) {
+        try {
+            return source.discussion(address);
+        } catch (ItemParts.AwayException unavailable) {
+            return Optional.empty();
+        }
+    }
+
     /** Names the messages that the opened part shows. Only the runtime reads this, to ask for them again later. */
     private static void told(ObjectNode answer, Address address, Optional<ItemParts.Messages> said) {
         if (!answer.path("state").asString("").equals("opened")) return;
@@ -574,9 +697,8 @@ public class WorkTools {
         address.member().ifPresent(places::add);
         answer.path("content").forEach(shown -> places.add(shown.path("place").asString("")));
         for (var message : said.get().messages()) {
-            if (!message.item().equals(address.item())
-                    || places.stream()
-                            .noneMatch(place -> place.equals(message.id()) || place.startsWith(message.id() + ":")))
+            // A comment of a submitted review belongs to its pull request. An event and a comparison name that one.
+            if (places.stream().noneMatch(place -> place.equals(message.id()) || place.startsWith(message.id() + ":")))
                 continue;
             var one = Told.of(message, null);
             into.addObject().put("item", one.item()).put("id", one.id()).put("words", one.words());

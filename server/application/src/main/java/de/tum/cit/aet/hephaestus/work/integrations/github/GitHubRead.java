@@ -348,8 +348,19 @@ class GitHubRead implements WorkRead<Void, Void, Scope>, ItemParts<Scope> {
         return Optional.of("discussion");
     }
 
+    /** The comments of a submitted review belong to its pull request, and they stay when the head moves. */
     @Override
     public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
+        if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind()))
+            return submission(access, address)
+                    .flatMap(review -> discussion(
+                            access,
+                            new Address(
+                                    GITHUB_PULL_REQUEST,
+                                    review.parent(),
+                                    address.part(),
+                                    Optional.empty(),
+                                    Optional.empty())));
         return selected(access, address).flatMap(row -> discussion.messages(row, address));
     }
 

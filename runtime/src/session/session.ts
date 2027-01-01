@@ -47,7 +47,7 @@ import { Conversations, rejected, self, type Turn } from "./conversations.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { comparison, Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { activeQuestion, questions, type Waiting } from "./question.ts";
-import { RefusedError } from "./refused.ts";
+import { AwayError, RefusedError, waits } from "./refused.ts";
 import { outdated, retries, type Posted } from "./timeline.ts";
 import { character, final, placed, refusable, repeat, returned, shared } from "./tools.ts";
 import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
@@ -957,7 +957,9 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const desk = this.desk(java);
 		const registry = createRegistry();
-		const question = questions(java, desk.conversations, async () => this.fresh(java));
+		const question = questions(java, desk.conversations, async (turn, room) =>
+			this.fresh(java, turn, room, false),
+		);
 		const turns = turnsOf(desk);
 		registry.install(question.extension);
 		const session = (config?: Model) =>
@@ -1162,9 +1164,9 @@ export class Session extends Erasable<Env> {
 		const { conversations } = this;
 
 		const room = conversations.room(turn.room) ?? conversations.standing;
-		const notes = await conversations.memory.select(room.readers, async (of) =>
-			java.opens(room.readers, of),
-		);
+		const notes = (
+			await conversations.memory.select(room.readers, async (of) => java.opens(room.readers, of))
+		).filter((note) => conversations.sure(note));
 		const rows = await rowsOf(turn, java);
 		if (!rows) {
 			// Acknowledge only what this turn saw. A newer revision has its own wake.
@@ -1383,25 +1385,61 @@ export class Session extends Erasable<Env> {
 			}
 		});
 	}
-	// Compares what the session was told with the tools. A notice can be lost, and some tools send none. So every turn
-	// asks before it starts. False: some of it was deleted or has other words now. No turn starts until it is gone.
-	private async fresh(java: Java) {
+	// Compares what this turn uses with the tools. A notice can be lost, and some tools send none. So every turn asks
+	// before it starts. False: some of it was deleted, has other words or could not be read in time. No turn starts
+	// until it is gone from the transcripts. Throws while the tool of this conversation gives no answer at all.
+	private async fresh(java: Java, turn: string, room: string, notes: boolean) {
 		const { conversations } = this;
-		const told = conversations.told();
-		if (conversations.stale === undefined && told.length > 0) {
-			let gone: z.infer<typeof comparison>["gone"] = [];
+		const { storage } = this.ctx;
+		if (conversations.stale !== undefined) {
+			return false;
+		}
+		const name = `away:${room}`;
+		const waited = storage.kv.get<{ tries: number; until: number }>(name);
+		if (waited && Date.now() < waited.until) {
+			throw new AwayError(waited.until);
+		}
+		const closed = new Set<string>();
+		let left = conversations.uncompared(turn, room, notes);
+		// The second call asks only for what the first one had no time for.
+		for (let call = 0; call < 2; call += 1) {
+			const open = left.filter(({ item }) => !closed.has(item));
+			if (open.length === 0 || conversations.stale !== undefined) {
+				break;
+			}
+			let result: z.infer<typeof comparison>;
 			try {
-				({ gone } = await java.call("told", { told }, comparison));
+				result = await java.call("told", { told: open.flatMap(({ told }) => told) }, comparison);
 			} catch (error) {
 				// Who may not ask may not read either. The turn finds that out with its first read.
-				if (!(error instanceof RefusedError)) {
-					throw error;
+				if (error instanceof RefusedError) {
+					return true;
 				}
+				throw error;
 			}
-			this.ctx.storage.transactionSync(() => conversations.compared(gone));
-			if (conversations.stale) {
-				await this.ctx.storage.setAlarm(Date.now() + 1);
+			storage.transactionSync(() => conversations.compared(turn, result));
+			if (left.some(({ item, here }) => here && result.away.includes(item))) {
+				const tries = waited?.tries ?? 0;
+				const until = Math.max(
+					Date.now() + waits(tries),
+					result.until === undefined ? 0 : Date.parse(result.until),
+				);
+				storage.kv.put(name, { tries: tries + 1, until });
+				throw new AwayError(until);
 			}
+			for (const item of [...result.unread, ...result.away]) {
+				closed.add(item);
+			}
+			left = conversations.uncompared(turn, room, notes);
+		}
+		storage.transactionSync(() => {
+			storage.kv.delete(name);
+			if (conversations.stale === undefined) {
+				conversations.unsure(left, notes);
+			}
+		});
+		if (conversations.stale !== undefined) {
+			await storage.setAlarm(Date.now() + 1);
 		}
 		return conversations.stale === undefined;
 	}
@@ -1525,6 +1563,7 @@ export class Session extends Erasable<Env> {
 		}
 		harness.resume();
 		const running = await submitted(harness);
+		let away: number | undefined;
 		for (const turn of conversations.pending()) {
 			if (running[String(turn.position)] || this.closing) {
 				continue;
@@ -1536,7 +1575,7 @@ export class Session extends Erasable<Env> {
 				continue;
 			}
 			try {
-				if (!(await this.fresh(java))) {
+				if (!(await this.fresh(java, turn.id, turn.room, true))) {
 					return;
 				}
 				await repeat(this.desk(java), turn);
@@ -1547,9 +1586,17 @@ export class Session extends Erasable<Env> {
 				const room = await this.transcript(harness, turn, java);
 				await turns.admit(room, turn, content);
 			} catch (error) {
+				if (error instanceof AwayError) {
+					// The question stays. The other conversations can go on without this tool.
+					away = Math.min(away ?? Infinity, error.until);
+					continue;
+				}
 				await this.later(error);
 				return;
 			}
+		}
+		if (away !== undefined && Object.keys(await submitted(harness)).length === 0) {
+			await storage.setAlarm(away);
 		}
 	}
 	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.

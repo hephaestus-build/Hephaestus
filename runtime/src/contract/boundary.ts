@@ -15,6 +15,7 @@ import type {
 	ReviewCheck,
 } from "./review.ts";
 import type {
+	Comparison,
 	Delivery,
 	Envelope,
 	History,
@@ -179,7 +180,7 @@ export interface Java extends WorkCalls {
 		PlaceNews
 	>;
 	// Which of these messages were deleted or have other words now. What the tool cannot say now is not among them.
-	told: Pair<{ owner: Durable; told: readonly Told[] }, { gone: readonly Told[] }>;
+	told: Pair<{ owner: Durable; told: readonly Told[] }, Comparison>;
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
 		{

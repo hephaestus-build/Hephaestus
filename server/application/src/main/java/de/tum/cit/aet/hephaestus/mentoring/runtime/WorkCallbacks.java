@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
@@ -17,8 +18,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +59,7 @@ class WorkCallbacks implements SessionCallbacks {
     private final OnWork work;
     private final SessionDeliveries deliveries;
     private final ObservedItems items;
+    private final PlacePeople people;
     private final TransactionTemplate transactions;
 
     @Override
@@ -111,10 +115,10 @@ class WorkCallbacks implements SessionCallbacks {
             // A session can have read more than its own work. The answer holds no words.
             String address = b.owner().substring(OWNER.length());
             transactions.executeWithoutResult(status -> holdPlace(workspace, address));
-            return calls.gone(workspace, 0, body);
+            return calls.compare(workspace, 0, body);
         }
         String session = session(b, body);
-        if (op.equals("news")) return news(workspace, session, body);
+        if (op.equals("news")) return news(b, session, body);
         if (op.equals("receipt")) {
             String key = SessionCalls.text(body, "key");
             return Objects.requireNonNull(transactions.execute(status -> {
@@ -214,7 +218,8 @@ class WorkCallbacks implements SessionCallbacks {
     }
 
     /** What the conversation of a question has not heard. The tool can answer slowly, so nothing stays locked meanwhile. */
-    private JsonNode news(long workspace, String session, JsonNode body) {
+    private JsonNode news(Binding b, String session, JsonNode body) {
+        long workspace = b.workspace();
         transactions.executeWithoutResult(status -> hold(workspace, session));
         var found = work.news(
                 workspace,
@@ -222,7 +227,12 @@ class WorkCallbacks implements SessionCallbacks {
                 SessionCalls.text(body, "thread"),
                 SessionCalls.text(body, "message"),
                 body.has("since") ? Optional.of(SessionCalls.text(body, "since")) : Optional.empty());
-        transactions.executeWithoutResult(status -> hold(workspace, session));
+        String address = b.owner().substring(OWNER.length());
+        var subjects = Objects.requireNonNull(transactions.execute(status -> {
+            hold(workspace, session);
+            return people.subjects(
+                    workspace, address, found.map(PlaceNews::nameless).orElse(Set.of()));
+        }));
         var answer = JsonNodeFactory.instance.objectNode();
         if (found.isEmpty()) return answer.put("state", "unavailable");
         var news = found.get();
@@ -233,26 +243,31 @@ class WorkCallbacks implements SessionCallbacks {
         var items = answer.putArray("items");
         news.items().forEach(items::add);
         var here = answer.putArray("here");
-        news.here().forEach(line -> line(here.addObject(), line));
+        news.here().forEach(line -> line(here.addObject(), line, subjects));
         var top = answer.putArray("top");
-        news.top().forEach(line -> line(top.addObject(), line));
+        news.top().forEach(line -> line(top.addObject(), line, subjects));
         var others = answer.putArray("others");
         news.others().forEach(other -> {
             var one = others.addObject()
                     .put("thread", other.thread())
                     .put("item", other.item())
                     .put("messages", other.messages());
-            line(one.putObject("first"), other.first());
-            line(one.putObject("last"), other.last());
+            line(one.putObject("first"), other.first(), subjects);
+            line(one.putObject("last"), other.last(), subjects);
         });
         var told = answer.putArray("told");
-        news.told().forEach(one -> SessionCalls.told(told.addObject(), one));
+        news.told().forEach(one -> who(SessionCalls.told(told.addObject(), one.message()), one.nameless(), subjects));
         return answer;
     }
 
-    private static void line(ObjectNode into, PlaceNews.Line line) {
+    private static void line(ObjectNode into, PlaceNews.Line line, Map<PersonIdentity, String> subjects) {
         if (line.by() != null) into.put("by", line.by());
+        who(into, line.nameless(), subjects);
         into.put("at", line.at().toString()).put("text", line.text());
+    }
+
+    private static void who(ObjectNode into, @Nullable PersonIdentity nameless, Map<PersonIdentity, String> subjects) {
+        if (nameless != null) into.put("who", subjects.get(nameless));
     }
 
     private static long item(String session) {

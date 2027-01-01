@@ -105,6 +105,33 @@ async function wordsOf(env: Env, id: string) {
 async function told(env: Env, ...ids: string[]) {
 	return Promise.all(ids.map(async (id) => ({ item: "42", id, words: await wordsOf(env, id) })));
 }
+async function compared(
+	env: Env,
+	key: string,
+	all: readonly { item: string; id: string; words: string }[],
+) {
+	const receiver = env.RECEIVER.getByName("test");
+	await receiver.record("told", key, JSON.stringify(all));
+	const mode = (await receiver.inspect()).tool?.at(-1)?.details;
+	const items = [...new Set(all.map(({ item }) => item))];
+	if (mode === "away") {
+		const until = new Date(Date.now() + 2000).toISOString();
+		return ok({ gone: [], compared: [], unread: [], away: items, until });
+	}
+	// A slow tool has time for eight of them.
+	const read = items.slice(0, 8);
+	const now = await Promise.all(
+		all
+			.filter(({ item }) => read.includes(item))
+			.map(async (one) => ({ one, words: await wordsOf(env, one.id) })),
+	);
+	return ok({
+		gone: now.filter(({ one, words }) => one.words !== words).map(({ one }) => one),
+		compared: read,
+		unread: [],
+		away: [],
+	});
+}
 const ok = (value: object) => Response.json({ ok: true, value });
 function checkFeedback(raw: string, content: string) {
 	let thread = "9";
@@ -282,6 +309,12 @@ async function heard(
 	{ owner, thread, since }: z.infer<typeof call>["body"],
 	everybody: boolean,
 ) {
+	const { tool } = await env.RECEIVER.getByName("test").inspect();
+	// Work that the next turn must compare, each with one message.
+	const more =
+		tool?.at(-1)?.details === "slow"
+			? Array.from({ length: 48 }, (_, n) => ({ item: String(100 + n), id: "a", words: "0" }))
+			: [];
 	const said = (by: string | undefined, text: string) => ({
 		...(by === undefined ? {} : { by }),
 		at: "2026-04-04T12:00:00Z",
@@ -292,7 +325,7 @@ async function heard(
 		read: `2026-04-04T12:00:00Z|${String(thread)}`,
 		more: false,
 		fromTop: everybody,
-		items: ["42"],
+		items: ["42", ...more.map(({ item }) => item)],
 		// A new conversation in an old thread hears what Hephaestus said there.
 		here:
 			owner.address === "shared:42" || since !== undefined
@@ -304,11 +337,12 @@ async function heard(
 				thread: thread === "9" ? "10" : "9",
 				item: "42",
 				messages: 2,
-				first: said("Jonas", "About the build"),
+				// The tool gives no name to these two people.
+				first: { ...said(undefined, "About the build"), who: thread === "9" ? "8" : "tool:9" },
 				last: said(undefined, thread === "9" ? "CI." : "CI passed."),
 			},
 		],
-		told: await told(env, ...(since === undefined ? ["top"] : []), "other"),
+		told: [...(await told(env, ...(since === undefined ? ["top"] : []), "other")), ...more],
 	});
 }
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
@@ -546,6 +580,10 @@ async function control(request: Request, env: Env) {
 		const id = new URL(request.url).searchParams.get("id") ?? "";
 		return Response.json(await receiver.record("edited", id, ""));
 	}
+	if (new URL(request.url).pathname === "/tool") {
+		const mode = new URL(request.url).searchParams.get("mode") ?? "";
+		return Response.json(await receiver.record("tool", "mode", mode));
+	}
 	if (new URL(request.url).pathname === "/beside") {
 		const { room, gap, sent } = z
 			.object({
@@ -613,13 +651,7 @@ const worker = {
 				return heard(env, body, question?.at(-1)?.details.includes("everybody") === true);
 			}
 			if (op === "told") {
-				await receiver.record("told", key, JSON.stringify(body.told));
-				const now = await Promise.all(
-					(body.told ?? []).map(async (one) => ({ one, words: await wordsOf(env, one.id) })),
-				);
-				return ok({
-					gone: now.filter(({ one, words }) => one.words !== words).map(({ one }) => one),
-				});
+				return compared(env, key, body.told ?? []);
 			}
 			if (op === "practices") {
 				if (body.owner.address !== at.address && body.item === undefined) {

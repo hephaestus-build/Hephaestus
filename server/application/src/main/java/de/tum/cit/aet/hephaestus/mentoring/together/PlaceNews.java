@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * @param items all work that these messages belong to
  * @param more whether older messages were left out
  * @param fromTop whether the question itself stands where everybody sees it
- * @param told every message that a line here shows
+ * @param told every message that a line here shows. A session asks later whether they still stand
  */
 public record PlaceNews(
         List<Line> here,
@@ -36,7 +38,7 @@ public record PlaceNews(
         Set<String> items,
         boolean more,
         boolean fromTop,
-        List<Told> told) {
+        List<Heard> told) {
     private static final int MESSAGES = 60;
     private static final int THREADS = 20;
     private static final int CHARACTERS = 24_000;
@@ -45,8 +47,18 @@ public record PlaceNews(
     private static final Comparator<Posted> ORDER =
             Comparator.comparing(Posted::at).thenComparing(Posted::id);
 
-    /** @param by null for Hephaestus. A person without a name gets a number, never the id of the tool */
-    public record Line(@Nullable String by, Instant at, String text) {}
+    /**
+     * @param by the name of the writer
+     * @param nameless the writer whom the tool gives no name. Hephaestus has neither
+     */
+    public record Line(@Nullable String by, @Nullable PersonIdentity nameless, Instant at, String text) {}
+
+    public record Heard(Told message, @Nullable PersonIdentity nameless) {}
+
+    /** The people who have no name here. The session gives each of them a number that stays. */
+    public Set<PersonIdentity> nameless() {
+        return told.stream().map(Heard::nameless).filter(Objects::nonNull).collect(Collectors.toSet());
+    }
 
     /**
      * @param messages how many new messages the thread has. Only the last one is shown
@@ -89,13 +101,7 @@ public record PlaceNews(
                 .sorted(ORDER)
                 .toList();
         var firsts = new HashMap<String, Posted>();
-        var nameless = new HashMap<String, Integer>();
-        for (var message : all) {
-            firsts.putIfAbsent(message.thread(), message);
-            if (message.name() == null || message.name().isBlank())
-                nameless.putIfAbsent(message.writer().subject(), nameless.size() + 1);
-        }
-        var names = new Names(account, nameless);
+        all.forEach(message -> firsts.putIfAbsent(message.thread(), message));
         var here = new ArrayList<Posted>();
         var top = new ArrayList<Posted>();
         var others = new LinkedHashMap<String, List<Posted>>();
@@ -122,23 +128,23 @@ public record PlaceNews(
             items.add(other.getValue().getLast().item());
             items.add(Objects.requireNonNull(firsts.get(other.getKey())).item());
         });
-        var told = new LinkedHashSet<Told>();
-        shownHere.forEach(message -> told.add(Told.of(message, MESSAGE)));
-        shownTop.forEach(message -> told.add(Told.of(message, MESSAGE)));
+        var told = new LinkedHashSet<Heard>();
+        shownHere.forEach(message -> told.add(heard(message, account, MESSAGE)));
+        shownTop.forEach(message -> told.add(heard(message, account, MESSAGE)));
         shownOthers.forEach(other -> {
-            told.add(Told.of(Objects.requireNonNull(firsts.get(other.getKey())), LINE));
-            told.add(Told.of(other.getValue().getLast(), LINE));
+            told.add(heard(Objects.requireNonNull(firsts.get(other.getKey())), account, LINE));
+            told.add(heard(other.getValue().getLast(), account, LINE));
         });
         return new PlaceNews(
-                lines(shownHere, names),
-                lines(shownTop, names),
+                lines(shownHere, account),
+                lines(shownTop, account),
                 shownOthers.stream()
                         .map(other -> new Other(
                                 other.getKey(),
                                 other.getValue().getLast().item(),
                                 other.getValue().size(),
-                                line(Objects.requireNonNull(firsts.get(other.getKey())), names, LINE),
-                                line(other.getValue().getLast(), names, LINE)))
+                                line(Objects.requireNonNull(firsts.get(other.getKey())), account, LINE),
+                                line(other.getValue().getLast(), account, LINE)))
                         .toList(),
                 all.isEmpty()
                                 || since.filter(heard -> !after(all.getLast(), heard))
@@ -162,21 +168,24 @@ public record PlaceNews(
         return messages.subList(from, messages.size());
     }
 
-    private record Names(String account, Map<String, Integer> nameless) {
-        @Nullable
-        String of(Posted message) {
-            var writer = message.writer().subject();
-            if (writer.equals(account)) return null;
-            var name = message.name();
-            return name == null || name.isBlank() ? "Person " + nameless.get(writer) : name;
-        }
+    private static boolean named(Posted message) {
+        return message.name() != null && !message.name().isBlank();
     }
 
-    private static List<Line> lines(List<Posted> messages, Names names) {
-        return messages.stream().map(message -> line(message, names, MESSAGE)).toList();
+    private static @Nullable PersonIdentity nameless(Posted message, String account) {
+        return named(message) || message.writer().subject().equals(account) ? null : message.writer();
     }
 
-    private static Line line(Posted message, Names names, int room) {
-        return new Line(names.of(message), message.at(), message.start(room));
+    private static Heard heard(Posted message, String account, int room) {
+        return new Heard(Told.of(message, room), nameless(message, account));
+    }
+
+    private static List<Line> lines(List<Posted> messages, String account) {
+        return messages.stream().map(message -> line(message, account, MESSAGE)).toList();
+    }
+
+    private static Line line(Posted message, String account, int room) {
+        boolean named = named(message) && !message.writer().subject().equals(account);
+        return new Line(named ? message.name() : null, nameless(message, account), message.at(), message.start(room));
     }
 }

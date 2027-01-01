@@ -73,10 +73,31 @@ public interface ItemParts<A extends AccessParameters> {
         /** The part that holds what people wrote about an item of this kind. */
         Optional<String> discussionPart(String kind);
 
-        /** What people wrote where this item is discussed. Empty when the tool cannot say now. */
+        /**
+         * What people wrote where this item is discussed. Empty when nobody can read it now.
+         *
+         * @throws AwayException while the tool gives no answer
+         */
         Optional<Messages> discussion(Address address);
 
         ImageRead image(Address address);
+    }
+
+    /** A tool gives no answer now. This says nothing about the work. */
+    @NamedInterface(name = "integrations", propagate = false)
+    final class AwayException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final @Nullable Instant until;
+
+        /** @param until when the tool takes requests again, if it says so */
+        public AwayException(@Nullable Instant until, Throwable cause) {
+            super("The tool gives no answer now", cause);
+            this.until = until;
+        }
+
+        public @Nullable Instant until() {
+            return until;
+        }
     }
 
     /**
@@ -422,7 +443,7 @@ public interface ItemParts<A extends AccessParameters> {
         return Optional.empty();
     }
 
-    /** Leave out what only some readers of the item can open, such as an internal note. */
+    /** Leave out what only some readers of the item can open, such as an internal note. See {@link AwayException}. */
     default Optional<Messages> discussion(ItemAccess<A> access, Address address) {
         return Optional.empty();
     }
