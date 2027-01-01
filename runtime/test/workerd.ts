@@ -52,6 +52,7 @@ await test("calibration session", () => {
 	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
 });
 for (const [name, file] of [
+	["Pi recovers an interrupted action and completion on disk", "recovery"],
 	["one pull request, two people and a stop at each step", "session-workerd"],
 	["what a session shows and accepts", "session-door"],
 	["a request without a review", "session-requests"],
