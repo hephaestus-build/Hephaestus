@@ -1091,14 +1091,13 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM item WHERE workspace_id=? AND removed_at IS NULL", Long.class, ws))
                     .isZero();
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM item_connection WHERE workspace_id=?", Long.class, ws))
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM item_connection WHERE workspace_id=?", Long.class, ws))
                     .isZero();
         }
 
         private long count(String table, long ws) {
-            return Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, ws));
+            return Objects.requireNonNull(
+                    jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, ws));
         }
     }
 

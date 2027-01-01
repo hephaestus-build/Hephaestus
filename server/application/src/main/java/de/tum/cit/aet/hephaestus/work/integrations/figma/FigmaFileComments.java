@@ -72,7 +72,7 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
     private static Instant created(JsonNode entry) {
         try {
             return Instant.parse(required(entry, "created_at"));
-        } catch (DateTimeParseException invalid) {
+        } catch (DateTimeParseException _) {
             throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         }
     }

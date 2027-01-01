@@ -157,8 +157,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long auditCount(Account account, String type, String result, @Nullable String reason) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("""
+        return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT count(*) FROM auth_event
                 WHERE account_id = ? AND event_type = ? AND result = ?
                   AND failure_reason IS NOT DISTINCT FROM ?

@@ -205,7 +205,7 @@ public class FigmaTransport implements ProviderTransport {
             URI uri;
             try {
                 uri = URI.create(rendered.asString());
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException _) {
                 throw new Failure(UNAVAILABLE);
             }
             if (!"https".equals(uri.getScheme())
@@ -235,7 +235,7 @@ public class FigmaTransport implements ProviderTransport {
             var value = json.readTree(bytes);
             if (!value.isObject()) throw new Failure(UNAVAILABLE);
             return value;
-        } catch (JacksonException invalid) {
+        } catch (JacksonException _) {
             throw new Failure(UNAVAILABLE);
         }
     }
@@ -270,9 +270,9 @@ public class FigmaTransport implements ProviderTransport {
                     .orElseThrow(() -> new Failure(UNAVAILABLE));
         } catch (ProviderReply.ThrottleException | Failure failure) {
             throw failure;
-        } catch (DataBufferLimitException large) {
+        } catch (DataBufferLimitException _) {
             throw new Failure(TOO_LARGE);
-        } catch (RuntimeException unavailable) {
+        } catch (RuntimeException _) {
             // HTTP exceptions can include the signed image address.
             throw new Failure(UNAVAILABLE);
         }

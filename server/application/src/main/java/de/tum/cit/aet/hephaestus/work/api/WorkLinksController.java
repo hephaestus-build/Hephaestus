@@ -51,7 +51,7 @@ public class WorkLinksController {
         URI link;
         try {
             link = URI.create(url);
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             throw new InvalidInputException("Choose a link to work.");
         }
         if (!"https".equalsIgnoreCase(link.getScheme()) || link.getHost() == null || link.getRawUserInfo() != null)
