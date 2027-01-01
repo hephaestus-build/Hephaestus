@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountLinkConflictException;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountProvisioningService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.provider.FigmaApp;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -111,8 +111,8 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .delete(id);
 
         assertThatThrownBy(() -> accounts.unlinkIdentity(owner, id))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Tool cleanup failed");
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Tool cleanup failed");
 
         assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), null))
                 .contains(owner);

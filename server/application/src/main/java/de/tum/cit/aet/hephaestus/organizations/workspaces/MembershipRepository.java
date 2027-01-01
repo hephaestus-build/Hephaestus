@@ -106,6 +106,12 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Long> findAccountIdsEverJoined(@Param("workspaceId") long workspaceId);
 
     @Query(
+            value = "SELECT account_id FROM membership WHERE workspace_id=:workspaceId AND account_id IN (:ids)"
+                    + " AND joined_at IS NOT NULL",
+            nativeQuery = true)
+    List<Long> findAccountIdsEverJoined(long workspaceId, Collection<Long> ids);
+
+    @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
 
@@ -284,10 +290,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,joined_at,left_at,last_left_at,
+            joined_at,left_at,last_left_at,
             listed_by_connection_ids,joined_directly)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,joined_at,left_at,last_left_at,
+            joined_at,left_at,last_left_at,
             listed_by_connection_ids,joined_directly
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
@@ -299,7 +305,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             hidden=membership.hidden OR EXCLUDED.hidden,
             review_selected=membership.review_selected OR EXCLUDED.review_selected,
             onboarding_seen_revision=GREATEST(membership.onboarding_seen_revision,EXCLUDED.onboarding_seen_revision),
-            get_started_hidden_at=LEAST(membership.get_started_hidden_at,EXCLUDED.get_started_hidden_at),
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
@@ -345,23 +350,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<WorkspaceListData.Listed> findListedByAccountId(@Param("accountId") Long accountId);
 
     /**
-     * Hiding again keeps the first time. As {@link #markOnboardingSeen}, it is the last statement of its transaction: a
-     * request of the same person that checks the membership meets this lock.
+     * The last statement of its transaction: a request of the same person that checks the membership meets this lock.
      *
      * @return 0 if the account is no current member
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @Query(value = """
-        UPDATE membership SET get_started_hidden_at = CASE WHEN :hidden THEN COALESCE(get_started_hidden_at, now()) END
-        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NULL
-        """, nativeQuery = true)
-    int hideGetStarted(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("hidden") boolean hidden);
-
-    /** @return 0 if the account is no current member */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """

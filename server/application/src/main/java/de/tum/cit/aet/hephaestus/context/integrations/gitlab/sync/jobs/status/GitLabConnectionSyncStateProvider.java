@@ -160,7 +160,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         String state = lastSyncedAt != null ? SyncResourceState.STATE_SYNCED : SyncResourceState.STATE_PENDING;
 
         return new SyncResourceState(
-                monitor.getId(),
+                Long.toString(monitor.getId()),
                 monitor.getPathWithNamespace(),
                 monitor.getPathWithNamespace(),
                 SyncResourceState.Type.REPOSITORY,

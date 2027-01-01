@@ -151,7 +151,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
     @Test
     void shouldHideAResultAboutTheWorkFromAnotherWorkspace() {
         var check = aboutTheWork();
-        var other = data.scenario();
+        var other = fixtureSql.anotherCaller(data::scenario);
         http.get()
                 .uri("/workspaces/" + other.workspace().getWorkspaceSlug() + "/practices/checks/" + check.getId())
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))

@@ -10,10 +10,12 @@ import java.util.Optional;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "One synced resource (repository / channel / collection) — unified read-model row")
+@Schema(
+        description =
+                "One synced resource (repository / channel / collection / file / folder) — unified read-model row")
 public record SyncResourceStateDTO(
         @NonNull @Schema(description = "The integration's own row id")
-        Long id,
+        String id,
 
         @NonNull @Schema(description = "Vendor-side identifier")
         String externalId,
@@ -63,7 +65,7 @@ public record SyncResourceStateDTO(
                 repository
                         .<ProviderReference>map(noun -> new ProviderReference.Visible(
                                 "AVAILABLE",
-                                state.id().toString(),
+                                state.id(),
                                 "monitor",
                                 origin,
                                 noun,
@@ -78,6 +80,8 @@ public record SyncResourceStateDTO(
                         .orElse(ProviderReference.UNAVAILABLE);
             case COLLECTION -> origin.collection(state.externalId(), state.name(), "DELETED".equals(state.state()));
             case CHANNEL -> origin.channel(state.externalId(), state.name());
+            case FILE -> origin.designFile(state.externalId(), state.name());
+            case FOLDER -> origin.designFolder(state.externalId(), state.name());
         };
         return new SyncResourceStateDTO(
                 state.id(),

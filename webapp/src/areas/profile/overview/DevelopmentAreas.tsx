@@ -1,0 +1,86 @@
+import { type ReactElement, useRef } from "react";
+
+import { Section } from "@/components/patterns/page/Section";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import type { LoadState } from "@/lib/panel-state";
+import { countOf } from "@/lib/text";
+
+import {
+	type CompetencyEvidence,
+	CompetencyList,
+	type OpenRow,
+} from "@/domain/learning/CompetencyList";
+import {
+	countQuestionStatuses,
+	distinctQuestions,
+	type OwnQuestion,
+} from "@/domain/learning/question-status";
+import { QuestionStatusSummary } from "@/domain/learning/QuestionStatusSummary";
+
+export interface DevelopmentAreasProps {
+	/** Every competency of the workspace, with the reader's own questions. */
+	competencies: readonly CompetencyEvidence<OwnQuestion>[];
+	/** The questions that name no competency, and the link that opens them, without its text. */
+	other?: { questions: readonly OwnQuestion[]; link: ReactElement };
+	/** The link that opens a competency, without its text. */
+	competencyLink: (key: string) => ReactElement;
+	/** What is open over the page. */
+	open?: OpenRow;
+	state: LoadState;
+}
+
+/**
+ * The third section of the Profile: every competency of the workspace with what reviews say about
+ * the reader's own work. The ring counts questions by status. A competency opens with its
+ * questions and the Checks behind them.
+ */
+export function DevelopmentAreas({
+	competencies,
+	other,
+	competencyLink,
+	open,
+	state,
+}: DevelopmentAreasProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	const retryRef = useFocusOnLeave(heading);
+	const questions = distinctQuestions([
+		...competencies.flatMap((competency) => competency.questions),
+		...(other?.questions ?? []),
+	]);
+	return (
+		<Section
+			size="lg"
+			title="Development areas"
+			description="What reviews say about your work, by competency. Open one to see its questions and the Checks behind them."
+			headingRef={heading}
+		>
+			<div className="flex flex-col gap-4">
+				{state.status === "loading" && (
+					<QuestionStatusSummary label="" counts={{}} loading layout="fill" />
+				)}
+				{state.status === "ready" && questions.length > 0 && (
+					<QuestionStatusSummary
+						label={countOf(questions.length, "question", "questions")}
+						counts={countQuestionStatuses(questions)}
+						layout="fill"
+					/>
+				)}
+				{state.status === "ready" && questions.length === 0 && competencies.length > 0 && (
+					<p className="text-sm text-muted-foreground">
+						No review has asked a question about your work yet. After the first review, each
+						competency shows its questions here.
+					</p>
+				)}
+				<CompetencyList
+					scope="me"
+					competencies={competencies}
+					other={other}
+					competencyLink={competencyLink}
+					open={open}
+					state={state}
+					retryRef={retryRef}
+				/>
+			</div>
+		</Section>
+	);
+}

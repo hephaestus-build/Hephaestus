@@ -32,6 +32,7 @@ export { adminClearInstallationLlmBudget } from "./sdk/adminClearInstallationLlm
 export { adminClearNewWorkspaceLlmBudget } from "./sdk/adminClearNewWorkspaceLlmBudget.gen";
 export { adminCompleteLlmModelPrice } from "./sdk/adminCompleteLlmModelPrice.gen";
 export { adminConfirmPublicAddress } from "./sdk/adminConfirmPublicAddress.gen";
+export { adminConfirmRestoreHold } from "./sdk/adminConfirmRestoreHold.gen";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen";
 export { adminCountLoginProviderDependentAccounts } from "./sdk/adminCountLoginProviderDependentAccounts.gen";
@@ -563,7 +564,6 @@ export { updateConnectionSyncJob } from "./sdk/updateConnectionSyncJob.gen";
 export { updateConversationTurnStatus } from "./sdk/updateConversationTurnStatus.gen";
 export { updateFeatures } from "./sdk/updateFeatures.gen";
 export { updateFeedbackSettings } from "./sdk/updateFeedbackSettings.gen";
-export { updateGetStarted } from "./sdk/updateGetStarted.gen";
 export { updateGitHubTeam } from "./sdk/updateGitHubTeam.gen";
 export { updateGitLabGroup } from "./sdk/updateGitLabGroup.gen";
 export { updateInstanceApp } from "./sdk/updateInstanceApp.gen";

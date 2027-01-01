@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.activity;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.spi.ActivityScmFacts;
 import java.util.Collection;
 import java.util.List;
@@ -12,20 +12,20 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ActivityScmFactsAdapter implements ActivityScmFacts {
-    private final UserRepository users;
+    private final ProviderUserRepository users;
 
     @Override
-    public Optional<User> user(long userId) {
+    public Optional<ProviderUser> user(long userId) {
         return users.findById(userId);
     }
 
     @Override
-    public List<User> users(Collection<Long> userIds) {
+    public List<ProviderUser> users(Collection<Long> userIds) {
         return users.findAllById(userIds);
     }
 
     @Override
-    public User userReference(long userId) {
+    public ProviderUser userReference(long userId) {
         return users.getReferenceById(userId);
     }
 }

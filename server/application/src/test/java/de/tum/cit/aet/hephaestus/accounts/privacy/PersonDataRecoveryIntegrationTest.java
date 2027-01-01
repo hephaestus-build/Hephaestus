@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
@@ -31,6 +31,18 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasedAddressHashes;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
@@ -319,7 +331,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -335,7 +347,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     Runnable.class,
                     () -> () -> tombstonedAtStart.set(Boolean.TRUE.equals(fixtureRows.queryForObject(
                             "SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL"
-                                    + " FROM \"user\" WHERE id=?",
+                                    + " FROM provider_user WHERE id=?",
                             Boolean.class,
                             userId))));
             context.refresh();
@@ -354,7 +366,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -362,7 +374,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest(
                 "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
-        try (var _ = new RefusingTrigger("\"user\"", "UPDATE", "id", userId);
+        try (var _ = new RefusingTrigger("provider_user", "UPDATE", "id", userId);
                 var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("ERASURE_INCOMPLETE");
             assertThat(processing)
@@ -501,9 +513,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var provider = beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
         long serverId = Objects.requireNonNull(provider.getId());
-        var author = beans.getBean(UserRepository.class)
+        var author = beans.getBean(ProviderUserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
-        var colleague = beans.getBean(UserRepository.class)
+        var colleague = beans.getBean(ProviderUserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4243L, "restored-colleague", provider));
         long project = 996959L;
         long change = 996960L;
@@ -1953,7 +1965,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Restored person")).getId());
         // The removed copies of a restored account need the administrator that the manifest lacks.
         assertBlocked(manifest("""
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
                 """.formatted(personId)));
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
@@ -1969,7 +1981,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
         long absentAccountId = absentAccount();
         Path manifest = manifest("""
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(absentAccountId));
         var processing = new AtomicBoolean();
@@ -2068,8 +2080,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     assertThat(fact.size()).isEqualTo(2);
                     assertThat(fact.path("externalCopiesRemoved")).isEqualTo(mapper.readTree("false"));
                     assertThat(fact.path("identities").values())
-                            .containsExactlyInAnyOrderElementsOf(
-                                    mapper.<JsonNode>valueToTree(identities).values());
+                            .containsExactlyInAnyOrderElementsOf(mapper.readTree(mapper.writeValueAsString(identities))
+                                    .values());
                 });
     }
 
@@ -2118,8 +2130,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         restored.setUpdatedBySubject(erased);
         restored.setUpdatedByName("Ada");
         restored.setCollaboratorSubjects(List.of(erased, colleague));
-        long documentId =
-                Objects.requireNonNull(documents.saveAndFlush(restored).getId());
+        long documentId = Objects.requireNonNull(OrganizationJobs.workspace(workspace.getId())
+                .call(() -> documents.saveAndFlush(restored))
+                .getId());
         Path manifest = manifest(personFacts(
                 administratorId,
                 mapper.writeValueAsString(Map.of(
@@ -2136,20 +2149,24 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
         var outlineSources = beans.getBean(Outline.class);
-        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
-            OutlineDocument row = documents
-                    .findByWorkspaceIdAndIdForProjection(
-                            workspaceId, outlineSources.active(workspaceId).getFirst(), documentId)
-                    .orElseThrow();
-            assertThat(row.getCreatedBySubject()).isNull();
-            assertThat(row.getCreatedByName()).isNull();
-            assertThat(row.getUpdatedBySubject()).isNull();
-            assertThat(row.getUpdatedByName()).isNull();
-            assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
-            assertThat(row.getTitle()).isEqualTo("Onboarding guide");
-            assertThat(row.getSlug()).isEqualTo("onboarding-guide");
-            assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
-        });
+        var reading = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> reading.executeWithoutResult(status -> {
+                    OutlineDocument row = documents
+                            .findByWorkspaceIdAndIdForProjection(
+                                    workspaceId,
+                                    outlineSources.active(workspaceId).getFirst(),
+                                    documentId)
+                            .orElseThrow();
+                    assertThat(row.getCreatedBySubject()).isNull();
+                    assertThat(row.getCreatedByName()).isNull();
+                    assertThat(row.getUpdatedBySubject()).isNull();
+                    assertThat(row.getUpdatedByName()).isNull();
+                    assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
+                    assertThat(row.getTitle()).isEqualTo("Onboarding guide");
+                    assertThat(row.getSlug()).isEqualTo("onboarding-guide");
+                    assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
+                }));
     }
 
     @Test
@@ -2508,7 +2525,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         resolver,
                         mapper,
                         environment,
-                        beans.getBean(PersonDataRequestRepository.class),
                         new RecoverySteps(
                                 beans.getBean(RestoredDisconnects.class),
                                 beans.getBean(RestoredWorkspacePurges.class),
@@ -2537,7 +2553,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(OrganizationErasure.class)),
                         new RestoredPersonErasures(
                                 recoveryService,
-                                beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
                                 beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

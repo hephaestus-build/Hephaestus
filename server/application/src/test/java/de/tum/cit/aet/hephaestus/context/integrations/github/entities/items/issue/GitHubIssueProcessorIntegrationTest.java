@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
@@ -89,7 +89,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private LabelRepository labelRepository;
@@ -614,7 +614,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldReuseExistingAuthor() {
-            User existingUser = new User();
+            ProviderUser existingUser = new ProviderUser();
             existingUser.setNativeId(FIXTURE_AUTHOR_ID);
             existingUser.setLogin(FIXTURE_AUTHOR_LOGIN);
             existingUser.setAvatarUrl("https://avatars.example.com");

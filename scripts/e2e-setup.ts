@@ -310,7 +310,7 @@ export async function seedIdentity(
 		);
 		const serverId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
 		const user = await database.query(
-			"INSERT INTO \"user\" (native_id, server_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (server_id, native_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
+			"INSERT INTO provider_user (provider_user_key, server_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (server_id, provider_user_key, provider_team_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
 			[scmId, serverId, scmLogin, `${scmOrigin}/${scmLogin}`],
 		);
 		const userId = idField(object(user.rows[0], "SCM user"), "SCM user");

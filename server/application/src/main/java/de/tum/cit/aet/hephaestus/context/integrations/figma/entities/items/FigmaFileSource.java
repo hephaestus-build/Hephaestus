@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ModelItemLabels;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
@@ -136,6 +137,12 @@ class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
         return current(item).isPresent();
+    }
+
+    /** A recorded standing needs the same share with the workspace. This reader applies no AI choice to either audience. */
+    @Override
+    public boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
+        return permits(item, purpose);
     }
 
     @Override

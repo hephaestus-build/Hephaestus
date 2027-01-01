@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
@@ -1033,7 +1033,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** A practice can name only a kind of work that a connected tool of its workspace offers. */
     private Workspace connectedWorkspace(
-            String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
+            String slug, String displayName, String accountLogin, AccountType accountType, ProviderUser owner) {
         var workspace = createWorkspace(slug, displayName, accountLogin, accountType, owner);
         connectActivitySource(workspace, ensureGitHubProvider());
         return workspace;

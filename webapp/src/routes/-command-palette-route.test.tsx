@@ -187,7 +187,7 @@ describe("keyboard shortcuts without a modifier", () => {
 		const sheet = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(within(sheet).getByRole("region", { name: "Navigation" })).not.toBeNull();
 		expect(within(sheet).getByText("People")).not.toBeNull();
-		expect(within(sheet).queryByText("People: Members")).toBeNull();
+		expect(within(sheet).queryByText("People: Manage")).toBeNull();
 
 		await user.keyboard("{Escape}");
 		await waitFor(() =>

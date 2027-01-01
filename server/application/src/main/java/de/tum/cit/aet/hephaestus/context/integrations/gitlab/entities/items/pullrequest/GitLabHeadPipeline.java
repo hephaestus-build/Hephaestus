@@ -54,6 +54,7 @@ public record GitLabHeadPipeline(
                         prefix + "pipelines/" + pipeline.id(),
                         jobs.get().jobs().stream()
                                 .map(job -> new HeadPipelineDetails.Job(
+                                        job.id(),
                                         EvidenceReader.plain(job.name()),
                                         EvidenceReader.plain(job.stage()),
                                         job.status().toUpperCase(Locale.ROOT),

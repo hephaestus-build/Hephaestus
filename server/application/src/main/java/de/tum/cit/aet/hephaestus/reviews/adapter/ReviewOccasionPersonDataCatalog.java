@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @PersonDataStores("review_occasion")
-public class ReviewOccasionPersonDataCatalog implements PersonDataCatalog {
+public class ReviewOccasionPersonDataCatalog implements ReviewStores {
     private final WorkEvents work;
     private final OwnerScope owners;
     private final PlatformTransactionManager transactions;

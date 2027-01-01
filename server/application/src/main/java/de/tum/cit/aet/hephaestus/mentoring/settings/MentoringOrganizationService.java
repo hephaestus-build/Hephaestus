@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentoring.settings;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;

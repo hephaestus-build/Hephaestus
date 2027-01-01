@@ -17,6 +17,7 @@ import { type Outcome, OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import {
 	REVIEW_PRACTICE_STATUS_DEFS,
 	type ReviewPracticeStatus,
+	WITHHELD_NEEDS_ACTION_DEF,
 } from "@/domain/reviews/review-status-defs";
 import { formatNumber } from "@/lib/numbers";
 
@@ -28,6 +29,8 @@ export interface PlannedPractice extends Pick<
 > {
 	/** What the counts do not say, as a sentence: why there is no check, or that an earlier review made it. */
 	reason: string | null;
+	/** That the practice stays withheld until somebody acts. Such practices stand apart from the other withheld ones. */
+	needsAction?: boolean;
 	/** What else a reader can open or read about this practice. */
 	detail?: ReactNode;
 }
@@ -62,7 +65,13 @@ export function PlannedPracticeList({ practices, ...links }: PlannedPracticeList
 	}
 	const known = new Set<string>(STATUS_ORDER);
 	const groups = [
-		...STATUS_ORDER.map((status) => practices.filter((practice) => practice.status === status)),
+		...STATUS_ORDER.flatMap((status) => {
+			const own = practices.filter((practice) => practice.status === status);
+			return [
+				own.filter((practice) => practice.needsAction === true),
+				own.filter((practice) => practice.needsAction !== true),
+			];
+		}),
 		// A newer server can send a status that this build does not name.
 		practices.filter((practice) => !known.has(practice.status)),
 	].filter((group) => group.length > 0);
@@ -82,7 +91,11 @@ export function PlannedPracticeList({ practices, ...links }: PlannedPracticeList
 						</TableRow>
 					</TableHeader>
 					{groups.map((group) => (
-						<StatusGroup key={group[0]?.status} practices={group} links={links} />
+						<StatusGroup
+							key={(group[0]?.status ?? "") + (group[0]?.needsAction === true ? "-action" : "")}
+							practices={group}
+							links={links}
+						/>
 					))}
 				</Table>
 			</div>
@@ -115,7 +128,10 @@ function StatusGroup({ practices, links }: { practices: PlannedPractice[]; links
 	if (first === undefined) {
 		return null;
 	}
-	const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, first.status);
+	const def =
+		first.needsAction === true
+			? WITHHELD_NEEDS_ACTION_DEF
+			: definitionFor(REVIEW_PRACTICE_STATUS_DEFS, first.status);
 	const sharedReason =
 		practices.length > 1 && practices.every((practice) => practice.reason === first.reason)
 			? first.reason

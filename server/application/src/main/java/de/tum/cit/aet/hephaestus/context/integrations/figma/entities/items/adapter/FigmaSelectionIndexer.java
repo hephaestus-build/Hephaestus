@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 @ConditionalOnServerRole
-public class FigmaSelectionIndexer implements SnapshotIndexer {
+public class FigmaSelectionIndexer implements BoardIndexer {
     public static final String NORMALIZER = "figma-selection/1";
 
     /** The January limits on one snapshot (CONTRACT § 3). */
@@ -156,13 +156,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         return Optional.of(selection(normalized).board());
     }
 
+    @Override
     public List<FigJamSectionDTO> sections(byte[] normalized) {
         return FigJamLayout.sections(checked(normalized).root().path("elements"));
     }
 
-    /** Absent breakdowns stay absent. An omission code is not a count of all nodes of that type. */
-    public record Selection(SnapshotBoard board, Map<String, Map<String, Integer>> nodeTypes) {}
-
+    @Override
     public Selection selection(byte[] normalized) {
         var checked = checked(normalized);
         var breakdowns = new HashMap<String, Map<String, Integer>>();

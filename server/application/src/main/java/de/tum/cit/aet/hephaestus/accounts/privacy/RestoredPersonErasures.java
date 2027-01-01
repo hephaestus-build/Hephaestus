@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
@@ -43,7 +45,6 @@ class RestoredPersonErasures {
             Set.of(STORE_FAILURE, PersonDataSelectionIncomplete.FAILURE_CODE, PersonDataOpenWrites.NOT_ENDED);
 
     private final PersonDataService service;
-    private final PersonDataRequestRepository requests;
     private final JdbcTemplate jdbc;
     private final AccountDeletion accounts;
     private final TransactionTemplate transactions;
@@ -145,12 +146,11 @@ class RestoredPersonErasures {
     UUID admitAccount(long accountId) {
         return transactions.execute(status -> {
             if (!accountExists(accountId)) return null;
-            PersonDataRequest admitted = service.admitAccountErasure(accountId);
+            var admitted = service.admitAccountErasure(accountId);
             if (admitted == null) return null;
-            PersonDataRequest request = requests.lock(admitted.getId()).orElseThrow();
-            resumeStopped(request);
+            service.resumeInRecovery(admitted.getId(), RESUMABLE);
             accounts.startErasureOnce(accountId);
-            return request.getId();
+            return admitted.getId();
         });
     }
 
@@ -178,28 +178,13 @@ class RestoredPersonErasures {
     }
 
     /**
-     * Resumes a stopped erasure as Resume does, with the same rebuild ({@link PersonDataService#rebuildStopped}): data
+     * Resumes a stopped erasure as Resume does, with the same rebuild ({@link PersonDataService#resumeInRecovery}): data
      * that matched the person after the admission is erased too. A copy outside Hephaestus that the rebuild found has no
      * confirmation, so the erasure waits for an administrator with its hold. So does a copy whose provider write is
      * unresolved: only a running server can check its delivery. Its new code keeps a later start from resuming it without
      * the administrator.
      */
     void resume(UUID id) {
-        transactions.executeWithoutResult(
-                status -> resumeStopped(requests.lock(id).orElseThrow()));
-    }
-
-    private void resumeStopped(PersonDataRequest request) {
-        String stop = request.getFailureCode();
-        if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !RESUMABLE.contains(stop)) return;
-        boolean found;
-        try {
-            found = !service.rebuildStopped(request, false).isEmpty();
-        } catch (PersonDataCopyUnresolved unresolved) {
-            found = true;
-        }
-        if (!found) request.startErasure(request.getAdministratorAccountId());
-        else request.setFailureCode(WAITING_FOR_ADMINISTRATOR);
-        requests.saveAndFlush(request);
+        transactions.executeWithoutResult(status -> service.resumeInRecovery(id, RESUMABLE));
     }
 }

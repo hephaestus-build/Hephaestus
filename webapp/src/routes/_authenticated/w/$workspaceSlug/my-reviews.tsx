@@ -10,6 +10,7 @@ import { MyReviewsPage } from "@/areas/reviews/runs/mine/MyReviewsPage";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
+import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { pageHead } from "@/domain/navigation/page-title";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
@@ -98,19 +99,27 @@ function MyReviewsRoute() {
 				onPage={(next) => patch({ after: next, review: undefined })}
 				detail={lastRead(detail)}
 				runs={trace?.runs.map((run, index) => (
-					<Link
+					<InlineLink
 						key={run.run}
-						to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
-						params={{ workspaceSlug, review: trace.review.id, run: run.run }}
+						tone="action"
+						render={
+							<Link
+								to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
+								params={{ workspaceSlug, review: trace.review.id, run: run.run }}
+							/>
+						}
 					>
 						{trace.runs.length === 1 ? "See how the review ran" : `See how run ${index + 1} went`}
-					</Link>
+					</InlineLink>
 				))}
 				profile={
 					reviewId !== undefined && practicesEnabled === true ? (
-						<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>
+						<InlineLink
+							tone="action"
+							render={<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId} />}
+						>
 							Open checks and evidence
-						</ReviewLink>
+						</InlineLink>
 					) : undefined
 				}
 			/>

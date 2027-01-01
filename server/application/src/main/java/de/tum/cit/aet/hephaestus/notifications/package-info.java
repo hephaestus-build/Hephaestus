@@ -7,7 +7,6 @@
         displayName = "Notifications",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
             "accounts::auth-spi",
             "accounts::current-account",
             "accounts::event",
@@ -18,6 +17,7 @@
             "context::contract",
             "context::spi",
             "organizations::contract",
+            "platform::audited",
             "platform::events",
             "platform::person-data",
             "platform::ratelimit",

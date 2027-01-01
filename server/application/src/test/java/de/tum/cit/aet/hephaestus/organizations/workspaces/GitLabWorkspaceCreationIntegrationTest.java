@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabGroupDTO;
@@ -228,14 +228,14 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         return 70_000 + persistedId(account.getId()) * 100 + persistedId(gitlab.getId());
     }
 
-    private record GitLabCaller(long accountId, Consumer<HttpHeaders> headers, User scmUser) {}
+    private record GitLabCaller(long accountId, Consumer<HttpHeaders> headers, ProviderUser scmUser) {}
 
     /** Adds the SCM mirror belonging to the caller's verified provider subject. */
     private GitLabCaller gitLabCallerWithMirror(String login) {
         Account account = accountRepository.save(new Account(login));
         IdentityProvider gitlab = gitLabInstance(DEFAULT_INSTANCE);
         long nativeId = 70_000 + persistedId(account.getId());
-        User scmUser = TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
+        ProviderUser scmUser = TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
         Identity link = new Identity();
         link.setAccount(account);
         link.setServerId(persistedId(gitlab.getId()));
@@ -258,6 +258,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("GitLab Example");
         provider.setBaseUrl(baseUrl);
+        provider.setServerId(persistedId(gitLabInstance(baseUrl).getId()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");
@@ -1006,7 +1007,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     @WithAdminUser
     void gitLabWorkspaceLifecycleSuspendAndPurgeWorkCorrectly() {
-        User owner = persistUser("lifecycle-owner");
+        ProviderUser owner = persistUser("lifecycle-owner");
         Workspace workspace = createGitLabTokenWorkspace(
                 "gitlab-lifecycle", "Lifecycle Test", "lifecycle-group", "glpat-lifecycle-token", owner);
         ensureOwnerMembership(workspace);

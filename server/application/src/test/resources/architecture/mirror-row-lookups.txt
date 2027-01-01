@@ -28,6 +28,8 @@ context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReade
 context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#messages | HELD the admitted change names the pull request
 context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#reviewsOf | HELD the admitted change names the pull request
 context.entities.items.integrations.scm.ChangeEvidence#discussion -> StoredWorkReader#discussion | HELD the evidence query over the workspace and its connection returned the change
+context.entities.items.integrations.scm.ChangeEvidence#checkedRun -> StoredWorkReader#checks | HELD the evidence query over the workspace and its connection returned the change
+context.entities.items.integrations.scm.ChangeEvidence#header -> StoredWorkReader#checks | HELD the evidence query over the workspace and its connection returned the change
 context.entities.items.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the adapter admitted the issue
 context.entities.items.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the adapter admitted the issue
 context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits

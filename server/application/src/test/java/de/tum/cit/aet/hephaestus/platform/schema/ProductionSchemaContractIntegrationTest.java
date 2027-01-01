@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
@@ -15,15 +13,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventPartitionMaintenance;
+import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionManagerConfiguration;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
@@ -63,6 +64,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -94,6 +96,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
+@MockitoBean(types = ItemImports.class)
 class ProductionSchemaContractIntegrationTest {
 
     private static final String ACCOUNT_FEATURE = "run_practice_review";

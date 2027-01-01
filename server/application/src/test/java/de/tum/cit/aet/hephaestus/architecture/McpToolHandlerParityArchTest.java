@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.ArrayList;

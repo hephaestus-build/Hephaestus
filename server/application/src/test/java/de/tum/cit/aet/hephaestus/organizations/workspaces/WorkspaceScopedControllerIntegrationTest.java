@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers;
@@ -18,7 +18,7 @@ class WorkspaceScopedControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     @WithAdminUser
     void scopedControllerRequiresWorkspaceSlugAndInjectsContext() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace workspace = createWorkspace("scoped-alpha", "Scoped Alpha", "alpha", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 

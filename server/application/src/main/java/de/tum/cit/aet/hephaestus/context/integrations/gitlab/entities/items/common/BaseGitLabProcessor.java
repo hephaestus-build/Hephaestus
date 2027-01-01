@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
 import java.time.Instant;
@@ -41,9 +41,9 @@ public abstract class BaseGitLabProcessor {
             .toFormatter();
 
     protected final GitLabUserService gitLabUserService;
-    protected final UserRepository userRepository;
+    protected final ProviderUserRepository userRepository;
 
-    protected BaseGitLabProcessor(GitLabUserService gitLabUserService, UserRepository userRepository) {
+    protected BaseGitLabProcessor(GitLabUserService gitLabUserService, ProviderUserRepository userRepository) {
         this.gitLabUserService = gitLabUserService;
         this.userRepository = userRepository;
     }
@@ -56,7 +56,7 @@ public abstract class BaseGitLabProcessor {
      * Delegates to {@link GitLabUserService#findOrCreateUser(GitLabWebhookUser, Long)}.
      */
     @Nullable
-    protected User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
+    protected ProviderUser findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
         return gitLabUserService.findOrCreateUser(dto, serverId);
     }
 
@@ -68,14 +68,14 @@ public abstract class BaseGitLabProcessor {
      * match the user by email.
      */
     @Nullable
-    public User findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
+    public ProviderUser findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
         return gitLabUserService.findOrCreateUser(lookup, serverId);
     }
 
     /** As {@link #findOrCreateUser(GitLabUserLookup, Long)}, for the author of an item (#6208). */
     @Nullable
-    public User findOrCreateAuthor(GitLabUserLookup lookup, Long serverId) {
-        User user = findOrCreateUser(lookup, serverId);
+    public ProviderUser findOrCreateAuthor(GitLabUserLookup lookup, Long serverId) {
+        ProviderUser user = findOrCreateUser(lookup, serverId);
         return user != null ? user : gitLabUserService.erasedAuthor(GitLabUserService.userId(lookup), serverId);
     }
 
@@ -87,18 +87,18 @@ public abstract class BaseGitLabProcessor {
      * when GitLab no longer reports them (#6208).
      */
     @Nullable
-    protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long serverId) {
+    protected ProviderUser findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long serverId) {
         if (authorId == null) {
             return null;
         }
-        User author = actor != null && authorId.equals(actor.id())
+        ProviderUser author = actor != null && authorId.equals(actor.id())
                 ? findOrCreateUser(actor, serverId)
                 : reportedOrStored(authorId, serverId);
         return author != null ? author : gitLabUserService.erasedAuthor(authorId, serverId);
     }
 
-    private @Nullable User reportedOrStored(Long authorId, Long serverId) {
-        User reported = gitLabUserService.findOrCreateReportedUser(authorId, serverId);
+    private @Nullable ProviderUser reportedOrStored(Long authorId, Long serverId) {
+        ProviderUser reported = gitLabUserService.findOrCreateReportedUser(authorId, serverId);
         return reported != null
                 ? reported
                 : userRepository.findByNativeIdAndServerId(authorId, serverId).orElse(null);
@@ -123,7 +123,7 @@ public abstract class BaseGitLabProcessor {
      * corrects a stored author that differs, such as an editor that an earlier release stored. A caller with no resolved
      * author keeps the stored one (#6206).
      */
-    public static boolean replacesAuthor(User author, @Nullable User stored) {
+    public static boolean replacesAuthor(ProviderUser author, @Nullable ProviderUser stored) {
         return stored == null || !Objects.equals(author.getId(), stored.getId());
     }
 
@@ -155,12 +155,13 @@ public abstract class BaseGitLabProcessor {
     /**
      * Updates assignees collection from webhook user list.
      */
-    protected boolean updateAssignees(List<GitLabWebhookUser> assigneeDtos, Set<User> currentAssignees, Long serverId) {
-        Set<User> newAssignees = new HashSet<>();
+    protected boolean updateAssignees(
+            List<GitLabWebhookUser> assigneeDtos, Set<ProviderUser> currentAssignees, Long serverId) {
+        Set<ProviderUser> newAssignees = new HashSet<>();
         for (GitLabWebhookUser dto : assigneeDtos) {
             // A null entry names nobody; an erased person is assigned to nothing again (#6188).
             if (dto == null || gitLabUserService.erased(serverId, dto.id())) continue;
-            User assignee = findOrCreateUser(dto, serverId);
+            ProviderUser assignee = findOrCreateUser(dto, serverId);
             if (assignee != null) {
                 newAssignees.add(assignee);
             }
@@ -176,13 +177,13 @@ public abstract class BaseGitLabProcessor {
 
     /** Replaces the assignees of an item with those a sync read. Null means that the list is unknown, so it stays. */
     protected boolean updateSyncAssignees(
-            @Nullable List<GitLabUserLookup> assignees, Set<User> currentAssignees, Long serverId) {
+            @Nullable List<GitLabUserLookup> assignees, Set<ProviderUser> currentAssignees, Long serverId) {
         if (assignees == null) return false;
-        Set<User> newAssignees = new HashSet<>();
+        Set<ProviderUser> newAssignees = new HashSet<>();
         for (GitLabUserLookup assignee : assignees) {
             // An erased person is assigned to nothing again (#6188).
             if (isErased(assignee, serverId)) continue;
-            User user = findOrCreateUser(assignee, serverId);
+            ProviderUser user = findOrCreateUser(assignee, serverId);
             if (user != null) newAssignees.add(user);
         }
         if (currentAssignees.equals(newAssignees)) return false;

@@ -9,13 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;

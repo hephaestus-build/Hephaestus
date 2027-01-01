@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
@@ -180,7 +179,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     }
 
     private void liftAndSend() {
-        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         due();
         newSender().send(workspace.getId(), feedbackId);
     }

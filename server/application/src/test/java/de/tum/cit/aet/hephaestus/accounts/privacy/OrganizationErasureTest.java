@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OrganizationWorkspacePurge;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;

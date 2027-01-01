@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
@@ -80,10 +81,12 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
             worker.manager().ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
             StoredWorkFixtures.change(jdbc, scope.work(), Map.of("head_sha", head, "base_sha", base));
             try (var capture = worker.snapshots().readTreeSnapshot(scope.key(), head, base)) {
-                var captured = items.pin(scope.item(), null).version();
+                var captured =
+                        inWorkspace(scope, () -> items.pin(scope.item(), null).version());
                 var otherHost = mirror("other-host").manager();
                 assertThat(otherHost.isRepositoryCloned(scope.key())).isFalse();
-                assertThat(items.compareRevision(scope.item(), captured)).isEqualTo(Currentness.CURRENT);
+                assertThat(inWorkspace(scope, () -> items.compareRevision(scope.item(), captured)))
+                        .isEqualTo(Currentness.CURRENT);
 
                 // Another developer pushes to another branch, and a release tag moves, while the practice waits.
                 upstream.checkout()
@@ -101,7 +104,8 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
                         .call();
                 otherHost.ensureRepository(scope.key(), upstreamPath.toUri().toString(), null);
 
-                assertThat(items.compareRevision(scope.item(), captured)).isEqualTo(Currentness.CURRENT);
+                assertThat(inWorkspace(scope, () -> items.compareRevision(scope.item(), captured)))
+                        .isEqualTo(Currentness.CURRENT);
                 try (var checkout = Git.open(capture.stagingDir().toFile())) {
                     assertThat(checkout.getRepository().getRefDatabase().getRefs())
                             .extracting(Ref::getName)
@@ -109,6 +113,11 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
+    }
+
+    /** A review pins and compares its work in the workspace of the work. */
+    private static <T> T inWorkspace(Scope scope, ScopedValue.CallableOp<T, RuntimeException> read) {
+        return OrganizationJobs.workspace(scope.item().workspaceId()).call(read);
     }
 
     private static String commit(Git git, String message) throws Exception {

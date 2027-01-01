@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -64,10 +64,10 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class OnGitHub {
         private final long provider = id(ensureGitHubProvider());
         private final long connection;
-        private final User reader = member("reader", WorkspaceRole.MEMBER);
-        private final User peer = member("peer", WorkspaceRole.MEMBER);
-        private final User outsider = member("outsider", WorkspaceRole.MEMBER);
-        private final User admin = member("admin", WorkspaceRole.ADMIN);
+        private final ProviderUser reader = member("reader", WorkspaceRole.MEMBER);
+        private final ProviderUser peer = member("peer", WorkspaceRole.MEMBER);
+        private final ProviderUser outsider = member("outsider", WorkspaceRole.MEMBER);
+        private final ProviderUser admin = member("admin", WorkspaceRole.ADMIN);
         private final long account = signedIn(reader);
         private final long organization;
         private final long course;
@@ -359,20 +359,20 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (long change : work) StoredWorkFixtures.selectWork(target, root.itemId(), change);
     }
 
-    private User member(String login, WorkspaceRole role) {
+    private ProviderUser member(String login, WorkspaceRole role) {
         var user = persistUser(login);
         ensureMembership(workspace, user, role);
         return user;
     }
 
-    private User onGitLab(String login, IdentityProvider provider) {
+    private ProviderUser onGitLab(String login, IdentityProvider provider) {
         var user = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
         ensureMembership(workspace, user, WorkspaceRole.MEMBER);
         return user;
     }
 
     /** An account from an import opens nothing until its person signs in. */
-    private long signedIn(User user) {
+    private long signedIn(ProviderUser user) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
         if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
         return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());

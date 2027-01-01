@@ -603,12 +603,12 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         }
         long second = correction(slug, first, "Name the issue.", Expectation.SAME);
         assertThat(publications(second)).isOne();
-        assertThat(jdbc.queryForObject(
+        assertThatThrownBy(() -> jdbc.queryForObject(
                         "SELECT count(*) FROM practice_version_publication WHERE practice_version_id = ?",
                         Long.class,
                         second))
                 .as("nothing without a bound workspace")
-                .isZero();
+                .hasStackTraceContaining("no workspace is bound");
         assertThat(publications(other.workspace().getId(), second)).isZero();
     }
 
@@ -751,7 +751,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         long neighbour = id(created("says-how-to-verify").getCurrentVersion());
         long draft =
                 id(save(draft(slug, first, "Name the issue.", null)).getFirst().version());
-        assertThatThrownBy(() -> setKey(null, draft, first)).hasStackTraceContaining("only the publication");
+        assertThatThrownBy(() -> setKey(null, draft, first)).hasStackTraceContaining("no workspace is bound");
         assertThatThrownBy(() -> setKey(workspace, draft, neighbour)).hasStackTraceContaining("only the publication");
         assertThatThrownBy(() -> setKey(workspace, first, draft)).hasStackTraceContaining("only the publication");
         assertThatThrownBy(() -> setKey(workspace, draft, null)).isInstanceOf(DataIntegrityViolationException.class);

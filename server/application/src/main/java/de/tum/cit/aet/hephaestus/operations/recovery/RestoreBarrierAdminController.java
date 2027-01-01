@@ -2,15 +2,15 @@ package de.tum.cit.aet.hephaestus.operations.recovery;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrierReport.RestoreBarrierDTO;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -116,6 +117,34 @@ public class RestoreBarrierAdminController {
                 previous.liftedAt())))
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
+    }
+
+    public record ConfirmRestoreHoldRequestDTO(
+            @NonNull @NotNull @Schema(implementation = String.class, description = "The heldSince string as read")
+            Instant heldSince) {}
+
+    @PostMapping("/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESTORE_HOLD_CONFIRMED")
+    @Operation(operationId = "adminConfirmRestoreHold", summary = "Release the restore hold after all checks finish")
+    @ApiResponse(responseCode = "204", description = "The instance admin confirmed the hold")
+    @ApiResponse(
+            responseCode = "409",
+            description = "The hold changed or checks are pending",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The audit trail is unavailable. The hold stays in effect.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public void confirm(@Valid @RequestBody ConfirmRestoreHoldRequestDTO body) {
+        if (!checks.confirm(body.heldSince(), () -> {
+            if (!audit.adminAction(new AdminAction.RestoreHoldConfirmed(CurrentAccount.requireId(), body.heldSince())))
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
+        }))
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "The hold changed or checks are still pending. Read the list again.");
     }
 
     public record StopRestoreChecksRequestDTO(

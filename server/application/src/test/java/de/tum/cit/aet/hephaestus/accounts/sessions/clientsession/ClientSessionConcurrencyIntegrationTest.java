@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -279,7 +279,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         }
 
         // Another transaction of the shared database server can hold the wait for a moment longer.
-        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+        Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             accountPurger.purge(accountId);
             assertErased(accountId, sid);
         });

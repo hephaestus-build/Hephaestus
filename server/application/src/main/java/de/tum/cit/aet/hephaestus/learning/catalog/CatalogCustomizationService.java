@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupUpdateDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogOfferPreviewDTO;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.learning.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowComparison;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;

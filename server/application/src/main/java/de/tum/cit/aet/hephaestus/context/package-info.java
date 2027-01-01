@@ -3,8 +3,6 @@
         displayName = "Context",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-dto",
             "accounts::auth-spi",
             "accounts::auth-types",
@@ -25,6 +23,7 @@
             "organizations::spi",
             "organizations::validation",
             "organizations::workspaces",
+            "platform::audited",
             "platform::auditlog",
             "platform::cache",
             "platform::counts",

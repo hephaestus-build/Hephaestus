@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
@@ -34,11 +33,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -196,7 +195,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldSelectEveryPushedCommitAgainAfterTheInstallationRefusesTheBatch() {
         var first = sha();
@@ -220,7 +218,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(secondId)).isEqualTo("COMPLETED");
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
         String sha = sha();
@@ -265,7 +262,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
-    @UnboundEntryPoint
     @Test
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
@@ -353,7 +349,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         long user = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,
@@ -363,7 +359,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", user, commit(sha()));
         jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
                 nativeId - 1,
                 provider,
                 "colleague-" + nativeId,
@@ -544,7 +540,6 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(askedInTransaction).hasSize(11);
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
         String sha = sha();
@@ -568,7 +563,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER')",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER')",
                 nativeId,
                 provider,
                 "gone-" + nativeId);

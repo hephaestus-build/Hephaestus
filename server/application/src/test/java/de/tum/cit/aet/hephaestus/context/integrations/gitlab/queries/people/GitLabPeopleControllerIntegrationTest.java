@@ -3,11 +3,12 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.queries.people;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -45,7 +46,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     private long server;
     private long group;
     private long subgroup;
-    private User developer;
+    private ProviderUser developer;
 
     @BeforeEach
     void setUp() {
@@ -83,8 +84,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldSayWhereAMembershipComesFromAndNameOnlyAGroupThatTheReaderSees() {
         rows.gitLabMember(space, group, developer, "DEVELOPER", "DIRECT", null);
-        fixtureRows.update(
-                "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
+        OrganizationJobs.workspace(space)
+                .run(() -> fixtureRows.update(
+                        "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?",
+                        group));
         rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
         rows.gitLabMember(
@@ -139,9 +142,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         var blocked = onGitLab("blocked");
         rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
         rows.gitLabMember(space, subgroup, blocked, "NO_ACCESS", "DIRECT", null);
-        fixtureRows.update(
-                "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
-                developer.getId());
+        OrganizationJobs.workspace(space)
+                .run(() -> fixtureRows.update(
+                        "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
+                        developer.getId()));
 
         assertThat(keys(
                         read("/groups/" + subgroupId() + "/members", TestAuthUtils.withCurrentUser()),
@@ -280,14 +284,14 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** An account from an import opens nothing until its person signs in. */
-    private Consumer<HttpHeaders> signedIn(User user) {
+    private Consumer<HttpHeaders> signedIn(ProviderUser user) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
         account.claim();
         long id = Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
         return headers -> headers.setBearerAuth("mock-jwt-member-" + id);
     }
 
-    private User onGitLab(String login) {
+    private ProviderUser onGitLab(String login) {
         var user = persistUser(login);
         user.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
@@ -337,11 +341,11 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         return Long.toString(subgroup);
     }
 
-    private static String key(User user) {
+    private static String key(ProviderUser user) {
         return "gitlab.account." + user.getId();
     }
 
-    private static String row(User user) {
+    private static String row(ProviderUser user) {
         return "$.content[?(@.person.key=='" + key(user) + "')].memberships[*]";
     }
 

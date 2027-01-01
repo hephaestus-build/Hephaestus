@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.Objects;
@@ -24,7 +24,7 @@ public class TestUserConfig {
 
     @Bean
     public ApplicationRunner seedTestUsers(
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             IdentityProviderRepository gitProviderRepository,
             AccountRepository accounts,
             IdentityRepository identities,
@@ -53,7 +53,7 @@ public class TestUserConfig {
     }
 
     private void seed(
-            UserRepository repo,
+            ProviderUserRepository repo,
             AccountRepository accounts,
             IdentityRepository identities,
             String login,

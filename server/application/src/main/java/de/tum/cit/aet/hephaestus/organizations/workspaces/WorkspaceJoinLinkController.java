@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceJoinLinks.WorkspaceJoinLinkDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;

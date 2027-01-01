@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -71,7 +71,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Workspace " + slug, slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -591,7 +591,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         WorkspaceLlmConnectionDTO connectionA = createWorkspaceConnection(workspaceA, "conn-a");
         WorkspaceLlmModelDTO modelInA = createWorkspaceModel(workspaceA, connectionA.id(), "model-a");
 
-        User ownerB = persistUser("wsmodel-tenancy-owner-b");
+        ProviderUser ownerB = persistUser("wsmodel-tenancy-owner-b");
         Workspace workspaceB =
                 createWorkspace("wsmodel-tenancy-b", "Tenancy B", "wsmodel-tenancy-org-b", AccountType.ORG, ownerB);
         ensureAdminMembership(workspaceB);
@@ -638,7 +638,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     void availableModelsHidesAGrantedInstanceModelNotGrantedToThisWorkspace() {
         Workspace workspace = setupWorkspace("avail-grant-ws");
         LlmModel grantedElsewhere = seedInstanceModel("gpt-5-granted-upstream", ModelVisibility.GRANTED, true);
-        User otherOwner = persistUser("avail-grant-other-owner");
+        ProviderUser otherOwner = persistUser("avail-grant-other-owner");
         Workspace otherWorkspace =
                 createWorkspace("avail-grant-other-ws", "Other", "avail-grant-other-org", AccountType.ORG, otherOwner);
         saveGrant(grantedElsewhere.getId(), otherWorkspace.getId());
@@ -750,7 +750,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         Workspace workspace = setupWorkspace("wsmodel-member-ws");
         // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
         // finds this exact row.
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         String slug = workspace.getWorkspaceSlug();
 
@@ -800,7 +800,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotFindAnotherWorkspaceButStillAdmitTheAdminOfTheirOwn() {
         // A genuine (non-superadmin) workspace ADMIN — @WithAdminUser carries the instance-wide
         // app_admin elevation, which would let this call through for the wrong reason.
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace own = createWorkspace("wsmodel-own-ws", "Own", "wsmodel-own-org", AccountType.ORG, admin);
         ensureMembership(own, admin, WorkspaceRole.ADMIN);
 

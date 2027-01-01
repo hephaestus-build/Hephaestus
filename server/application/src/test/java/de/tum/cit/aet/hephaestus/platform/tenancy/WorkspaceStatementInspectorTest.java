@@ -453,8 +453,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void globalTableQueryIsNotReported() {
         WorkspaceStatementInspector inspector = newInspector();
-        when(scopedTables.isScoped("user")).thenReturn(false);
-        inspector.inspect("SELECT * FROM \"user\"");
+        when(scopedTables.isScoped("provider_user")).thenReturn(false);
+        inspector.inspect("SELECT * FROM provider_user");
         assertThat(reported).isEmpty();
     }
 
@@ -515,7 +515,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void backslashEscapedPostgresCastDoesNotPropagate() {
         // @Query native queries can contain Postgres casts like
         // CONCAT(:id\:\:text, ...). The inspector MUST NOT propagate exceptions on those —
-        // would brick UserRepository.tryAcquireLoginLock and the whole context.
+        // would brick ProviderUserRepository.tryAcquireLoginLock and the whole context.
         WorkspaceStatementInspector inspector = newInspector();
         String sql = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(?\\:\\:text, ':', LOWER(?))))";
         String returned = inspector.inspect(sql);
@@ -923,7 +923,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
                 "delete from github.repository_collaborator where repository_id=? or user_id=?",
                 "delete from github.repository_collaborator where repository_id=? and" + " repository_id=?",
                 "delete from github.repository_collaborator where repository_id=? and user_id in"
-                        + " (select id from \"user\")")) {
+                        + " (select id from provider_user)")) {
             inspector.inspect(sql);
             assertThat(reported).last().isEqualTo(new Report(sql, Set.of("github.repository_collaborator")));
         }

@@ -170,6 +170,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "github.review",
                         "github.review_comment",
                         "github.review_thread",
+                        "github.status_check_rollup_context",
                         "github.deleted_item"),
                 Erased.REPOSITORIES,
                 Set.of(
@@ -200,6 +201,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "gitlab.issue_assignee",
                         "gitlab.merge_request",
                         "gitlab.merge_request_label",
+                        "gitlab.pipeline_job",
+                        "gitlab.pipeline_test_suite",
                         "gitlab.merge_request_assignee",
                         "gitlab.merge_request_commit",
                         "gitlab.reviewer",
@@ -301,6 +304,25 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 "OPEN");
         long label = row("github.label", provider, "repository_id", id);
         insert("github.pull_request_label", Map.of("pull_request_id", request, "label_id", label));
+        jdbc.update("""
+                UPDATE github.pull_request SET rollup_sha = repeat('a', 40), rollup_complete = FALSE,
+                    rollup_observed_at = now(), rollup_awaiting_approval = FALSE WHERE id = ?
+                """, request);
+        insert(
+                "github.status_check_rollup_context",
+                Map.of(
+                        "pull_request_id",
+                        request,
+                        "position",
+                        0,
+                        "kind",
+                        "CheckRun",
+                        "node_id",
+                        "CR_1",
+                        "name",
+                        WORDS,
+                        "status",
+                        "queued"));
         insert("github.issue_label", Map.of("issue_id", issue, "label_id", label));
         insert("github.issue_assignee", Map.of("issue_id", issue, "user_id", contributor));
         row("github.comment", provider, "issue_id", issue, "author_id", contributor, "body", WORDS);
@@ -393,6 +415,42 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         row("gitlab.issue", provider, "project_id", id, "iid", 1, "title", WORDS, "state", "opened");
         long label = row("gitlab.label", provider, "project_id", id);
         insert("gitlab.merge_request_label", Map.of("merge_request_id", request, "label_id", label));
+        jdbc.update("""
+                UPDATE gitlab.merge_request SET head_pipeline_sha = repeat('a', 40), head_pipeline_status = 'failed',
+                    head_pipeline_path = '/maps/-/pipelines/31', head_pipeline_complete = TRUE WHERE id = ?
+                """, request);
+        insert(
+                "gitlab.pipeline_job",
+                Map.of(
+                        "merge_request_id",
+                        request,
+                        "position",
+                        0,
+                        "native_id",
+                        101,
+                        "name",
+                        WORDS,
+                        "status",
+                        "FAILED"));
+        insert(
+                "gitlab.pipeline_test_suite",
+                Map.of(
+                        "merge_request_id",
+                        request,
+                        "position",
+                        0,
+                        "name",
+                        WORDS,
+                        "total",
+                        1,
+                        "passed",
+                        0,
+                        "failed",
+                        1,
+                        "skipped",
+                        0,
+                        "errors",
+                        0));
         row("gitlab.milestone", provider, "project_id", id, "iid", 1, "state", "active", "description", WORDS);
         insert("gitlab.merge_request_assignee", Map.of("merge_request_id", request, "user_id", contributor));
         insert("gitlab.reviewer", Map.of("merge_request_id", request, "user_id", contributor, "state", "APPROVED"));

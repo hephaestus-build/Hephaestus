@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencin
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
@@ -24,11 +26,21 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-public class ActiveGitLabStops {
+public class ActiveGitLabStops implements ProjectStops {
     private final ConnectionLocks locks;
     private final ActiveConnections sources;
     private final RecordedConnections recorded;
     private final StoppedProjectStore stops;
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public ItemKind projectKind() {
+        return new ItemKind(ItemKind.GITLAB_PROJECT);
+    }
 
     /** Empty when the workspace has no active GitLab connection. */
     @Transactional(readOnly = true)
@@ -69,6 +81,7 @@ public class ActiveGitLabStops {
      *
      * @return {@code false} when the workspace has no active GitLab connection
      */
+    @Override
     @Transactional
     public boolean stop(long workspaceId, long connectionId, long nativeId, @Nullable UUID receipt) {
         var source = held(workspaceId, connectionId);
@@ -84,6 +97,7 @@ public class ActiveGitLabStops {
      *
      * @return {@code false} when the workspace has no such GitLab connection
      */
+    @Override
     @Transactional
     public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
         var source =

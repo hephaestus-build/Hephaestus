@@ -1500,6 +1500,13 @@
 		]
 	},
 	{
+		"operation": "POST /admin/restore-barrier/confirm",
+		"access": "public",
+		"callers": [
+			"operator"
+		]
+	},
+	{
 		"operation": "POST /admin/restore-barrier/hold",
 		"access": "public",
 		"callers": [
@@ -2076,10 +2083,6 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/dismissal",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
 		"access": "internal"
 	},
 	{

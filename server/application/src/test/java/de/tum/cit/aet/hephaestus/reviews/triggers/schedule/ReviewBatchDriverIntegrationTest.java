@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -130,7 +129,6 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
     }
 
-    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"REVIEW_MODEL_UNBOUND,BACKFILL", "WORKSPACE_UNAVAILABLE,SCHEDULE"})
     void shouldRevisitAPrerequisitePauseWithoutBeingStarvedByAdministrativePauses(

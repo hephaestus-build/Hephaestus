@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
@@ -18,6 +19,9 @@ public interface ToolStoredWork {
     Optional<StoredIssue> issue(long id);
 
     Optional<StoredChange> change(long id);
+
+    /** The single checks of the head of a change. Empty for a tool that names no single checks. */
+    Optional<HeadCheckRuns> checks(long changeId);
 
     /** The issues that the tool closes when it merges the change, by repository and number. */
     List<StoredIssue> closedBy(ItemRef change);

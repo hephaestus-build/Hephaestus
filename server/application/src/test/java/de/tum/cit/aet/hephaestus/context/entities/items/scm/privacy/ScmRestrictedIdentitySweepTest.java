@@ -32,7 +32,7 @@ class ScmRestrictedIdentitySweepTest extends BaseUnitTest {
         when(source.getConnection()).thenAnswer(call -> mock(Connection.class));
         var readers = new LinkedBlockingQueue<Long>();
         var release = new CountDownLatch(1);
-        when(requests.erasedWithoutTeam()).thenAnswer(call -> {
+        when(requests.erased()).thenAnswer(call -> {
             readers.add(
                     TransactionSynchronizationManager.isActualTransactionActive()
                             ? OrganizationJobs.requireCurrent().id()

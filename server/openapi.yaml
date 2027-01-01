@@ -4207,6 +4207,45 @@ paths:
       summary: Get the restore barrier and the sends it marked
       tags:
       - Restore Barrier
+  /admin/restore-barrier/confirm:
+    post:
+      operationId: adminConfirmRestoreHold
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmRestoreHoldRequest"
+        required: true
+      responses:
+        "204":
+          description: The instance admin confirmed the hold
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The hold changed or checks are pending
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The audit trail is unavailable. The hold stays in effect.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Release the restore hold after all checks finish
+      tags:
+      - Restore Barrier
   /admin/restore-barrier/hold:
     post:
       description: Needs an instance admin with a recent sign-in. Marks the live sends
@@ -17975,47 +18014,6 @@ paths:
       summary: Skip first-visit setup for now without treating that as an AI choice
       tags:
       - workspace-onboarding
-  /workspaces/{workspaceSlug}/onboarding/me/get-started:
-    put:
-      operationId: updateGetStarted
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GetStartedRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceOnboarding"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Hide or show Get started in this workspace, on each of your devices"
-      tags:
-      - workspace-onboarding
   /workspaces/{workspaceSlug}/onboarding/settings:
     get:
       operationId: getMemberOnboardingSettings
@@ -30304,6 +30302,7 @@ components:
       - EMERGENCY_STOP_CHANGED
       - RESTORE_CHECKS_STOPPED
       - RESTORE_HOLD_RAISED
+      - RESTORE_HOLD_CONFIRMED
       - PUBLIC_ADDRESS_CONFIRMED
       - PROVIDER_CHANGES_HELD
       - OPERATOR_STATEMENT_CHANGED
@@ -32047,6 +32046,14 @@ components:
           minLength: 0
       required:
       - address
+    ConfirmRestoreHoldRequest:
+      type: object
+      properties:
+        heldSince:
+          type: string
+          description: The heldSince string as read
+      required:
+      - heldSince
     ConnectFigmaRequest:
       type: object
       description: Connect Figma. Open the returned address to approve the workspace
@@ -37136,13 +37143,6 @@ components:
       - rateDate
       - ratePerUsd
       - source
-    GetStartedRequest:
-      type: object
-      properties:
-        hidden:
-          type: boolean
-      required:
-      - hidden
     GitHubAccess:
       type: object
       properties:
@@ -45757,44 +45757,6 @@ components:
       - lastDay
       - useUntil
       - workspaceId
-    ReleaseStart:
-      type: object
-      description: |-
-        A rollout of the server Deployment, as its Deployment revision numbers it, or one server start where the server
-         could not read its rollout.
-      properties:
-        channel:
-          $ref: "#/components/schemas/ReleaseChannel"
-        commit:
-          type: string
-        environment:
-          type: string
-        id:
-          type: integer
-          format: int64
-          description: "the entry's row, which identifies it among entries with the\
-            \ same time"
-        image:
-          type: string
-        revision:
-          type: integer
-          format: int64
-          description: the Deployment revision of the rollout; absent for a server
-            start
-        startedAt:
-          type: string
-          format: date-time
-          description: |-
-            when the first server of the rollout recorded it, by the database clock; a restart does not
-                              change it
-        version:
-          type: string
-      required:
-      - channel
-      - environment
-      - id
-      - startedAt
-      - version
     ReleaseStatus:
       type: object
       description: |-
@@ -45805,11 +45767,6 @@ components:
           $ref: "#/components/schemas/ReleaseCheckFailure"
           description: "why the last attempt did not complete, when <code>status</code>\
             \ is <code>FAILED</code>"
-        history:
-          type: array
-          description: "the rollouts of this deployment environment, newest first"
-          items:
-            $ref: "#/components/schemas/ReleaseStart"
         lastAttempt:
           type: string
           format: date-time
@@ -45834,16 +45791,10 @@ components:
         running:
           $ref: "#/components/schemas/RunningRelease"
           description: the identity this process reports
-        runningSince:
-          type: string
-          format: date-time
-          description: "when the newest rollout became active, absent unless this\
-            \ server runs it"
         status:
           $ref: "#/components/schemas/ReleaseCheckStatus"
           description: the verdict an administrator reads first
       required:
-      - history
       - running
       - status
     RemovalCard:
@@ -55222,9 +55173,6 @@ components:
             \ admits each question; null when Hephaestus can answer"
         enabled:
           type: boolean
-        getStartedHidden:
-          type: boolean
-          description: Whether this member hid Get started in this workspace
         links:
           type: array
           items:
@@ -55236,7 +55184,6 @@ components:
       required:
       - aiOptions
       - enabled
-      - getStartedHidden
       - links
       - needsSetup
       - workspaceName

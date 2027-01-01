@@ -56,6 +56,8 @@ export const WITHOUT_A_ROW: Reasons = {
 		"gitlab.merge_request_assignee",
 		"gitlab.milestone",
 		"gitlab.note",
+		"gitlab.pipeline_job",
+		"gitlab.pipeline_test_suite",
 		"gitlab.reviewer",
 	],
 	"It needs GitHub, Slack or Outline.": [
@@ -73,6 +75,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"github.review",
 		"github.review_comment",
 		"github.review_thread",
+		"github.status_check_rollup_context",
 		"github.team_member",
 		"outline.collection",
 		"outline.document",
@@ -136,6 +139,7 @@ export const KEPT: Reasons = {
 	],
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
-		'number: public."user".native_id',
+		"number: public.provider_user.native_number",
+		"number: public.provider_user.provider_user_key",
 	],
 };

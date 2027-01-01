@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
@@ -56,7 +56,7 @@ public class Discussion {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resolved_by_id", foreignKey = @ForeignKey(name = "fk_discussion_resolved_by"))
     @ToString.Exclude
-    private @Nullable User resolvedBy;
+    private @Nullable ProviderUser resolvedBy;
 
     private @Nullable Instant resolvedAt;
 

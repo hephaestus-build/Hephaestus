@@ -6,6 +6,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	feedbackPending,
 	shownReviewStatusDef,
+	reviewPracticeStatusDef,
 	reviewReasonSentence,
 } from "./review-status-defs";
 
@@ -66,7 +67,7 @@ describe("reasons for withholding a review", () => {
 		["MODEL_UNAVAILABLE", "This practice could not run because no review model was available."],
 		[
 			"MODEL_PURPOSE_UNKNOWN",
-			"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
+			"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
 		],
 		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate check arrived."],
 		[
@@ -81,8 +82,41 @@ describe("reasons for withholding a review", () => {
 			"duplicate_problem_key",
 			"The candidate check failed one of Hephaestus’s checks, so it was not recorded.",
 		],
+		[
+			"PRACTICES_DISABLED",
+			"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
+		],
 	])("describes the withholding reason %s", (code, sentence) => {
 		expect(reviewReasonSentence(code)).toBe(sentence);
+	});
+});
+
+describe("the tone of a withheld practice", () => {
+	it.each([
+		"PRACTICES_DISABLED",
+		"PRACTICE_STOPPED",
+		"ROLE_UNAVAILABLE",
+		"BUDGET",
+		"MODEL_UNAVAILABLE",
+		"NO_SANDBOX_ROOM",
+		null,
+	])("is neutral for %s, which nobody has to repair", (reason) => {
+		const def = reviewPracticeStatusDef("WITHHELD", reason);
+		expect(def.label).toBe("Withheld");
+		expect(def.badgeVariant).toBe("outline");
+	});
+	it.each([
+		"source_contract_unsupported",
+		"item_capability_unsupported",
+		"CHECKS_AWAITING_APPROVAL",
+		"MODEL_PURPOSE_UNKNOWN",
+	])("is amber for %s, whose sentence names who has to act", (reason) => {
+		const def = reviewPracticeStatusDef("WITHHELD", reason);
+		expect(def.label).toBe("Withheld, needs action");
+		expect(def.badgeVariant).toBe("warning");
+	});
+	it("keeps the status of a practice that is not withheld, whatever its reason", () => {
+		expect(reviewPracticeStatusDef("FAILED", "CHECKS_AWAITING_APPROVAL").label).toBe("Failed");
 	});
 });
 

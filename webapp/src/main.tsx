@@ -3,15 +3,15 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
 import { client } from "@/api/client.gen";
+import { installEarlyRouteCode } from "@/app/route-code";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
+import { RouteError } from "@/components/patterns/status/RouteError";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { usePublicExamplePath } from "@/lib/use-public-example-path";
-import { RouteError } from "@/runtime/errors/RouteError";
 import { installPageIdle } from "@/runtime/page-idle";
 import { installPreloadErrorReload } from "@/runtime/preload-error";
 import { nameResponseStatus } from "@/runtime/response-status";
-import { installEarlyRouteCode } from "@/runtime/route-code";
 import { useUpdateNotice } from "@/runtime/use-update-notice";
 
 import "./styles.css";

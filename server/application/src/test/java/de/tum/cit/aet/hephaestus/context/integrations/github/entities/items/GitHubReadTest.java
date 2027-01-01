@@ -68,7 +68,7 @@ class GitHubReadTest extends BaseUnitTest {
                 new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
         var first = check("run1", 1L, "success");
         var second = check("run2", 2L, "failure");
-        pull.setHeadCheckRuns(new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
+        pull.observeHeadCheckRuns(new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
         var runs = GitHubSelection.checks(pull);
         var hits = runs.search(new ItemParts.Search(root, "Build", new ItemParts.Page(0, 10)));
         assertThat(hits.items())
@@ -80,7 +80,7 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(report.value().parts()).extracting(part -> part.content()).contains("failure", "2", head);
 
         var retry = check("run3", 2L, "success");
-        pull.setHeadCheckRuns(new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null));
+        pull.observeHeadCheckRuns(new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null));
         pull.setHeadCheckSha(head);
         pull.setHeadCheckState(CheckState.SUCCESS);
         var passing = GitHubSelection.checks(pull);

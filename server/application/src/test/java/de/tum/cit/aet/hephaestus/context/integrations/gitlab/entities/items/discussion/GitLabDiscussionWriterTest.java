@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.GitLabDiscussionWriter.Stored;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.GitLabNoteProcessor.NoteData;
@@ -60,7 +60,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
     private final Project project = new Project();
     private final MergeRequest mergeRequest = new MergeRequest();
-    private final User reviewer = person(41L, REVIEWER);
+    private final ProviderUser reviewer = person(41L, REVIEWER);
 
     @BeforeEach
     void setUp() {
@@ -95,7 +95,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
         assertThat(handedOver())
                 .extracting(NoteData::position)
-                .containsOnly(new NotePosition("src/App.java", "src/App.java", null, 12, HEAD, null));
+                .containsOnly(new NotePosition("src/App.java", "src/App.java", null, 12, HEAD, null, null));
         assertThat(handedOver()).extracting(NoteData::discussionId).containsOnly(DISCUSSION);
     }
 
@@ -275,7 +275,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     @Test
     void shouldKeepThePersonOfTheStoredResolutionWhenTheReadNamesNobody() {
         Discussion stored = resolvedByAnother();
-        User another = Objects.requireNonNull(stored.getResolvedBy());
+        ProviderUser another = Objects.requireNonNull(stored.getResolvedBy());
 
         record(READ_AT, resolved(null, RESOLVED_AT));
 
@@ -405,8 +405,8 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
                 Map.of("baseSha", "a".repeat(40), "headSha", HEAD, "startSha", "a".repeat(40)));
     }
 
-    private static User person(long id, long nativeId) {
-        var user = new User();
+    private static ProviderUser person(long id, long nativeId) {
+        var user = new ProviderUser();
         user.setId(id);
         user.setNativeId(nativeId);
         return user;

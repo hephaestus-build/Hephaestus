@@ -518,6 +518,7 @@ export type AuthEventEventType =
 	| "EMERGENCY_STOP_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
 	| "RESTORE_HOLD_RAISED"
+	| "RESTORE_HOLD_CONFIRMED"
 	| "PUBLIC_ADDRESS_CONFIRMED"
 	| "PROVIDER_CHANGES_HELD"
 	| "OPERATOR_STATEMENT_CHANGED"
@@ -1414,6 +1415,13 @@ export type ConfirmPublicAddressRequest = {
 	 * The configuredAddress as read
 	 */
 	address: string;
+};
+
+export type ConfirmRestoreHoldRequest = {
+	/**
+	 * The heldSince string as read
+	 */
+	heldSince: string;
 };
 
 /**
@@ -4636,10 +4644,6 @@ export type FxRateInfo = {
 	 * Who published the rate, so a disclosure can name it instead of saying "a reference rate". ECB = the European Central Bank's daily euro foreign-exchange reference rates.
 	 */
 	source: "ECB";
-};
-
-export type GetStartedRequest = {
-	hidden: boolean;
 };
 
 export type GitHubAccess = {
@@ -9729,31 +9733,6 @@ export type ReleaseResearchDataset = {
 };
 
 /**
- * A rollout of the server Deployment, as its Deployment revision numbers it, or one server start where the server
- * could not read its rollout.
- */
-export type ReleaseStart = {
-	channel: ReleaseChannel;
-	commit?: string;
-	environment: string;
-	/**
-	 * the entry's row, which identifies it among entries with the same time
-	 */
-	id: number;
-	image?: string;
-	/**
-	 * the Deployment revision of the rollout; absent for a server start
-	 */
-	revision?: number;
-	/**
-	 * when the first server of the rollout recorded it, by the database clock; a restart does not
-	 * change it
-	 */
-	startedAt: Date;
-	version: string;
-};
-
-/**
  * The running release and what the last update check found. Discovery is advisory: nothing here
  * verifies an artifact or performs an upgrade.
  */
@@ -9762,10 +9741,6 @@ export type ReleaseStatus = {
 	 * why the last attempt did not complete, when <code>status</code> is <code>FAILED</code>
 	 */
 	failure?: ReleaseCheckFailure;
-	/**
-	 * the rollouts of this deployment environment, newest first
-	 */
-	history: Array<ReleaseStart>;
 	/**
 	 * when a check was last started, on any outcome
 	 */
@@ -9790,10 +9765,6 @@ export type ReleaseStatus = {
 	 * the identity this process reports
 	 */
 	running: RunningRelease;
-	/**
-	 * when the newest rollout became active, absent unless this server runs it
-	 */
-	runningSince?: Date;
 	/**
 	 * the verdict an administrator reads first
 	 */
@@ -14850,10 +14821,6 @@ export type WorkspaceOnboarding = {
 	 */
 	conversationRefusal?: AiRefusalReason;
 	enabled: boolean;
-	/**
-	 * Whether this member hid Get started in this workspace
-	 */
-	getStartedHidden: boolean;
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
@@ -18921,6 +18888,45 @@ export type AdminGetRestoreBarrierResponses = {
 
 export type AdminGetRestoreBarrierResponse =
 	AdminGetRestoreBarrierResponses[keyof AdminGetRestoreBarrierResponses];
+
+export type AdminConfirmRestoreHoldData = {
+	body: ConfirmRestoreHoldRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/restore-barrier/confirm";
+};
+
+export type AdminConfirmRestoreHoldErrors = {
+	/**
+	 * The hold changed or checks are pending
+	 */
+	409: ProblemDetail;
+	/**
+	 * The audit trail is unavailable. The hold stays in effect.
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminConfirmRestoreHoldError =
+	AdminConfirmRestoreHoldErrors[keyof AdminConfirmRestoreHoldErrors];
+
+export type AdminConfirmRestoreHoldResponses = {
+	/**
+	 * The instance admin confirmed the hold
+	 */
+	204: void;
+};
+
+export type AdminConfirmRestoreHoldResponse =
+	AdminConfirmRestoreHoldResponses[keyof AdminConfirmRestoreHoldResponses];
 
 export type AdminHoldRestoreSendsData = {
 	body: HoldRestoreSendsRequest;
@@ -30361,40 +30367,6 @@ export type DismissMemberOnboardingResponses = {
 
 export type DismissMemberOnboardingResponse =
 	DismissMemberOnboardingResponses[keyof DismissMemberOnboardingResponses];
-
-export type UpdateGetStartedData = {
-	body: GetStartedRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/onboarding/me/get-started";
-};
-
-export type UpdateGetStartedErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateGetStartedError = UpdateGetStartedErrors[keyof UpdateGetStartedErrors];
-
-export type UpdateGetStartedResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceOnboarding;
-};
-
-export type UpdateGetStartedResponse = UpdateGetStartedResponses[keyof UpdateGetStartedResponses];
 
 export type GetMemberOnboardingSettingsData = {
 	body?: never;

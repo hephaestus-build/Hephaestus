@@ -73,6 +73,10 @@ export const reviewPages = [
 				"The practice profile: how the reader's own work stands in each practice group, and the feedback on it.",
 			],
 			[
+				"areas/profile/overview/ProfilePage",
+				"The Profile: feedback from Hephaestus, what the reader chose to work on, and what reviews say about their work in each competency.",
+			],
+			[
 				"areas/reviews/checks/workspace/PracticesAcrossTheWorkspacePage",
 				"Practices across the workspace: the reader's figures beside the typical range.",
 			],

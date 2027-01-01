@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
@@ -38,10 +40,12 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -181,7 +185,15 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheRunsOfTheHeadWhenACommitStatusOfItEnds() throws Exception {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
-        var run = new HeadCheckRuns.Run("ci/jenkins", null, "success", true, null, null, null);
+        var run = new HeadCheckRuns.Run(
+                "ci/jenkins",
+                null,
+                "success",
+                true,
+                null,
+                null,
+                null,
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.COMMIT_STATUS, "SC_1", null, "success", null));
         var read = new HeadCheckRuns(CHECKED_SHA, List.of(run), true, Instant.now(), null);
         GitHubCommitCheckRuns checkRuns = answering(read);
         var handler = new GitHubStatusEventHandler(
@@ -196,7 +208,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, load("status", GitHubStatusEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
-        assertThat(stored.getHeadCheckRuns()).isNotNull().satisfies(runs -> {
+        assertThat(storedRuns(stored)).isNotNull().satisfies(runs -> {
             assertThat(runs.sha()).isEqualTo(CHECKED_SHA);
             assertThat(runs.runs()).containsExactly(run);
         });
@@ -205,8 +217,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordThatTheChecksFinishedWhenTheLastSuiteOfTheHeadEndsSkipped() throws Exception {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
-        var build = new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
-        var docs = new HeadCheckRuns.Run("docs", "GitHub Actions", "skipped", true, null, null, null);
+        var build = checkRun("build", "completed", "success");
+        var docs = checkRun("docs", "completed", "skipped");
         var read = new HeadCheckRuns(CHECKED_SHA, List.of(build, docs), true, Instant.now(), null);
         GitHubCommitCheckRuns checkRuns = answering(read);
         var handler = new GitHubCheckSuiteEventHandler(
@@ -226,7 +238,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, objectMapper.treeToValue(skipped, GitHubCheckSuiteEventDTO.class));
 
         PullRequest stored = pullRequestRepository.findById(onHead.getId()).orElseThrow();
-        assertThat(stored.getHeadCheckRuns())
+        assertThat(storedRuns(stored))
                 .isNotNull()
                 .satisfies(runs -> assertThat(runs.runs()).containsExactly(build, docs));
         assertThat(stored.getHeadCheckState()).isNull();
@@ -280,11 +292,29 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         sameName.setUpdatedAt(Instant.now());
         sameName.setServerId(Objects.requireNonNull(enterprise.getId()));
         repositoryRepository.save(sameName);
+        // None of these heads is read again: one ended, one was last read a day ago, and one is no head any more.
+        storeRuns(
+                persistPullRequest(10, "a".repeat(40)),
+                "a".repeat(40),
+                List.of(checkRun("build", "completed", "success")),
+                true,
+                Instant.now());
+        storeRuns(
+                persistPullRequest(11, "b".repeat(40)),
+                "b".repeat(40),
+                List.of(checkRun("build", "in_progress", null)),
+                false,
+                Instant.now().minus(Duration.ofHours(25)));
+        storeRuns(
+                persistPullRequest(12, "c".repeat(40)),
+                "d".repeat(40),
+                List.of(checkRun("build", "in_progress", null)),
+                false,
+                Instant.now());
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
-        var running = new HeadCheckRuns.Run("build", "GitHub Actions", "in_progress", false, null, null, null);
-        onHead.observeHeadCheckRuns(new HeadCheckRuns(CHECKED_SHA, List.of(running), true, Instant.now(), null));
-        pullRequestRepository.save(onHead);
-        var passed = new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
+        var running = checkRun("build", "in_progress", null);
+        storeRuns(onHead, CHECKED_SHA, List.of(running), false, Instant.now());
+        var passed = checkRun("build", "completed", "success");
         var finished = new HeadCheckRuns(CHECKED_SHA, List.of(passed), true, Instant.now(), null);
         GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
         doAnswer(call -> {
@@ -303,7 +333,10 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
 
         reread.reread(1L, repository.getNameWithOwner());
 
-        assertThat(pullRequestRepository.findById(onHead.getId()).orElseThrow().getHeadCheckRuns())
+        verify(checkRuns).read(eq(1L), eq(repository.getNameWithOwner()), eq(CHECKED_SHA), any(), eq(true));
+        verifyNoMoreInteractions(checkRuns);
+
+        assertThat(storedRuns(onHead))
                 .isNotNull()
                 .satisfies(runs -> assertThat(runs.finished()).isTrue());
         assertThat(events.stream(
@@ -311,6 +344,29 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                         completed -> completed.pullRequest().id(),
                         onHead.getId()))
                 .hasSize(1);
+    }
+
+    private static HeadCheckRuns.Run checkRun(String name, String status, @Nullable String conclusion) {
+        return new HeadCheckRuns.Run(
+                name,
+                "GitHub Actions",
+                conclusion == null ? status : conclusion,
+                conclusion != null,
+                null,
+                null,
+                null,
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, "CR_" + name, 15368L, status, conclusion));
+    }
+
+    private void storeRuns(
+            PullRequest pull, String sha, List<HeadCheckRuns.Run> runs, boolean complete, Instant observedAt) {
+        pull.observeHeadCheckRuns(new HeadCheckRuns(sha, runs, complete, observedAt, null));
+        pullRequestRepository.save(pull);
+    }
+
+    private @Nullable HeadCheckRuns storedRuns(PullRequest pull) {
+        return transactionTemplate.execute(status ->
+                pullRequestRepository.findById(pull.getId()).orElseThrow().getHeadCheckRuns());
     }
 
     private GitHubCommitCheckRuns answering(HeadCheckRuns runs) {

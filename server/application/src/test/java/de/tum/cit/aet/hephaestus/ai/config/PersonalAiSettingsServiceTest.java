@@ -5,12 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

@@ -395,16 +395,16 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldHoldAMembershipWhileTheMemberHidesGetStarted(@Autowired MembershipRepository rows) throws Exception {
-        var hiding = HeldTransaction.holdIn(
+    void shouldHoldAMembershipWhileTheMemberSkipsTheSetup(@Autowired MembershipRepository rows) throws Exception {
+        var skipping = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(rows.hideGetStarted(workspaceId(), account, true))
+                () -> assertThat(rows.markOnboardingSeen(workspaceId(), account, 1))
                         .isOne());
         try {
             assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
         } finally {
-            hiding.commitAfter(CompletableFuture.completedFuture(null));
+            skipping.commitAfter(CompletableFuture.completedFuture(null));
         }
     }
 

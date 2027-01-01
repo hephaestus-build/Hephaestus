@@ -163,7 +163,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
         assertThat(resources).hasSize(1);
         SyncResourceState resource = resources.get(0);
-        assertThat(resource.id()).isEqualTo(101L);
+        assertThat(resource.id()).isEqualTo("101");
         assertThat(resource.externalId()).isEqualTo("col-1");
         assertThat(resource.name()).isEqualTo("Design");
         assertThat(resource.type()).isEqualTo(SyncResourceState.Type.COLLECTION);

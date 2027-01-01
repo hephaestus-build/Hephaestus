@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +79,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     private JdbcTemplate jdbc;
 
     @Autowired
+    private OrganizationJobAspect organizationJobs;
+
+    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -94,12 +99,12 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldEmailEachOwnerOnceAndAgainThirtyDaysAfterTheLastEmail() throws Exception {
-        User owner = persistUser("closed-notice-owner");
+        ProviderUser owner = persistUser("closed-notice-owner");
         Workspace workspace =
                 createWorkspace("closed-notice", "Closed notice", "closed-notice", AccountType.ORG, owner);
-        User late = persistUser("closed-notice-late-owner");
+        ProviderUser late = persistUser("closed-notice-late-owner");
         workspaceMembershipService.createMembership(workspace, accountId(late), WorkspaceRole.OWNER);
-        User admin = persistUser("closed-notice-admin");
+        ProviderUser admin = persistUser("closed-notice-admin");
         workspaceMembershipService.createMembership(workspace, accountId(admin), WorkspaceRole.ADMIN);
         verified(accountId(owner));
         verified(accountId(admin));
@@ -147,7 +152,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldEmailNobodyOnceAnOwnerSetTheErasureDate() {
-        User owner = persistUser("decided-notice-owner");
+        ProviderUser owner = persistUser("decided-notice-owner");
         Workspace workspace =
                 createWorkspace("decided-notice", "Decided notice", "decided-notice", AccountType.ORG, owner);
         verified(accountId(owner));
@@ -162,7 +167,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @UnboundEntryPoint
     @Test
     void shouldAskNobodyAboutAWorkspaceThatAnOwnerDeleted() {
-        User owner = persistUser("deleted-notice-owner");
+        ProviderUser owner = persistUser("deleted-notice-owner");
         Workspace workspace =
                 createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
         verified(accountId(owner));
@@ -174,33 +179,41 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         pass();
 
         assertThat(recipients(workspace)).isEmpty();
-        assertThat(closed.undecided()).noneMatch(undecided -> undecided.workspaceId() == workspace.getId());
+        assertThat(fixtureSql.asCaller(closed).undecided())
+                .noneMatch(undecided -> undecided.workspaceId() == workspace.getId());
     }
 
     /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */
     private void endedDaysAgo(UUID action, int days) {
-        transactionTemplate.executeWithoutResult(status -> {
-            // A trigger keeps an ended action as it is.
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
-                    "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
-        });
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> transactionTemplate.executeWithoutResult(status -> {
+                    // A trigger keeps an ended action as it is.
+                    jdbc.execute("SET LOCAL session_replication_role = replica");
+                    jdbc.update(
+                            "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?",
+                            days,
+                            action);
+                }));
         executor.runDue();
     }
 
     /** The hourly pass, built here so that no scheduler lock skips it. The outbox sends through the bean. */
     private void pass() {
-        new ClosedWorkspaceEmails(
-                        closed,
-                        contacts,
-                        accounts,
-                        memberships,
-                        renderer,
-                        outbox,
-                        egress,
-                        transactionTemplate,
-                        Clock.systemUTC())
-                .requestDue();
+        var schedule = new AspectJProxyFactory(new ClosedWorkspaceEmails(
+                closed,
+                contacts,
+                accounts,
+                memberships,
+                renderer,
+                outbox,
+                egress,
+                transactionTemplate,
+                Clock.systemUTC()));
+        schedule.setProxyTargetClass(true);
+        schedule.addAspect(organizationJobs);
+        schedule.<ClosedWorkspaceEmails>getProxy().requestDue();
     }
 
     /** By the key, because an ended action keeps no payload. */

@@ -84,11 +84,11 @@ class ConnectionReadersTest {
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 0, "origin", new ConnectionVersion(1, 1), Set.of("author")));
-        var origin = new PartReads<>(provider.integration(), grants, purpose);
+        var origin = new PartReads<>(provider.integration(), grants, purpose, mock());
         if (purpose.equals("REVIEW"))
             assertThat(origin.reviewDestination("note", "1", "v1")).isEqualTo(body);
         var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
-        var reader = new PartReads<>(provider.integration(), grants, purpose, Optional.of(audience));
+        var reader = new PartReads<>(provider.integration(), grants, purpose, mock(), Optional.of(audience));
         var comments = new Address("note", "1", "comments", Optional.empty(), Optional.empty());
         var atDigest = comments.at("comments-digest");
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(comments.at("v1")));

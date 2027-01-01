@@ -36,7 +36,7 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     JdbcClient jdbc;
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void purgeDeletesFinalRowsOnlyForItsWorkspace() {
         var mine = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         var other = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
@@ -68,7 +68,7 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldDeleteARunningReviewAndKeepTheChargeOfItsOpenCall() {
         long workspace = scenario.workspace().getId();
         var review = data.activeReview(

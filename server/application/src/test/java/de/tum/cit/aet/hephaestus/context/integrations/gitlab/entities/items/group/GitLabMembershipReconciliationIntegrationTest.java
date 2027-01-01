@@ -41,8 +41,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelectio
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ToolOrganizationRoster;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
@@ -239,7 +239,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private MembershipReviewSelection reviewSelection;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private GitLabGraphQlResponseHandler responseHandler;
@@ -310,7 +310,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Workspace workspace;
     private Group course;
     private long serverId;
-    private User owner;
+    private ProviderUser owner;
 
     @Override
     public long serviceWorkspaceId() {
@@ -319,8 +319,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** Work for another workspace has a caller of its own, outside the workspace of this test. */
     private void asAnotherCaller(Runnable work) {
-        CompletableFuture.runAsync(() -> fixtureSql.first().bind().run(work), Thread::startVirtualThread)
-                .join();
+        fixtureSql.anotherCaller(() -> {
+            work.run();
+            return true;
+        });
     }
 
     @BeforeEach
@@ -373,25 +375,31 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         long otherId = provider("https://gitlab.groups.example.test");
         storeGroup(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
-        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
-                "https://gitlab.groups.example.test",
-                COURSE_ID);
-        bindServer(other, otherId);
-        long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
-        var others = OrganizationJobs.workspace(other.getId());
-        var otherCourse =
-                others.call(() -> groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root")));
-        var otherTeam = others.call(
-                () -> groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")));
+        asAnotherCaller(() -> {
+            var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
+                    "https://gitlab.groups.example.test",
+                    COURSE_ID);
+            bindServer(other, otherId);
+            long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
+            var others = OrganizationJobs.workspace(other.getId());
+            var otherCourse = others.call(
+                    () -> groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root")));
+            var otherTeam = others.call(
+                    () -> groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")));
 
-        assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
-        assertThat(others.call(() -> groups.store(
-                                otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")))
-                        .getId())
-                .isEqualTo(otherTeam.getId());
+            assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
+            assertThat(others.call(() -> groups.store(
+                                    otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")))
+                            .getId())
+                    .isEqualTo(otherTeam.getId());
+            assertThat(others.call(() -> groups.find(otherConnection, otherId, TEAM_1))
+                            .orElseThrow()
+                            .getName())
+                    .isEqualTo("Second child");
+        });
         assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, COURSE_ID)
                         .orElseThrow()
                         .getName())
@@ -400,10 +408,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .orElseThrow()
                         .getName())
                 .isEqualTo(TEAM_1_PATH);
-        assertThat(others.call(() -> groups.find(otherConnection, otherId, TEAM_1))
-                        .orElseThrow()
-                        .getName())
-                .isEqualTo("Second child");
     }
 
     @Test
@@ -470,28 +474,35 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var elsewhere = storeGroup(TEAM_2 + 100, "course/elsewhere", OUTER_ID);
         var gone = storeGroup(TEAM_2, TEAM_2_PATH, COURSE_ID);
         var removed = storeGroup(TEAM_2 + 200, COURSE + "/held", COURSE_ID);
-        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
-                GITLAB_URL,
-                TEAM_2 + 200);
-        bindServer(other, serverId);
-        var held = groups.store(
-                WorkspaceTestFixtures.connectionOf(other),
-                serverId,
-                seen(TEAM_2 + 200, COURSE + "/held", null, "Held"));
-        WorkspaceTestFixtures.linkGroup(other, held.getId());
+        var held = fixtureSql.anotherCaller(() -> {
+            var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
+                    GITLAB_URL,
+                    TEAM_2 + 200);
+            bindServer(other, serverId);
+            var stored = OrganizationJobs.workspace(other.getId())
+                    .call(() -> groups.store(
+                            WorkspaceTestFixtures.connectionOf(other),
+                            serverId,
+                            seen(TEAM_2 + 200, COURSE + "/held", null, "Held")));
+            WorkspaceTestFixtures.linkGroup(other, stored.getId());
+            return stored;
+        });
         gitLab.list(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
         assertThat(sync().complete()).isTrue();
 
         assertThat(groupRows.findById(gone.getId())).isEmpty();
-        assertThat(groupRows.findAllById(List.of(outer.getId(), elsewhere.getId(), held.getId())))
-                .hasSize(3);
+        assertThat(groupRows.findAllById(List.of(outer.getId(), elsewhere.getId())))
+                .hasSize(2);
         assertThat(parentOf(elsewhere)).isEqualTo(outer.getId());
         assertThat(groupRows.findById(removed.getId())).isEmpty();
-        assertThat(parentOf(held)).isNull();
+        // The query fails without a row, so this also proves that the other workspace keeps its group.
+        assertThat(fixtureSql.anotherCaller(
+                        () -> OrganizationJobs.workspace(held.getWorkspaceId()).call(() -> parentOf(held) == null)))
+                .isTrue();
         assertThat(parentOf(group(TEAM_1))).isEqualTo(course.getId());
     }
 
@@ -758,11 +769,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        User ownerOnGitHub = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitHub));
+        ProviderUser ownerOnGitHub = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitHub));
         membershipService.createMembership(workspace, ensureAccount(ownerOnGitHub), WorkspaceRole.OWNER);
-        User studentOnGitHub = users.save(TestUserFactory.createUser(STUDENT, "student", gitHub));
+        ProviderUser studentOnGitHub = users.save(TestUserFactory.createUser(STUDENT, "student", gitHub));
         // An earlier GitLab account under the same username; GitLab identifies people by id, not by name.
-        User formerStudentName = storeUser(2001L, "student");
+        ProviderUser formerStudentName = storeUser(2001L, "student");
         gitLab.members(COURSE, member(STUDENT, "student", 30));
 
         sync();
@@ -1086,7 +1097,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
         disable(STUDENT);
         giveLink(STUDENT, personAccount);
-        assertThat(jdbc.update("UPDATE \"user\" SET type='BOT' WHERE id=?", userId(STUDENT)))
+        assertThat(jdbc.update("UPDATE provider_user SET type='BOT' WHERE id=?", userId(STUDENT)))
                 .isEqualTo(1);
 
         reportNoAccess(TA, COURSE_ID);
@@ -1111,7 +1122,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldCreateNoAccountForAProviderDepartureOfAPersonWithoutOne() {
-        User tutor = storeUser(TUTOR, "tutor");
+        ProviderUser tutor = storeUser(TUTOR, "tutor");
 
         ProviderSyncs.grant(transactionTemplate, providerSyncLocks, providerMembers, workspace, tutor.getId(), null);
 
@@ -1492,7 +1503,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldNotEnrollFromASyncThatReadTheWorkspaceBeforeItSelectedItsProjects() throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long workspaceId = workspace.getId();
 
@@ -1571,7 +1582,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @EnumSource(ProviderWriter.class)
     void shouldLockTheWorkspaceBeforeWaitingForTheConnectionToChangeProviderAccess(ProviderWriter writer)
             throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         long accountId = ensureAccount(student);
         membershipService.createMembership(workspace, accountId, WorkspaceRole.MEMBER);
         storeMember(course, student, MemberOrigin.DIRECT, "MAINTAINER");
@@ -1671,7 +1682,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldRequireTheReadingGrantAndTheDesignatedSourceBeforeChangingTheMembers() {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long id = workspace.getId();
         var original = currentGrant();
@@ -1731,10 +1742,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldNotEnrollFromTheOldGroupOnceTheWorkspaceIsRelinkedWhileItWaits() throws Exception {
-        User student = storeUser(STUDENT, "student");
+        ProviderUser student = storeUser(STUDENT, "student");
         storeMember(course, student, MemberOrigin.DIRECT, "DEVELOPER");
         long replacementNativeId = COURSE_ID + 100;
-        var replacement = storeGroup(replacementNativeId, COURSE + "-next", null);
+        storeGroup(replacementNativeId, COURSE + "-next", null);
         long workspaceId = workspace.getId();
 
         // The relink holds the connection's lifecycle lock, uncommitted: the old group moves aside, the new group
@@ -1751,8 +1762,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             roots.unlinkOrganization(workspaceId);
             WorkspaceTestFixtures.connectGitLab(connections, relinked, GITLAB_URL, replacementNativeId);
             workspaces.saveAndFlush(relinked);
+            // Each connection has its own rows, so the new one stores the group that it reads.
+            bindServer(relinked, serverId);
+            storeGroup(replacementNativeId, COURSE, null);
             groupLinks.link(relinked);
         });
+        var replacement = group(replacementNativeId);
 
         assertThat(workspaces.findById(workspaceId).map(WorkspaceTestFixtures::groupOf))
                 .contains(replacement.getId());
@@ -1835,7 +1850,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             long nativeUserId,
             GitLabEventPreparation.ReportedMembership reported,
             Runnable handling) {
-        String username = user(nativeUserId).map(User::getLogin).orElse("person-" + nativeUserId);
+        String username = user(nativeUserId).map(ProviderUser::getLogin).orElse("person-" + nativeUserId);
         var profile = new GitLabUserLookup(
                 "gid://gitlab/User/" + nativeUserId, username, username, null, GITLAB_URL + "/" + username, null, null);
         GitLabRouteTestFixtures.handleMembership(
@@ -1933,17 +1948,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return projects.saveAndFlush(project);
     }
 
-    private User storeUser(long nativeId, String login) {
+    private ProviderUser storeUser(long nativeId, String login) {
         return users.save(TestUserFactory.createUser(
                 nativeId, login, providers.findById(serverId).orElseThrow()));
     }
 
-    private void storeMember(Group group, User user, MemberOrigin origin, String level) {
+    private void storeMember(Group group, ProviderUser user, MemberOrigin origin, String level) {
         transactionTemplate.executeWithoutResult(
                 status -> groupMembers.store(group.getId(), user.getId(), origin.name(), level, null, null));
     }
 
-    private void storeMember(Project project, User user, MemberOrigin origin, String level) {
+    private void storeMember(Project project, ProviderUser user, MemberOrigin origin, String level) {
         transactionTemplate.executeWithoutResult(
                 status -> projectMembers.store(project.getId(), user.getId(), origin.name(), level, null, null));
     }
@@ -1960,7 +1975,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private List<String> ways(String holder, long holderId, long nativeUserId) {
         return jdbc.query(
                 "SELECT origin || ' ' || access_level FROM " + holder + " = ? AND user_id ="
-                        + " (SELECT id FROM \"user\" WHERE server_id = ? AND native_id = ?) ORDER BY 1",
+                        + " (SELECT id FROM provider_user WHERE server_id = ? AND native_number = ?) ORDER BY 1",
                 (row, number) -> row.getString(1),
                 holderId,
                 serverId,
@@ -2005,14 +2020,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return user(nativeId).flatMap(user -> workspaceRoleOf(user));
     }
 
-    private Optional<WorkspaceRole> workspaceRoleOf(User user) {
+    private Optional<WorkspaceRole> workspaceRoleOf(ProviderUser user) {
         return accountId(user)
                 .flatMap(id -> memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), id))
                 .filter(member -> member.getLeftAt() == null)
                 .map(Membership::getRole);
     }
 
-    private Optional<User> user(long nativeId) {
+    private Optional<ProviderUser> user(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, serverId);
     }
 
@@ -2020,7 +2035,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return user(nativeId).orElseThrow().getId();
     }
 
-    private long ensureAccount(User user) {
+    private long ensureAccount(ProviderUser user) {
         return people.ensureHuman(
                         new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
                         user.getLogin())
@@ -2031,7 +2046,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         return accountId(users.findById(storedUserId).orElseThrow()).orElseThrow();
     }
 
-    private Optional<Long> accountId(User user) {
+    private Optional<Long> accountId(ProviderUser user) {
         return accountIdentities.resolveAccountId(user.getServerId(), Long.toString(user.getNativeId()), null);
     }
 

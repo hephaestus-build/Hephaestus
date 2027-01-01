@@ -2,9 +2,9 @@ import { Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import type { LlmConnection, LlmModel } from "@/api/types.gen";
-import { priceFieldsOf, priceLabel } from "@/areas/ai/lib/llm-pricing";
 import { LlmModelToolChoiceStatus } from "@/areas/ai/models/admin/llm/LlmModelToolChoiceStatus";
-import { ModelReadinessStatus } from "@/areas/ai/vocabulary/ModelReadinessStatus";
+import { priceFieldsOf, priceLabel } from "@/areas/ai/models/forms/llm-pricing";
+import { ModelReadinessStatus } from "@/areas/ai/models/status/ModelReadinessStatus";
 import { AiMark } from "@/components/icons/AiMark";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";

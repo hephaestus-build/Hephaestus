@@ -4,13 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.LoginProviderAdminController.CreateLoginProviderRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.PublicProfileLookup;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims.PendingFirstAdminDTO;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,9 +53,6 @@ public class OrganizationAdminController {
             @NonNull String username,
             @Nullable String name,
             @Nullable String avatarUrl) {}
-
-    public record PendingFirstAdminDTO(
-            @NonNull ProviderType type, @NonNull String baseUrl) {}
 
     @GetMapping("/first-admin/lookup")
     @RateLimited(RateLimit.PROVIDER_CALL)

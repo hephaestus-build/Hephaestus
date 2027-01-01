@@ -134,16 +134,18 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
-        return audits.save(new ConnectionAudit(
-                connection.getWorkspaceId(),
-                connection.getId(),
-                type,
-                null,
-                "ACTIVE",
-                "ADMIN",
-                "retention-owner",
-                correlationId,
-                detail));
+        return fixtureSql
+                .asCaller(audits)
+                .save(new ConnectionAudit(
+                        connection.getWorkspaceId(),
+                        connection.getId(),
+                        type,
+                        null,
+                        "ACTIVE",
+                        "ADMIN",
+                        "retention-owner",
+                        correlationId,
+                        detail));
     }
 
     private long recordedDaysAgo(ConnectionAudit audit, int days) {
@@ -154,7 +156,8 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection connection(Workspace workspace, String teamId) {
-        return connections.saveAndFlush(
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, teamId, null)));
+        return fixtureSql
+                .asCaller(connections)
+                .saveAndFlush(ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, teamId, null)));
     }
 }

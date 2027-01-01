@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -55,7 +55,7 @@ public record ScmOccasionEvidence(
      * so it still finds a person whose mirror row is gone.
      */
     public record Participant(long userId, PersonIdentity identity, PersonCopyIdentity copy) {
-        static Participant of(User user, ScmCaptureConsent.Contributor contributor) {
+        static Participant of(ProviderUser user, ScmCaptureConsent.Contributor contributor) {
             return new Participant(user.getId(), contributor.identity(), contributor.copy());
         }
     }

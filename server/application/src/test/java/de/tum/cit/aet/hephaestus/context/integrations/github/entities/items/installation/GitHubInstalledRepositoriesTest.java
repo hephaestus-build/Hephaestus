@@ -14,8 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
@@ -36,7 +35,7 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
     private static final long INSTALLATION = 5001L;
 
     @Mock
-    private WorkspaceRepositoryMonitorService monitors;
+    private InstallationRepositoryMonitors monitors;
 
     @Mock
     private WorkspaceScopeFilter scopeFilter;
@@ -89,7 +88,7 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
             InstalledAccount.Type type, @Nullable Long organization) {
         List<String> profileTypes = new ArrayList<>();
         List<Long> stored = new ArrayList<>();
-        UserRepository users = mock();
+        ProviderUserRepository users = mock();
         OrganizationService organizations = mock();
         doAnswer(invocation -> {
                     profileTypes.add(invocation.getArgument(6));

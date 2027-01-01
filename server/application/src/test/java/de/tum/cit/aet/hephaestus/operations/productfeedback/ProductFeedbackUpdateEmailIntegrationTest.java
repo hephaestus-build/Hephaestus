@@ -131,7 +131,8 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
         assertThat(publications(id)).isEmpty();
 
         subscriptions.unsubscribe(subscriptions
-                .unsubscribeToken(accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES)
+                .unsubscribeToken(
+                        accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES, Instant.now())
                 .orElseThrow());
         publish(id, reporter, kind, true);
 
@@ -166,7 +167,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
         assertThat(sentTo(reporter)).isEmpty();
         assertThat(publications(id)).isEmpty();
         assertThat(subscriptions.unsubscribeToken(
-                        accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES))
+                        accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES, Instant.now()))
                 .isEmpty();
     }
 
@@ -183,7 +184,8 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
             case "retry" -> {}
             case "unsubscribed", "resubscribed" -> {
                 subscriptions.unsubscribe(subscriptions
-                        .unsubscribeToken(accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES)
+                        .unsubscribeToken(
+                                accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES, Instant.now())
                         .orElseThrow());
                 if (change.equals("resubscribed")) {
                     var current = subscriptions.get(accountId(reporter));

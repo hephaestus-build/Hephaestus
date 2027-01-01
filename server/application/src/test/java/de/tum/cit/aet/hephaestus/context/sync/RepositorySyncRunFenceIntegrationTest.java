@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.Sy
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -132,8 +133,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                 () -> first.run(() ->
                         targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.TEAMS, at)));
         var other = CompletableFuture.runAsync(
-                () -> first.run(() ->
-                        targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at)),
+                OrganizationJobs.capture(() -> first.run(() -> targets.updateScopeSyncTimestamp(
+                        id, first.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at))),
                 Thread::startVirtualThread);
         page.commitAfter(other, () -> assertThat(other).isCompleted());
         other.get(20, TimeUnit.SECONDS);

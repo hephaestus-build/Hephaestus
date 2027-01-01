@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
@@ -116,7 +116,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     void setUp() {
         reset(outlineApiClient, outlineWebhookClient);
         OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
-        User owner = persistUser("outline-admin-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("outline-admin-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "outline-admin-" + System.nanoTime(),
                 "Outline Admin Test",
@@ -211,7 +211,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     @WithMentorUser
     @DisplayName("non-admin cannot reach the collection control plane → 403")
     void nonAdmin_forbidden() {
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         listRequest().expectStatus().isForbidden().expectBody(Void.class);

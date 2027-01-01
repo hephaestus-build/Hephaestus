@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -73,7 +73,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     private WorkspaceLlmModelRepository workspaceLlmModelRepository;
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         return createWorkspace(slug, "Admin usage " + slug, slug + "-org", AccountType.ORG, owner);
     }
 

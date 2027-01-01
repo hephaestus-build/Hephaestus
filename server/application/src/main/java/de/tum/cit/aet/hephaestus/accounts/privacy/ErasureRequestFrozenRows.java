@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -28,12 +29,14 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     private final ObjectMapper mapper;
 
     @Override
-    public List<PersonIdentity> erasedWithoutTeam() {
+    public List<PersonIdentity> erased() {
         return jdbc.query(
                 """
-                SELECT DISTINCT server_id, provider_user_key FROM identity_restriction
-                WHERE kind = 'ERASED' AND provider_team_id = '' ORDER BY server_id, provider_user_key
-                """, (rs, row) -> new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), null));
+                SELECT server_id, provider_user_key, NULLIF(provider_team_id, '') FROM identity_restriction
+                WHERE kind = 'ERASED' ORDER BY server_id, provider_user_key, provider_team_id
+                """,
+                (rs, row) ->
+                        new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), rs.getString(3)));
     }
 
     @Override

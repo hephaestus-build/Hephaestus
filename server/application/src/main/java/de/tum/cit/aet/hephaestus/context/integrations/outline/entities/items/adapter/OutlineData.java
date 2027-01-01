@@ -89,8 +89,11 @@ public class OutlineData implements IntegrationTables {
                                         "document_id",
                                         "outline_updated_at")),
                 child(
-                        "outline.document_collaborator",
-                        rows.participant("outline_document_collaborator", "collaborator_subject")
-                                .disclose("The collaborator needs the document.", "document_id")));
+                                "outline.document_collaborator",
+                                rows.participant("outline_document_collaborator", "collaborator_subject")
+                                        .disclose("The collaborator needs the document.", "document_id"))
+                        .ownedBy(
+                                List.of("connection_id", "document_id", "workspace_id", "collaborator_subject"),
+                                List.of("workspace_id", "connection_id")));
     }
 }

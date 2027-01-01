@@ -34,12 +34,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The database refuses an erased person's SCM profile and memberships on every write path (#6185): the {@code "user"}
+ * The database refuses an erased person's SCM profile and memberships on every write path (#6185): the {@code provider_user}
  * row keeps its tombstone, and a membership row is skipped. The writers check first, so these are the backstops.
  */
 class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -81,7 +81,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         erase(newNativeId);
         // The erasure's own profile step, as the SCM catalog writes it.
         jdbc.update(
-                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                "UPDATE provider_user SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 tombstonedId);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -92,14 +92,14 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForObject(
                         "SELECT concat_ws('|',login,coalesce(name,'<null>'),coalesce(avatar_url,'<null>'),"
-                                + "coalesce(html_url,'<null>')) FROM \"user\" WHERE id=?",
+                                + "coalesce(html_url,'<null>')) FROM provider_user WHERE id=?",
                         String.class,
                         existingId))
                 .as("an update before the erasure's profile step writes no new value")
                 .isEqualTo(existingLogin + "|<null>|<null>|<null>");
         assertThat(tombstoned(tombstonedId)).as("an update keeps the tombstone").isTrue();
         long newId = users.findByNativeIdAndServerId(newNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
         assertThat(tombstoned(newId))
                 .as("an insert gets the tombstone of its own id")
@@ -167,7 +167,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                         writerPid.set(
                                 Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                         jdbc.update("""
-                        INSERT INTO "user"(native_id,server_id,login,type)
+                        INSERT INTO provider_user(provider_user_key,server_id,login,type)
                         SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
                         FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
                         CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
@@ -179,12 +179,12 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         }
 
         long firstId = users.findByNativeIdAndServerId(firstNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
         long secondId = users.findByNativeIdAndServerId(secondNativeId, provider)
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, firstId))
+        assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, firstId))
                 .isEqualTo(prefix + firstNativeId);
         assertThat(tombstoned(secondId))
                 .as("the check reads the restriction that committed after the statement began")
@@ -203,7 +203,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 new GitHubUserDTO(erasedNativeId, null, login, null, null, "Erased Person", null), provider);
 
         assertThat(stored).isNull();
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, holderId))
+        assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, holderId))
                 .isEqualTo(login);
         assertThat(users.findByNativeIdAndServerId(erasedNativeId, provider)).isEmpty();
     }
@@ -216,7 +216,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 "Erased Person",
                 "https://avatars.example.com/erased",
                 "https://github.com/" + login,
-                User.Type.USER.name(),
+                ProviderUser.Type.USER.name(),
                 "erased@example.com",
                 null,
                 null);
@@ -232,7 +232,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     private boolean tombstoned(long userId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
-                FROM "user" WHERE id=?
+                FROM provider_user WHERE id=?
                 """, Boolean.class, userId));
     }
 
@@ -264,7 +264,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             var sync = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
                     .executeWithoutResult(status -> {
-                        User user = users.findById(userId).orElseThrow();
+                        ProviderUser user = users.findById(userId).orElseThrow();
                         user.setName("Renamed " + userId);
                         // The UPDATE runs now and keeps its row lock until this transaction commits.
                         users.flush();
@@ -290,7 +290,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     /** A foreign-key check takes FOR KEY SHARE on the referenced row; NOWAIT reports a conflicting lock at once. */
     private boolean foreignKeyCheckPasses(long userId) {
         try {
-            jdbc.queryForObject("SELECT 1 FROM \"user\" WHERE id=? FOR KEY SHARE NOWAIT", Integer.class, userId);
+            jdbc.queryForObject("SELECT 1 FROM provider_user WHERE id=? FOR KEY SHARE NOWAIT", Integer.class, userId);
             return true;
         } catch (DataAccessException failure) {
             // 55P03: lock_not_available, which NOWAIT reports for a conflicting row lock.
@@ -324,14 +324,14 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions)
                 .executeWithoutResult(status -> users.freeLoginConflicts(login, claimant, provider));
 
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, holderId))
+        assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, holderId))
                 .as("the holder keeps the login")
                 .isEqualTo(login);
     }
 
     private long insertUser(long nativeId, String login) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,

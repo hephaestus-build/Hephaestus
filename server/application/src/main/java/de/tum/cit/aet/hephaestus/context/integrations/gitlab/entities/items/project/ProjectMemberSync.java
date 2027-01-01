@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -169,7 +169,7 @@ public class ProjectMemberSync {
                 // An erased person is resolved and excluded: no row, and the removal below deletes a stored one
                 // (#6185).
                 if (userService.isErased(member.lookup(), serverId)) continue;
-                User user = userService.findOrCreateUser(member.lookup(), serverId);
+                ProviderUser user = userService.findOrCreateUser(member.lookup(), serverId);
                 // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
                 if (user == null && userService.isErased(member.lookup(), serverId)) continue;
                 if (user == null) {

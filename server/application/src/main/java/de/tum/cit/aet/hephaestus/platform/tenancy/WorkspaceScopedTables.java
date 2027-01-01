@@ -15,7 +15,10 @@ import org.hibernate.SessionFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.TableDetails;
+import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.persister.entity.EntityPersister;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -42,7 +45,7 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "user",
+            "provider_user",
             // Synced upstream identity (workspace linked separately via FK)
             "github.organization",
             "integration_server",
@@ -108,7 +111,6 @@ public class WorkspaceScopedTables {
             // App; no tenant dimension exists
             "github.webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
-            "release_activation",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
             "provider_event_step",
             // Native-account email subscriptions are independent of workspace membership.
@@ -178,6 +180,7 @@ public class WorkspaceScopedTables {
             "github.review",
             "github.review_comment",
             "github.review_thread",
+            "github.status_check_rollup_context",
             "github.team",
             "github.team_member",
             "github.team_repository",
@@ -195,6 +198,8 @@ public class WorkspaceScopedTables {
             "gitlab.merge_request_label",
             "gitlab.milestone",
             "gitlab.note",
+            "gitlab.pipeline_job",
+            "gitlab.pipeline_test_suite",
             "gitlab.project",
             "gitlab.project_member",
             "gitlab.reviewer");
@@ -252,6 +257,7 @@ public class WorkspaceScopedTables {
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
                 if (!collection.isInverse()) recordCollectionKey(ownedCollectionKeys, key);
+                recordListRowKey(keys, collection.getAttributeMapping());
             }
             // A many-to-many join table is the one shape whose rows Hibernate deletes by
             // both
@@ -271,6 +277,10 @@ public class WorkspaceScopedTables {
         }
         // The membership view has the same boundary as membership, but no entity maps it.
         tables.add("member_view");
+        tables.add("current_item");
+        tables.add("current_item_event");
+        tables.add("run_usage");
+        tables.add("review_subject");
         // Native SQL also reads mirror tables that have no entity or collection mapping.
         tables.addAll(MIRROR_TABLES);
         this.scopedTables = Set.copyOf(tables);
@@ -313,6 +323,21 @@ public class WorkspaceScopedTables {
                 .forEachSelectable((index, selectable) -> columns.add(columnName(selectable.getSelectionExpression())));
         if (columns.size() != 1 || columns.getFirst().isEmpty()) return;
         keys.computeIfAbsent(table, _ -> new HashSet<>()).add(columns.getFirst());
+    }
+
+    /**
+     * The key of one row of a mapped list of values: the parent and the place in the list. Hibernate changes and
+     * removes single rows of such a table by it, and no entity names the table.
+     */
+    private static void recordListRowKey(Map<String, Set<String>> keys, PluralAttributeMapping list) {
+        var place = list.getIndexDescriptor();
+        if (place == null || list.getElementDescriptor() instanceof EntityCollectionPart) return;
+        Set<String> columns = new HashSet<>();
+        SelectableConsumer named = (index, selectable) -> columns.add(columnName(selectable.getSelectionExpression()));
+        list.getKeyDescriptor().getKeyPart().forEachSelectable(named);
+        place.forEachSelectable(named);
+        if (!columns.contains(""))
+            keys.putIfAbsent(tableName(list.getKeyDescriptor().getKeyTable()), Set.copyOf(columns));
     }
 
     /**

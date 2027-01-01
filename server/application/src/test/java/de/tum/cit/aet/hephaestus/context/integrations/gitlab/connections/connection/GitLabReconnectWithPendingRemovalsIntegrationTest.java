@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceCleanupDispatcher;
@@ -31,9 +32,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -106,6 +108,9 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
 
     @Autowired
     private PublicApiUrls urls;
@@ -260,13 +265,15 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                                 owner.getId(),
                                 new TokenCheck.Account("group", AccountType.ORG),
                                 owner.getConfig()),
-                        admin())
+                        admin(owner.getWorkspaceId()))
                 .connection();
     }
 
-    private long admin() {
-        return Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.instanceAdmin("Connection admin"))
-                .getId());
+    private long admin(long workspace) {
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Connection admin")).getId());
+        memberships.createMembership(workspaces.findById(workspace).orElseThrow(), account, WorkspaceRole.ADMIN);
+        return account;
     }
 
     private Connection current(Connection owner) {

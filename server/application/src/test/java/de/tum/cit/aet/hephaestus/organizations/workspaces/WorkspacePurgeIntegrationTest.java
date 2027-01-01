@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
@@ -224,7 +224,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     private Workspace createGitLabWorkspaceWithData(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace =
                 createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
@@ -264,6 +264,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long accountId = Objects.requireNonNull(persistAccount("Grant owner").getId());
         long connectionId = seedHistory(removed, accountId);
         seedHistory(kept, accountId);
+        WorkFixtures.slackApp(kept.getId());
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
@@ -680,7 +681,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void seedActivitySettings(long workspaceId) {
-        User user = persistUser("automation-" + workspaceId);
+        ProviderUser user = persistUser("automation-" + workspaceId);
         jdbcTemplate.update(
                 "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
         // No connection of the workspace holds the team or the group, so only the purge itself reaches the settings.
@@ -782,7 +783,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         @Test
         void purgeDeletesAllWorkspaceScopedData() {
-            User owner = persistUser("cleanup-owner");
+            ProviderUser owner = persistUser("cleanup-owner");
             Workspace workspace = createGitLabTokenWorkspace(
                     "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
@@ -823,7 +824,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         @DisplayName("purging an already-purged workspace is a no-op")
         void purgeIsIdempotent() {
-            User owner = persistUser("idempotent-owner");
+            ProviderUser owner = persistUser("idempotent-owner");
             Workspace workspace = createGitLabTokenWorkspace(
                     "idempotent-ws", "Idempotent Test", "idempotent-group", "glpat-idempotent-token", owner);
 
@@ -975,11 +976,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithMentorUser
     void shouldDenyPurgeWhenUserIsNotOwner() {
-        User owner = persistUser("non-owner-test-owner");
+        ProviderUser owner = persistUser("non-owner-test-owner");
         Workspace workspace = createGitLabTokenWorkspace(
                 "non-owner-ws", "Non-Owner Test", "non-owner-group", "glpat-non-owner-token", owner);
 
-        User mentorUser = persistUser("mentor");
+        ProviderUser mentorUser = persistUser("mentor");
         ensureMembership(workspace, mentorUser, Membership.WorkspaceRole.MEMBER);
 
         webTestClient
@@ -996,7 +997,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace createBareWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         return createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-slack-" + slug, owner);
     }
 
@@ -1147,7 +1148,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         /** Seed both a never-delivered and a delivered judgment for one conversation. */
         private DerivedConversation seedDerivedConversation(Workspace workspace, SlackThread thread) {
-            User owner = persistUser("conv-" + workspace.getId() + "-subject");
+            ProviderUser owner = persistUser("conv-" + workspace.getId() + "-subject");
 
             var work = modelFixtures.work(
                     workspace,

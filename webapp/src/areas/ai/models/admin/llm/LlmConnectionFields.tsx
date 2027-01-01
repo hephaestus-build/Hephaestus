@@ -5,12 +5,12 @@ import {
 	LLM_API_PROTOCOL_LABELS,
 	LLM_API_PROTOCOL_SELECT_ITEMS,
 	llmApiProtocolDescription,
-} from "@/areas/ai/lib/llm-api-protocol-labels";
+} from "@/areas/ai/models/forms/llm-api-protocol-labels";
 import {
 	type FieldErrors,
 	type LlmConnectionFormField,
 	validateLlmConnectionForm,
-} from "@/areas/ai/lib/llm-form-validation";
+} from "@/areas/ai/models/forms/llm-form-validation";
 import {
 	authModeDefaultFor,
 	baseUrlDefaultFor,
@@ -20,7 +20,7 @@ import {
 	PROVIDER_PRESET_SELECT_ITEMS,
 	type ProviderPreset,
 	presetForConnection,
-} from "@/areas/ai/lib/llm-provider-type";
+} from "@/areas/ai/models/forms/llm-provider-type";
 import {
 	AI_CONNECTION_PLATFORM_META,
 	AI_CONNECTION_PLATFORMS,

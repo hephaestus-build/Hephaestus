@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
@@ -83,7 +83,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @EnumSource(GitHubAccountType.class)
     void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(GitHubAccountType kind) {
-        User formerAccount = persistUser("reused-personal-account");
+        ProviderUser formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
@@ -132,14 +132,14 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseAnErasedPersonsInstallationAndKeepTheirTombstone() {
         long serverId = Objects.requireNonNull(ensureGitHubProvider().getId());
-        User erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
+        ProviderUser erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
         jdbc.update(
-                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                "UPDATE provider_user SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 erasedOwner.getId());
         databaseTestUtils.erase(serverId, Long.toString(erasedOwner.getNativeId()), null);
         // A person who holds the login the installation names now: an erased owner's stale login must not rename them.
         String installedLogin = "installed-" + UUID.randomUUID();
-        User loginHolder = persistUser(installedLogin);
+        ProviderUser loginHolder = persistUser(installedLogin);
 
         assertThatThrownBy(() -> workspaceWithInstallation(
                         998893L,
@@ -151,11 +151,11 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(jdbc.queryForObject("""
                         SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
-                        FROM "user" WHERE id=?
+                        FROM provider_user WHERE id=?
                         """, Boolean.class, erasedOwner.getId())).isTrue();
         assertThat(userRepository.findById(Objects.requireNonNull(loginHolder.getId())))
                 .get()
-                .extracting(User::getLogin)
+                .extracting(ProviderUser::getLogin)
                 .isEqualTo(installedLogin);
     }
 
@@ -168,7 +168,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void createWorkspaceAssignsOwnerMembership() {
-        User owner = persistUser("OwnerLogin");
+        ProviderUser owner = persistUser("OwnerLogin");
 
         Workspace workspace =
                 workspaceService.createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner.getId());
@@ -185,7 +185,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void workspaceLifecycleTransitions() {
-        User owner = persistUser("lifecycle-owner");
+        ProviderUser owner = persistUser("lifecycle-owner");
         Workspace workspace = createWorkspace("lifecycle", "Lifecycle", "lifecycle", AccountType.ORG, owner);
 
         workspaceLifecycleService.suspendWorkspace(workspace.getWorkspaceSlug());
@@ -207,7 +207,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldConnectAnExistingWorkspaceWithoutChangingItsPractices() {
-        User owner = persistUserWithAccount("ls1intum-owner");
+        ProviderUser owner = persistUserWithAccount("ls1intum-owner");
         Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
         workspaceRepository.saveAndFlush(workspace);
         keepEarlierOrganization(
@@ -280,7 +280,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** An optional caller catches a refused identity and still commits its own work (#6185). */
     @Test
     void shouldLeaveTheCallersTransactionCommittableWhenItCatchesARefusedIdentity() {
-        User erased = persistUser("refused-" + UUID.randomUUID());
+        ProviderUser erased = persistUser("refused-" + UUID.randomUUID());
         databaseTestUtils.erase(erased.getServerId(), Long.toString(erased.getNativeId()), null);
 
         Boolean committable = new TransactionTemplate(transactionManager).execute(status -> {

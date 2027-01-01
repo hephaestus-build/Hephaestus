@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -31,7 +31,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     @UnboundEntryPoint
     @Test
     void shouldCountAClosedWorkspaceUntilAnOwnerCanBeTold() {
-        User owner = persistUser("unreachable-owner");
+        ProviderUser owner = persistUser("unreachable-owner");
         Workspace workspace =
                 createWorkspace("unreachable-owner", "Unreachable", "unreachable-owner", AccountType.ORG, owner);
         email(owner, false);
@@ -47,9 +47,9 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     @UnboundEntryPoint
     @Test
     void shouldNotCountAClosedWorkspaceWhileOneOfItsOwnersCanBeTold() {
-        User told = persistUser("told-owner");
+        ProviderUser told = persistUser("told-owner");
         Workspace workspace = createWorkspace("told-owner", "Told", "told-owner", AccountType.ORG, told);
-        User silent = persistUser("silent-owner");
+        ProviderUser silent = persistUser("silent-owner");
         ensureMembership(workspace, silent, Membership.WorkspaceRole.OWNER);
         email(told, true);
         email(silent, false);
@@ -63,7 +63,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     @UnboundEntryPoint
     @Test
     void shouldNotCountAClosedWorkspaceWithAnErasureDate() {
-        User owner = persistUser("decided-owner");
+        ProviderUser owner = persistUser("decided-owner");
         Workspace workspace = createWorkspace("decided-owner", "Decided", "decided-owner", AccountType.ORG, owner);
         email(owner, false);
         double before = measured();
@@ -92,7 +92,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
         rows.save(stored);
     }
 
-    private void email(User user, boolean verified) {
+    private void email(ProviderUser user, boolean verified) {
         var accounts = fixtureSql.asCaller(accountRepository);
         Account account = accounts.findById(accountId(user)).orElseThrow();
         AccountFixtures.moveTo(account, Account.Status.ACTIVE);

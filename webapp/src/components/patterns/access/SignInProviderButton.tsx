@@ -1,8 +1,11 @@
-import type { IdentityProviderView } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 
-export type SignInChoice = IdentityProviderView & { mark?: Glyph };
+export interface SignInChoice {
+	registrationId?: string;
+	displayName?: string;
+	mark?: Glyph;
+}
 
 export function SignInProviderButton({
 	provider,

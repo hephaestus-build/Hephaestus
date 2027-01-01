@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Button } from "@/components/ui/button";
 import {
 	Table,
 	TableBody,
@@ -13,11 +14,14 @@ import { Waterfall, type WaterfallSpan } from "@/components/ui/waterfall";
 import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {
+	firstFailure,
 	isOpen,
+	longestWait,
 	spanSeconds,
 	type LiveReviewData,
 	type RunStep,
 	type Selection,
+	type StepInRun,
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
@@ -151,6 +155,21 @@ export function WorkflowRuns({
 	);
 	const hasSteps = review.runs.some((run) => run.steps.length > 0);
 	const model = review.runs.some((run) => hasModel(run.steps));
+	const failure = firstFailure(review.runs);
+	const wait = longestWait(review.runs, now);
+	// The name of a step opens it, as its row in the steps does.
+	const nameOf = ({ run, step, inside }: StepInRun) => (
+		<>
+			<Button
+				variant="link"
+				size="inline"
+				onClick={() => onSelect(toSelection(review, `${run.id}/${step.id}`))}
+			>
+				{step.name}
+			</Button>
+			{inside !== undefined && ` (${inside.name})`} in {run.name}
+		</>
+	);
 	return (
 		<div className="grid min-w-0 gap-4">
 			<Table stacked aria-label="Workflow runs">
@@ -199,6 +218,22 @@ export function WorkflowRuns({
 			</Table>
 			{hasSteps && (
 				<div className="grid min-w-0 gap-2" data-agent-hidden="">
+					{(failure !== undefined || wait !== undefined) && (
+						<div className="grid gap-1 text-sm wrap-anywhere">
+							{failure !== undefined && (
+								<p>
+									First failure: {nameOf(failure)}, after{" "}
+									{exactDurationText((failure.at - axis.start) / 1000)}.
+								</p>
+							)}
+							{wait !== undefined && (
+								<p>
+									Longest wait: {nameOf(wait)}, {exactDurationText(wait.seconds)}
+									{wait.open && " so far"}.
+								</p>
+							)}
+						</div>
+					)}
 					<Waterfall
 						aria-label="Steps"
 						spanLabel="Step"

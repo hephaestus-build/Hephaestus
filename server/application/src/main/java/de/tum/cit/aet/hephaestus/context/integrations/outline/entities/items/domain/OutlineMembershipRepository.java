@@ -193,8 +193,8 @@ public class OutlineMembershipRepository {
                 SELECT gm.identity_id,cm.group_id,cm.permission
                 FROM outline.collection_group_membership cm JOIN outline.group_membership gm USING(workspace_id,connection_id,group_id)
                 WHERE (cm.workspace_id,cm.connection_id,cm.collection_id)=(c.workspace_id,c.connection_id,c.id)
-            ) m JOIN public.identity i ON i.id=m.identity_id AND i.disabled_at IS NULL
-            """ + VISIBLE + " ORDER BY c.id,m.group_id NULLS FIRST,i.id")
+            ) m JOIN public.standing_link_view i ON i.link_id=m.identity_id
+            """ + VISIBLE + " ORDER BY c.id,m.group_id NULLS FIRST,i.link_id")
                 .params(parameters(server, shown, now))
                 .query((rs, n) -> new Member(
                         rs.getLong(1),

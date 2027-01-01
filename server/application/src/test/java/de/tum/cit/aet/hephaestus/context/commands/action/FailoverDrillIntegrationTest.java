@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -73,7 +72,6 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         recover();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRepeatNoWriteAndLoseNoReceiptWhenThePrimaryIsLostBetweenSendAndReceipt() throws SQLException {
         String lane = "failover:" + UUID.randomUUID();
@@ -218,13 +216,15 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID enqueue(String lane) {
-        return actions.enqueue(ActionRequest.keyedByIdempotency(
-                IssueActions.KIND,
-                null,
-                lane,
-                lane + ":" + UUID.randomUUID(),
-                JsonNodeFactory.instance.objectNode(),
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
+        return fixtureSql
+                .asCaller(actions)
+                .enqueue(ActionRequest.keyedByIdempotency(
+                        IssueActions.KIND,
+                        null,
+                        lane,
+                        lane + ":" + UUID.randomUUID(),
+                        JsonNodeFactory.instance.objectNode(),
+                        new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
     }
 
     private @Nullable String state(UUID id) {

@@ -18,7 +18,7 @@ import {
 	podTemplates,
 	fitTotals,
 	backupsOn,
-	rolloutAccess,
+	apiEndpoint,
 } from "./kubernetes-chart-render-support.ts";
 
 await test("the server keeps headroom for native memory and reserves its measured threads", () => {
@@ -120,7 +120,7 @@ await test("the admin bundle's PriorityClasses are the ones that the chart creat
 });
 
 await test("a small node has room for the runtime, a replacement server and a database backup", () => {
-	const resources = rendered([...layersFor("small"), rolloutAccess, backupsOn]);
+	const resources = rendered([...layersFor("small"), apiEndpoint, backupsOn]);
 	const { steady, upgrade } = fitTotals(resources);
 	for (const phase of [steady, upgrade]) {
 		assert.ok(phase.cpu <= 3.5 * 0.95 - 0.21, String(phase.cpu));

@@ -28,9 +28,9 @@ class GitHubChangeEvidence implements ToolChangeEvidence {
     }
 
     @Override
-    public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header) {
+    public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool) {
         if (!IntegrationKind.GITHUB.name().equals(tool)) return Optional.empty();
-        return rows.findWork(workspaceId, connectionId, itemId, tool, header, KINDS)
+        return rows.findWork(workspaceId, connectionId, itemId, tool, KINDS)
                 .map(row -> new Work(
                         row.getId(),
                         row.getServerId(),
@@ -45,7 +45,6 @@ class GitHubChangeEvidence implements ToolChangeEvidence {
                         row.getHeadRefName(),
                         row.getHeadSha(),
                         row.getReadWholeAt(),
-                        row.getChecksRuns(),
                         row.getChecksState(),
                         row.getChecksSha(),
                         row.getMergeStateStatus(),

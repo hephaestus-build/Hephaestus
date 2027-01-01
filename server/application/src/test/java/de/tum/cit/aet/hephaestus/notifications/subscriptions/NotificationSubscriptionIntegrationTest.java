@@ -78,7 +78,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .returnResult();
 
         String token = subscriptions
-                .unsubscribeToken(first, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .unsubscribeToken(first, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         assertThat(Objects.requireNonNull(updated.getResponseBody())).doesNotContain(token, "unsubscribe");
         assertThat(mapper.writeValueAsString(export.preferences(first))).doesNotContain(token, "unsubscribe");
@@ -281,7 +281,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long account = account();
         update(account, true);
         String token = subscriptions
-                .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         String path = "/notifications/unsubscribe/" + token;
         web.get().uri(path).exchange().expectStatus().isUnauthorized().expectBody(Void.class);
@@ -383,7 +383,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         long account = account();
         update(account, true);
         String token = subscriptions
-                .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         subscriptions.unsubscribe("invalid");
         subscriptions.unsubscribe(UUID.randomUUID().toString());
@@ -392,7 +392,8 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         assertThat(subscriptions.isEnabled(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
                 .isFalse();
         update(account, true);
-        assertThat(subscriptions.unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS))
+        assertThat(subscriptions.unsubscribeToken(
+                        account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now()))
                 .contains(token);
     }
 
@@ -404,7 +405,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
         update(second, false);
         assertThat(export.preferences(first)).isEqualTo(new Preferences(false, true, true));
         String token = subscriptions
-                .unsubscribeToken(first, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .unsubscribeToken(first, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         erasure.eraseAccount(first);
         subscriptions.unsubscribe(token);

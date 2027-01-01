@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
@@ -149,7 +149,7 @@ class ProjectMemberSyncTest extends BaseUnitTest {
     void shouldGrantOnlyTheNamedMemberWhenTheProductionCodecsReadAPendingInvitationBesideThem() {
         Project project = project();
         when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
-        User student = user(21L, "student");
+        ProviderUser student = user(21L, "student");
         Set<String> stored = stored("21:DIRECT:GUEST", "22:DIRECT:DEVELOPER");
         GitLabUserService users = mock(GitLabUserService.class);
         // Only the named member resolves; a user derived from the invitation would stop the sync unresolved.
@@ -179,7 +179,7 @@ class ProjectMemberSyncTest extends BaseUnitTest {
     void shouldKeepTheListingCompleteWhenAMemberIsErasedBetweenTheCheckAndTheLookup() {
         Project project = project();
         when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
-        User student = user(21L, "student");
+        ProviderUser student = user(21L, "student");
         Set<String> stored = stored();
         GitLabUserService users = mock(GitLabUserService.class);
         when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
@@ -464,8 +464,8 @@ class ProjectMemberSyncTest extends BaseUnitTest {
         return project;
     }
 
-    private static User user(long id, String login) {
-        User user = new User();
+    private static ProviderUser user(long id, String login) {
+        ProviderUser user = new ProviderUser();
         user.setId(id);
         user.setLogin(login);
         return user;

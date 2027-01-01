@@ -21,19 +21,23 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaMembers;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigmaFileRepository.Selected;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -44,7 +48,10 @@ record FigmaRead(
         FigmaSync refresh,
         FigmaMembers members,
         FigmaFileSource pins)
-        implements WorkRead<File, List<File>, Access>, ItemParts<Access> {
+        implements WorkRead<File, Listing, Access>, ItemParts<Access> {
+    /** Beyond it the author of an old version stays unknown, and Hephaestus does not read that version. */
+    private static final int MAX_HISTORY_PAGES = 20;
+
     @Override
     public FigmaFileSource permissions() {
         return pins;
@@ -57,16 +64,16 @@ record FigmaRead(
 
     @Override
     public String schedule() {
-        return "0 0 */6 * * *";
+        return refresh.schedule();
     }
 
     @Override
-    public SyncRun.Coverage<File, List<File>> coverage(Receiver receiver, String family) {
+    public SyncRun.Coverage<File, Listing> coverage(Receiver receiver, String family) {
         return refresh.coverage(receiver, family);
     }
 
     @Override
-    public void sync(SyncRun<File, List<File>> run) {
+    public void sync(SyncRun<File, Listing> run) {
         refresh.sync(run);
     }
 
@@ -248,25 +255,24 @@ record FigmaRead(
                             new FigmaApi.Revision(file.key(), address.version().orElse(file.version()));
                     var content = FigmaFileContent.content(file.item(), client.send(FigmaApi.CONTENT, revision));
                     if (!revision.version().equals(content.version())) yield Gap.UNAVAILABLE;
-                    yield new Content(content, Set.of(), Optional.empty());
+                    yield by(access, client, file, content);
                 }
                 case "pages" -> {
                     if (address.member().isPresent()) yield Gap.UNSUPPORTED;
                     var pages = address.version()
                             .map(version -> client.send(FigmaApi.PAGES, new FigmaApi.Revision(file.key(), version)))
                             .orElseGet(() -> client.send(FigmaApi.FILE, file.key()));
-                    yield new Content(FigmaFileContent.pages(file.item(), pages), Set.of(), Optional.empty());
+                    yield by(access, client, file, FigmaFileContent.pages(file.item(), pages));
                 }
                 case "frame", "image" -> {
                     if (address.member().isEmpty()) yield Gap.UNSUPPORTED;
                     String version = address.version()
                             .orElseGet(() -> required(
                                     client.send(FigmaApi.META, file.key()).path("file"), "version"));
-                    yield FigmaFileContent.frame(
-                            client,
-                            file.item(),
-                            new FigmaApi.Node(file.key(), address.member().orElseThrow(), version),
-                            address.part().equals("image"));
+                    var node = new FigmaApi.Node(file.key(), address.member().orElseThrow(), version);
+                    var frame = FigmaFileContent.frame(
+                            client, file.item(), node, address.part().equals("image"));
+                    yield by(access, client, file, frame.value());
                 }
                 case "comments" -> {
                     var all = access.parameters().request().purpose().equals("VIEW")
@@ -293,6 +299,36 @@ record FigmaRead(
         } catch (IllegalArgumentException invalid) {
             return Gap.UNSUPPORTED;
         }
+    }
+
+    /** Figma names who saved a version, and nobody for a frame. So that person is the author of the whole version. */
+    private Content by(ItemAccess<Access> access, ConnectionClient client, Selected file, ItemContent content) {
+        var parameters = access.parameters();
+        var author = files.savedBy(parameters.workspaceId(), parameters.connectionId(), file.item(), content.version())
+                .or(() -> savedBy(client, file.key(), content.version()))
+                .map(subject -> new PersonIdentity(client.principal().server(), subject, null));
+        return Content.by(author.stream().collect(Collectors.toSet()), content, Optional.empty());
+    }
+
+    private static Optional<String> savedBy(ConnectionClient client, String key, String version) {
+        var current = client.send(FigmaApi.META, key).path("file");
+        if (version.equals(text(current, "version"))
+                && !text(current.path("last_touched_by"), "id").isBlank())
+            return Optional.of(text(current.path("last_touched_by"), "id"));
+        var before = Optional.<String>empty();
+        for (int page = 0; page < MAX_HISTORY_PAGES; page++) {
+            var history = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(key, before));
+            var versions = history.path("versions");
+            if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
+            for (var entry : versions) {
+                if (version.equals(required(entry, "id")))
+                    return Optional.of(text(entry.path("user"), "id")).filter(id -> !id.isBlank());
+                before = Optional.of(required(entry, "id"));
+            }
+            if (versions.isEmpty()
+                    || text(history.path("pagination"), "next_page").isEmpty()) return Optional.empty();
+        }
+        throw new Failure(FigmaApi.Reason.UNAVAILABLE);
     }
 
     @Override
@@ -399,26 +435,26 @@ record FigmaRead(
             var image = new Address(KIND, root.item(), "image", root.member(), Optional.of(result.version()));
             return candidates(page.offset() == 0 ? List.of(image) : List.of(), page, result.version(), content.gap());
         }
-        var items = new ArrayList<Address>();
+        // Comments and versions are searched as one part, so one result can stand for several passages.
+        var items = new LinkedHashMap<Address, List<Set<PersonIdentity>>>();
         for (var part : result.parts()) {
             if (part.kind() == ItemContent.Kind.IMAGE) continue;
+            var frame =
+                    new Address(KIND, root.item(), "frame", Optional.of(part.place()), Optional.of(result.version()));
             if (query instanceof Search search) {
                 if (!part.content()
                         .toLowerCase(Locale.ROOT)
                         .contains(search.text().toLowerCase(Locale.ROOT))) continue;
-                if (root.part().equals("frame") && part.place().matches("[0-9]{1,20}:[0-9]{1,20}"))
-                    items.add(new Address(
-                            KIND, root.item(), "frame", Optional.of(part.place()), Optional.of(result.version())));
-                else {
-                    items.add(root.at(result.version()));
-                    break;
-                }
+                boolean node = root.part().equals("frame") && part.place().matches("[0-9]{1,20}:[0-9]{1,20}");
+                items.computeIfAbsent(node ? frame : root.at(result.version()), _ -> new ArrayList<>())
+                        .add(content.authorsOf(part.place()));
             } else if (part.kind() == ItemContent.Kind.FRAME && !root.member().equals(Optional.of(part.place()))) {
-                items.add(new Address(
-                        KIND, root.item(), "frame", Optional.of(part.place()), Optional.of(result.version())));
+                items.putIfAbsent(frame, List.of());
             }
         }
-        return candidates(items.stream().skip(page.offset()).toList(), page, result.version(), content.gap());
+        var found =
+                candidates(items.keySet().stream().skip(page.offset()).toList(), page, result.version(), content.gap());
+        return query instanceof Search ? found.matching(items) : found;
     }
 
     private Candidates threads(ItemAccess<Access> access, Follow follow) {

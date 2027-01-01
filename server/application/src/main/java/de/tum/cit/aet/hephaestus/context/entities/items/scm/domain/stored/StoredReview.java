@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -19,8 +19,8 @@ public record StoredReview(
         @Nullable Long id,
         long nativeId,
         long changeId,
-        @Nullable User changeAuthor,
-        @Nullable User author,
+        @Nullable ProviderUser changeAuthor,
+        @Nullable ProviderUser author,
         State state,
         State decision,
         boolean dismissed,

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.queries.people;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.StoredAccount;
 import java.util.List;
 import java.util.Set;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * that the workspace connected, so an id from a request reaches nothing else.
  */
 @Transactional(readOnly = true)
-interface GitHubPlaceRepository extends Repository<User, Long> {
+interface GitHubPlaceRepository extends Repository<ProviderUser, Long> {
     interface Reader extends StoredAccount {
         long getRepositoryId();
 
@@ -35,7 +35,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
         FROM github.connected_repository m
         JOIN github.repository r ON r.server_id=m.server_id AND r.native_id=m.native_id
         JOIN github.repository_access a ON a.workspace_id=m.workspace_id AND a.connected_repository_id=m.id AND a.server_id=m.server_id
-        JOIN public."user" u ON u.server_id=a.server_id AND u.native_id=a.reader_native_id
+        JOIN public.provider_user u ON u.server_id=a.server_id AND u.native_number=a.reader_native_id
         LEFT JOIN github.repository_collaborator c ON c.repository_id=r.id AND c.user_id=u.id
         WHERE m.workspace_id=:workspaceId AND r.id=ANY(CAST(:repositories AS bigint[]))
           AND m.unavailable_since IS NULL AND u.type IN ('USER','BOT')
@@ -137,7 +137,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
             WHERE m.team_id = ANY(CAST(:teams AS bigint[]))
         )
         SELECT h.in_team AS inTeam, h.place_id AS placeId, h.role AS role,""" + StoredAccount.COLUMNS + """
-        FROM held h JOIN public."user" u ON u.id = h.user_id WHERE u.type IN ('USER', 'BOT')
+        FROM held h JOIN public.provider_user u ON u.id = h.user_id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
     List<Held> members(long workspaceId, Long[] organizations, Long[] teams);
 
@@ -145,7 +145,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
     @Query(value = """
         SELECT DISTINCT m.user_id FROM github.team_member m JOIN github.team t ON t.id = m.team_id
         JOIN github.workspace_organization w ON w.organization_id = t.organization_id AND w.workspace_id = :workspaceId
-        JOIN public."user" u ON u.id = m.user_id AND u.type = 'USER'
+        JOIN public.provider_user u ON u.id = m.user_id AND u.type = 'USER'
         WHERE m.team_id = ANY(CAST(:teams AS bigint[]))
         """, nativeQuery = true)
     Set<Long> ownMembers(long workspaceId, Long[] teams);
@@ -175,7 +175,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
                 WHERE w.state = 'OPEN'
         )
         SELECT""" + StoredAccount.COLUMNS + """
-        FROM actor JOIN public."user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
+        FROM actor JOIN public.provider_user u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
     List<StoredAccount> actors(long workspaceId, Long[] issues, Long[] changes);
 

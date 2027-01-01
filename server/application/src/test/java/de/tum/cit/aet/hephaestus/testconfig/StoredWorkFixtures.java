@@ -309,6 +309,8 @@ public final class StoredWorkFixtures {
         var values = new LinkedHashMap<String, @Nullable Object>();
         values.put("server_id", place.serverId());
         values.put("native_id", nativeId);
+        // GitHub gives each item a node ID, and a bound reader finds only items that have one.
+        if (gitHub) values.put("node_id", (change ? "PR_" : "I_") + nativeId);
         values.put(gitHub ? "repository_id" : "project_id", place.id());
         values.put(gitHub ? "number" : "iid", number);
         values.put("title", title);

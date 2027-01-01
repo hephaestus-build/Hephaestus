@@ -28,6 +28,7 @@ public class ApiWebTestClient {
     private static final List<String> COMPARED = List.of(
             // Connections
             "/workspaces/{workspaceSlug}/connections/**",
+            "/workspaces/{workspaceSlug}/notices",
             "/oauth/callback/{kind}",
             "/admin/settings/public-address/**",
             "/admin/provider-resource-cleanup/**",

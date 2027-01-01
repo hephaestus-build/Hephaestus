@@ -38,7 +38,7 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                         """
                         EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
                             AS i("serverId" bigint,subject text,"teamId" text)
-                            JOIN integration_server p ON p.id=i."serverId"
+                            JOIN public.integration_server_view p ON p.id=i."serverId"
                             WHERE p.id=t.server_id AND lower(p.type)=t.provider AND
                         """ + namedInDelivery() + ")",
                         "id,workspace_id,provider,state,error_class,unanswered,received_at,ended_at",

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -249,7 +249,7 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** Through the service itself: the fixture's {@code createWorkspace} would choose the budgets afterwards. */
     private Workspace createdByTheService(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         return workspaceService.createWorkspace(
                 slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner.getId());
     }

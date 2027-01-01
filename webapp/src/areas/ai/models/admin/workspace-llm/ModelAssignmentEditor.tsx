@@ -7,7 +7,7 @@ import {
 	BINDING_READINESS_DEFS,
 	type BindingReadiness,
 	bindingReadiness,
-} from "@/areas/ai/vocabulary/binding-readiness-defs";
+} from "@/areas/ai/models/status/binding-readiness-defs";
 import {
 	MODEL_PURPOSE_DEFS,
 	type ModelPurpose,

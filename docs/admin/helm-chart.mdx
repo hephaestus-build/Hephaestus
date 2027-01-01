@@ -192,7 +192,7 @@ The chart then opens only these paths:
 | `server`, the migration Job, and the PostgreSQL exporter and monitor when the chart deploys them | PostgreSQL | TCP 5432, or the configured external port |
 | `server` | `networkPolicy.externalEgress` | 443 |
 | `server`, if `config.email.host` is set | `networkPolicy.externalEgress` | `config.email.port` |
-| `server`, with Kubernetes API access | The Kubernetes API, `networkPolicy.kubernetesApi` | Its port |
+| `server`, with scheduled backups | The Kubernetes API, `networkPolicy.kubernetesApi` | Its port |
 | `server` and `runtime` | `networkPolicy.gateway` Pods | `networkPolicy.modelGatewayPorts` |
 | `server` and `runtime` | Each `networkPolicy.modelEndpoints` CIDR | Its configured ports |
 | `server` | Each `networkPolicy.scmEndpoints` CIDR | Its configured ports |
@@ -266,20 +266,18 @@ Each pod meets the Kubernetes Restricted Pod Security Standard:
 - All capabilities dropped and a read-only root filesystem.
 - No host path, host network, or container runtime socket.
 - The runtime has no Kubernetes service account token.
-  The server has one when the chart schedules backups or you set `networkPolicy.kubernetesApi.cidr`.
+  The server has one only when the chart schedules backups.
 
-The server can have two Roles.
+When the chart schedules backups, the server can use `get` on two CronJobs in the release namespace.
+The Role names only `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`.
+It grants no `list` or `watch` permission and no access to other resources.
+The server reads when the last backup succeeded for `HephaestusBackupStale` ([Backup metrics](./metrics#backup-metrics)).
+A Job that waits in `Pending` does not report a failure.
+Its CronJob shows when a backup last succeeded.
 
-- When the chart schedules backups, the server can use `get` on two CronJobs in the release namespace.
-  The Role names only `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`.
-  The Role grants no `list` or `watch` permission and no access to other resources.
-  The server reads when the last backup succeeded, for `HephaestusBackupStale` ([Backup metrics](./metrics#backup-metrics)).
-  A backup that never runs, such as a Job that waits `Pending`, fails no Job. Only its CronJob shows that no backup succeeded.
-- With backup scheduling or `networkPolicy.kubernetesApi`: `get` on Pods and ReplicaSets in the release namespace. No `list`, no `watch`, and no other resource.
-  The server reads its own Pod and the Pod's ReplicaSet. The ReplicaSet gives the revision of its rollout for the release history ([Instance administration](./instance-admin#update-checks)).
-  RBAC cannot name a Pod or a ReplicaSet before Kubernetes creates it. Thus, the Role covers all of them in the namespace.
+Without scheduled backups, the server has no token and no egress rule for the Kubernetes API.
+Setting `networkPolicy.kubernetesApi` alone grants no access.
 
-Without any of these, the server has no token and no egress to the Kubernetes API.
 The token also carries what the cluster grants to every authenticated identity, by default API discovery and self reviews of access.
 Check it with `kubectl auth can-i --list --as=system:serviceaccount:<namespace>:<release>-server`.
 

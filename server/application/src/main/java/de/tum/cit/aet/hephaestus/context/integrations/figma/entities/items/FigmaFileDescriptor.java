@@ -78,8 +78,8 @@ public class FigmaFileDescriptor implements ItemDescriptor {
                 CapturedBoardDescriptor.CONTENT,
                 new ReviewPart(PAGES, "pages", "Design pages and frames", false),
                 new ReviewPart(METADATA, "metadata", "File name and version", false),
-                new ReviewPart(FRAME, "frame", "Frame contents", false),
-                new ReviewPart(IMAGE, "image", "Frame image", false),
+                ReviewPart.member(FRAME, "frame", "Frame contents"),
+                ReviewPart.member(IMAGE, "image", "Frame image"),
                 new ReviewPart(COMMENTS, "comments", "File comments", true),
                 new ReviewPart(VERSIONS, "versions", "File versions", true));
     }

@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange.Side;
@@ -132,7 +132,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -145,7 +145,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(new IdentityProvider(
                 IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"));
         var bot = TestUserFactory.createUser(731L, "event-bot", provider);
-        bot.setType(User.Type.BOT);
+        bot.setType(ProviderUser.Type.BOT);
         bot = users.saveAndFlush(bot);
         var requester = accounts.saveAndFlush(new Account("Requester"));
         var input = input();
@@ -332,6 +332,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         retention.deleteExpired(cutoff, 2);
         assertThat(service.find(first.workspaceId(), later)).isEmpty();
         assertThat(service.find(second.workspaceId(), boundary)).isPresent();
+        // Nothing names it, so it would take the one deletion that a sweep of another test allows.
+        fixtureRows.update("DELETE FROM item_event WHERE id = ?", boundary);
     }
 
     @Test
@@ -723,7 +725,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(changes(recorded.getLast())).containsExactly("1 status NEW passed");
 
         // The account of the person at the provider goes. The events stay, without the person.
-        fixtureRows.update("DELETE FROM \"user\" WHERE id = ?", person.getId());
+        fixtureRows.update("DELETE FROM provider_user WHERE id = ?", person.getId());
         assertThat(changes(recorded.getFirst())).contains("3 reviewer NEW -");
         assertThat(fixtureRows.queryForObject(
                         "SELECT on_behalf_of_user_id FROM item_event WHERE id = ?", Long.class, recorded.getFirst()))

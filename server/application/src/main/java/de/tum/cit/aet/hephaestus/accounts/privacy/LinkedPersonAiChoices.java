@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
  * both the same cases.
  */
 @Component
-@ConditionalOnServerRole
 class LinkedPersonAiChoices implements PersonAiChoices {
     private final JdbcTemplate jdbc;
 
@@ -35,8 +34,27 @@ class LinkedPersonAiChoices implements PersonAiChoices {
     }
 
     private record Server(long id, String type) {
-        boolean of(PersonCopyIdentity person) {
-            return id == person.serverId() && type.equals(person.providerType());
+        boolean of(Person person) {
+            return id == person.serverId() && (person.type() == null || type.equals(person.type()));
+        }
+
+        boolean optionalTeam() {
+            return IdentityProviderType.providerTeamIdFor(type) == IdentityProviderType.ProviderTeamId.OPTIONAL;
+        }
+    }
+
+    /** One identity at a provider. A copy also says the type, which must then be the type of the provider. */
+    private record Person(
+            long serverId,
+            @Nullable String type,
+            String subject,
+            @Nullable String teamId) {
+        static Person of(PersonCopyIdentity copy) {
+            return new Person(copy.serverId(), copy.providerType(), copy.subject(), copy.teamId());
+        }
+
+        static Person of(PersonIdentity identity) {
+            return new Person(identity.serverId(), null, identity.subject(), identity.teamId());
         }
     }
 
@@ -55,7 +73,11 @@ class LinkedPersonAiChoices implements PersonAiChoices {
             boolean activeOrUnclaimed) {}
 
     private record Facts(Collection<Server> servers, Map<String, List<Link>> links) {
-        boolean refuses(PersonCopyIdentity person, boolean writer) {
+        boolean known(Person person) {
+            return servers.stream().anyMatch(server -> server.of(person));
+        }
+
+        boolean refuses(Person person, boolean writer) {
             return LinkedPersonAiChoices.refuses(person, links.getOrDefault(person.subject(), List.of()), writer);
         }
     }
@@ -64,10 +86,19 @@ class LinkedPersonAiChoices implements PersonAiChoices {
     @Transactional(readOnly = true)
     public Set<PersonCopyIdentity> permittedWriters(Collection<PersonCopyIdentity> people) {
         if (people.isEmpty()) return Set.of();
-        var facts = facts(people, false);
+        var facts = facts(people.stream().map(Person::of).toList(), false);
         return people.stream()
-                .filter(person -> facts.servers().stream().anyMatch(server -> server.of(person)))
-                .filter(person -> !facts.refuses(person, true))
+                .filter(person -> facts.known(Person.of(person)) && !facts.refuses(Person.of(person), true))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<PersonIdentity> refusing(Collection<PersonIdentity> people) {
+        if (people.isEmpty()) return Set.of();
+        var facts = facts(people.stream().map(Person::of).toList(), false);
+        return people.stream()
+                .filter(person -> !facts.known(Person.of(person)) || facts.refuses(Person.of(person), false))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -85,27 +116,23 @@ class LinkedPersonAiChoices implements PersonAiChoices {
 
     private boolean refuses(Collection<PersonCopyIdentity> people, boolean hold) {
         if (people.isEmpty()) return false;
-        var facts = facts(people, hold);
-        return people.stream().anyMatch(person -> facts.refuses(person, false));
+        var facts = facts(people.stream().map(Person::of).toList(), hold);
+        return people.stream().anyMatch(person -> facts.refuses(Person.of(person), false));
     }
 
-    private Facts facts(Collection<PersonCopyIdentity> people, boolean hold) {
+    private Facts facts(Collection<Person> people, boolean hold) {
         var servers = jdbc
                 .query(
                         "SELECT id,type FROM integration_server WHERE id=ANY(?)",
                         (rs, row) -> new Server(rs.getLong(1), Objects.requireNonNull(rs.getString(2))),
                         new SqlArrayValue(
                                 "bigint",
-                                people.stream()
-                                        .map(PersonCopyIdentity::serverId)
-                                        .distinct()
-                                        .toArray()))
+                                people.stream().map(Person::serverId).distinct().toArray()))
                 .stream()
                 .collect(Collectors.toMap(Server::id, Function.identity()));
         var ids = new SqlArrayValue("bigint", servers.keySet().toArray());
         var subjects = new SqlArrayValue(
-                "text",
-                people.stream().map(PersonCopyIdentity::subject).distinct().toArray());
+                "text", people.stream().map(Person::subject).distinct().toArray());
         if (hold) jdbc.queryForList("""
             SELECT a.id FROM account a
             WHERE EXISTS (SELECT 1 FROM identity i WHERE i.account_id=a.id
@@ -141,25 +168,20 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         return new Facts(servers.values(), links.stream().collect(Collectors.groupingBy(Link::subject)));
     }
 
-    private static boolean refuses(PersonCopyIdentity person, List<Link> links, boolean writer) {
+    private static boolean refuses(Person person, List<Link> links, boolean writer) {
         var accounts = new HashSet<Long>();
         for (var link : links) {
             boolean here = link.server().of(person);
             boolean sameTeam = Objects.equals(person.teamId(), link.teamId());
             if (link.accountId() == null) {
-                if (here && (sameTeam || (optionalTeam(person) && link.teamId() == null))) return true;
+                if (here && (sameTeam || (link.server().optionalTeam() && link.teamId() == null))) return true;
                 continue;
             }
-            if (!here || !(sameTeam || (optionalTeam(person) && person.teamId() == null))) continue;
+            if (!here || !(sameTeam || (link.server().optionalTeam() && person.teamId() == null))) continue;
             if (link.noAi() || link.ended() || (writer && !link.activeOrUnclaimed())) return true;
             accounts.add(link.accountId());
         }
         // Links to more than one account conflict, so nobody can tell whose choice counts.
         return accounts.size() > 1;
-    }
-
-    private static boolean optionalTeam(PersonCopyIdentity person) {
-        return IdentityProviderType.providerTeamIdFor(person.providerType())
-                == IdentityProviderType.ProviderTeamId.OPTIONAL;
     }
 }

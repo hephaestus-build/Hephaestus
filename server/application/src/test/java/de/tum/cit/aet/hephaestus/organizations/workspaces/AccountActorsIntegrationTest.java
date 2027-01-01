@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -87,9 +87,9 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldResolveEnabledLinksInLinkOrderWhenTheAccountHasSeveral() {
         Account account = persistAccount("actors-owner");
-        User gitlab = gitLabUser("actors-gitlab");
-        User github = persistUser("actors-github");
-        User disabled = persistUser("actors-disabled");
+        ProviderUser gitlab = gitLabUser("actors-gitlab");
+        ProviderUser github = persistUser("actors-github");
+        ProviderUser disabled = persistUser("actors-disabled");
         link(account, disabled, "", Instant.now());
         link(account, gitlab, "", null);
         link(account, github, "", null);
@@ -107,18 +107,18 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldResolveOnlyTheUserOfTheLinkedServerWhenAnotherServerOfTheSameTypeHasTheSameNumber() {
-        User linked = gitLabUser("actors-own-server");
+        ProviderUser linked = gitLabUser("actors-own-server");
         var otherServer = gitProviderRepository.save(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.actors.example.test"));
-        User stranger = persistUser("actors-other-server");
+        ProviderUser stranger = persistUser("actors-other-server");
         stranger.setServerId(Objects.requireNonNull(otherServer.getId()));
         stranger.setNativeId(linked.getNativeId());
         userRepository.save(stranger);
         Account account = persistAccount("actors-one-server");
         link(account, linked, "", null);
         Account both = persistAccount("actors-two-servers");
-        User own = gitLabUser("actors-both-first");
-        User ownElsewhere = persistUser("actors-both-second");
+        ProviderUser own = gitLabUser("actors-both-first");
+        ProviderUser ownElsewhere = persistUser("actors-both-second");
         ownElsewhere.setServerId(Objects.requireNonNull(otherServer.getId()));
         userRepository.save(ownElsewhere);
         link(both, own, "", null);
@@ -155,8 +155,8 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldResolveNoActorWhenTheLinkIsABotOrHasNoNumericSubject() {
-        User bot = persistUser("actors-bot");
-        bot.setType(User.Type.BOT);
+        ProviderUser bot = persistUser("actors-bot");
+        bot.setType(ProviderUser.Type.BOT);
         userRepository.save(bot);
         Account botOwner = persistAccount("actors-bot-owner");
         link(botOwner, bot, "", null);
@@ -169,13 +169,13 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
     }
 
-    private User gitLabUser(String login) {
-        User user = persistUser(login);
+    private ProviderUser gitLabUser(String login) {
+        ProviderUser user = persistUser(login);
         user.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
     }
 
-    private void link(Account account, User user, String providerTeamId, @Nullable Instant disabledAt) {
+    private void link(Account account, ProviderUser user, String providerTeamId, @Nullable Instant disabledAt) {
         Identity identity = new Identity();
         identity.setAccount(account);
         identity.setServerId(user.getServerId());

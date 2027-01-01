@@ -306,15 +306,15 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var reviews = jdbc.sql("""
                  SELECT p.number, v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
                         v.body,v.commit_id AS sha,p.reviewers_observed_at AS observed_at,
-                        a.server_id,a.native_id,a.type,a.id=p.author_id AS by_author
+                        a.server_id,a.native_number,a.type,a.id=p.author_id AS by_author
                  FROM github.pull_request p JOIN github.review v ON v.pull_request_id=p.id
                      AND v.server_id=p.server_id
                  JOIN active_connection active ON active.server_id=p.server_id AND active.kind='GITHUB'
-                 JOIN public."user" a ON a.id=v.author_id AND a.server_id=p.server_id
+                 JOIN public.provider_user a ON a.id=v.author_id AND a.server_id=p.server_id
                  WHERE active.workspace_id=? AND active.connection_id=? AND p.id=? AND p.head_sha=?
                     AND p.deleted_at IS NULL AND NOT p.authored_text_erased
                     AND v.submitted_at IS NOT NULL AND v.state<>'PENDING' AND NOT v.authored_text_erased
-                    AND NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'')
+                    AND NOT public.person_identity_erased(a.server_id,a.provider_user_key,'')
                  ORDER BY v.submitted_at, v.native_id LIMIT 501
                  """)
                 .params(work.receiver().workspaceId(), work.receiver().connectionId(), work.row(), work.version())
@@ -330,7 +330,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     private static Member decision(ResultSet row) throws SQLException {
         var fields = new ArrayList<ItemContent.Part>();
-        var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
+        var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_number"), null);
         Member.field(fields, "pullRequest", row.getInt("number"));
         Member.field(fields, "state", row.getString("state"));
         Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
@@ -384,7 +384,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             SELECT i.id,c.connection_id,i.acting_connection_id=c.connection_id AS acting,
                    p.id AS parent,p.repository_id,p.name_with_owner,p.number,v.native_id AS member,v.state,v.is_dismissed AS dismissed,
                    v.submitted_at,v.body,v.commit_id AS sha,v.updated_at AS observed_at,
-                   a.server_id,a.native_id,a.type,a.native_id=p.author AS by_author
+                   a.server_id,a.native_number,a.type,a.native_number=p.author AS by_author
             FROM (
             """ + GitHubSubjects.SUBJECTS + """
             ) p JOIN item_connection c ON c.workspace_id=p.workspace_id AND c.connection_id=p.connection_id
@@ -393,10 +393,10 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                  AND i.server_id=p.server_id AND i.kind='github.pull_request_review' AND i.removed_at IS NULL
             JOIN github.review v ON v.server_id=i.server_id AND v.pull_request_id=p.row_id
                  AND v.native_id=i.native_number
-            JOIN public."user" a ON a.id=v.author_id AND a.server_id=v.server_id
+            JOIN public.provider_user a ON a.id=v.author_id AND a.server_id=v.server_id
             WHERE i.workspace_id=? AND p.kind='github.pull_request'
               AND v.submitted_at IS NOT NULL AND v.state<>'PENDING' AND NOT v.authored_text_erased
-              AND NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'')
+              AND NOT public.person_identity_erased(a.server_id,a.provider_user_key,'')
               AND (? OR i.id=ANY(?)) AND (? OR p.repository_id=ANY(?))
             """;
 

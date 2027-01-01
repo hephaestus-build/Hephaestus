@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
@@ -222,7 +222,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     void setUp() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         reset(outlineApiClient, outlineContentClient, outlineWebhookClient);
-        User owner = persistUser("outline-conn-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("outline-conn-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "outline-conn-" + System.nanoTime(),
                 "Outline Connection Test",
@@ -254,7 +254,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @WithMentorUser
     @DisplayName("a workspace MEMBER cannot reach the token endpoint → 403")
     void nonAdmin_forbidden() {
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         tokenRequest().expectStatus().isForbidden().expectBody(Void.class);
@@ -367,7 +367,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Test
     @WithMentorUser
     void shouldRefuseAMemberWhoTriesToReplaceTheKey() {
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         replaceRequest("outline-new-token").expectStatus().isForbidden().expectBody(Void.class);

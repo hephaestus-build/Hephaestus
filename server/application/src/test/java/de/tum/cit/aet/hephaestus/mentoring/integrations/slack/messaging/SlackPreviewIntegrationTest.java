@@ -59,6 +59,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackPreviewIntegrationTest extends BaseIntegrationTest {
+    // The opening must be within the history window that Slack shows without a fresh read.
+    private final long startSecond = Instant.now().getEpochSecond() - 3600;
+
     @Autowired
     private ConnectionRepository connections;
 
@@ -146,7 +149,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(100);
         long ws = fixture.workspace();
         long account = fixture.account();
-        var start = Instant.ofEpochSecond(1700000000);
+        var start = Instant.ofEpochSecond(startSecond);
         var single = new SourceActivityReader.Query(
                 ws, account, new TimeRange(start, start.plusSeconds(1)), false, null, null, 1);
         var all = new SourceActivityReader.Query(
@@ -171,11 +174,11 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         long account = fixture.account();
         var team = fixture.grant().teamId();
         String source = Long.toString(fixture.grant().connectionId());
-        String root = "1700000000.000001";
-        String reply = "1700000002.000001";
-        Instant sent = Instant.ofEpochSecond(1700000002, 1000);
+        String root = startSecond + ".000001";
+        String reply = (startSecond + 2) + ".000001";
+        Instant sent = Instant.ofEpochSecond(startSecond + 2, 1000);
         messages.insertIfAbsent(ws, team, "C1", reply, root, "U2", null, "Another turn");
-        threads.upsertOnMessage(ws, team, "C1", root, reply, null);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, reply, null));
         messages.applyEdit(ws, team, "C1", root, "Clarified", sent.plusSeconds(1));
         var range = new TimeRange(Instant.EPOCH, sent.plusNanos(1));
         var query = new SourceActivityReader.Query(ws, account, range, false, source, null, 1);
@@ -261,10 +264,10 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         long account = fixture.account();
         var team = fixture.grant().teamId();
         var item = fixture.page().getFirst();
-        String root = "1700000000.000001";
-        String reply = "1700000001.000001";
+        String root = startSecond + ".000001";
+        String reply = (startSecond + 1) + ".000001";
         messages.insertIfAbsent(ws, team, "C1", reply, root, "U1", account, "A different reply");
-        threads.upsertOnMessage(ws, team, "C1", root, reply, account);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, reply, account));
         var stored = (ProviderReference.Visible) Objects.requireNonNull(
                 references.references(ws, account, fixture.page()).get(item.itemId()));
         assertThat(stored.title()).isNull();
@@ -332,17 +335,19 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(1);
         long ws = fixture.workspace();
         var team = fixture.grant().teamId();
-        String root = "1700000000.000001";
-        transaction.executeWithoutResult(status -> {
-            for (int i = 1; i <= 21; i++) {
-                String stamp = (1700000000 + i) + ".000001";
-                messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
-                threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
-            }
-            String own = "1700000022.000001";
-            messages.insertIfAbsent(ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
-            threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
-        });
+        String root = startSecond + ".000001";
+        OrganizationJobs.workspace(ws)
+                .run(() -> transaction.executeWithoutResult(status -> {
+                    for (int i = 1; i <= 21; i++) {
+                        String stamp = (startSecond + i) + ".000001";
+                        messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
+                        threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
+                    }
+                    String own = (startSecond + 22) + ".000001";
+                    messages.insertIfAbsent(
+                            ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
+                    threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
+                }));
         var query = new SourceActivityReader.Query(
                 ws, fixture.account(), new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 1);
         var entry = activity.activity(query).getFirst();
@@ -442,7 +447,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         OrganizationJobs.workspace(ws)
                 .run(() -> transaction.executeWithoutResult(status -> {
                     for (int i = 0; i < count; i++) {
-                        var ts = (1700000000 + i) + ".000001";
+                        var ts = (startSecond + i) + ".000001";
                         messages.insertIfAbsent(ws, team, "C1", ts, null, "U1", account, "A question");
                         threads.upsertOnMessage(ws, team, "C1", ts, ts, account);
                         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(

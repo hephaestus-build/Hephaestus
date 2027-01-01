@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionEnded;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues.Issue;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.time.Clock;
 import java.time.Duration;

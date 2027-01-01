@@ -19,7 +19,7 @@ interface GitLabWorkRepository extends Repository<Item, Long> {
             String repository) {}
 
     @NativeQuery("""
-        SELECT w.id,p.id, p.server_id, p.native_id AS project_id, w.native_id, w.iid, a.native_id AS author_id,
+        SELECT w.id,p.id, p.server_id, p.native_id AS project_id, w.native_id, w.iid, a.native_number AS author_id,
                p.path_with_namespace AS repository
         FROM item i
         JOIN (SELECT id,'gitlab.work_item' AS kind,server_id,project_id,native_id,iid,author_id,
@@ -32,7 +32,7 @@ interface GitLabWorkRepository extends Repository<Item, Long> {
         JOIN item parent ON parent.id=held.parent_item_id AND parent.workspace_id=i.workspace_id
           AND parent.source_tool=i.source_tool
           AND parent.kind='gitlab.project' AND parent.native_number=p.native_id AND parent.server_id=p.server_id AND parent.removed_at IS NULL
-        JOIN "user" a ON a.id=w.author_id AND a.server_id=p.server_id AND a.native_id>0
+        JOIN provider_user a ON a.id=w.author_id AND a.server_id=p.server_id AND a.native_number>0
         WHERE i.workspace_id=:workspaceId AND i.id=:itemId
           AND i.kind=:kind AND i.source_tool='GITLAB' AND i.removed_at IS NULL
         """)

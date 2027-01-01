@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, use, useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
@@ -34,12 +34,10 @@ import {
 	type DirectoryView,
 } from "@/areas/organizations/membership/people/PeopleDirectory";
 import { PeopleExceptions } from "@/areas/organizations/membership/people/PeopleExceptions";
-import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { peopleReads } from "@/domain/integrations/reads";
 import {
@@ -341,7 +339,6 @@ export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
-	const section = use(PageSectionContext);
 	const {
 		chromeWorkspace: workspace,
 		role,
@@ -457,29 +454,7 @@ export function PeopleScreen(props: ScreenProps) {
 			: undefined;
 	return (
 		<PageLayout>
-			{person === undefined && (
-				<PageSectionContext
-					value={{
-						title: "People",
-						tabs: section?.tabs ?? null,
-						actions: adminRole ? (
-							<Button
-								render={
-									<Link
-										to="/w/$workspaceSlug/admin/members"
-										params={{ workspaceSlug }}
-										hash="invite"
-									/>
-								}
-							>
-								Invite
-							</Button>
-						) : undefined,
-					}}
-				>
-					<PageHeader title="People" headingId={headingId} />
-				</PageSectionContext>
-			)}
+			{person === undefined && <PageHeader title="People" headingId={headingId} />}
 			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
 			{(state.status === "loading" || (loaded && !listShows)) && <PageHeaderSkeleton />}
 			{state.status === "error" && (

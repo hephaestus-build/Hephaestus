@@ -85,9 +85,6 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
         Instant getReadWholeAt();
 
         @Nullable
-        String getChecksRuns();
-
-        @Nullable
         String getChecksState();
 
         @Nullable
@@ -106,8 +103,6 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     @NativeQuery("""
             SELECT w.id,w.server_id,r.id AS repository_id,r.name_with_owner,r.html_url AS repository_url,w.html_url,
                 w.number,w.title,w.draft,w.base_ref_name,w.head_ref_name,w.head_sha,w.read_whole_at,
-                CASE WHEN :header AND octet_length(CAST(w.checks_runs AS text))<=131072
-                    THEN CAST(w.checks_runs AS text) END AS checks_runs,
                 w.checks_state,w.checks_sha,w.merge_state_status,w.discussion_read_whole,w.discussions_observed_at
             FROM item i
             JOIN item_connection selected ON selected.workspace_id=i.workspace_id AND selected.item_id=i.id
@@ -117,12 +112,12 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
                 AND owner.kind=CASE WHEN i.kind=:#{#kinds.review()} THEN :#{#kinds.change()} ELSE i.kind END
             JOIN (SELECT :#{#kinds.issue()} AS kind,id,server_id,native_id,repository_id,html_url,number,title,false AS draft,
                     NULL AS base_ref_name,NULL AS head_ref_name,NULL AS head_sha,CAST(NULL AS timestamptz) AS read_whole_at,
-                    CAST(NULL AS jsonb) AS checks_runs,NULL AS checks_state,NULL AS checks_sha,
+                    NULL AS checks_state,NULL AS checks_sha,
                     NULL AS merge_state_status,discussion_read_whole,discussions_observed_at,
                     deleted_at IS NOT NULL OR authored_text_erased AS hidden
                 FROM github.issue
                 UNION ALL SELECT :#{#kinds.change()},id,server_id,native_id,repository_id,html_url,number,title,coalesce(draft,false),
-                    base_ref_name,head_ref_name,head_sha,read_whole_at,checks_runs,checks_state,checks_sha,
+                    base_ref_name,head_ref_name,head_sha,read_whole_at,checks_state,checks_sha,
                     merge_state_status,discussion_read_whole,discussions_observed_at,
                     deleted_at IS NOT NULL OR authored_text_erased
                 FROM github.pull_request) w
@@ -138,8 +133,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
                     WHERE v.native_id=i.native_number AND v.server_id=w.server_id AND v.pull_request_id=w.id))
                 AND
             """ + READ_NOW)
-    Optional<WorkRow> findWork(
-            long workspaceId, long connectionId, long itemId, String tool, boolean header, Kinds kinds);
+    Optional<WorkRow> findWork(long workspaceId, long connectionId, long itemId, String tool, Kinds kinds);
 
     @NativeQuery("""
             SELECT count(*) BETWEEN 1 AND 48 AND sum(bytes)<=131072 AND bool_and(allowed IS TRUE) FROM (

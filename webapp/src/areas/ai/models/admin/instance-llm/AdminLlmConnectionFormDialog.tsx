@@ -6,8 +6,11 @@ import type {
 	LlmProbeResult,
 	UpdateLlmConnectionRequest,
 } from "@/api/types.gen";
-import type { FieldErrors, LlmConnectionFormField } from "@/areas/ai/lib/llm-form-validation";
-import type { LlmApiProtocol, LlmAuthMode } from "@/areas/ai/lib/llm-provider-type";
+import type {
+	FieldErrors,
+	LlmConnectionFormField,
+} from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmApiProtocol, LlmAuthMode } from "@/areas/ai/models/forms/llm-provider-type";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

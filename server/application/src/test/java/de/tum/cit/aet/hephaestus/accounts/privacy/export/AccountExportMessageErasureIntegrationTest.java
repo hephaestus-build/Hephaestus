@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -240,8 +240,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);
 
-        assertThat(fixtureRows.update(
-                        "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding))
+        assertThat(OrganizationJobs.workspace(check.getWorkspaceId())
+                        .call(() -> fixtureRows.update(
+                                "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding)))
                 .isOne();
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);

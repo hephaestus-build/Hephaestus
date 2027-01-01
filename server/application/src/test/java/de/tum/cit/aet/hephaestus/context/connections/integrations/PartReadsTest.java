@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Request;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Sear
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Notebook.Visibility;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +44,7 @@ class PartReadsTest implements ItemReads.Grants {
             new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
             "2",
             new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)));
-    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(), this, "read");
+    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(), this, "read", mock());
 
     @Override
     public Reader check(Request request) {
@@ -114,9 +118,35 @@ class PartReadsTest implements ItemReads.Grants {
         doThrow(new ItemParts.AwayException(null, new IllegalStateException()))
                 .when(down)
                 .open(any(), any());
-        assertEquals(Gap.UNAVAILABLE, new PartReads<>(down.integration(), this, "REVIEW").open(A));
-        var session = new PartReads<>(down.integration(), this, "PERSONAL");
+        assertEquals(Gap.UNAVAILABLE, new PartReads<>(down.integration(), this, "REVIEW", mock()).open(A));
+        var session = new PartReads<>(down.integration(), this, "PERSONAL", mock());
         assertThrows(ItemParts.AwayException.class, () -> session.open(A));
+    }
+
+    /** The item whose message is left out is not complete, so nobody takes the message for a deleted one. */
+    @Test
+    void aSessionIsToldNoMessageOfAPersonWhoChoseNoAi() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var allowing = new PersonIdentity(1, "allowing", null);
+        var kept = posted("1", "first", allowing);
+        var talk = spy(provider);
+        doReturn(Optional.of("body")).when(talk).discussionPart("note");
+        doReturn(Optional.of(new ItemParts.Messages(
+                        List.of(kept, posted("1", "second", refusing), posted("2", "third", allowing)),
+                        Set.of("1", "2"))))
+                .when(talk)
+                .discussion(any(), any());
+        PersonAiChoices choices = mock();
+        when(choices.refusing(Set.of(refusing, allowing))).thenReturn(Set.of(refusing));
+        var session = new PartReads<>(talk.integration(), this, "PERSONAL", choices);
+
+        assertEquals(
+                Optional.of(new ItemParts.Messages(List.of(kept, posted("2", "third", allowing)), Set.of("2"))),
+                session.discussion(A));
+    }
+
+    private static ItemParts.Posted posted(String item, String id, PersonIdentity writer) {
+        return new ItemParts.Posted(item, "thread", id, false, writer, null, Instant.EPOCH, "Hello", false);
     }
 
     @Test
@@ -140,16 +170,17 @@ class PartReadsTest implements ItemReads.Grants {
             }
         };
         var imports = List.<ItemReads.Grants>of(this, second);
-        var page = PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE));
+        var page = PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", PAGE));
         assertEquals(
                 List.of(new ItemParts.Located(7, A, Optional.empty()), new ItemParts.Located(2, B, Optional.empty())),
                 page.items());
-        var next = PartReads.find(provider.integration(), imports, "read", new Find("note", "", new Page(1, 1)));
+        var next =
+                PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", new Page(1, 1)));
         assertEquals(List.of(new ItemParts.Located(2, B, Optional.empty())), next.items());
         revokeAt = checks + 4;
         assertThrows(
                 SecurityException.class,
-                () -> PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE)));
+                () -> PartReads.find(provider.integration(), imports, "read", mock(), new Find("note", "", PAGE)));
     }
 
     @Test

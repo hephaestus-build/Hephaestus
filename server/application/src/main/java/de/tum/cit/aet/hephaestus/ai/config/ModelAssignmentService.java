@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;

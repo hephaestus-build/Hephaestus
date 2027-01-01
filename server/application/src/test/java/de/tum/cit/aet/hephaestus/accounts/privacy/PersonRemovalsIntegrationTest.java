@@ -11,11 +11,14 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -69,7 +72,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -361,7 +364,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         assertThat(removals.holdForWrite(identities)).isTrue();
                         admitted.countDown();
                         waitFor(release);
-                        jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
+                        jdbc.update("UPDATE provider_user SET name='Admitted" + " profile' WHERE id=?", user.getId());
                     })));
             assertThat(admitted.await(10, TimeUnit.SECONDS)).isTrue();
             var eraser = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
@@ -370,7 +373,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                                 jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
                         removals.holdForErasure(identities);
                         return Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
+                                "SELECT count(*) FROM provider_user" + " WHERE id=? AND" + " name='Admitted profile'",
                                 Long.class,
                                 user.getId()));
                     })));
@@ -606,7 +609,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private long accountId(User user) {
+    private long accountId(ProviderUser user) {
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identityRows, user);
         return Objects.requireNonNull(identityRows
                 .findActiveByProviderSubject(

@@ -132,6 +132,19 @@ class FigmaFileRepository {
                 .optional();
     }
 
+    /** Known once the event of a new version was handled. The next version clears it. */
+    public Optional<String> savedBy(long workspace, long connection, String item, String version) {
+        return jdbc.sql("""
+                SELECT version_author_subject FROM figma.file
+                WHERE workspace_id=? AND connection_id=? AND item_id::text=? AND version=?
+                  AND version_author_subject IS NOT NULL
+                LIMIT 1
+                """)
+                .params(workspace, connection, item, version)
+                .query(String.class)
+                .optional();
+    }
+
     public Optional<Selected> key(ItemAccess<Access> access, String key) {
         return visible(access, COLUMNS, """
                 AND f.item_id=(SELECT id FROM item WHERE workspace_id=f.workspace_id AND server_id=c.server_id

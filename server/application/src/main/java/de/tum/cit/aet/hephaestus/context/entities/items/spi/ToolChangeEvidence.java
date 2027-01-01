@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * tool has no answer for the work of another tool.
  */
 public interface ToolChangeEvidence {
-    /** {@code repositoryPath} and {@code title} have at most 512 characters. {@code checks} is JSON of at most 128 KiB. */
+    /** {@code repositoryPath} and {@code title} have at most 512 characters. */
     record Work(
             long id,
             long serverId,
@@ -27,7 +27,6 @@ public interface ToolChangeEvidence {
             @Nullable String head,
             @Nullable String sha,
             @Nullable Instant observedAt,
-            @Nullable String checks,
             @Nullable String state,
             @Nullable String checked,
             @Nullable String merge,
@@ -46,10 +45,8 @@ public interface ToolChangeEvidence {
     /**
      * The issue or the change of an item. For the item of a submitted review it is the change that was reviewed. Empty
      * when the work is deleted or confidential, or when an erasure took its author off it.
-     *
-     * @param header whether to read the check runs
      */
-    Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header);
+    Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool);
 
     /**
      * Whether all comments on the change fit into the comment record of a review: 1 to 48 of them, at most 128 KiB, each

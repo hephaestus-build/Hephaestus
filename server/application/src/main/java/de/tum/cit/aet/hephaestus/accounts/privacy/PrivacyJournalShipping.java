@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJournalReply;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -23,9 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-class PrivacyJournalShipping {
-
-    static final ScopedValue<UUID> ERASURE_REQUEST = ScopedValue.newInstance();
+class PrivacyJournalShipping implements ErasureJournal {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -58,7 +58,8 @@ class PrivacyJournalShipping {
         return bucket.isPresent();
     }
 
-    boolean erasurePending(UUID requestId) {
+    @Override
+    public boolean erasurePending(UUID requestId) {
         return !pendingErasureEntries(requestId).isEmpty();
     }
 
@@ -80,7 +81,8 @@ class PrivacyJournalShipping {
                 requestId)));
     }
 
-    boolean accountErasurePending(long accountId) {
+    @Override
+    public boolean accountErasurePending(long accountId) {
         return Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject(
                 """
                 SELECT EXISTS(SELECT 1 FROM privacy_journal
@@ -92,6 +94,7 @@ class PrivacyJournalShipping {
 
     /** Invoked after the cause commits. No database transaction remains open while S3 answers. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
     public void confirm(UUID entryId) {
         confirmStoredCopy(entryId);
     }
@@ -122,13 +125,15 @@ class PrivacyJournalShipping {
         ship(entryId, store);
     }
 
-    void pendingErasureReply(UUID requestId) {
+    @Override
+    public void pendingErasureReply(UUID requestId) {
         if (!PrivacyJournalReply.isBound()) return;
         pendingErasureEntries(requestId).forEach(PrivacyJournalReply::committed);
     }
 
     /** Recovery runs with schedules disabled and must finish each fact before the next erasure step. */
-    void confirmRecoveryErasure(UUID requestId) {
+    @Override
+    public void confirmRecoveryErasure(UUID requestId) {
         for (var entryId : pendingErasureEntries(requestId)) confirmStoredCopy(entryId);
     }
 

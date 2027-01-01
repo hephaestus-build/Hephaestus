@@ -21,7 +21,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -55,15 +54,15 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Que
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.ReconnectGitLabRequestDTO;
@@ -128,6 +127,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
@@ -179,7 +179,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -195,7 +198,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -226,6 +233,43 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final String HOOK_MERGE_COMMIT = "b186370e62e2ae348df64fb187c13aff4008457b";
     private static final Instant MERGED_AT = Instant.parse("2026-01-31T18:04:07Z");
     private static final int CLOSED_ISSUE_IID = 5;
+
+    /**
+     * GitLab answers each request that no test stubs, so none leaves for the network and repeats there. It says whose
+     * token it got. It shows no discussion, and the merge request takes no comment, because these tests are about what
+     * an event stores.
+     */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class GitLabAnswers {
+        @Bean
+        static BeanPostProcessor answeredByTheTest() {
+            return new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    if (!(bean instanceof GitLabWebClients)) return bean;
+                    return (GitLabWebClients) () -> WebClient.builder().exchangeFunction(GitLabAnswers::answer);
+                }
+            };
+        }
+
+        private static Mono<ClientResponse> answer(ClientRequest request) {
+            String path = request.url().getPath();
+            if (path.endsWith("/user")) return json(HttpStatus.OK, "{\"id\":" + TOKEN_ACCOUNT_ID + "}");
+            if (path.endsWith("/discussions")) return json(HttpStatus.OK, "[]");
+            if (path.endsWith("/merge_requests/" + MERGE_REQUEST_IID))
+                return json(HttpStatus.OK, """
+                        {"id":334047,"project_id":%d,"iid":%d,"state":"opened","discussion_locked":true}
+                        """.formatted(REPOSITORY_NATIVE_ID, MERGE_REQUEST_IID));
+            return json(HttpStatus.BAD_REQUEST, "{\"message\":\"The test has no answer\"}");
+        }
+
+        private static Mono<ClientResponse> json(HttpStatus status, String body) {
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body)
+                    .build());
+        }
+    }
 
     /** The test profile's executor drops connect-time initialization; these tests run it. */
     @TestBean(name = "monitoringExecutor")
@@ -412,7 +456,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private GroupMemberRepository groupMembers;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     /** The group webhooks GitLab holds, as the stubbed webhook API reports them. */
     private final List<GitLabWebhookClient.WebhookInfo> hooks = new CopyOnWriteArrayList<>();
@@ -477,9 +521,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // test arranged for the project read of the workspace.
         var workspaceOf = new ConcurrentHashMap<GitLabCalls.Access, Long>();
         doAnswer(invocation -> {
-                    // A sync job first asks GitLab whose token it has.
-                    var access = GitLabCallsFixture.ownedBy(
-                            TOKEN_ACCOUNT_ID, (GitLabCalls.Access) invocation.callRealMethod());
+                    var access = (GitLabCalls.Access) invocation.callRealMethod();
                     workspaceOf.put(access, invocation.getArgument(0));
                     return access;
                 })
@@ -1426,7 +1468,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(own.getNativeId()).isEqualTo(projectId);
         if (destinationFirst) {
             project.setPathWithNamespace(moved);
-            projects.save(project);
+            OrganizationJobs.workspace(destination.getId()).run(() -> projects.save(project));
         }
         doReturn(Optional.of(reported(projectId, moved)))
                 .when(projectSyncService)
@@ -1501,8 +1543,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
 
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -1588,8 +1631,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(projects.findByServerIdAndNativeId(gitLabServerId(), createdId))
                 .isEmpty();
@@ -1649,8 +1693,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation ->
                         GitLabSyncResult.completed(List.of(discoveredRepository(), sibling, rediscovered), 1, 0, 0));
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -1711,9 +1756,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             })));
             int holderPid = lockedBy.get(20, SECONDS);
             assertThat(holderPid).isPositive();
-            Future<?> add = threads.submit(
-                    OrganizationJobs.capture(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                            connected.getWorkspaceSlug(), connectionId(connected), target)));
+            Future<?> add = threads.submit(OrganizationJobs.capture(() -> addByHand(connected, target)));
             // The Add has read ALL and waits on the workspace that the holder locked.
             await().pollInSameThread()
                     .atMost(Duration.ofSeconds(20))
@@ -1854,8 +1897,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProject(workspaceId, NESTED_PROJECT);
 
-        workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT);
+        addByHand(connected, NESTED_PROJECT);
 
         // A selected workspace's Add keeps GitLab's id even with no stop or mirror to look it up.
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -2187,8 +2229,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             threads.shutdownNow();
         }
-        assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT))
+        assertThatThrownBy(() -> addByHand(connected, NESTED_PROJECT))
                 .isInstanceOf(RepositoryProviderNotConnectedException.class);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
@@ -2215,9 +2256,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProject(workspaceId, NESTED_PROJECT);
 
-        assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        connected.getWorkspaceSlug(), connectionId(connected), renamed))
-                .isInstanceOf(RepositoryAlreadyMonitoredException.class);
+        assertThatThrownBy(() -> addByHand(connected, renamed)).isInstanceOf(RepositoryAlreadyMonitoredException.class);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getNativeId()))
                 .isPresent();
@@ -2234,9 +2273,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         awaitUninterruptibly(release);
                     })));
             assertThat(locked.await(20, SECONDS)).isTrue();
-            Future<?> manual = threads.submit(
-                    OrganizationJobs.capture(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                            connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT)));
+            Future<?> manual = threads.submit(OrganizationJobs.capture(() -> addByHand(connected, NESTED_PROJECT)));
             assertThatThrownBy(() -> manual.get(1, SECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();
             holder.get(20, SECONDS);
@@ -2614,12 +2651,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private long closingIssuesOf(MergeRequest mergeRequest) {
         long space = Objects.requireNonNull(workspace).getId();
         var item = StoredWorkFixtures.selected(space, mergeRequest.getId());
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='closes'",
-                Long.class,
-                space,
-                item.connectionId(),
-                item.itemId()));
+        return OrganizationJobs.workspace(space)
+                .call(() -> Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT count(*) FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='closes'",
+                        Long.class,
+                        space,
+                        item.connectionId(),
+                        item.itemId())));
     }
 
     private long mergesOffered(MergeRequest mergeRequest) {
@@ -2844,6 +2882,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return payload;
     }
 
+    /** As the route of the workspace, which runs in that workspace. */
+    private void addByHand(Workspace connected, String path) {
+        OrganizationJobs.workspace(connected.getId())
+                .run(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                        connected.getWorkspaceSlug(), connectionId(connected), path));
+    }
+
     /** Runs what a request or a job for the workspace of this test runs. */
     private <T extends @Nullable Object> T inWorkspace(Supplier<T> work) {
         return OrganizationJobs.workspace(Objects.requireNonNull(workspace).getId())
@@ -3045,7 +3090,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** What an administrator's "Sync now" runs. */
     private void reconcile(Workspace target) {
-        syncStatusService.triggerSync(target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null);
+        OrganizationJobs.workspace(target.getId())
+                .run(() -> syncStatusService.triggerSync(
+                        target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null));
     }
 
     /** The scope sync with discovery and group members, and no other GitLab sync service. */

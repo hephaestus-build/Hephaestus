@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
@@ -59,6 +60,11 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     @Override
     public Optional<StoredChange> change(long id) {
         return mergeRequests.findForEvidence(id).map(this::stored);
+    }
+
+    @Override
+    public Optional<HeadCheckRuns> checks(long changeId) {
+        return Optional.empty();
     }
 
     @Override

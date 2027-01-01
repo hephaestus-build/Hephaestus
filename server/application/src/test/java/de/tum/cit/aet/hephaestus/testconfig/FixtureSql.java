@@ -13,8 +13,10 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
@@ -111,6 +113,16 @@ public class FixtureSql {
     }
 
     /**
+     * Prepares a second workspace in a test that runs in the first one. Nothing may change the workspace of a caller, so
+     * this work has a caller of its own: another thread, in the organization and in no workspace.
+     */
+    public <T> T anotherCaller(Supplier<T> setup) {
+        var organization = selected();
+        return CompletableFuture.supplyAsync(() -> organization.bind().call(setup::get), Thread::startVirtualThread)
+                .join();
+    }
+
+    /**
      * The same service for a test of an unbound entry point that also calls it directly, in place of a caller. Each call
      * runs in the organization. A scheduled method is an entry point, so it runs without one. Never pass the result to
      * the code under test.
@@ -138,6 +150,7 @@ public class FixtureSql {
         proxy.setProxyTargetClass(true);
         proxy.addAdvice((MethodInterceptor) call -> {
             if (call.getMethod().getDeclaringClass() == Object.class
+                    || call.getArguments().length == 0 // It names no workspace, such as getOrder().
                     || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
             long workspace = switch (Objects.requireNonNull(call.getArguments()[0])) {
                 case Long id -> id;

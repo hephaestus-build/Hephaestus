@@ -82,7 +82,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     private Stream<OwnConnection> installedOn(ProviderLogin account) {
         var provider = providers.findById(account.serverId()).orElseThrow();
         String kind = provider.type().name();
-        String accountId = Long.toString(account.nativeId());
+        String accountId = account.providerUserKey();
         Set<Long> own = new TreeSet<>(workspaces.findPersonal(account.login()));
         own.removeAll(connections.findWorkspaceIdsOfAnotherAccount(
                 own.toArray(Long[]::new), kind, provider.serverUrl(), accountId));

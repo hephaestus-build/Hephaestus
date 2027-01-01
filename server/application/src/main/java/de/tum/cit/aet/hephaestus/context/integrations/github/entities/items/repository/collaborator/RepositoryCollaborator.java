@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.collaborator;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -47,12 +47,12 @@ public class RepositoryCollaborator {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @ToString.Exclude
-    private User user;
+    private ProviderUser user;
 
     @Column(name = "permission", columnDefinition = "text", nullable = false)
     private String permission;
 
-    public RepositoryCollaborator(Repository repository, User user, String permission) {
+    public RepositoryCollaborator(Repository repository, ProviderUser user, String permission) {
         this.repository = repository;
         this.user = user;
         this.permission = permission;

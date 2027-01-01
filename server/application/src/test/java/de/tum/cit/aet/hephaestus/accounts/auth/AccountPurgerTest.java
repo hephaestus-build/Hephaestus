@@ -6,7 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
@@ -26,7 +27,8 @@ class AccountPurgerTest extends BaseUnitTest {
         var journal = new RecordingPrivacyJournal();
         var modules = mock(AccountErasure.class);
         when(personErasure.getObject()).thenReturn(modules);
-        var purger = new AccountPurger(mock(AccountRepository.class), erasures, personErasure, journal);
+        var purger = new AccountPurger(
+                mock(AccountRepository.class), erasures, personErasure, journal, mock(AuditErasure.class));
 
         purger.purgeInCurrentTransaction(5L);
 

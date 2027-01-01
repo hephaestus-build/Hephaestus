@@ -18,7 +18,8 @@ record FigmaData(IntegrationRows rows) implements IntegrationTables {
     @Override
     public List<IntegrationTable> tables() {
         return List.of(
-                connection("figma.selection", internal("id", "scope", "workspace_visible")),
+                connection(
+                        "figma.selection", internal("id", "scope", "workspace_visible", "synced_at"), shared("name")),
                 item(
                         "figma.file",
                         internal(

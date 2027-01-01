@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationNextA
 import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationNoActionReason;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
@@ -104,7 +104,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         when(githubSyncStateProvider.resources(any(), anyLong())).thenReturn(List.of());
         doNothing().when(githubSyncRunner).sync(any());
 
-        User owner = persistUser("sync-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("sync-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
         connection = connectionRepository.save(
@@ -117,7 +117,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // `workspace` only (via ensureAdminMembership) and never of this one, so every request it
         // makes
         // against these ids is a genuine cross-tenant reach.
-        User otherOwner = persistUser("sync-other-owner-" + System.nanoTime());
+        ProviderUser otherOwner = persistUser("sync-other-owner-" + System.nanoTime());
         otherWorkspace = createWorkspace(
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
         otherConnection = connectionRepository.save(
@@ -480,7 +480,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithMentorUser
     @DisplayName("a workspace MEMBER is forbidden from every sync endpoint")
     void nonAdminMember_forbiddenEverywhere() {
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 
         statusRequest().expectStatus().isForbidden().expectBody(Void.class);
@@ -706,7 +706,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static SyncResourceState place(long id, @Nullable Instant syncedAt, @Nullable String error) {
         return new SyncResourceState(
-                id,
+                Long.toString(id),
                 "acme/" + id,
                 "acme/" + id,
                 SyncResourceState.Type.REPOSITORY,

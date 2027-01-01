@@ -20,9 +20,9 @@ Use this procedure after each restore of a live instance.
 
 ## Check the restore barrier
 
-The restore barrier holds sends across all workspaces.
+The restore barrier holds sends, new reviews and model calls across all workspaces.
 Silent mode lets Hephaestus read the providers while it blocks delivery.
-The barrier lifts when no check remains pending.
+Only an instance admin who signed in recently can release the hold.
 A later send can still need a check, for example a reply to a Slack question from before the restore.
 
 1. As an instance admin, open **Instance settings**.
@@ -34,7 +34,7 @@ A later send can still need a check, for example a reply to a Slack question fro
    See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
    If the provider can recover, wait for the next check.
    If the provider cannot answer, [stop the checks](#stop-the-checks).
-4. Wait for the hold to end.
+4. If the hold is active and no check is pending, [confirm the hold](#confirm-the-hold).
    Silent mode stays on.
 5. Record the results on every page of **Held sends** in the restricted incident record.
    For **Will not be sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
@@ -64,6 +64,25 @@ A later send can still need a check, for example a reply to a Slack question fro
      Then a workspace admin selects **Activate…** and then **Retry activation** for the channel.
    - If a Slack channel shows **Not started**, ask a workspace admin whether it was active before the restore.
      If it was, the admin activates it again.
+
+### Confirm the hold
+
+Confirmation lets sends, new reviews and model calls proceed if the other controls permit them.
+It does not change the emergency stop or silent mode.
+
+1. Sign in again as an instance admin if your session needs a recent sign-in.
+2. Send `GET /api/admin/restore-barrier`.
+   Check that the state is `UP` and that no check is pending.
+3. Send `POST /api/admin/restore-barrier/confirm` with the exact `heldSince` string from that response.
+   Keep all digits of the timestamp.
+   For example, the JSON body can be `{"heldSince":"2027-01-01T10:00:00.123456Z"}`.
+4. Check for HTTP `204` and refresh **Sends held after a restore**.
+   The hold must show an end time.
+
+HTTP `409` means that the hold changed or a check is pending.
+Read the current hold again before you retry.
+If the audit write fails, the server returns `503` and keeps the hold active.
+Restore the audit service before you retry.
 
 ### Stop the checks
 

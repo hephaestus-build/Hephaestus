@@ -23,14 +23,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Refuses a model request that leaves the server without an admission: the runtime sends every model
- * call. The server's own HTTP clients come from injected Spring builders ({@code OutboundEgressArchitectureTest}, and
+ * The runtime sends model requests for runs. The server sends model requests only for capability probes.
+ * Its HTTP clients come from injected Spring builders ({@code OutboundEgressArchitectureTest}, and
  * {@code ModelCallBoundaryArchTest} for OkHttp and Reactor Netty), so these customizers see every request that server
  * code sends. A vendor SDK's own transport, such as Slack's, is outside them.
  *
  * <p>A request is a model request by its shape, wherever it goes: a POST whose JSON body names a model and carries what
- * the model reads, or carries Gemini's {@code contents} for the model that its path names. Only the proxy's own
- * requests carry {@link #PROXY_MARK}. A metadata lookup that names a model alone, such as Ollama's {@code /api/show},
+ * the model reads, or carries Gemini's {@code contents} for the model that its path names. Only the probe's own
+ * requests carry {@link #PROBE_MARK}. A metadata lookup that names a model alone, such as Ollama's {@code /api/show},
  * asks nothing of it and passes.
  */
 @Configuration(proxyBeanMethods = false)
@@ -41,14 +41,14 @@ public class ModelEgressConfig {
     /** How deep a request is searched: a batch entry holds its request a few levels down. */
     private static final int MAX_DEPTH = 6;
 
-    /** The request attribute that carries the proxy's mark. */
-    static final String PROXY_CALL = ModelEgressConfig.class.getName() + ".proxyCall";
+    /** The request attribute that carries the probe's mark. */
+    static final String PROBE_CALL = ModelEgressConfig.class.getName() + ".probeCall";
 
     /**
-     * The proxy's mark: an object that no class outside this package can reach. A caller elsewhere can set the
-     * attribute, but not to this object, so it cannot claim the proxy's right to send a model request.
+     * The probe's mark: an object that no class outside this package can reach. A caller elsewhere can set the
+     * attribute, but not to this object, so it cannot claim the probe's right to send a model request.
      */
-    static final Object PROXY_MARK = new Object();
+    static final Object PROBE_MARK = new Object();
 
     /**
      * Whether the request asks a model for an answer. Its declared content type does not decide: a client sends a
@@ -96,10 +96,10 @@ public class ModelEgressConfig {
     }
 
     private static IllegalStateException refused(URI uri) {
-        return new IllegalStateException("A model request must go through the model proxy: " + uri.getPath());
+        return new IllegalStateException("A model request must go through the model probe: " + uri.getPath());
     }
 
-    /** No blocking client sends a model request: the proxy streams through its reactive client. */
+    /** No blocking client sends a model request: the probe uses a reactive client. */
     @Bean
     RestClientCustomizer modelEgressRestClient() {
         return builder -> builder.requestInterceptor((request, body, execution) -> {
@@ -129,7 +129,7 @@ public class ModelEgressConfig {
      */
     static ExchangeFilterFunction webClientGuard() {
         return (request, next) -> {
-            if (request.attribute(PROXY_CALL).orElse(null) == PROXY_MARK || !HttpMethod.POST.equals(request.method()))
+            if (request.attribute(PROBE_CALL).orElse(null) == PROBE_MARK || !HttpMethod.POST.equals(request.method()))
                 return next.exchange(request);
             BodyInserter<?, ? super ClientHttpRequest> body = request.body();
             BodyInserter<Object, ClientHttpRequest> inspected =

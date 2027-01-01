@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
@@ -60,7 +61,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .distinct())
                 .containsExactlyInAnyOrder(
                         ExportGenerationWorker.class.getName(),
-                        ExportRunner.class.getPackageName() + ".PersonDataDelivery");
+                        PersonDataDeliveryController.class.getPackageName() + ".PersonDataDelivery");
         assertThat(calls.stream()
                         .filter(call -> call.getName().equals("export")
                                 && call.getTargetOwner().isAssignableTo(PersonDataCatalog.Store.class))
@@ -71,7 +72,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactly(PersonDataRows.class.getName());
     }
 
-    /** Accounts runs an erasure through each module's one class, so only a store or its owner may name the stores' types. */
+    /** Platform runs erasure through each data owner. Only a store or its owner may name the stores' types. */
     @Test
     void shouldLetTheRunnerOfAnErasureNameOnlyTheOwners() {
         assertThat(classes.stream()

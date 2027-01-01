@@ -8,7 +8,6 @@ Upgrade a Helm installation to a later release, and recover when its migration f
 The [compatibility policy](./compatibility-policy#upgrade-guarantee) states which releases you can upgrade from.
 Read the release notes and the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) entry of every release between yours and the target.
 In-place downgrades are not supported.
-If you use an earlier release, see [Install 1.0](./upgrade-to-1-0).
 
 From 1.0.0, expect a release candidate (`X.Y.Z-rc.N`) before major upgrades, [stopped cutovers](./pull-based-deployment#stopped-upgrades) and irreversible migrations.
 See the [release policy](../contributor/release-management#release-candidate-policy).
@@ -18,12 +17,15 @@ See the [release policy](../contributor/release-management#release-candidate-pol
 From 1.0.0, only the previous release can run on the schema of a new release.
 A rolling upgrade keeps a ready server, and a stopped upgrade stops every server before the migration.
 
+Use the first row that applies.
+
 | Situation | Upgrade |
 | --- | --- |
+| Your installed version is earlier than 1.0.0 | [Install 1.0](./upgrade-to-1-0). |
+| A one-host installation | [Prepare the host](./k3s#upgrade-the-host) for a stopped upgrade. |
 | You upgrade from 1.0.0 or later to the next release, on a cluster that is not a one-host installation. No entry between the two releases starts with **Stop every role**. | [Rolling](#upgrade-a-schema-compatible-release) |
 | A migration guide entry between the two releases starts with **Stop every role** | [Stopped](#stopped-schema-upgrades) |
 | The upgrade skips one or more releases | [Stopped](#stopped-schema-upgrades) |
-| A one-host installation. Its installer refuses every other release change. | [Stopped](#stopped-schema-upgrades) |
 
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
@@ -77,6 +79,7 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
    Do not continue until it does.
 6. Read the target release's migration instructions, and update your protected `site.yaml` and Secret as they require.
 7. Verify the target release's joint lock, as [Independent verification](./release-image-lock#independent-verification) describes.
+   [Verify the release chart](./kubernetes#verify-the-release-chart) in a separate directory for the target release.
 8. Do the [rolling](#upgrade-a-schema-compatible-release) or the [stopped](#stopped-schema-upgrades) upgrade that [the table](#choose-a-rolling-or-a-stopped-upgrade) selects.
    During a rolling upgrade, reviews continue unless the release notes name a new review engine.
    Then a review that already started ends when a server with another engine picks it up. It does not start again.
@@ -86,13 +89,12 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
 10. If the migration fails, or Helm times out or reports a pending or failed release, follow [If migration fails](#if-migration-fails).
     A failed Helm status does not prove that the migration Job has stopped.
 11. Follow [Prove silence, then turn off silent mode](./silent-deployment).
-12. On a pull-based one-host install, make the channel name the installed release before you resume the timer.
+12. On one host, [update the platform](./k3s#upgrade-the-host) in step 4 before you resume deployment automation.
+    For pull-based deployment, make the channel name the installed release before you resume the timer.
 
 ## Upgrade a schema-compatible release
 
 Use this procedure only for an upgrade from 1.0.0 or later that [the table](#choose-a-rolling-or-a-stopped-upgrade) calls rolling.
-
-[Verify the release chart](./kubernetes#verify-the-release-chart).
 
 Set `release` to the Helm release name.
 Set `namespace` to the release namespace.

@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
@@ -62,7 +62,7 @@ public class GitLabUserService {
             @Nullable String publicEmail,
             @Nullable Boolean bot) {}
 
-    private final UserRepository userRepository;
+    private final ProviderUserRepository userRepository;
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final GitLabSyncProperties gitLabProperties;
@@ -70,7 +70,7 @@ public class GitLabUserService {
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
 
     public GitLabUserService(
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             GitLabSyncProperties gitLabProperties,
@@ -162,7 +162,7 @@ public class GitLabUserService {
      * could shape it, and a user row is shared by every workspace, so the body's profile is never written.
      */
     @Nullable
-    public User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
+    public ProviderUser findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
         if (dto == null || dto.id() == null) {
             return null;
         }
@@ -181,11 +181,11 @@ public class GitLabUserService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Nullable
-    public User findOrCreateReportedUser(long nativeId, Long serverId) {
+    public ProviderUser findOrCreateReportedUser(long nativeId, Long serverId) {
         return storeReportedUser(nativeId, serverId);
     }
 
-    private @Nullable User storeReportedUser(long nativeId, Long serverId) {
+    private @Nullable ProviderUser storeReportedUser(long nativeId, Long serverId) {
         Optional<GitLabUserLookup> reported = GitLabEventPreparation.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
@@ -205,7 +205,7 @@ public class GitLabUserService {
      */
     @Transactional
     @Nullable
-    public User findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
+    public ProviderUser findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
         return upsertLookup(lookup, serverId);
     }
 
@@ -216,7 +216,7 @@ public class GitLabUserService {
      */
     @Transactional
     @Nullable
-    public User erasedAuthor(@Nullable Long nativeId, Long serverId) {
+    public ProviderUser erasedAuthor(@Nullable Long nativeId, Long serverId) {
         if (nativeId == null || !erased.erased(serverId, nativeId)) return null;
         userRepository.storeErasedTombstone(nativeId, serverId);
         return userRepository.findByNativeIdAndServerId(nativeId, serverId).orElse(null);
@@ -244,7 +244,7 @@ public class GitLabUserService {
         return Optional.ofNullable(nativeId(lookup)).map(id -> new PersonIdentity(serverId, Long.toString(id), null));
     }
 
-    private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long serverId) {
+    private @Nullable ProviderUser upsertLookup(@Nullable GitLabUserLookup lookup, Long serverId) {
         Long nativeId = nativeId(lookup);
         if (nativeId == null) return null;
         // An erased person's row keeps its tombstone, and their stale login must not rename another person's row

@@ -98,7 +98,7 @@ class WorkItemRowRepository {
             " FROM " + ReadableItems.PARTICIPANTS + " v WHERE w.author_id<>v.user_id AND v.role='REVIEWED'";
     /** The first code review by another person. An automated account is no person. */
     private static final String FIRST_REVIEW = "(SELECT min(v.since)" + REVIEWS
-            + " AND EXISTS (SELECT 1 FROM \"user\" a WHERE a.id=v.user_id AND a.type='USER')"
+            + " AND EXISTS (SELECT 1 FROM provider_user a WHERE a.id=v.user_id AND a.type='USER')"
             + " AND NOT EXISTS (SELECT 1 FROM activity_automation machine"
             + " WHERE machine.workspace_id=i.workspace_id AND machine.user_id=v.user_id))";
 

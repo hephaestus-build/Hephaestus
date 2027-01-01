@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
@@ -157,7 +157,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private CommitRepository commits;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -301,7 +301,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(contributors(sha("a")))
                 .containsExactlyInAnyOrder("AUTHOR " + ada.login(), "COMMITTER " + grace.login());
         assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM git_commit c JOIN \"user\" u ON u.id = c.author_id WHERE c.repository_id = ?"
+                        "SELECT u.login FROM git_commit c JOIN provider_user u ON u.id = c.author_id WHERE c.repository_id = ?"
                                 + " AND c.sha = ?",
                         String.class,
                         repository.getId(),
@@ -627,7 +627,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     /** The list can be the first answer that names the person beside the email, and no later step asks about it again. */
     @Test
     void shouldRemoveAnErasedPersonFromTheCommitsThatWereStoredBefore() {
-        User other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
+        ProviderUser other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
         PullRequest pullRequest = pullRequest(1, GitHubWork.State.CLOSED, NOW);
         lists(pullRequest, commit("a"));
         storeAsAClone(commit("a"));
@@ -974,7 +974,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     }
 
     private Account account(Person person) {
-        User user = TestUserFactory.createUser(person.id(), person.login(), provider);
+        ProviderUser user = TestUserFactory.createUser(person.id(), person.login(), provider);
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, users.saveAndFlush(user));
         return identities
                 .findActiveByProviderSubject(Objects.requireNonNull(provider.getId()), Long.toString(person.id()), null)
@@ -1022,7 +1022,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private List<@Nullable String> contributors(String sha) {
         return jdbc.queryForList("""
                 SELECT cc.role || ' ' || u.login FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
-                JOIN "user" u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
+                JOIN provider_user u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
                 """, String.class, sha, repository.getId());
     }
 
@@ -1033,10 +1033,10 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
                 SELECT 'author' FROM git_commit WHERE author_email = :email
                 UNION ALL SELECT 'committer' FROM git_commit WHERE committer_email = :email
                 UNION ALL SELECT 'contributor' FROM commit_contributor WHERE email = :email OR name = :login
-                UNION ALL SELECT 'link' FROM git_commit c JOIN "user" u ON u.id IN (c.author_id, c.committer_id)
-                    WHERE u.native_id = :id
-                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN "user" u ON u.id = c.user_id
-                    WHERE u.native_id = :id
+                UNION ALL SELECT 'link' FROM git_commit c JOIN provider_user u ON u.id IN (c.author_id, c.committer_id)
+                    WHERE u.native_number = :id
+                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN provider_user u ON u.id = c.user_id
+                    WHERE u.native_number = :id
                 """.replace(":email", "'" + person.email() + "'")
                         .replace(":login", "'" + person.login() + "'")
                         .replace(":id", Long.toString(person.id())),

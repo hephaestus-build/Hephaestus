@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.Comment
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
@@ -148,18 +148,11 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         var snapshot = in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
                 .orElseThrow();
         assertThat(snapshot.sections())
-                .flatExtracting(SourceOperations.Section::entries)
-                .extracting(SourceOperations.Entry::text)
-                .contains(description);
+                .as("a review reads the words of live work when it needs them, so its copy holds none")
+                .isEmpty();
         var admin = new SourceOperations.Access(space, allowed.accountId(), "case", "case", 1, "OPERATIONAL");
         var saved = in(admin.workspaceId(), () -> operations.captureCase(admin, work, revision))
                 .orElseThrow();
-        var paths = snapshot.sections().stream()
-                .flatMap(section -> section.entries().stream())
-                .map(SourceOperations.Entry::path)
-                .toList();
-        if (gitlab) assertThat(paths).contains("item/description.md");
-        else assertThat(paths).contains("item/record.json", "item/checks.json", "item/comments/872006.json");
         assertThat(in(
                         allowed.workspaceId(),
                         () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
@@ -185,12 +178,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isTrue();
         assertThat(in(denied.workspaceId(), () -> operations.permits(denied, work, revision, snapshot.dependencies())))
                 .isFalse();
-        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
-                        .orElseThrow()
-                        .sections())
-                .flatExtracting(SourceOperations.Section::entries)
-                .extracting(SourceOperations.Entry::text)
-                .anyMatch(text -> text.contains("The reload test covers this."));
+        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision)))
+                .isPresent();
 
         list(space, connected, place, Set.of());
         assertThat(in(
@@ -220,11 +209,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         admin.workspaceId(),
                         () -> operations.permitsCase(admin, work, saved.accounts(), saved.dependencies())))
                 .isTrue();
-        assertThat(operations.permitsCase(
-                        new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL"),
-                        work,
-                        saved.accounts(),
-                        saved.dependencies()))
+        var deniedCase = new SourceOperations.Access(space, denied.accountId(), "case", "case", 1, "OPERATIONAL");
+        assertThat(in(space, () -> operations.permitsCase(deniedCase, work, saved.accounts(), saved.dependencies())))
                 .isFalse();
         list(space, connected, place, Set.of());
         assertThat(in(
@@ -237,29 +223,20 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldGiveAReviewOfAnIssueItsCommentsAlsoWhenItHasNone(IdentityProviderType type) {
+    void shouldDependOnEachCommentOfAnIssueAndHoldNoneOfItsWords(IdentityProviderType type) {
         var fixture = discussed(type, false);
         var access = fixture.access();
         String work = Long.toString(fixture.item().itemId());
 
-        var silent = capture(fixture);
-        assertThat(discussion(silent).status()).isEqualTo("complete");
-        assertThat(discussion(silent).entries()).isEmpty();
+        assertThat(capture(fixture).accounts()).doesNotContain(accountId(fixture.other()));
 
         long reply = reply(fixture, "The export holds every route now.");
-        // The tool counts one comment more than we hold.
-        countComments(fixture, 2);
-        assertThat(discussion(capture(fixture)).status()).isEqualTo("partial");
-        assertThat(discussion(capture(fixture)).entries()).hasSize(1);
         countComments(fixture, 1);
         String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                 .orElseThrow()
                 .value();
         var answered = capture(fixture);
-        assertThat(discussion(answered).status()).isEqualTo("complete");
-        assertThat(discussion(answered).entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
+        assertThat(answered.sections()).isEmpty();
         assertThat(answered.dependencies())
                 .contains(CommentErasure.generalKey(
                         access.workspaceId(), fixture.item().itemId(), reply));
@@ -287,13 +264,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         () -> operations.permits(elsewhere, work, revision, answered.dependencies())))
                 .isFalse();
 
-        // A person who declined takes the words away. The review must not take the rest for the whole discussion.
-        fixtureRows.update(
-                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(fixture.other()));
-        var partial = capture(fixture);
-        assertThat(discussion(partial).status()).isEqualTo("partial");
-        assertThat(discussion(partial).entries()).isEmpty();
-
         if (type == IdentityProviderType.GITLAB) {
             String current = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                     .orElseThrow()
@@ -311,9 +281,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long comment = reply(fixture, "This comment goes away.");
         countComments(fixture, 1);
         var copy = capture(fixture);
-        assertThat(discussion(copy).entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
 
         transactions.executeWithoutResult(_ -> erasure.erase(
                 fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
@@ -327,7 +294,11 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private record Discussed(
-            StoredWorkFixtures.Work work, ItemRef item, User author, User other, SourceOperations.Access access) {}
+            StoredWorkFixtures.Work work,
+            ItemRef item,
+            ProviderUser author,
+            ProviderUser other,
+            SourceOperations.Access access) {}
 
     /** Work that only its author may read here, with a discussion that the tool returned whole and that is empty. */
     private Discussed discussed(IdentityProviderType type, boolean change) {
@@ -380,19 +351,14 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                 .orElseThrow()
                 .value();
-        return operations
-                .capture(fixture.access(), Long.toString(fixture.item().itemId()), revision)
+        return in(
+                        fixture.item().workspaceId(),
+                        () -> operations.capture(
+                                fixture.access(), Long.toString(fixture.item().itemId()), revision))
                 .orElseThrow();
     }
 
-    private static SourceOperations.Section discussion(SourceOperations.Snapshot snapshot) {
-        return snapshot.sections().stream()
-                .filter(section -> section.scope().equals("discussion"))
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private User person(IdentityProvider provider, long id, String login) {
+    private ProviderUser person(IdentityProvider provider, long id, String login) {
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(id, login, provider));
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
@@ -406,17 +372,24 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private PullRequest checked(long id, String name, String conclusion, Instant finished) {
-        var pull = pulls.findById(id).orElseThrow();
-        pull.observeHeadCheckRuns(new HeadCheckRuns(
-                Objects.requireNonNull(pull.getHeadRefOid()),
-                List.of(new HeadCheckRuns.Run(name, null, conclusion, true, null, finished.minusSeconds(90), finished)),
+        var run = new HeadCheckRuns.Run(
+                name,
+                null,
+                conclusion,
                 true,
+                null,
+                finished.minusSeconds(90),
                 finished,
-                null));
-        return pulls.saveAndFlush(pull);
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, name, null, "completed", conclusion));
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var pull = pulls.findById(id).orElseThrow();
+            pull.observeHeadCheckRuns(new HeadCheckRuns(
+                    Objects.requireNonNull(pull.getHeadRefOid()), List.of(run), true, finished, null));
+            return pulls.saveAndFlush(pull);
+        }));
     }
 
-    private void inline(PullRequest pull, User author) {
+    private void inline(PullRequest pull, ProviderUser author) {
         var thread = new PullRequestReviewThread();
         thread.setNativeId(872005L);
         thread.setServerId(pull.getServerId());

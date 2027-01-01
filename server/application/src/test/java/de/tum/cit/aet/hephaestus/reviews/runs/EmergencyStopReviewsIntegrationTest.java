@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -50,6 +53,9 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private OrganizationJobAspect organizationJobs;
+
     private EmergencyStopReviews emergency;
     private Scenario scenario;
     private long person;
@@ -59,7 +65,11 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
         jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
-        emergency = new EmergencyStopReviews(stop, reviews, termination, transactions);
+        var schedule = new AspectJProxyFactory(new EmergencyStopReviews(stop, reviews, termination, transactions));
+        schedule.setProxyTargetClass(true);
+        schedule.addAspect(organizationJobs);
+        schedule.addAspect(WorkspaceAgnosticAspect.class);
+        emergency = schedule.getProxy();
         data = fixtureSql.asCaller(data);
         admissions = fixtureSql.asCaller(admissions);
     }

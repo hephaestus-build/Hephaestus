@@ -1,7 +1,3 @@
-import type { WorkspaceAiModel } from "@/api/types.gen";
-
-export type AiConnectionPlatform = NonNullable<WorkspaceAiModel["connectionPlatform"]>;
-
 export const AI_CONNECTION_PLATFORMS = [
 	"LOGOS",
 	"VLLM",
@@ -20,7 +16,9 @@ export const AI_CONNECTION_PLATFORMS = [
 	"OPENROUTER",
 	"CLOUDFLARE_AI_GATEWAY",
 	"VERCEL_AI_GATEWAY",
-] as const satisfies readonly AiConnectionPlatform[];
+] as const;
+
+export type AiConnectionPlatform = (typeof AI_CONNECTION_PLATFORMS)[number];
 
 export const AI_CONNECTION_PLATFORM_META: Record<
 	AiConnectionPlatform,

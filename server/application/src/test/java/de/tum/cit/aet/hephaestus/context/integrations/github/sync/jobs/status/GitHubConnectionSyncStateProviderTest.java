@@ -320,7 +320,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
             assertThat(resources).hasSize(1);
             SyncResourceState resource = resources.get(0);
-            assertThat(resource.id()).isEqualTo(500L);
+            assertThat(resource.id()).isEqualTo("500");
             assertThat(resource.externalId()).isEqualTo("acme/repo-a");
             assertThat(resource.type()).isEqualTo(SyncResourceState.Type.REPOSITORY);
             assertThat(resource.state()).isEqualTo("SYNCED");

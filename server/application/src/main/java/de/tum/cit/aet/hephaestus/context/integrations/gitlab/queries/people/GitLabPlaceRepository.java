@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.queries.people;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.StoredAccount;
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * connected, so an id from a request reaches nothing else.
  */
 @Transactional(readOnly = true)
-interface GitLabPlaceRepository extends Repository<User, Long> {
+interface GitLabPlaceRepository extends Repository<ProviderUser, Long> {
     /** The connected groups and every group below them, once for each connection that reaches it. */
     String TREE = """
         tree (id, connection_id) AS (
@@ -98,7 +98,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
         SELECT DISTINCT m.project_id AS groupId,m.access_level AS accessLevel,m.origin AS origin,m.expires_at AS expiresAt,
             source.id AS fromGroupId,
         """ + StoredAccount.COLUMNS + """
-        FROM members m JOIN public."user" u ON u.id=m.user_id AND u.server_id=m.server_id
+        FROM members m JOIN public.provider_user u ON u.id=m.user_id AND u.server_id=m.server_id
         LEFT JOIN gitlab."group" source ON source.connection_id=m.connection_id AND source.server_id=m.server_id
             AND source.native_id=m.from_group_native_id
         WHERE u.type IN ('USER','BOT') AND""" + CURRENT, nativeQuery = true)
@@ -126,7 +126,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
         )
         SELECT h.group_id AS groupId, h.access_level AS accessLevel, h.origin AS origin, h.expires_at AS expiresAt,
             h.from_group_id AS fromGroupId,""" + StoredAccount.COLUMNS + """
-        FROM held h JOIN public."user" u ON u.id = h.user_id WHERE u.type IN ('USER', 'BOT')
+        FROM held h JOIN public.provider_user u ON u.id = h.user_id WHERE u.type IN ('USER', 'BOT')
         """,
             nativeQuery = true)
     List<Held> members(long workspaceId, Long[] groups);
@@ -139,7 +139,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
 
     @Query(value = "WITH RECURSIVE" + " " + TREE + """
         SELECT DISTINCT m.user_id FROM gitlab.group_member m
-        JOIN public."user" u ON u.id = m.user_id AND u.type = 'USER'
+        JOIN public.provider_user u ON u.id = m.user_id AND u.type = 'USER'
         WHERE m.group_id = ANY(CAST(:groups AS bigint[])) AND m.group_id IN (SELECT id FROM tree)
             AND m.origin <> 'INHERITED' AND""" + CURRENT, nativeQuery = true)
     Set<Long> ownMembers(long workspaceId, Long[] groups);
@@ -166,7 +166,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
                 WHERE w.state = 'opened'
         )
         SELECT""" + StoredAccount.COLUMNS + """
-        FROM actor JOIN public."user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
+        FROM actor JOIN public.provider_user u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
     List<StoredAccount> actors(long workspaceId, Long[] issues, Long[] changes);
 

@@ -14,6 +14,12 @@ public interface PersonAiChoices {
     boolean anyRefusesAi(Collection<PersonCopyIdentity> people);
 
     /**
+     * Those of {@code people} for whom {@link #anyRefusesAi} is true. It also answers for a tool whose words no capture
+     * copies. A person whose provider does not exist refuses.
+     */
+    Set<PersonIdentity> refusing(Collection<PersonIdentity> people);
+
+    /**
      * The writers whose words a new document read can use. The provider must exist. Unlinked writers have no
      * account choice. A linked account must also be active or unclaimed. This never grants a reader access.
      */

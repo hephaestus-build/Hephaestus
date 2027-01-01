@@ -33,7 +33,7 @@ import {
 	render,
 	rendered,
 	type Resource,
-	rolloutAccess,
+	apiEndpoint,
 	ruleGroups,
 	defaultRuleGroups,
 	ruleResources,
@@ -545,7 +545,7 @@ await test("a release package ships the alert rules without their promtool cases
 		!files.some((file) => file.endsWith("hephaestus-alerts.test.yml")),
 		"no promtool cases",
 	);
-	const resources = rendered([profile("small"), operator, rolloutAccess, alertRulesOn], {
+	const resources = rendered([profile("small"), operator, apiEndpoint, alertRulesOn], {
 		source: packaged,
 	});
 	assert.deepEqual(

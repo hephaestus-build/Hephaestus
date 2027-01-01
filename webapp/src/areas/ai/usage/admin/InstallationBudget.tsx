@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/card";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
-import { BudgetAmountDialog } from "./BudgetAmountDialog";
-import { FxSpendLine, type Fx } from "./fx";
+import { BudgetAmountDialog } from "@/areas/ai/budgets/BudgetAmountDialog";
+import { FxSpendLine, type Fx } from "@/areas/ai/budgets/fx";
 
 export interface InstallationBudgetProps {
 	installation: InstallationUsage;

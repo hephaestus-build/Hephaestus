@@ -165,8 +165,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",
 	AUTHORITY_CHANGED:
 		"Something changed while it ran, so it stopped. A later review can measure the rest.",
-	PRACTICES_DISABLED:
-		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
+	PRACTICES_DISABLED: "Reviews were turned off before it finished, so it stopped.",
 	CHECK_WITHHELD: "Its candidate checks were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	BUDGET: "The review’s budget was used up.",
@@ -250,9 +249,11 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
+	PRACTICES_DISABLED:
+		"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
 	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
 	MODEL_PURPOSE_UNKNOWN:
-		"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
+		"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate check arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
@@ -295,10 +296,11 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		badgeVariant: "success",
 		description: "Its review finished. Hephaestus recorded each check or refused it.",
 	},
+	// Neutral: most reasons are a decision, and nobody has to repair it. `reviewPracticeStatusDef` has the rest.
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
-		badgeVariant: "warning",
+		badgeVariant: "outline",
 		description: "It was not reviewed, for the recorded reason. This is not a check.",
 	},
 	FAILED: {
@@ -308,6 +310,38 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		description: "Reviewing it failed. It recorded no check.",
 	},
 };
+
+/**
+ * The reasons whose sentence names somebody who has to act before Hephaestus can review the practice.
+ * A new reason belongs here only if its sentence says who.
+ */
+const WITHHELD_UNTIL_SOMEBODY_ACTS = new Set([
+	"source_contract_unsupported",
+	"item_capability_unsupported",
+	"CHECKS_AWAITING_APPROVAL",
+	"MODEL_PURPOSE_UNKNOWN",
+]);
+
+/** Whether a practice of a review stays withheld until somebody acts, by its recorded reason. */
+export function withheldNeedsAction(status: string, reason: string | null): boolean {
+	return status === "WITHHELD" && reason !== null && WITHHELD_UNTIL_SOMEBODY_ACTS.has(reason);
+}
+
+/** A withheld practice that somebody has to act on. Amber stands only for that. */
+export const WITHHELD_NEEDS_ACTION_DEF: StatusDef = {
+	label: "Withheld, needs action",
+	icon: EyeOffIcon,
+	badgeVariant: "warning",
+	description:
+		"It is not reviewed until somebody changes what the reason names. This is not a check.",
+};
+
+/** Where one practice stands inside one review, with the tone that its reason asks for. */
+export function reviewPracticeStatusDef(status: ReviewPracticeStatus, reason: string | null) {
+	return withheldNeedsAction(status, reason)
+		? WITHHELD_NEEDS_ACTION_DEF
+		: definitionFor(REVIEW_PRACTICE_STATUS_DEFS, status);
+}
 
 /**
  * A review between two attempts. On a slow AI provider a review can take many attempts, and each ends

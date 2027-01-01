@@ -11,7 +11,8 @@ public record ReviewPart(
         boolean supportsEmpty,
         CitationCapabilities citation,
         Set<SourceUsePurpose> uses,
-        Optional<String> followFrom) {
+        Optional<String> followFrom,
+        boolean memberOnly) {
     private static final Set<SourceUsePurpose> ORDINARY = Set.of(
             SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW,
             SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
@@ -21,7 +22,12 @@ public record ReviewPart(
             new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN);
 
     public static ReviewPart relation(SourceKind kind, String root, String relation, String displayName) {
-        return new ReviewPart(kind, relation, displayName, true, TEXT, ORDINARY, Optional.of(root));
+        return new ReviewPart(kind, relation, displayName, true, TEXT, ORDINARY, Optional.of(root), false);
+    }
+
+    /** A reader needs a native member ID. One such read cannot cover the whole item. */
+    public static ReviewPart member(SourceKind kind, String part, String displayName) {
+        return new ReviewPart(kind, part, displayName, false, TEXT, ORDINARY, Optional.empty(), true);
     }
 
     public ReviewPart {
@@ -31,7 +37,7 @@ public record ReviewPart(
     }
 
     public ReviewPart(SourceKind kind, String part, String displayName, boolean supportsEmpty) {
-        this(kind, part, displayName, supportsEmpty, TEXT, ORDINARY, Optional.empty());
+        this(kind, part, displayName, supportsEmpty, TEXT, ORDINARY, Optional.empty(), false);
     }
 
     public ReviewPart(SourceKind kind, String part, String displayName, CitationRequirement side) {
@@ -42,6 +48,7 @@ public record ReviewPart(
                 true,
                 new CitationCapabilities(side, CitationRequirement.OPTIONAL),
                 ORDINARY,
-                Optional.empty());
+                Optional.empty(),
+                false);
     }
 }

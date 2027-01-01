@@ -9,8 +9,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -79,7 +79,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             MergeRequestRepository mergeRequests,
             MergeRequestWriter writer,
             GitLabMergeRequestReadiness readiness,
@@ -297,27 +297,27 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         Instant at = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if ((asked.isEmpty() && removed.isEmpty()) || at == null) return;
         long serverId = context.serverId();
-        User by = event.user() == null ? null : findOrCreateUser(event.user(), serverId);
+        ProviderUser by = event.user() == null ? null : findOrCreateUser(event.user(), serverId);
         var newly = readiness.recordRequests(mergeRequest, people(asked, serverId), at, by);
         if (processed.silent()) return;
         var data = GitLabPayloads.pullRequest(mergeRequest);
         var acted = context.withActorUserId(by == null ? null : by.getId()).event();
-        for (User person : newly) {
+        for (ProviderUser person : newly) {
             var key = ScmEventIdentity.request(mergeRequest.getId(), "review_requested", false, person.getId(), at);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.PullRequestReviewRequested(data, person.getId(), at, acted.withSourceKey(key)));
         }
-        for (User person : people(removed, serverId)) {
+        for (ProviderUser person : people(removed, serverId)) {
             var key = ScmEventIdentity.request(mergeRequest.getId(), "request_removed", false, person.getId(), at);
             eventPublisher.publishEvent(
                     new ScmDomainEvent.PullRequestReviewRequestRemoved(data, person.getId(), acted.withSourceKey(key)));
         }
     }
 
-    private List<User> people(List<GitLabWebhookUser> named, long serverId) {
-        List<User> people = new ArrayList<>();
+    private List<ProviderUser> people(List<GitLabWebhookUser> named, long serverId) {
+        List<ProviderUser> people = new ArrayList<>();
         for (var person : named) {
-            User user = findOrCreateUser(person, serverId);
+            ProviderUser user = findOrCreateUser(person, serverId);
             if (user != null) people.add(user);
         }
         return people;
@@ -439,7 +439,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             }
         }
 
-        User author = findAuthor(attrs.authorId(), event.user(), serverId);
+        ProviderUser author = findAuthor(attrs.authorId(), event.user(), serverId);
         MergeRequest.State state = MergeRequest.State.of(attrs.state());
         // GitLab webhooks give no closedAt for a merged merge request. The merge closed it.
         Instant mergedAt = parseGitLabTimestamp(attrs.mergedAt());
@@ -560,7 +560,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 || stored == null
                 || mergeRequest.getState() != MergeRequest.State.CLOSED
                 || !at.truncatedTo(ChronoUnit.SECONDS).equals(stored.truncatedTo(ChronoUnit.SECONDS))) return;
-        User by = findOrCreateUser(event.user(), context.serverId());
+        ProviderUser by = findOrCreateUser(event.user(), context.serverId());
         if (by != null) mergeRequest.setClosedBy(by);
     }
 
@@ -783,7 +783,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         String previousDescription = stored.getDescription();
         String previousHead = known ? stored.getHeadSha() : null;
 
-        User author = findOrCreateAuthor(
+        ProviderUser author = findOrCreateAuthor(
                 new GitLabUserLookup(
                         data.authorGlobalId(),
                         data.authorUsername(),
@@ -793,7 +793,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         data.authorPublicEmail(),
                         data.authorBot()),
                 serverId);
-        User mergeUser = findOrCreateUser(mergeUser(data), serverId);
+        ProviderUser mergeUser = findOrCreateUser(mergeUser(data), serverId);
         // The people of the merge request get their rows now, so that a later note or approval finds them.
         if (data.syncParticipants() != null) {
             for (GitLabUserLookup participant : data.syncParticipants()) findOrCreateUser(participant, serverId);
@@ -944,7 +944,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private User resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, long serverId) {
+    private ProviderUser resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, long serverId) {
         var attrs = event.objectAttributes();
         if (attrs == null) return null;
         Long mergeUserId = attrs.mergeUserId();
@@ -970,13 +970,13 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     /** The payload's reviewer list, dated by when Hephaestus received the webhook. */
     private boolean updateRequestedReviewers(
             List<GitLabMergeRequestReviewerDTO> reviewerDtos, MergeRequest mergeRequest, ProcessingContext context) {
-        Map<User, @Nullable String> listed = new LinkedHashMap<>();
+        Map<ProviderUser, @Nullable String> listed = new LinkedHashMap<>();
         var states = new ArrayList<@Nullable String>();
         for (var dto : reviewerDtos) {
             states.add(dto.state());
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.erased(context.serverId(), dto.id())) continue;
-            User user = findOrCreateUser(dto.user(), context.serverId());
+            ProviderUser user = findOrCreateUser(dto.user(), context.serverId());
             if (user != null) listed.put(user, dto.state());
         }
         return readiness.replaceReviewers(mergeRequest, listed, states, context.observedAt());

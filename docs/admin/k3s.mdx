@@ -11,7 +11,7 @@ Then it verifies the release chart and installs it.
 It uses the `small.yaml` profile, the bundled PostgreSQL, and one private runtime.
 
 A second run of the same release changes nothing that the first run made.
-To upgrade, follow [Upgrade the host](#upgrade-the-host).
+To change releases, [choose an upgrade procedure](./upgrade#choose-a-rolling-or-a-stopped-upgrade).
 
 ## Before you start
 
@@ -496,12 +496,12 @@ PostgreSQL needs the same restart after each renewal.
 1. Keep the current release directory, including its chart, profile, `k3s-values.yaml`, and `site.yaml`.
    Get the target release files into a separate directory, as [Get the release files](#1-get-the-release-files) describes.
    Copy your protected `site.yaml` into that directory and apply the target release's required value changes.
-2. Read the migration instructions for every release between the installed release and the target.
-3. Use [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the current and target release charts.
+2. Export `KUBECONFIG` to the current installation's saved kubeconfig before you use Helm or kubectl.
+   Follow [Upgrade the release](./upgrade#upgrade-the-host), including the backup and verification steps.
+3. At the [stopped upgrade](./upgrade#stopped-schema-upgrades) step, use the current and target release charts.
    Use the current directory's chart and values in phase 1.
    Use the target directory's files in phases 2 and 3.
    Include `k3s-values.yaml`, `site.yaml`, and the same profile overlays as the installation in each phase.
-   Export `KUBECONFIG` to the current installation's saved kubeconfig before you use Helm or kubectl.
 
    Before phase 2, run the target release's `hephaestus-keys.sh` and complete any platform prerequisites in its migration instructions.
    Export the keys again with `--export-keys` and keep that copy with the restore point.

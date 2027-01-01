@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -337,7 +337,7 @@ public class ChangeDiscussion {
                 author.getLogin(),
                 author.getNativeId(),
                 same(author, review.changeAuthor()),
-                author.getType() == User.Type.BOT,
+                author.getType() == ProviderUser.Type.BOT,
                 submitted,
                 commit,
                 review.decision(),
@@ -347,13 +347,13 @@ public class ChangeDiscussion {
     }
 
     /** Null if one of them is not known, which is not the same as two people. */
-    public static @Nullable Boolean same(@Nullable User one, @Nullable User other) {
+    public static @Nullable Boolean same(@Nullable ProviderUser one, @Nullable ProviderUser other) {
         if (one == null || other == null) return null;
         return one.getNativeId().equals(other.getNativeId())
                 && one.getServerId().equals(other.getServerId());
     }
 
-    private @Nullable PersonIdentity admit(@Nullable User author, IdentityProviderLookup.Provider provider) {
+    private @Nullable PersonIdentity admit(@Nullable ProviderUser author, IdentityProviderLookup.Provider provider) {
         if (author == null || !consent.mayRead(author, provider)) return null;
         return new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null);
     }

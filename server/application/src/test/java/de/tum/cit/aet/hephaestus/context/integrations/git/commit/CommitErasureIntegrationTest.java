@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -200,10 +200,10 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotKeepAnEmailThatAnotherPersonHasOnTheirProfile() {
         commit(repository, "a", Place.AUTHOR);
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
 
         erasure.removeEmail(provider, ERASED);
-        fixtureRows.update("UPDATE \"user\" SET email = NULL WHERE id = ?", other);
+        fixtureRows.update("UPDATE provider_user SET email = NULL WHERE id = ?", other);
 
         assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
     }
@@ -257,7 +257,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldLeaveACommitThatLinksAnotherPersonWhoHasTheEmailOnTheirProfile(Place place) {
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED.toLowerCase(Locale.ROOT), other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED.toLowerCase(Locale.ROOT), other);
         long theirs = commit(repository, "a", place);
         link(theirs, place, other);
         file(theirs);
@@ -283,7 +283,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     /** The other person has the email on their profile, but the commit links them under another one. */
     @Test
     void shouldRemoveTheEmailFromACommitThatLinksItsOtherOwnerOnlyUnderAnotherEmail() {
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long commit = commit(repository, "a", Place.AUTHOR);
         link(commit, Place.COMMITTER, other);
 
@@ -310,7 +310,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             value = Place.class,
             names = {"AUTHOR", "COMMITTER"})
     void shouldKeepAnotherPersonWhoHasTheEmailWhenTheProviderNamesTheErasedOneOnTheirCommit(Place place) {
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long theirs = commit(repository, "a", place);
         link(theirs, place, other);
         long unlinked = commit(repository, "b", place);
@@ -327,7 +327,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             value = Place.class,
             names = {"AUTHOR", "COMMITTER"})
     void shouldKeepBothPlacesOfAnEmailWhenOneOfThemLinksItsOtherOwner(Place linked) {
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long commit = commit(repository, "a", Place.AUTHOR);
         fixtureRows.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", ERASED, commit);
         link(commit, linked, other);
@@ -344,7 +344,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             value = Place.class,
             names = {"AUTHOR", "COMMITTER"})
     void shouldRemoveTheErasedPersonFromACommitWhoseOtherPersonAlsoHasNoEmail(Place named) {
-        fixtureRows.update("UPDATE \"user\" SET email = '' WHERE id = ?", other);
+        fixtureRows.update("UPDATE provider_user SET email = '' WHERE id = ?", other);
         long commit = commit(repository, "a", null);
         fixtureRows.update("UPDATE git_commit SET author_email = '', committer_email = '' WHERE id = ?", commit);
         link(commit, named == Place.AUTHOR ? Place.COMMITTER : Place.AUTHOR, other);
@@ -357,7 +357,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     /** A sync can link the other person while the erasure waits for the commit. */
     @Test
     void shouldLeaveACommitThatAnotherTransactionLinkedWhileTheErasureWaited() throws Exception {
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long commit = commit(repository, "a", Place.AUTHOR);
 
         var held = HeldTransaction.holdIn(
@@ -377,7 +377,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         long commit = commit(repository, "a", Place.AUTHOR);
         long person = user(provider, ERASED_NATIVE_ID, "erased");
         fixtureRows.update("DELETE FROM identity_restriction WHERE server_id = ?", provider);
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, person);
         link(commit, Place.AUTHOR, person);
         restrict();
 
@@ -596,7 +596,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 serverId,
                 Long.toString(nativeId));
         long person = user(serverId, nativeId, "erased-" + nativeId);
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, person);
         return person;
     }
 
@@ -627,7 +627,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAnUnlinkedAddressThatAnotherPersonHasToo() {
         keepForARunningErasure();
         long unlinked = commit(repository, "a", Place.AUTHOR);
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
 
         emails.removeUnlinked(scope(user(provider, ERASED_NATIVE_ID, "erased")));
 
@@ -754,7 +754,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private long user(long serverId, long nativeId, String login) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 serverId,

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.eve
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -37,7 +37,7 @@ public final class GitHubPayloads {
                 issue.getIssueType() != null ? issue.getIssueType().getName() : null,
                 issue.getMilestone() != null ? issue.getMilestone().getTitle() : null,
                 issue.getLabels().stream().map(Label::getName).toList(),
-                issue.getAssignees().stream().map(User::getId).toList(),
+                issue.getAssignees().stream().map(ProviderUser::getId).toList(),
                 issue.getCreatedAt(),
                 issue.getUpdatedAt(),
                 issue.getClosedAt());
@@ -95,7 +95,7 @@ public final class GitHubPayloads {
                 review.isDismissed(),
                 review.getHtmlUrl(),
                 review.getAuthor() != null ? review.getAuthor().getId() : null,
-                review.getAuthor() != null && review.getAuthor().getType() == User.Type.USER,
+                review.getAuthor() != null && review.getAuthor().getType() == ProviderUser.Type.USER,
                 pr.getId(),
                 review.getSubmittedAt(),
                 review.getUpdatedAt(),

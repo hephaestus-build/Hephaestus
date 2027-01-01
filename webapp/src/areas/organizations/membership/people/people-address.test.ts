@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseStructureKey } from "@/domain/people/structure";
 
-import { chosenIn, peopleSearch, searchFor } from "./people-address";
+import { chosenIn, manageSearchOf, peopleSearch, searchFor, viewSearchOf } from "./people-address";
 
 describe("the address of People", () => {
 	it("reads a team whose id the router gives as a number", () => {
@@ -20,6 +20,36 @@ describe("the address of People", () => {
 			organization: "007",
 		});
 		expect(searchFor()).toStrictEqual({});
+	});
+
+	it("keeps the search and a GitHub team for the Manage page, and nothing else", () => {
+		expect(
+			manageSearchOf({ q: "ada", tool: "GITHUB", team: 42, show: "members-without-account" }),
+		).toStrictEqual({ q: "ada", team: 42 });
+		expect(manageSearchOf({ q: "", tool: "GITLAB", group: 7, detail: ["person:1"] })).toStrictEqual(
+			{ q: undefined, team: undefined },
+		);
+		// People shows the organization when an address names both.
+		expect(manageSearchOf({ tool: "GITHUB", organization: 1, team: 42 }).team).toBeUndefined();
+	});
+
+	it("keeps the search and the team of the Manage page for People, and nothing else", () => {
+		expect(viewSearchOf({ q: "ada", team: "42", page: 3, sort: "username" })).toStrictEqual({
+			q: "ada",
+			tool: "GITHUB",
+			team: 42,
+		});
+		expect(viewSearchOf({ page: 3 })).toStrictEqual({ q: undefined });
+		expect(viewSearchOf({ team: "all" })).toStrictEqual({ q: undefined });
+		expect(
+			chosenIn(peopleSearch.parse(viewSearchOf(manageSearchOf({ tool: "GITHUB", team: 42 })))),
+		).toBe("github.team.42");
+	});
+
+	it("reads the address of another page, which a link sees while its page changes", () => {
+		const other = { view: "yours", detail: [7, "practice:x"], q: 12, team: {}, tool: ["a"] };
+		expect(manageSearchOf(other)).toStrictEqual({ q: undefined, team: undefined });
+		expect(viewSearchOf(other)).toStrictEqual({ q: "12" });
 	});
 
 	it("ignores a filter that belongs to another tool", () => {

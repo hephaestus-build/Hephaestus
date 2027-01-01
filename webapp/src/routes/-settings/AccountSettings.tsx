@@ -1,39 +1,23 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-
-import {
-	getCurrentUserQueryKey,
-	listLinkedIdentitiesQueryKey,
-	unlinkIdentityMutation,
-} from "@/api/@tanstack/react-query.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useAccountDeletion } from "@/areas/accounts/account/hooks/use-account-deletion";
+import { useLeaveWorkspace } from "@/areas/accounts/account/hooks/use-leave-workspace";
+import { useLinkedAccounts } from "@/areas/accounts/account/hooks/use-linked-accounts";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
 import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
 import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
-import {
-	LinkedAccountsSection,
-	type LinkedAccountsSectionProps,
-} from "@/areas/accounts/account/settings/LinkedAccountsSection";
+import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
-import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
-import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
-import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
+import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
-import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
 import { useAuth } from "@/runtime/auth/AuthContext";
-
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
-import { useConnectedAccounts } from "./use-connected-accounts";
 
 export function AccountSettings({ returnTo }: SettingsPaneProps) {
-	const queryClient = useQueryClient();
-	const { linkAccount, userProfile, username, getUserProfilePictureUrl } = useAuth();
-	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
+	const { userProfile, username, getUserProfilePictureUrl } = useAuth();
+	const { linkedAccountsProps, disconnectChallenge, closeChallenge } = useLinkedAccounts(returnTo);
 	const navigate = useNavigate();
 	const dataExport = useDataExport();
 	const { workspaceSlug: openWorkspace } = useActiveWorkspaceSlug();
@@ -49,48 +33,6 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 		onAccountDeleted: openSignInAfterDeletion,
 		signInReturnTo: returnTo,
 	});
-	// Disconnect a federated identity. The server enforces the lockout guard (409 on the last
-	// identity) and ownership; the UI also disables that case. It also asks for a recent sign-in.
-	const [disconnectChallenge, setDisconnectChallenge] = useState<StepUpChallenge | undefined>(
-		undefined,
-	);
-	const unlinkMutation = useMutation({
-		...unlinkIdentityMutation(),
-		onSuccess: () => {
-			void queryClient.invalidateQueries({ queryKey: listLinkedIdentitiesQueryKey({}) });
-			// The primary identity (avatar, username) the app shows may have been the one removed.
-			void queryClient.invalidateQueries({ queryKey: getCurrentUserQueryKey() });
-			toast.success("Account disconnected");
-		},
-		onError: (error) => {
-			const challenge = stepUpChallengeOf(error);
-			if (challenge) {
-				setDisconnectChallenge(challenge);
-				return;
-			}
-			toast.error(problemDetailOf(error, "We could not disconnect that account. Try again."));
-		},
-	});
-
-	const linkedAccountsProps: LinkedAccountsSectionProps = {
-		identities: linkedIdentitiesQuery.data ?? [],
-		providers: identityProvidersQuery.data ?? [],
-		onLink: (registrationId) => linkAccount(registrationId, returnTo),
-		// Guard against a double-submit: the trigger uses aria-disabled (kept focusable for the
-		// busy announcement), which does not block clicks, so a mid-flight re-confirm would fire a
-		// second DELETE against the already-removed row.
-		onUnlink: (id) => {
-			if (!unlinkMutation.isPending) {
-				unlinkMutation.mutate({ path: { id } });
-			}
-		},
-		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
-		state: combinePanelStates([
-			queryLoadState(linkedIdentitiesQuery),
-			queryLoadState(identityProvidersQuery),
-		]),
-	};
-
 	return (
 		<>
 			<AccountProfile
@@ -107,7 +49,7 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 			</SettingsGroup>
 			<RecentSignInConfirmAccess
 				challenge={disconnectChallenge}
-				onClose={() => setDisconnectChallenge(undefined)}
+				onClose={closeChallenge}
 				returnTo={returnTo}
 			/>
 		</>

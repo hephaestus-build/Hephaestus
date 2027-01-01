@@ -15,8 +15,15 @@ public enum ReviewRequestReason {
     PRACTICES_DISABLED,
     NO_ACTIVE_PRACTICE,
     REVIEW_MODEL_UNBOUND,
-    /** The person declined AI, made no choice, or chose a tier that no ready model is within. */
+    /** Only an answer to the person who asks: they chose No AI, or a tier that no ready model is within. */
     MEMBER_AI_DECLINED,
+    /** Only an answer to the person who asks: the review needs their choice, and they have not chosen yet. */
+    MEMBER_AI_NOT_CHOSEN,
+    /**
+     * Only an answer to the person who asks: they have no standing link to an account in a tool that the workspace uses. It says nothing about
+     * their AI choice, and it is the answer for each choice.
+     */
+    REQUESTER_UNLINKED,
     PERSON_DATA_ERASED,
     FEEDBACK_MODE_OFF,
     SUBJECT_UNLINKED,

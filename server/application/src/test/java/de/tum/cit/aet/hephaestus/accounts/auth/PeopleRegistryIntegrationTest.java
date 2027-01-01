@@ -12,6 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.PersonalMessageData;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtu
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
@@ -30,6 +34,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,6 +56,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -167,7 +174,6 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 member(workspace, sourceId, Membership.WorkspaceRole.ADMIN, Instant.parse("2026-01-01T00:00:00Z"));
         rosterMember.setHidden(true);
         rosterMember.setReviewSelected(true);
-        rosterMember.setGetStartedHidden(true);
         memberships.saveAndFlush(rosterMember);
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
@@ -177,7 +183,6 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(merged.getRole()).isEqualTo(Membership.WorkspaceRole.ADMIN);
         assertThat(merged.isHidden()).isTrue();
         assertThat(merged.isReviewSelected()).isTrue();
-        assertThat(merged.isGetStartedHidden()).isTrue();
         assertThat(merged.getJoinedAt()).isEqualTo(rosterMember.getJoinedAt());
         assertThat(merged.getOnboardingSeenRevision()).isEqualTo(9L);
         assertThat(merged.getLeftAt()).isNull();
@@ -324,6 +329,77 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships.findById(new Membership.Id(workspace.getId(), sourceId)))
                 .isEmpty();
         assertThat(accounts.findById(sourceId)).isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheDirectMessagesOfBothAccountsToTheirPersonAlone(
+            @Autowired PersonalMessagePlaces places,
+            @Autowired PersonalMessageData messages,
+            @Autowired OwnerScope owners,
+            @Autowired ObjectMapper mapper) {
+        var targetIdentity = identity(null);
+        long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
+        people.claim(targetIdentity);
+        var sourceIdentity = gitLabIdentity();
+        long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
+        long strangerId =
+                people.ensureHuman(identity(null), "Another developer").requireAccountId();
+        var workspace = new Workspace();
+        workspace.setWorkspaceSlug("claim-messages-" + UUID.randomUUID());
+        workspace.setAccountType(AccountType.ORG);
+        workspace.setDisplayName("Claim messages");
+        workspace.setAccountLogin("claim-messages-" + UUID.randomUUID());
+        long ws = Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
+        long connection = WorkFixtures.active(ws, new ItemKind("slack.thread"));
+        var own = answered(ws, connection, targetId);
+        var joined = answered(ws, connection, sourceId);
+        var foreign = answered(ws, connection, strangerId);
+
+        people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+
+        assertThat(places.find(ws, targetId, own)).isPresent();
+        assertThat(places.find(ws, targetId, joined)).isPresent();
+        assertThat(places.find(ws, targetId, foreign)).isEmpty();
+        assertThat(places.find(ws, strangerId, own)).isEmpty();
+        assertThat(places.find(ws, strangerId, joined)).isEmpty();
+        assertThat(places.find(ws, sourceId, joined)).isEmpty();
+        var template = new TransactionTemplate(transactions);
+        template.executeWithoutResult(status -> {
+            owners.ofJob(targetId);
+            assertThat(messages.sections(targetId, mapper).getFirst().value())
+                    .as("the export has both messages")
+                    .hasSize(2);
+            assertThat(messages.forAccount(targetId).replies())
+                    .as("an erasure takes both answers out of Slack")
+                    .hasSize(2);
+            messages.eraseAccount(targetId);
+        });
+        WorkspaceTestFixtures.inWorkspace(jdbc, ws, rows -> {
+            assertThat(rows.queryForList("SELECT id FROM personal_message_place WHERE workspace_id=?", UUID.class, ws))
+                    .containsExactly(foreign);
+            assertThat(rows.queryForList(
+                            "SELECT place_id FROM personal_message_delivery WHERE workspace_id=?", UUID.class, ws))
+                    .containsExactly(foreign);
+        });
+    }
+
+    /** A direct message of this account in Slack, with the answer that Slack confirmed. */
+    private UUID answered(long workspace, long connection, long account) {
+        var place = UUID.randomUUID();
+        String channel = "D" + account;
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, rows -> {
+            rows.update("""
+                    INSERT INTO personal_message_place
+                        (id,workspace_id,account_id,connection_id,channel,sender,native_id,revision)
+                    VALUES (?,?,?,?,?,?,'1790000000.000001','1790000000.000001')
+                    """, place, workspace, account, connection, channel, "U" + account);
+            rows.update("""
+                    INSERT INTO personal_message_delivery
+                        (place_id,workspace_id,account_id,connection_id,channel,message_id,delivery_key,state,native_id,updated_at)
+                    VALUES (?,?,?,?,?,?,'send','confirmed','1790000000.000002',now())
+                    """, place, workspace, account, connection, channel, UUID.randomUUID());
+        });
+        return place;
     }
 
     @Test

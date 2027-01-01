@@ -27,7 +27,7 @@ Export and removal are at the right border. Sign-in and the questions about a pe
 | Provider Sign-In | The sign-in provider | Sign-In |
 | People | People | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations, Audit Log |
 | Removals | Data Requests | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations, Sign-In, People, Consent |
-| Audit Log | Audit Log | Workspaces, Connections, AI, Work, Practices, Reviews, Mentoring, Operations |
+| Audit Log | Platform | Workspaces, Connections, AI, Work, Practices, Reviews, Mentoring, Operations |
 | Data Owner | Workspaces, Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations | Data Requests |
 | Journal Storage | Storage outside the database | Data Requests |
 | Account Lookup | People | Sign-In |
@@ -41,8 +41,8 @@ Export and removal are at the right border. Sign-in and the questions about a pe
 | **Sign-In** | `accounts.signin` | If this is really the person, for how long, and which app may act for them. |
 | **People** | `accounts.people` | Which identities are one person, and the state of the account. An author of a pull request has an account here before they sign in. |
 | **Consent** | `accounts.consent` | What a person agreed to, since when, and which wording they read. |
-| **Audit Log** | `accounts.auditlog` | Which admin changed which setting, from which value to which, and how long this is kept. It is here and not in the platform, because it names people. |
-| **Data Requests** | `accounts.requests` | When an export or a removal is complete, and what is repeated after a restore. |
+| **Audit log** | `platform.audit` | Platform records changes to settings. Accounts identifies the caller and checks who can read the history. |
+| **Data requests** | `accounts.privacy` and `platform.privacy` | Accounts accepts the request and delivers the export. Platform runs the export or erasure through each data owner. |
 
 ## Why each interface exists
 

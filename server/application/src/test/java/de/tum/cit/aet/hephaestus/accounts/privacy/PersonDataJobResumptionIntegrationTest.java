@@ -9,7 +9,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -82,7 +93,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Test
     void failedStoreRollsBackAndResumeSkipsCommittedStoresWithoutRecordingContent() throws Exception {
@@ -91,8 +102,8 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://resume.example.test"));
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
-        fixtureRows.update("UPDATE \"user\" SET name='Target profile' WHERE id=?", target.getId());
-        fixtureRows.update("UPDATE \"user\" SET name='Other profile' WHERE id=?", other.getId());
+        fixtureRows.update("UPDATE provider_user SET name='Target profile' WHERE id=?", target.getId());
+        fixtureRows.update("UPDATE provider_user SET name='Other profile' WHERE id=?", other.getId());
 
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -107,7 +118,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         namedJdbc,
                         mapper,
                         "preferences_step",
-                        "user",
+                        "provider_user",
                         "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                         "id,avatar_url",
                         "id",
@@ -128,7 +139,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         namedJdbc,
                         mapper,
                         "profile_step",
-                        "user",
+                        "provider_user",
                         "t.id = ANY(:users) AND t.name IS NOT NULL",
                         "id,name",
                         "id",
@@ -234,10 +245,10 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
 
     private long preferenceCount(Long userId) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT count(*) FROM \"user\" WHERE id=? AND avatar_url IS NOT NULL", Long.class, userId));
+                "SELECT count(*) FROM provider_user WHERE id=? AND avatar_url IS NOT NULL", Long.class, userId));
     }
 
     private @Nullable String profileName(Long userId) {
-        return fixtureRows.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, userId);
+        return fixtureRows.queryForObject("SELECT name FROM provider_user WHERE id=?", String.class, userId);
     }
 }

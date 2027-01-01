@@ -7,10 +7,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -19,6 +15,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -389,7 +390,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private void workOfTheErasedPerson() {
         var provider = gitProviderRepository.findById(erased.serverId()).orElseThrow();
         var author = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE server_id=? AND native_id=5622", Long.class, erased.serverId()));
+                "SELECT id FROM provider_user WHERE server_id=? AND native_number=5622",
+                Long.class,
+                erased.serverId()));
         var project = StoredWorkFixtures.place(jdbc, provider, "team/export", 5622L, "PRIVATE");
         var change = StoredWorkFixtures.work(jdbc, project, true, 1, "Change", null, author, AT);
         connectActivitySource(workspace, provider);
@@ -436,7 +439,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                         .fail("TEST"));
     }
 
-    private PersonDataRequest request(UUID request) {
+    private PersonRequest request(UUID request) {
         return personData.get(request).request();
     }
 

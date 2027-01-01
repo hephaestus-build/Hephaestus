@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications;
 
-import de.tum.cit.aet.hephaestus.notifications.metrics.NotificationMetrics;
+import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;

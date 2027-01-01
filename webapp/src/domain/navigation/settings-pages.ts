@@ -1,6 +1,11 @@
 import { type HistoryState, linkOptions } from "@tanstack/react-router";
 
-import { privacySettings, reviewKeywords, toolNames } from "@/domain/integrations/tool-navigation";
+import {
+	privacySettings,
+	projectHost,
+	reviewKeywords,
+	toolNames,
+} from "@/domain/integrations/tool-navigation";
 
 /**
  * The sections of the settings dialog, in groups. Each id ends the address of its section, which
@@ -67,6 +72,12 @@ export const SETTINGS = {
 	},
 	"browser-assistant": { section: "ai", label: "Browser assistant", keywords: ["agent"] },
 	...privacySettings,
+	// Reports are filed as public issues where the project has its repository.
+	"product-feedback": {
+		section: "privacy",
+		label: `Public ${projectHost.name} issues`,
+		keywords: ["product feedback", "reports", "mention"],
+	},
 	research: { section: "privacy", label: "Research", keywords: ["study", "consent"] },
 	operator: { section: "privacy", label: "This server", keywords: ["employer", "who runs it"] },
 } as const satisfies Record<

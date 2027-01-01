@@ -124,7 +124,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         refuse();
         String link = emailsTo(owner).getFirst().getHeader("List-Unsubscribe")[0];
         String token = subscriptions
-                .unsubscribeToken(owner, NotificationSubscriptionKind.WORKSPACE_ALERTS)
+                .unsubscribeToken(owner, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         assertThat(link).contains(token);
         subscriptions.unsubscribe(token);

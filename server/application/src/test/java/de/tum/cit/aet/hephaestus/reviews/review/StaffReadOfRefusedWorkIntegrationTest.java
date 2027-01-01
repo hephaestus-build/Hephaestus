@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
@@ -127,7 +127,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     ObjectMapper mapper;
 
     @Autowired
-    UserRepository users;
+    ProviderUserRepository users;
 
     @Autowired
     RepositoryRepository repositories;
@@ -317,11 +317,11 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         long provider = provider(IdentityProviderType.GITHUB, "https://github.com");
         long writer = human(scenario, provider, "", Long.toString(number));
-        var author = new User();
+        var author = new ProviderUser();
         author.setServerId(provider);
         author.setNativeId(number);
         author.setLogin("writer-" + number);
-        author.setType(User.Type.USER);
+        author.setType(ProviderUser.Type.USER);
         author.setHtmlUrl("");
         author.setAvatarUrl("");
         author = users.saveAndFlush(author);

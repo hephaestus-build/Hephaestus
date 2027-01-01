@@ -1,0 +1,111 @@
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { clearComments, competencies, storyLink } from "@/domain/learning/competency-examples";
+import { Stateful } from "@/stories/stateful";
+
+import { DevelopmentAreas } from "./DevelopmentAreas";
+
+const meta = preview.meta({
+	component: DevelopmentAreas,
+	parameters: { layout: "padded" },
+	args: {
+		competencies,
+		competencyLink: storyLink,
+		state: { status: "ready" },
+	},
+	argTypes: { state: { control: false }, competencyLink: { control: false } },
+});
+
+/** The ring counts each question once, also a question that two competencies share. */
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: "Development areas" }),
+		).toBeVisible();
+		await expect(canvas.getByText("8 questions")).toBeVisible();
+		const [summary] = canvas.getAllByRole("list", { name: "Questions by status" });
+		await expect(
+			within(summary ?? document.body)
+				.getAllByRole("listitem")
+				.map((item) => item.textContent),
+		).toStrictEqual(["1Needs attention", "2Mixed", "3Going well", "2Not enough yet"]);
+		await expect(
+			within(canvas.getByRole("list", { name: "Competencies" })).getAllByRole("link"),
+		).toHaveLength(4);
+	},
+});
+
+export const WithOtherQuestions = meta.story({
+	args: { other: { questions: [clearComments], link: storyLink("other-questions") } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("9 questions")).toBeVisible();
+	},
+});
+
+/** Competencies exist, and no review has asked about the reader's work yet. No ring of nothing. */
+export const NoReviewYet = meta.story({
+	args: {
+		competencies: competencies.map((competency) => ({ ...competency, questions: [] })),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/No review has asked a question about your work yet/u),
+		).toBeVisible();
+		await expect(canvas.queryByText("0 questions")).toBeNull();
+		await expect(canvas.getAllByText("No questions yet")).toHaveLength(4);
+	},
+});
+
+export const NoCompetencies = meta.story({
+	args: { competencies: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No competencies yet")).toBeVisible();
+		await expect(canvas.queryByText(/No review has asked/u)).toBeNull();
+	},
+});
+
+export const Loading = meta.story({
+	args: { competencies: [], state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await waitFor(async () =>
+			expect(canvas.getByRole("status")).toHaveTextContent("Loading competencies"),
+		);
+	},
+});
+
+/** After Retry loads the list, focus goes to the heading of the section. */
+export const FocusAfterRetry = meta.story({
+	render: (args) => (
+		<Stateful initial={false}>
+			{(loaded, setLoaded) => (
+				<DevelopmentAreas
+					{...args}
+					state={
+						loaded
+							? { status: "ready" }
+							: { status: "error", pending: false, error: null, onRetry: () => setLoaded(true) }
+					}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load the competencies")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Development areas" })).toHaveFocus(),
+		);
+	},
+});
+
+export const LoadFailed = meta.story({
+	args: {
+		competencies: [],
+		state: { status: "error", pending: false, error: null, onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load the competencies")).toBeVisible();
+		await expect(canvas.queryByText(/questions$/u)).toBeNull();
+	},
+});

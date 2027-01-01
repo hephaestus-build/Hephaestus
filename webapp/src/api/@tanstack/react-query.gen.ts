@@ -88,6 +88,7 @@ export { adminClearInstallationLlmBudgetMutation } from "./react-query/adminClea
 export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen";
 export { adminConfirmPublicAddressMutation } from "./react-query/adminConfirmPublicAddress.gen";
+export { adminConfirmRestoreHoldMutation } from "./react-query/adminConfirmRestoreHold.gen";
 export {
 	adminCountAuthEventsOptions,
 	adminCountAuthEventsQueryKey,
@@ -1403,7 +1404,6 @@ export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionS
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen";
 export { updateFeedbackSettingsMutation } from "./react-query/updateFeedbackSettings.gen";
-export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen";
 export { updateGitHubTeamMutation } from "./react-query/updateGitHubTeam.gen";
 export { updateGitLabGroupMutation } from "./react-query/updateGitLabGroup.gen";
 export { updateInstanceAppMutation } from "./react-query/updateInstanceApp.gen";

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVers
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -139,8 +140,26 @@ public class ItemImports {
                 WHERE i.workspace_id=? ORDER BY i.id FOR UPDATE OF i
                 """)
                 .params(workspace, connection, itemId, workspace, connection, workspace)
-                .query(Long.class)
+                .query((row, index) -> row.getLong(1))
                 .list();
+        return withdrawSelected(workspace, connection, itemId, ids);
+    }
+
+    /** The caller holds the channel against ingestion. A Slack thread has no descendants, so locking
+     * the connection after the channel would only make the eraser wait for a sweep that needs the channel. */
+    public void withdrawSlackThread(long workspace, long connection, long itemId) {
+        var ids = jdbc.sql("""
+                SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+                WHERE i.workspace_id=? AND c.connection_id=? AND i.id=? AND i.source_tool='SLACK'
+                FOR UPDATE OF i
+                """)
+                .params(workspace, connection, itemId)
+                .query((row, index) -> row.getLong(1))
+                .list();
+        withdrawSelected(workspace, connection, itemId, ids);
+    }
+
+    private boolean withdrawSelected(long workspace, long connection, long itemId, List<Long> ids) {
         if (ids.isEmpty()) return false;
         jdbc.sql("DELETE FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, itemId)

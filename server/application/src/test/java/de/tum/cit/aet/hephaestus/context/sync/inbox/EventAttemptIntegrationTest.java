@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import java.nio.charset.StandardCharsets;
@@ -122,8 +123,8 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 StoredEventHandling.dispatch(
                         inbox, event, 1, NOW, attempt -> append(attempt, workspace, "persist", "!"));
             };
-            var first = workers.submit(work);
-            var second = workers.submit(work);
+            var first = workers.submit(OrganizationJobs.capture(work));
+            var second = workers.submit(OrganizationJobs.capture(work));
             assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             first.get(20, TimeUnit.SECONDS);

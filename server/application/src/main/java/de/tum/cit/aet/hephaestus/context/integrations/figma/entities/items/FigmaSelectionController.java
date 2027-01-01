@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -82,7 +82,16 @@ public class FigmaSelectionController {
     public record FigmaCheckDTO(@NonNull String name, int files) {}
 
     public record FigmaSelectionDTO(
-            @NonNull UUID id, @NonNull String scope, boolean workspaceVisible) {}
+            @NonNull UUID id,
+            @NonNull String scope,
+            boolean workspaceVisible,
+            @NonNull String name,
+            int files) {
+        private static FigmaSelectionDTO from(Selection selection, int files) {
+            return new FigmaSelectionDTO(
+                    selection.id(), selection.scope(), selection.workspaceVisible(), selection.name(), files);
+        }
+    }
 
     public record SelectFigmaFilesDTO(
             @NotBlank @Pattern(regexp = SCOPE) String scope,
@@ -117,7 +126,7 @@ public class FigmaSelectionController {
     @Operation(operationId = "listFigmaSelections", summary = "List the files and folders included from Figma")
     public List<FigmaSelectionDTO> list(WorkspaceContext workspace, @PathVariable long connectionId) {
         return sync.list(workspace.id(), connectionId).stream()
-                .map(row -> new FigmaSelectionDTO(row.id(), row.scope(), row.workspaceVisible()))
+                .map(row -> FigmaSelectionDTO.from(row.selection(), row.files()))
                 .toList();
     }
 
@@ -141,21 +150,25 @@ public class FigmaSelectionController {
         // Opening the client can renew an expired grant. Save only against the generation used for the read.
         var client = client(workspace, connectionId);
         var version = sync.version(workspace.id(), connectionId);
-        var selection = new Selection(UUID.randomUUID(), request.scope(), request.workspaceVisible());
+        var id = UUID.randomUUID();
         var page = client.send(
                 FigmaApi.LIST,
                 new SyncRun.FullPageRequest(
-                        FigmaSync.KIND,
-                        new SyncRun.ListKey(selection.id().toString(), request.scope()),
-                        Optional.empty()));
-        if (page.content().isEmpty())
+                        FigmaSync.KIND, new SyncRun.ListKey(id.toString(), request.scope()), Optional.empty()));
+        var files = page.content().files();
+        if (files.isEmpty())
             throw new InvalidInputException(
                     "Choose a file or a folder with files that Figma lets this connection read.");
+        var selection = new Selection(
+                id,
+                request.scope(),
+                request.workspaceVisible(),
+                page.content().name().orElseThrow());
         var source = new WorkspaceConnectionRef(
                 IntegrationKind.FIGMA, workspace.id(), client.principal().team(), connectionId);
-        sync.include(version, source, selection, page.content());
+        sync.include(version, source, selection, files);
         events.publishEvent(new FigmaScopes.Changed(client.receiver()));
-        return new FigmaSelectionDTO(selection.id(), selection.scope(), selection.workspaceVisible());
+        return FigmaSelectionDTO.from(selection, files.size());
     }
 
     @DeleteMapping("/selections/{selection}")

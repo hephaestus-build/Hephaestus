@@ -36,7 +36,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
         """;
 
     /** The person {@code a} is not erased. */
-    String KNOWN = " NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'') ";
+    String KNOWN = " NOT public.person_identity_erased(a.server_id,a.provider_user_key,'') ";
 
     String ACCOUNT = " a.id AS user_id,a.login,a.name AS user_name,a.avatar_url,a.html_url AS profile ";
 
@@ -45,8 +45,8 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             " b.id AS by_id,b.login AS by_login,b.name AS by_name,b.avatar_url AS by_avatar,b.html_url AS by_profile ";
 
     String ASKED_BY = """
-         LEFT JOIN "user" b ON b.id=q.requested_by_id AND b.server_id=w.server_id
-           AND NOT public.person_identity_erased(b.server_id,CAST(b.native_id AS text),'')
+         LEFT JOIN provider_user b ON b.id=q.requested_by_id AND b.server_id=w.server_id
+           AND NOT public.person_identity_erased(b.server_id,b.provider_user_key,'')
         """;
 
     interface AccountRow {
@@ -90,7 +90,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             UNION ALL
             SELECT id,author_id,state,deleted_at,authored_text_erased FROM github.pull_request
               WHERE :type='PULL_REQUEST') w
-          LEFT JOIN "user" a ON a.id=w.author_id
+          LEFT JOIN provider_user a ON a.id=w.author_id
           WHERE w.id=:sourceId AND w.state IS NOT NULL AND w.deleted_at IS NULL AND NOT w.authored_text_erased
             AND (a.id IS NULL OR
         """ + KNOWN + "))")
@@ -134,7 +134,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
           UNION ALL SELECT 'MERGED_BY',w.merged_by_id WHERE w.merged_at IS NOT NULL
           UNION ALL SELECT 'CLOSED_BY',w.closed_by_id WHERE w.state='CLOSED' AND w.closed_at IS NOT NULL
         ) x ON x.user_id IS NOT NULL
-        JOIN "user" a ON a.id=x.user_id AND a.login IS NOT NULL AND
+        JOIN provider_user a ON a.id=x.user_id AND a.login IS NOT NULL AND
         """ + KNOWN + "ORDER BY x.role,a.login,a.id")
     List<PersonRow> people(String type, long sourceId);
 
@@ -190,7 +190,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
         """ + ACCOUNT + "," + BY + """
         FROM reviewed v FULL JOIN asked q USING (pull_request_id,user_id)
         JOIN github.pull_request w ON w.id=pull_request_id
-        JOIN "user" a ON a.id=user_id AND a.type='USER' AND a.login IS NOT NULL AND a.id IS DISTINCT FROM w.author_id AND
+        JOIN provider_user a ON a.id=user_id AND a.type='USER' AND a.login IS NOT NULL AND a.id IS DISTINCT FROM w.author_id AND
         """ + KNOWN + ASKED_BY + "ORDER BY w.id,a.id")
     List<ReviewerRow> reviewers(Collection<Long> sourceIds);
 
@@ -222,7 +222,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @NativeQuery("SELECT c.sha,c.authored_text_erased OR c.author_erased AS erased," + ACCOUNT + """
         FROM github.pull_request w JOIN git_commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
-        LEFT JOIN "user" a ON a.id=c.author_id AND a.server_id=w.server_id AND a.login IS NOT NULL
+        LEFT JOIN provider_user a ON a.id=c.author_id AND a.server_id=w.server_id AND a.login IS NOT NULL
           AND NOT c.author_erased AND
         """ + KNOWN
             + "WHERE w.id=:sourceId")
@@ -256,7 +256,8 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // A close and a merge are the ones that the work has now, so reopened work has none.
-    @NativeQuery(WORK + """
+    @NativeQuery(
+            WORK + """
         ,event AS (
           SELECT w.target,w.id,w.type||'_OPENED' AS kind,w.created_at AS at,w.author_id AS actor_id,
             CAST(NULL AS text) AS body,CAST(NULL AS text) AS path,CAST(NULL AS integer) AS line,
@@ -289,8 +290,8 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             AND v.state IN ('APPROVED','CHANGES_REQUESTED','COMMENTED','DISMISSED')
         )
         SELECT e.target||':'||e.id AS event_id,e.kind,e.at,e.body,e.path,e.line,e.thread,e.decision,e.url,
-        """ + ACCOUNT + " FROM event e LEFT JOIN \"user\" a ON a.id=e.actor_id AND"
-            + KNOWN + """
+        """ + ACCOUNT + " FROM event e LEFT JOIN provider_user a ON a.id=e.actor_id AND"
+                    + KNOWN + """
         WHERE e.at IS NOT NULL AND (a.id IS NOT NULL OR e.target IN ('issue','pull_request'))
         ORDER BY e.at DESC,e.target DESC,e.id DESC,e.kind DESC LIMIT :maximum OFFSET :offset
         """)
@@ -355,7 +356,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
           NULLIF(c.original_start_line,0) AS original_start_line,
         """ + ACCOUNT + """
         FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
-        JOIN "user" a ON a.id=c.author_id AND a.login IS NOT NULL AND
+        JOIN provider_user a ON a.id=c.author_id AND a.login IS NOT NULL AND
         """ + KNOWN + """
         WHERE c.pull_request_id=:sourceId AND NOT c.authored_text_erased AND c.created_at IS NOT NULL
           AND c.body IS NOT NULL AND

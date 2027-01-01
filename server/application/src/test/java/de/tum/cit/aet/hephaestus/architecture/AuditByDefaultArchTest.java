@@ -8,10 +8,10 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -36,13 +36,14 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
 
     @Test
     void otherModulesUseTheAuditLogForAdminActions() {
-        // The organization records its own changes in the ledger of Accounts, as it did as a package of Accounts.
+        // The organization records its own changes. Accounts records authentication events.
         var bypasses = classes.stream()
                 .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts.")
+                        && !type.getPackageName().startsWith(BASE_PACKAGE + ".platform.audit")
                         && !type.getPackageName().startsWith(BASE_PACKAGE + ".organizations.organization"))
                 .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
                 .filter(dependency ->
-                        dependency.getTargetClass().getPackageName().startsWith(BASE_PACKAGE + ".accounts.auth.audit"))
+                        dependency.getTargetClass().getPackageName().startsWith(BASE_PACKAGE + ".platform.audit.auth"))
                 .map(dependency -> dependency.getDescription())
                 .sorted()
                 .toList();

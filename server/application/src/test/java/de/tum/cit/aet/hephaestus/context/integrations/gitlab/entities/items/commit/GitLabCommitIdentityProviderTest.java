@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspa
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Batch;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Question;
@@ -134,7 +134,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldResolveTheAuthorWithTheSameEmailThroughTheProviderId() {
-        var local = new User();
+        var local = new ProviderUser();
         local.setId(3L);
         when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(local);
         assertThat(ask(actor())).containsEntry(QUESTION, new Answer.Account(3L, 42L));

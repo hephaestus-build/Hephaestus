@@ -58,7 +58,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.ATOMIC,
                             "AuthEventWriter.writeInCurrentTransaction writes the success audit before commit; audit failure rolls back the passkey change.",
-                            "accounts.auth.audit.AuthEventWriter.writeInCurrentTransaction",
+                            "platform.audit.auth.AuthEventWriter.writeInCurrentTransaction",
                             false)),
             Map.entry(
                     "mentoring.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",

@@ -5,7 +5,10 @@ import type {
 	UpdateLlmModelRequest,
 	UpdateWorkspaceLlmModelRequest,
 } from "@/api/types.gen";
-import { reasoningEffortOf, reasoningEffortUpdateOf } from "@/areas/ai/lib/reasoning-effort";
+import {
+	reasoningEffortOf,
+	reasoningEffortUpdateOf,
+} from "@/areas/ai/models/forms/reasoning-effort";
 
 import type { LlmModelFieldsValue } from "./LlmModelFields";
 import type { PriceModeValue } from "./PriceModeEditor";

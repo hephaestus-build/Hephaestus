@@ -356,6 +356,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     @WithMockUser(authorities = "app_admin")
     void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
+        var actor = persistAccount("organization admin " + UUID.randomUUID());
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
         UUID id = pending();
         var before = rows.findById(id).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
@@ -403,8 +406,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         UUID other = pending();
         var ref = references.findByOperation_Id(mine).getFirst();
         String slug = workspaces.findById(ref.getWorkspaceId()).orElseThrow().getWorkspaceSlug();
-        var actor = persistAccount("operation reader " + UUID.randomUUID());
-        String token = "mock-jwt-admin-" + actor.getId();
+        // An instance admin reads a workspace only as its member.
+        var actor =
+                ensureAdminMembership(workspaces.findById(ref.getWorkspaceId()).orElseThrow());
+        String token = "mock-jwt-admin-" + Objects.requireNonNull(actor.getAccountId());
         http.get()
                 .uri("/workspaces/" + slug + "/connections/" + ref.getConnectionId() + "/provider-resource-cleanup")
                 .headers(headers -> headers.setBearerAuth(token))

@@ -38,7 +38,6 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -78,13 +77,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         long ws = item.workspaceId();
         var connection = item.connectionId();
         if (connection == null || item.sourceTool() == null) return UNAVAILABLE;
-        var work = work(
-                item,
-                connection,
-                item.sourceTool(),
-                request.citation() == null
-                        || PullRequestContentSource.CHECKS.equals(
-                                request.citation().source()));
+        var work = work(item, connection, item.sourceTool());
         if (work == null) return UNAVAILABLE;
         boolean issue = item.kind().isIssue();
         boolean code = !issue
@@ -157,9 +150,9 @@ class ChangeEvidence implements EvidenceReader.Local {
         return discussion(request, work, source, citation);
     }
 
-    private ToolChangeEvidence.@Nullable Work work(ItemRef item, long connectionId, String tool, boolean header) {
+    private ToolChangeEvidence.@Nullable Work work(ItemRef item, long connectionId, String tool) {
         return tools.stream()
-                .flatMap(from -> from.work(item.workspaceId(), connectionId, item.itemId(), tool, header).stream())
+                .flatMap(from -> from.work(item.workspaceId(), connectionId, item.itemId(), tool).stream())
                 .findFirst()
                 .orElse(null);
     }
@@ -180,7 +173,7 @@ class ChangeEvidence implements EvidenceReader.Local {
 
     private EvidencePiece checkedRun(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         var path = RUN.matcher(citation.path());
-        var runs = checks(work.checks());
+        var runs = stored.checks(work.id()).orElse(null);
         var version = request.version().split(":", -1);
         if (!request.currentSources().contains(PullRequestContentSource.CHECKS)
                 || !path.matches()
@@ -244,7 +237,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;
         if (ScmItemEvents.PULL_REQUEST.value().equals(source.kind())
                 || ScmItemEvents.MERGE_REQUEST.value().equals(source.kind())) {
-            var runs = checks(work.checks());
+            var runs = stored.checks(work.id()).orElse(null);
             if (sha == null || runs == null || !runs.sha().equals(sha))
                 omissions.add("Checks for this commit aren’t available.");
             else {
@@ -264,16 +257,6 @@ class ChangeEvidence implements EvidenceReader.Local {
                 branch(source, work.base(), "base"),
                 branch(source, work.head(), "head"),
                 checks);
-    }
-
-    private @Nullable HeadCheckRuns checks(@Nullable String value) {
-        if (value == null) return null;
-        try {
-            var runs = json.readValue(value, HeadCheckRuns.class);
-            return runs == null || runs.sha() == null || runs.observedAt() == null ? null : runs;
-        } catch (JacksonException malformed) {
-            return null;
-        }
     }
 
     private static ProviderReference.@Nullable Visible branch(Visible source, @Nullable String name, String role) {

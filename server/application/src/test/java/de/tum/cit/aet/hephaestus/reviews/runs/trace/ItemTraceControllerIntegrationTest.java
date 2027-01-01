@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
@@ -74,7 +75,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowTheInheritedModeWhenTheWorkspaceHasNoDefault(@Autowired JdbcTemplate jdbc) {
+    void shouldShowTheInheritedModeWhenTheWorkspaceHasNoDefault(@Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
         String path = "/practices/items/" + scenario.item().getId() + "/trace";
         get(path)
                 .expectStatus()
@@ -104,7 +105,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldTellAnAdminWhyAnEventStartedNoReview(@Autowired JdbcTemplate jdbc) {
+    void shouldTellAnAdminWhyAnEventStartedNoReview(@Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
         var workspace = scenario.workspace().getId();
         var item = scenario.item().getId();
         var event = UUID.randomUUID();
@@ -126,7 +127,6 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         for (var stored : List.of(
                 List.of("WAITING", "CONSENT_WITHHELD"),
                 List.of("EXPIRED", "CONSENT_WITHHELD"),
-                List.of("WITHHELD", "MEMBER_AI_DECLINED"),
                 List.of("WITHHELD", "NO_ACTIVE_PRACTICE"))) {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .update(
@@ -141,7 +141,8 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveADonePracticeTheRefusalOfItsCheckUntilTheMembershipIsErased(@Autowired JdbcTemplate jdbc) {
+    void shouldGiveADonePracticeTheRefusalOfItsCheckUntilTheMembershipIsErased(
+            @Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
         var check = data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
         long workspace = check.getWorkspaceId();
         UUID review = check.getReviewId();
@@ -172,7 +173,8 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldTellAnAdminTheReasonOfAPersonalRefusalAndKeepTheMembersTrace(@Autowired JdbcTemplate jdbc) {
+    void shouldTellAnAdminTheReasonOfAPersonalRefusalAndKeepTheMembersTrace(
+            @Autowired @FixtureSql.Rows JdbcTemplate jdbc) {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         String item = "/practices/items/" + check.getItemId();
         String own = item + "/own-trace?reviewId=" + check.getReviewId();

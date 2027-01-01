@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
@@ -101,7 +101,7 @@ public class GitHubTimelineRecorder {
     }
 
     private @Nullable Long stored(@Nullable GitHubUserDTO dto, long serverId) {
-        User user = dto == null ? null : users.findOrCreate(dto, serverId);
+        ProviderUser user = dto == null ? null : users.findOrCreate(dto, serverId);
         return user == null ? null : user.getId();
     }
 }

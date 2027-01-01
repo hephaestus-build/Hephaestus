@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabNotes;
@@ -99,7 +99,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest im
     protected NoteRepository notes;
 
     @Autowired
-    protected UserRepository users;
+    protected ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -114,8 +114,8 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest im
     protected long serverId;
     protected Project project;
     protected ItemRef root;
-    protected User author;
-    protected User reviewer;
+    protected ProviderUser author;
+    protected ProviderUser reviewer;
 
     @BeforeEach
     void connectAProject() {
@@ -223,7 +223,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest im
     }
 
     /** A note of a discussion is on a line of the changes; one without a discussion is on the work itself. */
-    protected void note(GitLabWork work, @Nullable Discussion discussion, User writer, String body) {
+    protected void note(GitLabWork work, @Nullable Discussion discussion, ProviderUser writer, String body) {
         var note = new Note();
         note.setServerId(serverId);
         note.setNativeId(nativeId());

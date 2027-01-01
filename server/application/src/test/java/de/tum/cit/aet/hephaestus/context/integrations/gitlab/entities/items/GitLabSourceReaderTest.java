@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -136,7 +136,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     }
 
     private StoredChange hold(
-            MergeRequest pull, StoredWork.@Nullable State state, @Nullable Instant mergedAt, @Nullable User mergedBy) {
+            MergeRequest pull,
+            StoredWork.@Nullable State state,
+            @Nullable Instant mergedAt,
+            @Nullable ProviderUser mergedBy) {
         var change = new StoredChange(
                 work(state, null),
                 null,
@@ -310,8 +313,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 head,
                 "/acme/service/-/pipelines/1",
                 List.of(
-                        new HeadPipelineDetails.Job("unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
-                        new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
+                        new HeadPipelineDetails.Job(1, "unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
+                        new HeadPipelineDetails.Job(2, "e2e", "test", "RUNNING", NOW, null, "/acme/service/-/jobs/2")),
                 true,
                 null));
         var author = user(55);
@@ -446,8 +449,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, null, NOW, null, null));
     }
 
-    private static User user(long nativeId) {
-        var user = new User();
+    private static ProviderUser user(long nativeId) {
+        var user = new ProviderUser();
         user.setNativeId(nativeId);
         user.setServerId(8L);
         return user;

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.WithOwners;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;

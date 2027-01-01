@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -68,7 +68,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Test
     void practiceRoleResolvesEndToEndThroughLoginAndSyncForTheSamePerson() {
@@ -117,7 +117,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         assertThat(persistedId(scmProvider.getId())).isEqualTo(loginResolvedServerId);
 
         // Synced SCM User for the same person under that same provider row.
-        User user = userRepository.save(TestUserFactory.createUser(NATIVE_ID, "octocat", scmProvider));
+        ProviderUser user = userRepository.save(TestUserFactory.createUser(NATIVE_ID, "octocat", scmProvider));
         accountFeatureRepository.save(new AccountFeature(persistedId(account.getId()), ROLE));
 
         // THE PROOF: the (provider.id, valueOf(nativeId)) tuple the gate passes resolves the

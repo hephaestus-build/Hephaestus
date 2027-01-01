@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
@@ -63,7 +63,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             PullRequestRepository pullRequestRepository,
             LabelRepository labelRepository,
             MilestoneRepository milestoneRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
@@ -222,7 +222,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         // Resolve related entities BEFORE the upsert
-        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
+        ProviderUser author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
         IssueType issueType = null;
         if (dto.issueType() != null && repository.getOrganization() != null) {

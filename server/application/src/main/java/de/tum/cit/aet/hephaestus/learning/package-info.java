@@ -5,8 +5,6 @@
         displayName = "Learning",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-dto",
             "accounts::auth-reference",
             "accounts::identity",
@@ -20,6 +18,7 @@
             "organizations::contract",
             "organizations::spi",
             "organizations::workspaces",
+            "platform::audited",
             "platform::auditlog",
             "platform::errors",
             "platform::logging",

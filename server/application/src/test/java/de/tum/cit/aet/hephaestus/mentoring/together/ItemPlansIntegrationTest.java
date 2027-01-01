@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.within;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
@@ -86,7 +86,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpItem() {
-        User author = persistUser("plan-maya");
+        ProviderUser author = persistUser("plan-maya");
         Workspace workspace = createWorkspace("plan", "Hephaestus", "plan-org", AccountType.ORG, author);
         ws = workspace.getId();
         maya = accountId(author);

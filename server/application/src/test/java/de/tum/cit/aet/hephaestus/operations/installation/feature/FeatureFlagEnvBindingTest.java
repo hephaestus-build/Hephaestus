@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.operations.installation.feature;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -19,27 +24,22 @@ import org.springframework.core.io.ClassPathResource;
  * through a placeholder. These tests read the shipped {@code application.yml} through a real
  * {@link SystemEnvironmentPropertySource}, so neither route can quietly stop working.
  */
+@NullMarked
 class FeatureFlagEnvBindingTest extends BaseUnitTest {
 
-    @Test
-    void pageExperienceMetricsIsSettableByItsDocumentedEnvVar() throws Exception {
-        assertThat(isOn("page-experience-metrics", Map.of("PAGE_EXPERIENCE_METRICS", "true")))
+    @ParameterizedTest
+    @CsvSource({
+        "page-experience-metrics, PAGE_EXPERIENCE_METRICS",
+        "page-tools, PAGE_TOOLS",
+        "browser-fault-reports, BROWSER_FAULT_REPORTS"
+    })
+    void browserFlagsRequireAnExplicitBooleanToTurnOn(String flag, String variable) throws Exception {
+        assertThat(isOn(flag, Map.of())).isFalse();
+        assertThat(isOn(flag, Map.of(variable, "false"))).isFalse();
+        assertThat(isOn(flag, Map.of(variable, "true"))).isTrue();
+        assertThat(isOn(flag, Map.of("HEPHAESTUS_FEATURES_FLAGS_" + variable, "true")))
                 .isTrue();
-    }
-
-    @Test
-    void pageExperienceMetricsIsOffWhenNothingIsSet() throws Exception {
-        assertThat(isOn("page-experience-metrics", Map.of())).isFalse();
-    }
-
-    @Test
-    void pageToolsIsSettableByItsDocumentedEnvVar() throws Exception {
-        assertThat(isOn("page-tools", Map.of("PAGE_TOOLS", "true"))).isTrue();
-    }
-
-    @Test
-    void pageToolsIsOffWhenNothingIsSet() throws Exception {
-        assertThat(isOn("page-tools", Map.of())).isFalse();
+        assertThatThrownBy(() -> isOn(flag, Map.of(variable, "invalid"))).isInstanceOf(ConversionFailedException.class);
     }
 
     /** An env var outranks the config file that holds the short name's placeholder. */

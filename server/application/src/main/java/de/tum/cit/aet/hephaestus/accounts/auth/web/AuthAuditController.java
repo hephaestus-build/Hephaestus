@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.auth.web;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationOrInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthAuditService;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthAuditService;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.Csv;
@@ -108,7 +108,7 @@ public class AuthAuditController {
         AuthAuditService.AuditPage read =
                 authAuditService.list(filter.toFilter(), TimeIdCursor.decode(cursor), safeSize + 1);
         boolean more = read.events().size() > safeSize;
-        List<AuthEvent> events =
+        List<? extends AuthAuditService.Event> events =
                 read.events().subList(0, Math.min(safeSize, read.events().size()));
         return ResponseEntity.ok(new CursorPageDTO<>(
                 events.stream().map(e -> toView(e, read.identities())).toList(),
@@ -148,7 +148,7 @@ public class AuthAuditController {
         StringBuilder csv = new StringBuilder();
         csv.append(
                 "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin,emergency_access_id\n");
-        for (AuthEvent e : data.events()) {
+        for (AuthAuditService.Event e : data.events()) {
             ConfigAuditActorRefDTO account = AuthAuditService.refOf(e.getAccountId(), identities);
             ConfigAuditActorRefDTO actor = AuthAuditService.refOf(e.getActingAccountId(), identities);
             Csv.appendRow(
@@ -182,7 +182,7 @@ public class AuthAuditController {
         return value == null ? "" : value.toString();
     }
 
-    private static AuthEventViewDTO toView(AuthEvent e, Map<Long, ConfigAuditActorRefDTO> identities) {
+    private static AuthEventViewDTO toView(AuthAuditService.Event e, Map<Long, ConfigAuditActorRefDTO> identities) {
         return new AuthEventViewDTO(
                 e.getId().getId(),
                 e.getId().getOccurredAt(),

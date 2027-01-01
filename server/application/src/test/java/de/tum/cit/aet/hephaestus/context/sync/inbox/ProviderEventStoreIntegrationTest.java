@@ -563,11 +563,11 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
+    void leavesAnEventTypeOfALaterReleaseQueuedWithoutBlockingOtherProviders() {
         var version = new Arrival(
                 null,
                 IntegrationKind.FIGMA,
-                "figma.file.version",
+                "figma.later.event",
                 "version",
                 false,
                 ProviderEvents.details(),

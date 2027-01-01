@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
@@ -48,7 +48,7 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @BeforeEach
     void setUpUnprovenComment() {
-        User person = persistUser("purge-author");
+        ProviderUser person = persistUser("purge-author");
         author = accountId(person);
         workspace = createWorkspace("purge-send", "Purge", "purge-send-org", AccountType.ORG, person);
         ws = workspace.getId();

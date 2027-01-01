@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.organizations.membership.onboarding;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
@@ -69,7 +69,6 @@ class WorkspaceOnboardingService {
                 context.displayName(),
                 policy.isEnabled(),
                 needsSetup,
-                member.map(Membership::isGetStartedHidden).orElse(false),
                 choice,
                 availability.options(context.id()).stream()
                         .map(option -> new WorkspaceOnboardingDTO.WorkspaceAiOptionDTO(
@@ -130,24 +129,11 @@ class WorkspaceOnboardingService {
         var policy = settings.findByWorkspaceId(context.id()).orElse(null);
         if (policy == null || !policy.isEnabled()) return before;
         if (members.markOnboardingSeen(context.id(), accountId, policy.getRevision()) == 0) throw notAMember();
-        return shown(before, false, before.getStartedHidden());
-    }
-
-    @Transactional
-    public WorkspaceOnboardingDTO setGetStartedHidden(WorkspaceContext context, long accountId, boolean hidden) {
-        var before = memberState(context, accountId);
-        if (members.hideGetStarted(context.id(), accountId, hidden) == 0) throw notAMember();
-        return shown(before, before.needsSetup(), hidden);
-    }
-
-    /** The answer is read before the write, so the write holds the row of the member only until the commit. */
-    private static WorkspaceOnboardingDTO shown(
-            WorkspaceOnboardingDTO before, boolean needsSetup, boolean getStartedHidden) {
+        // The answer is read before the write, so the write holds the row of the member only until the commit.
         return new WorkspaceOnboardingDTO(
                 before.workspaceName(),
                 before.enabled(),
-                needsSetup,
-                getStartedHidden,
+                false,
                 before.aiChoice(),
                 before.aiOptions(),
                 before.links(),

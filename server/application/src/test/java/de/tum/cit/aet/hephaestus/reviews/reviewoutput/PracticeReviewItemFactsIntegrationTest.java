@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -153,7 +154,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Long.toString(item.itemId()))
                 .jsonPath("$.facts.length()")
                 .isEqualTo(0);
-        assertThatThrownBy(() -> sources.pin(item, null))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(workspaceId).call(() -> sources.pin(item, null)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));

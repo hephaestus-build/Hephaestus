@@ -220,10 +220,10 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** Access checks have no upper bound: a sync can commit a newer check after the reader took its time. */
     String DOCUMENT_USER = """
-        FROM outline.document_user u JOIN public.identity link ON link.id=u.identity_id
+        FROM outline.document_user u JOIN public.standing_link_view link ON link.link_id=u.identity_id
         WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
           AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()}
-          AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
+          AND link.link_id IN (:#{#reader.links()})
           AND link.server_id=:#{#source.serverId()} AND link.provider_team_id=:#{#source.providerTeamId()}
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
@@ -324,7 +324,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         FROM outline.document d CROSS JOIN LATERAL (
           SELECT link.provider_user_key,u.identity_id,u.checked_at
         """ + DOCUMENT_USER + """
-          AND (:allowGuests OR NOT u.guest) ORDER BY link.id LIMIT 1
+          AND (:allowGuests OR NOT u.guest) ORDER BY link.link_id LIMIT 1
         ) access WHERE d.workspace_id=:workspaceId AND d.id=:id
         """ + SELECTED)
     Optional<DocumentAccess> documentAccess(

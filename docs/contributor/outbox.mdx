@@ -494,7 +494,10 @@ An action of an unknown kind stays in its lane and is counted as `NOT_DECODED` w
 The lift counts include these actions. To identify a row, query `agent_action` for `restore_outcome = 'NOT_DECODED'` and the barrier's `restore_barrier_at`.
 Unreadable stored content ends as `UNPROVEN` with reason `unreadable-content`. A provider failure leaves the check pending for another try.
 The database refuses a claim of an action with a `PENDING` check.
-The barrier lifts when no row is `PENDING`, and it stores the count of each outcome in `lift_counts`.
+An instance admin [confirms the hold](/admin/reconcile-after-restore#confirm-the-hold) after the checks finish.
+The confirmation locks the row that matches `heldSince`.
+The next statement checks for `PENDING` rows and stores the count of each outcome in `lift_counts`.
+The release and its audit event commit in one transaction.
 A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
 After the lift, the usual outbox rules apply.

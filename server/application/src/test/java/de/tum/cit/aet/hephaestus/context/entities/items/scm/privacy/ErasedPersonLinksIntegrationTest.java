@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.ScmPersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
@@ -96,7 +96,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     /** The erasure's stores of the person's mirror row and their links to issues and pull requests. */
     private static final Set<String> LINK_STORES = Set.of(
-            "user",
+            "provider_user",
             "github.issue_assignee",
             "github.pull_request_assignee",
             "github.requested_reviewer",
@@ -128,7 +128,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -594,7 +594,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     void shouldSweepLinksThatAnEarlierReleaseStoredAgainAfterACompletedErasure() {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
+        fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", erased);
         seedLinks(960_003L, List.of(erased, other));
         restrict(ERASED_ID);
 
@@ -869,7 +869,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(interrupted::repairAll)
                 .as("a pass that does not know the actors did not finish")
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(fixtureRows.queryForObject("SELECT login FROM \"user\" WHERE id = ?", String.class, restored))
+        assertThat(fixtureRows.queryForObject("SELECT login FROM provider_user WHERE id = ?", String.class, restored))
                 .as("the pass still repairs the people that it found without the item events")
                 .isEqualTo("erased:" + restored);
 
@@ -886,7 +886,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(fixtureRows);
             for (long person : people) {
-                fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
+                fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", person);
                 var event = UUID.randomUUID();
                 var facts = new HashMap<String, Object>(Map.of(
                         "id",
@@ -1118,7 +1118,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 gitHub.getId(),
@@ -1152,7 +1152,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private long userId(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
     }
 

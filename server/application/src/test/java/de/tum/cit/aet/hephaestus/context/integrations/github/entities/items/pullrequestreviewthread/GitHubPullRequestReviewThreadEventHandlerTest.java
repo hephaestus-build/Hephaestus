@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContextFactory;
@@ -97,7 +97,7 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
         var event = unresolved();
         var repository = new Repository();
         repository.setServerId(7L);
-        var sender = new User();
+        var sender = new ProviderUser();
         sender.setId(99L);
         when(userProcessor.ensureExists(event.sender(), 7L)).thenReturn(sender);
 

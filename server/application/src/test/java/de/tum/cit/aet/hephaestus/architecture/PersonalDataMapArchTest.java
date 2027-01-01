@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
@@ -185,7 +185,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_settings",
             "review_scope_repository",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
-            "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",

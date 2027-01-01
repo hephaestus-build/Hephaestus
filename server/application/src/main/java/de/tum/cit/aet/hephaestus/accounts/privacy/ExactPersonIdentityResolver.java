@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -142,9 +143,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         }
         List<Long> users = new ArrayList<>();
         for (PersonIdentity identity : identities) {
-            String type = validateProvider(identity, providers);
-            for (var mirror : mirrors)
-                if (mirror.providerTypes().contains(type)) users.addAll(mirror.mirrorIds(identity));
+            validateProvider(identity, providers);
+            for (var mirror : mirrors) users.addAll(mirror.mirrorIds(identity));
             // Check every link again, including closure additions and disabled links. An account
             // with an internally conflicting link must not widen an erasure request silently.
             List<Long> linked = linkedOwners(identity, providers);
@@ -204,7 +204,18 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         } else if (providerTeamId == IdentityProviderType.ProviderTeamId.NONE && identity.teamId() != null) {
             throw invalid("Only Slack and Outline identities accept a native workspace id");
         }
+        if (Set.of("GITHUB", "GITLAB").contains(type) && !isAccountNumber(identity.subject()))
+            throw invalid("A GitHub or GitLab identity requires a canonical native numeric user id");
         return type;
+    }
+
+    private static boolean isAccountNumber(String subject) {
+        try {
+            long number = Long.parseLong(subject);
+            return number > 0 && Long.toString(number).equals(subject);
+        } catch (NumberFormatException notANumber) {
+            return false;
+        }
     }
 
     private Provider providerRow(long serverId) {

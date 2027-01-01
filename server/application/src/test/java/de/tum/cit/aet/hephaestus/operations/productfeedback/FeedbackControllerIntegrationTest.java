@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -735,7 +735,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** One workspace whose admin member is a real account, so the same token can author and answer. */
     private Member member(String slug) {
-        User actor = persistUser(slug + "-member");
+        ProviderUser actor = persistUser(slug + "-member");
         Workspace workspace = createWorkspace(slug, "Workspace " + slug, slug, AccountType.ORG, actor);
         ensureMembership(workspace, actor, Membership.WorkspaceRole.ADMIN);
         return member(slug, Account.AppRole.APP_ADMIN, workspace, actor);
@@ -743,13 +743,13 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** A plain account that is a member of its own workspace only, so no instance-admin elevation applies. */
     private Member user(String slug) {
-        User actor = persistUser(slug + "-member");
+        ProviderUser actor = persistUser(slug + "-member");
         Workspace workspace = createWorkspace(slug, "Workspace " + slug, slug, AccountType.ORG, actor);
         ensureMembership(workspace, actor, Membership.WorkspaceRole.ADMIN);
         return member(slug, Account.AppRole.USER, workspace, actor);
     }
 
-    private Member member(String slug, Account.AppRole role, Workspace workspace, User actor) {
+    private Member member(String slug, Account.AppRole role, Workspace workspace, ProviderUser actor) {
         var account = accounts.findById(accountId(actor)).orElseThrow();
         account.setDisplayName("Member " + slug);
         account.setAppRole(role);

@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param key          stable machine token for this class ({@code issues}, {@code pullRequests},
  *                     {@code issueComments}, {@code reviews}, {@code reviewComments}, {@code commits},
- *                     {@code messages}, {@code documents}) — the UI's key for icons, ordering and i18n
+ *                     {@code messages}, {@code documents}, {@code files}) — the UI's key for icons, ordering and i18n
  * @param label        human-readable display name
  * @param count        mirrored row count for this class
  * @param lastSyncedAt when this class was last synced, if the integration persists a per-class
@@ -40,4 +40,5 @@ public record SyncResourceCount(
     public static final String KEY_COMMITS = "commits";
     public static final String KEY_MESSAGES = "messages";
     public static final String KEY_DOCUMENTS = "documents";
+    public static final String KEY_FILES = "files";
 }

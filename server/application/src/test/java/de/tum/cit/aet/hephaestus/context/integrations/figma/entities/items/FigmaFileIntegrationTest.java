@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog.Listing;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -124,7 +125,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PublicApiUrls urls;
 
     @Autowired
-    private Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration;
+    private Integration<File, Listing, FigmaEvent, FigmaFileRepository.Access> integration;
+
+    @Autowired
+    private FigmaSync refresh;
+
+    @Autowired
+    private FigmaSelectionRepository selections;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class RecordedFigma {
@@ -299,8 +306,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         OrganizationJobs.workspace(workspace)
                 .run(() ->
                         fixtureSql.write(jdbc -> jdbc.update("""
-                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
-                VALUES (?,?,?,'file:abc123',true)
+                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
+                VALUES (?,?,?,'file:abc123',true,'Old name',now() - interval '1 day')
                 """, workspace, connection.getId(), UUID.randomUUID())));
         SilentModeRows.turnOff(fixtureSql);
         figma.renewals.set(0);
@@ -320,7 +327,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .call(() -> OrganizationJobs.workspace(workspace).call(() -> {
                             started.countDown();
                             try {
-                                var run = clients.<File, List<File>>sync(
+                                var run = clients.<File, Listing>sync(
                                         receiver,
                                         SyncRun.Pass.FULL,
                                         mock(),
@@ -357,8 +364,24 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .findByIdAndWorkspaceId(connection.getId(), workspace)
                 .orElseThrow());
         assertThat(current.getState()).isEqualTo(disconnect ? ConnectionState.DISCONNECTED : ConnectionState.ACTIVE);
-        if (!disconnect)
+        if (!disconnect) {
             assertThat(current.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration() + 1);
+            organization
+                    .bind()
+                    .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                        var synced = refresh.list(workspace, connection.getId()).getFirst();
+                        assertThat(synced.selection().name()).isEqualTo("Checkout");
+                        assertThat(synced.files()).isOne();
+                        assertThat(synced.syncedAt()).isAfter(Instant.now().minusSeconds(300));
+                        fixtureSql.write(jdbc ->
+                                selections.synced(receiver, synced.selection().id(), Optional.empty()));
+                        assertThat(refresh.list(workspace, connection.getId())
+                                        .getFirst()
+                                        .selection()
+                                        .name())
+                                .isEqualTo("Checkout");
+                    }));
+        }
     }
 
     @Test
@@ -401,6 +424,22 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
+        assertThat(selection.path("name").asString()).isEqualTo("Payments");
+        assertThat(selection.path("files").asInt()).isOne();
+        var listed = get(setup + "/selections", admin);
+        assertThat(listed.size()).isOne();
+        assertThat(listed.path(0)).isEqualTo(selection);
+        String sync = "/connections/" + connection.getId() + "/sync";
+        var resource = get(sync + "/resources", admin).path(0);
+        assertThat(resource.path("id").asString())
+                .isEqualTo(selection.path("id").asString());
+        assertThat(resource.path("type").asString()).isEqualTo("FOLDER");
+        assertThat(resource.at("/reference/title").asString()).isEqualTo("Payments");
+        assertThat(resource.path("itemCount").asInt()).isOne();
+        assertThat(resource.hasNonNull("lastSyncedAt")).isTrue();
+        var status = get(sync, admin);
+        assertThat(status.at("/resourceCounts/total").asInt()).isOne();
+        assertThat(status.hasNonNull("nextScheduledSyncAt")).isTrue();
         var directory = get(files + "?name=check", member);
         assertThat(directory.at("/content/0/reference/title").asString()).isEqualTo("Checkout");
         String item = directory.at("/content/0/id").asString();

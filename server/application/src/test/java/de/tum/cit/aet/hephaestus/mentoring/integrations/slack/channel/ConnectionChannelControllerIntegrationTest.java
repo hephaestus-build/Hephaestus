@@ -9,14 +9,11 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -36,6 +33,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -123,14 +121,11 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private long connectionId;
 
     @Autowired
-    private IdentityProviderRepository identityProviders;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
     private Workspace workspace;
-    private User owner;
+    private ProviderUser owner;
 
     @AfterEach
     void resetSlackMessageService() {
@@ -223,7 +218,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotLetAMemberPostTheReadersNotice() {
-        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
 
         postReadersNotice(List.of("C1")).expectStatus().isForbidden();
     }
@@ -302,7 +297,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldNameThePeopleOfTheWorkspaceWhoOptedOut() {
         ensureAdminMembership(workspace);
-        long slack = slackProvider();
+        long slack = WorkFixtures.slackServer(workspace.getId());
         link(slack, "T1", "U-LINKED", "Ada");
         eraseIn(slack, "T1", "U-ERASED");
         optOut(workspace, "U-LINKED", true, 3);
@@ -322,7 +317,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldNameNobodyFromAnotherTeamAfterAReconnect() {
         ensureAdminMembership(workspace);
-        long slack = slackProvider();
+        long slack = WorkFixtures.slackServer(workspace.getId());
         link(slack, "T1", "U-FIRST", "Ada");
         link(slack, "T2", "U-SECOND", "Grace");
         eraseIn(slack, "T1", "U-ERASED-BEFORE");
@@ -380,12 +375,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(OPTED_OUT.plusSeconds(later)));
     }
 
-    private long slackProvider() {
-        return Objects.requireNonNull(identityProviders
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
-                .getId());
-    }
-
     private void link(long slack, String teamId, String slackUserId, String name) {
         long account = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO account(display_name) VALUES (?) RETURNING id", Long.class, name));
@@ -420,7 +409,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotTellAMemberWhoOptedOut() {
-        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
 
         optOuts().expectStatus().isForbidden();
     }
@@ -610,8 +599,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     @DisplayName("non-admin cannot activate a channel → 403, state unchanged")
     void activate_asNonAdmin_forbidden() {
-        User personal = persistUser("personal");
-        ensureMembership(workspace, personal, WorkspaceRole.MEMBER);
+        ProviderUser member = persistUser("mentor");
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         seedChannel(workspace.getId(), "C1", ConsentState.PENDING, null);
 
         patchConsent("C1", ConsentState.ACTIVE, null)
@@ -814,9 +803,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void register(String channelId) {
         include(channelId)
-                .jsonPath("$.checks[0].channel.nativeId")
+                .jsonPath("$.results[0].channel.nativeId")
                 .isEqualTo(channelId)
-                .jsonPath("$.checks[0].channel.consent")
+                .jsonPath("$.results[0].channel.consent")
                 .isEqualTo("pending");
     }
 
@@ -850,7 +839,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private long seedThread(long workspaceId, String channelId, String threadTs) {
         monitoredChannelRepository.flush();
-        threadRepository.upsertOnMessage(workspaceId, "T1", channelId, threadTs, threadTs, null);
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> threadRepository.upsertOnMessage(workspaceId, "T1", channelId, threadTs, threadTs, null));
         return threadRepository
                 .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                         workspaceId, "T1", channelId, threadTs)

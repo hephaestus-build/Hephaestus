@@ -27,7 +27,6 @@ import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,7 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -86,8 +84,7 @@ import tools.jackson.databind.JsonNode;
 @OwnerScope.StoredOwnerOperation
 public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPersonWriteListener {
     private static final Logger log = LoggerFactory.getLogger(ScmRestrictedIdentitySweep.class);
-    private static final String PROFILE = "user";
-    private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
+    private static final String PROFILE = "provider_user";
     /**
      * The stores of the people of an item event, each with the exported field that names the person. The sweep uses the
      * same predicates as the erasure request.
@@ -229,7 +226,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * One pass over every erased GitHub or GitLab identity whose rows show data again.
+     * One pass over every erased identity whose rows show data again.
      *
      * @throws IllegalStateException when the pass left a store unrepaired; it still repaired every other store
      */
@@ -262,51 +259,47 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         }
     }
 
-    private record Candidate(long userId, long serverId, long nativeId, boolean profile) {
+    private record Candidate(long userId, PersonIdentity identity, boolean profile) {
         PersonScope scope() {
-            return new PersonScope(null, List.of(identity()), List.of(userId));
-        }
-
-        PersonIdentity identity() {
-            return new PersonIdentity(serverId, Long.toString(nativeId), null);
+            return new PersonScope(null, List.of(identity), List.of(userId));
         }
     }
 
     /**
      * Each user of an erased identity that shows data: a login other than its tombstone, a profile field, a
      * membership, an item link, an item's author or creator, or an item event that names it. The restrictions
-     * come from core; {@code person_identity_erased} decides each row, as the triggers do. A subject names a mirror row
-     * only when it is a native ID: decimal digits that fit a {@code bigint}.
+     * come from core; {@code person_identity_erased} decides each row, as the triggers do. An Outline
+     * restriction without a team names the person in each team.
      */
     private List<Candidate> candidates(AtomicInteger deferred) {
-        var providers = new ArrayList<Long>();
-        var nativeIds = new ArrayList<Long>();
-        var people = new ArrayList<PersonIdentity>();
-        for (PersonIdentity identity : requests.erasedWithoutTeam()) {
-            if (!NATIVE_ID.matcher(identity.subject()).matches()) continue;
-            try {
-                nativeIds.add(Long.parseLong(identity.subject()));
-                providers.add(identity.serverId());
-                people.add(identity);
-            } catch (NumberFormatException beyondBigint) {
-                // A subject longer than any bigint names no mirror row.
-            }
-        }
-        if (providers.isEmpty()) return List.of();
+        var people = requests.erased();
+        if (people.isEmpty()) return List.of();
         owners.ofPerson(null, people);
         List<Candidate> erased = jdbc.query(
                 """
-                SELECT DISTINCT u.id, u.server_id, u.native_id,
+                SELECT DISTINCT ON (u.id) u.id, e.server_id, e.provider_user_key, NULLIF(e.provider_team_id, ''),
                   (u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                     OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile
-                FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(server_id, native_id)
-                JOIN "user" u ON u.server_id = e.server_id AND u.native_id = e.native_id
-                WHERE public.person_identity_erased(u.server_id, u.native_id::text, '')
-                ORDER BY u.id
+                FROM unnest(CAST(? AS bigint[]), CAST(? AS text[]), CAST(? AS text[]))
+                  AS e(server_id, provider_user_key, provider_team_id)
+                JOIN provider_user u ON u.server_id = e.server_id AND u.provider_user_key = e.provider_user_key
+                  AND e.provider_team_id IN (u.provider_team_id, '')
+                WHERE public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id)
+                ORDER BY u.id, e.provider_team_id DESC
                 """,
-                (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),
-                new SqlArrayValue("bigint", providers.toArray()),
-                new SqlArrayValue("bigint", nativeIds.toArray()));
+                (rs, row) -> new Candidate(
+                        rs.getLong(1),
+                        new PersonIdentity(rs.getLong(2), Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
+                        rs.getBoolean(5)),
+                new SqlArrayValue(
+                        "bigint", people.stream().map(PersonIdentity::serverId).toArray()),
+                new SqlArrayValue(
+                        "text", people.stream().map(PersonIdentity::subject).toArray()),
+                new SqlArrayValue(
+                        "text",
+                        people.stream()
+                                .map(person -> Objects.requireNonNullElse(person.teamId(), ""))
+                                .toArray()));
         var unknown = withoutData(erased, Set.of());
         Set<Long> restored = new HashSet<>();
         if (!unknown.isEmpty()) tools.forEach(tool -> restored.addAll(tool.named(unknown)));
@@ -415,7 +408,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         return jdbc.query("""
                         SELECT u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                           OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> ''
-                        FROM "user" u WHERE u.id = ? FOR UPDATE
+                        FROM provider_user u WHERE u.id = ? FOR UPDATE
                         """, (rs, row) -> rs.getBoolean(1), userId).stream()
                 .findFirst()
                 .orElse(false);

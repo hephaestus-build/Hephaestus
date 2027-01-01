@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
@@ -57,6 +58,11 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     @Override
     public Optional<StoredChange> change(long id) {
         return pullRequests.findStored(id).map(GitHubStoredWork::stored);
+    }
+
+    @Override
+    public Optional<HeadCheckRuns> checks(long changeId) {
+        return pullRequests.findById(changeId).map(PullRequest::getHeadCheckRuns);
     }
 
     @Override

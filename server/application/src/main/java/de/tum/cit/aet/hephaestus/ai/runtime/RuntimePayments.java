@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
@@ -65,6 +66,7 @@ public class RuntimePayments {
     private final LlmAdmissionService admission;
     private final ModelCallOutcomes outcomes;
     private final EmergencyStop stop;
+    private final RestoreHold restore;
     private final JsonMapper json;
 
     /**
@@ -125,7 +127,7 @@ public class RuntimePayments {
     }
 
     private void requireNoStop() {
-        check(!stop.isOn(), "paused");
+        check(!stop.isOn() && !restore.heldForStart(), "paused");
     }
 
     private @Nullable LlmUsageEvent existing(Attempt attempt, int number) {

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceMembe
 import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import java.util.Optional;
 
 /** Existing workspace fixtures pass through the real record and command boundary. */

@@ -43,9 +43,8 @@ function sharedAdminPages(workspaceSlug: string) {
 		people: [
 			{
 				id: "members",
-				tab: "Members",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
-				keywords: ["people", "roles"],
+				keywords: ["members", "roles", "invite"],
 			},
 		],
 	} satisfies Record<string, NavigationPage[]>;
@@ -90,8 +89,8 @@ export function memberEntries({
 					],
 				},
 				{
+					// Work links to it from its head. It is no tab of Work.
 					id: "my-reviews",
-					tab: "My reviews",
 					link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
 					keywords: ["my reviews"],
 				},
@@ -131,7 +130,6 @@ export function memberEntries({
 		pages: [
 			{
 				id: "teams",
-				tab: "Directory",
 				link: people,
 				keywords: ["directory", ...teamNames.map(({ many }) => many), "members"],
 			},

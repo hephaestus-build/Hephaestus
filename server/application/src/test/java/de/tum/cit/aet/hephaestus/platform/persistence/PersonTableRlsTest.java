@@ -69,8 +69,10 @@ class PersonTableRlsTest extends BaseIntegrationTest {
                     .containsExactly(0);
             assertThatThrownBy(() -> owners.ofJob(second)).isInstanceOf(IllegalStateException.class);
         });
-        assertThat(jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, foreign))
-                .isEmpty();
+        assertThatThrownBy(() -> jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, foreign))
+                .as("a statement outside a transaction has no organization")
+                .rootCause()
+                .hasMessageContaining("row-level security");
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                     owners.ofJob(first);

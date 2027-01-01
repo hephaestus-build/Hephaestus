@@ -5,6 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.Collection;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -72,6 +73,10 @@ public class OwnerScope {
      */
     public void inWorkspaceJob(long workspace, Runnable step) {
         requireTransaction();
+        runInWorkspace(workspace, step);
+    }
+
+    private void runInWorkspace(long workspace, Runnable step) {
         Long previous = jdbc.queryForObject(
                 "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
                 Long.class);
@@ -84,6 +89,43 @@ public class OwnerScope {
         step.run();
         // A failed step rolls the transaction back, and the setting with it.
         jdbc.queryForObject("SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)", String.class, "");
+    }
+
+    /**
+     * Runs the erasure of a personal space in the transaction that erases its person. Everything in the space belongs to
+     * that person, so this is the one workspace that a bound person can enter. The person is bound again after it. A
+     * caller without a bound person can enter each personal space, as it can with {@link #inWorkspaceJob}. Write the
+     * pending changes of the entities before the erasure and at its end.
+     */
+    public void inErasedPersonalSpace(long space, Runnable erasure) {
+        requireTransaction();
+        var person = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                SELECT p.person, p.slack_users, public.current_owner_board() IS NULL AND EXISTS (
+                    SELECT 1 FROM public.workspace w WHERE w.id = ? AND w.personal_account_id = CASE
+                        WHEN p.person = '' THEN COALESCE(public.current_owner_account(), w.personal_account_id)
+                        ELSE public.current_owner_account() END) AS own
+                FROM (SELECT COALESCE(pg_catalog.current_setting('hephaestus.owner_person', true), '') AS person,
+                             COALESCE(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '') AS slack_users) p
+                """,
+                (row, index) ->
+                        new BoundPerson(row.getString("person"), row.getString("slack_users"), row.getBoolean("own")),
+                space));
+        if (!person.own()) throw new IllegalStateException("The workspace is not the personal space of this person.");
+        bindPerson("", "");
+        runInWorkspace(space, erasure);
+        bindPerson(person.person(), person.slackUsers());
+    }
+
+    private record BoundPerson(String person, String slackUsers, boolean own) {}
+
+    private void bindPerson(String person, String slackUsers) {
+        jdbc.queryForObject(
+                "SELECT pg_catalog.set_config('hephaestus.owner_person', ?, true)"
+                        + " || pg_catalog.set_config('hephaestus.owner_slack_users', ?, true)",
+                String.class,
+                person,
+                slackUsers);
     }
 
     /**

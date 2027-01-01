@@ -123,7 +123,8 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
         accountService.softDelete(id);
 
         // No sweep runs here: the purge follows the committed deletion on its own.
-        await().atMost(Duration.ofSeconds(30))
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(
                                 accountRepository.findById(id).orElseThrow().getStatus())
                         .isEqualTo(Account.Status.DELETED));

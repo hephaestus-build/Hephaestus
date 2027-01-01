@@ -35,8 +35,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReplyTest.ReplyCase;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
@@ -153,7 +153,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private CommitDetailsPersister capture;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -491,8 +491,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldOverwriteAWrongLinkOnEveryRowOfTheEmailAndRecordEachChange() throws Exception {
-        User wrong = user("wrong");
-        User right = user("right");
+        ProviderUser wrong = user("wrong");
+        ProviderUser right = user("right");
         Place repository = repository();
         long commit = commit(repository, wrong, wrong, EMAIL);
         long contributor = contributor(commit, wrong, EMAIL);
@@ -518,7 +518,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldLinkAnUnlinkedRowAndRecordNoChangeForARowThatIsAlreadyRight() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         Place repository = repository();
         long linked = commit(repository, right, null, EMAIL);
         long unlinked = commit(repository, null, null, EMAIL);
@@ -538,7 +538,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldClearTheLinkWhenTheProviderSaysThatNoAccountOwnsTheEmail() throws Exception {
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
         provider = question -> new Answer.NoAccount();
@@ -557,8 +557,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldKeepTheProviderAccountWhenCaptureHasADifferentStoredEmailMatch() throws Exception {
-        User correct = user("correct");
-        User stored = user("stored");
+        ProviderUser correct = user("correct");
+        ProviderUser stored = user("stored");
         Place repository = repository();
         long commitId = commit(repository, null, null, EMAIL);
         long contributorId = contributor(commitId, null, EMAIL);
@@ -609,8 +609,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReplaceAStoredEmailLinkWhenTheProviderNamesAnotherAccount() {
-        User stored = user("stored");
-        User correct = user("correct");
+        ProviderUser stored = user("stored");
+        ProviderUser correct = user("correct");
         Place repository = repository();
         long commit = commit(repository, stored, stored, EMAIL);
         String sha = commits.findById(commit).orElseThrow().getSha();
@@ -642,8 +642,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldChangeOnlyTheRowsOfTheAnsweredEmail() throws Exception {
-        User wrong = user("wrong");
-        User right = user("right");
+        ProviderUser wrong = user("wrong");
+        ProviderUser right = user("right");
         Place repository = repository();
         long asked = commit(repository, wrong, wrong, EMAIL);
         long other = commit(repository, wrong, wrong, "other@example.com");
@@ -663,8 +663,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldChangeNoOtherRepository() throws Exception {
-        User wrong = user("wrong");
-        User right = user("right");
+        ProviderUser wrong = user("wrong");
+        ProviderUser right = user("right");
         Place asked = repository();
         Place other = repository();
         long commit = commit(asked, wrong, null, EMAIL);
@@ -683,8 +683,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldClearAContradictedLinkWhenTheProviderNamesAnErasedAccount(boolean providerKnows) throws Exception {
-        User wrong = user("wrong");
-        User erased = user("erased");
+        ProviderUser wrong = user("wrong");
+        ProviderUser erased = user("erased");
         long commit = commit(repository(), wrong, null, EMAIL);
         long elsewhere = commit(repository(), null, null, EMAIL);
         fixtureRows.update(
@@ -718,7 +718,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(ints = {3, 36})
     void shouldChangeNothingAndSpendNoAttemptOfTheLastWhenTheRateLimitStopsTheRun(int hours) throws Exception {
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
         // The email has one attempt left: a throttle must not take it.
@@ -762,7 +762,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldResumeDeferredWorkWithANewCredentialInTheSameWorkspace(boolean replaceToken) throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         long waiting = commit(repository(), null, null, EMAIL);
         seed();
         var old = callerConnections.findForRequests(scope).orElseThrow();
@@ -876,8 +876,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldCorrectAHealthyRepositoryBehindMoreThanFiftyPausedRepositories(boolean answersThrottledBatch)
             throws Exception {
-        User wrong = user("wrong");
-        User right = user("right");
+        ProviderUser wrong = user("wrong");
+        ProviderUser right = user("right");
         String throttledEmail = "throttled@example.com";
         Place throttled = repository();
         long waiting = commit(throttled, wrong, null, throttledEmail);
@@ -1281,7 +1281,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldSetAsideTheOtherRepositoriesOfAThrottledScopeWithoutAskingTheProvider() throws Exception {
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         String throttledEmail = "throttled@example.com";
         Place first = repository();
         commit(first, wrong, null, throttledEmail);
@@ -1316,7 +1316,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldAnswerTheNextRepositoryWhenTheFirstOneAlwaysFails() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         String failing = "failing@example.com";
         long stuck = commit(repository(), null, null, failing);
         long healthy = commit(repository(), null, null, EMAIL);
@@ -1349,7 +1349,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldPauseTheCredentialWhenAThrottledBatchAnsweredEveryEmail() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         long answered = commit(repository(), null, null, EMAIL);
         seed();
         Instant reset = Instant.now().plus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS);
@@ -1380,7 +1380,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldChangeNothingWhenTheProviderGivesNoAnswerAndGiveUpAfterTheLastAttempt() throws Exception {
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
 
@@ -1398,7 +1398,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldKeepTheEmailWaitingWhenNoConnectionMonitorsTheRepository() throws Exception {
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
         monitoredByDefault = List.of();
@@ -1416,7 +1416,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldResolveTheSameEmailWithANewTokenAfterTheProviderRefusedTheOldOne(boolean reported) throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         long commit = commit(repository(), null, null, EMAIL);
         seed();
         if (reported) report(scope, ConnectionProblemType.CREDENTIAL_REFUSED);
@@ -1447,7 +1447,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             value = ConnectionProblemType.class,
             names = {"CREDENTIAL_REFUSED", "PROVIDER_SUSPENDED"})
     void shouldAnswerForAnotherConnectionWhileOneCannotBeUsed(ConnectionProblemType problem) throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         Place broken = repository();
         Place healthy = repository();
         long waiting = commit(broken, null, null, "waiting@example.com");
@@ -1485,7 +1485,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldAskNothingMoreWithACredentialThatTheProviderJustRefused() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         Place healthy = repository();
         commit(repository(), null, null, "first@example.com");
         commit(repository(), null, null, "second@example.com");
@@ -1523,7 +1523,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         Place repository = repository();
         long older = commit(repository, null, null, "older@example.com");
         seed();
-        User author = user("author");
+        ProviderUser author = user("author");
         long first = commit(repository, null, null, EMAIL);
         long second = commit(repository, null, null, EMAIL);
         List<String> asked = new ArrayList<>();
@@ -1548,7 +1548,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAskAgainForANewCommitOnlyWhenTheEmailHasAnAccount() throws Exception {
         Place repository = repository();
-        User author = user("author");
+        ProviderUser author = user("author");
         commit(repository, null, null, EMAIL);
         commit(repository, null, null, "nobody@example.com");
         provider = question -> EMAIL.equals(question.email())
@@ -1578,7 +1578,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion(boolean everyActor) throws Exception {
         asksAboutEveryActor = everyActor;
         Place repository = repository();
-        User wrong = user("wrong");
+        ProviderUser wrong = user("wrong");
         long undone = commit(repository, null, null, EMAIL);
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -1614,8 +1614,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldAskAboutACommitterAndACoAuthorOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
         asksAboutEveryActor = everyActor;
-        User known = user("known");
-        User found = user("found");
+        ProviderUser known = user("known");
+        ProviderUser found = user("found");
         long commit = commit(repository(), known, null, EMAIL);
         long coAuthor = contributor(commit, null, "coauthor@example.com");
         fixtureRows.update(
@@ -1646,7 +1646,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldAskAgainADayAfterNoAccountOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
         asksAboutEveryActor = everyActor;
-        User author = user("author");
+        ProviderUser author = user("author");
         long commit = commit(repository(), null, null, EMAIL);
         var asked = new AtomicInteger();
         provider = question -> {
@@ -1701,7 +1701,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveAnErasedPersonsEmailFromANewCommitOfAKnownEmail() throws Exception {
         Place repository = repository();
-        User author = user("author");
+        ProviderUser author = user("author");
         commit(repository, null, null, EMAIL);
         provider = question -> new Answer.Account(id(author), author.getNativeId());
         run(50);
@@ -1722,8 +1722,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
-        User other = user("other");
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        ProviderUser other = user("other");
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", EMAIL, id(other));
         long commit = commit(repository(), null, committer ? other : null, EMAIL);
         if (!committer) contributor(commit, other, EMAIL);
         var asked = new AtomicInteger();
@@ -1746,8 +1746,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
         Place repository = repository();
-        User other = user("other");
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        ProviderUser other = user("other");
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", EMAIL, id(other));
         long lower = commit(repository, other, other, "other@example.com");
         long kept = commit(repository, null, null, EMAIL);
         contributor(kept, other, EMAIL);
@@ -1803,7 +1803,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWaitForAnErasureThatHoldsAnEarlierCommitWithTheEmail() throws Exception {
         Place repository = repository();
-        User right = user("right");
+        ProviderUser right = user("right");
         long committed = commit(repository, null, null, EMAIL);
         long authored = commit(repository, null, null, EMAIL);
         fixtureRows.update("UPDATE git_commit SET author_email = 'other@example.com' WHERE id = ?", committed);
@@ -1888,7 +1888,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldResumeWithTheNextEmailAfterEachRun() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         Place repository = repository();
         commit(repository, null, null, "a@example.com");
         commit(repository, null, null, "b@example.com");
@@ -1906,7 +1906,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldDeleteARecordAfterItsRetentionWithoutTheCorrectionJob() throws Exception {
-        User right = user("right");
+        ProviderUser right = user("right");
         commit(repository(), null, null, EMAIL);
         seed();
         provider = question -> new Answer.Account(id(right), right.getNativeId());
@@ -1918,7 +1918,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .minus(CommitIdentityChangeRetentionJob.RETENTION)
                         .minus(Duration.ofHours(1))));
 
-        new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC()).deleteExpired();
+        var retention = new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC());
+        // The schedule binds each organization before it deletes.
+        fixtureSql.first().bind().run(retention::deleteExpired);
 
         assertThat(callerChanges.count()).isZero();
     }
@@ -2092,7 +2094,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 "SELECT user_id FROM commit_contributor WHERE id = ?", Long.class, contributor);
     }
 
-    private static long id(User user) {
+    private static long id(ProviderUser user) {
         return Objects.requireNonNull(user.getId());
     }
 
@@ -2106,14 +2108,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
     }
 
-    private User user(String login) {
-        var user = new User();
+    private ProviderUser user(String login) {
+        var user = new ProviderUser();
         user.setNativeId(nativeId());
         user.setLogin(login);
         user.setName(login);
         user.setAvatarUrl("https://example.com/" + login + ".png");
         user.setHtmlUrl("https://example.com/" + login);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         user.setServerId(Objects.requireNonNull(github.getId()));
@@ -2135,7 +2137,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return StoredWorkFixtures.place(jdbc, provider, "identity/" + UUID.randomUUID(), nativeId(), "PRIVATE");
     }
 
-    private long commit(Place repository, @Nullable User author, @Nullable User committer, String email) {
+    private long commit(
+            Place repository, @Nullable ProviderUser author, @Nullable ProviderUser committer, String email) {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
@@ -2161,7 +2164,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private long contributor(long commit, @Nullable User user, String email) {
+    private long contributor(long commit, @Nullable ProviderUser user, String email) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)"
                         + " VALUES (?, ?, 'CO_AUTHOR', 'A', ?, 1) RETURNING id",

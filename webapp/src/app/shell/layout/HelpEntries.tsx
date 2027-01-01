@@ -12,10 +12,10 @@ import {
 	DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
 import { OutboundMark } from "@/components/ui/inline-link";
-import { releaseNotesUrl } from "@/domain/items/source-links";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { docUrl } from "@/lib/docs-url";
 import { type RunningBuild, shortVersion } from "@/lib/running-build";
+import { releaseNotesUrl } from "@/lib/source-links";
 
 export interface HelpEntriesProps {
 	/** An admin of the workspace or of the instance also gets the Admin guide. */

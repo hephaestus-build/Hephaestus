@@ -138,7 +138,7 @@ gradle.projectsEvaluated {
 				name: "private context, optional login, and misleading organization names",
 				source: `public class Canary {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
-    public void log(de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User orgMember,
+    public void log(de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser orgMember,
             String organizationMemberLogin, String safeSlug,
             de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext context) {
         logger.info("Member {}", orgMember.getLogin());

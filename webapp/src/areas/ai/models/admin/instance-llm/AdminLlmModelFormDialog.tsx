@@ -5,8 +5,8 @@ import {
 } from "@/areas/ai/models/admin/llm/LlmModelCapabilities";
 
 import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
-import type { AdminLlmModelSaveBody } from "@/areas/ai/lib/admin-llm-model-save";
-import type { FieldErrors, LlmModelFormField } from "@/areas/ai/lib/llm-form-validation";
+import type { AdminLlmModelSaveBody } from "@/areas/ai/models/forms/admin-llm-model-save";
+import type { FieldErrors, LlmModelFormField } from "@/areas/ai/models/forms/llm-form-validation";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { Button } from "@/components/ui/button";
 import {

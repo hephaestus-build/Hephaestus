@@ -1,7 +1,7 @@
 import type { LlmBudgetChoice } from "@/api/types.gen";
 
-import { BudgetAmountDialog } from "./BudgetAmountDialog";
-import type { Fx } from "./fx";
+import { BudgetAmountDialog } from "@/areas/ai/budgets/BudgetAmountDialog";
+import type { Fx } from "@/areas/ai/budgets/fx";
 
 export interface WorkspaceSetOwnProviderBudgetDialogProps {
 	open: boolean;

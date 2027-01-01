@@ -7,13 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,7 +59,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRecordTheCiphertextItCannotReadAndClearItWhenItReadsAgain() {
-        User owner = persistUser("reader-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
         Connection connection = writtenUnderAnotherKey(workspace);
@@ -80,7 +81,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSkipARowAnotherTransactionHoldsLockedInsteadOfWaiting() throws InterruptedException {
-        User owner = persistUser("reader-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
         Connection connection = writtenUnderAnotherKey(workspace);
@@ -88,7 +89,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = workspace.getId();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread holder = new Thread(() -> transactionTemplate.executeWithoutResult(__ -> {
+        Thread holder = new Thread(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(__ -> {
             connectionRepository.acquireLifecycleLock(id, workspaceId);
             locked.countDown();
             try {
@@ -96,7 +97,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-        }));
+        })));
         holder.start();
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
         try {
@@ -116,7 +117,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCommitTheOuterReadWhenItSkipsAnUnreadableCredential() {
-        User owner = persistUser("reader-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace unreadable =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
         Workspace healthy =
@@ -143,7 +144,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest(name = "missing credential key: {0}")
     @ValueSource(booleans = {false, true})
     void shouldCommitTheCallersWriteAfterACredentialSnapshotCannotBeRead(boolean missingKey) {
-        User owner = persistUser("snapshot-owner-" + System.nanoTime());
+        ProviderUser owner = persistUser("snapshot-owner-" + System.nanoTime());
         Workspace unreadable = createWorkspace(
                 "snapshot-bad-" + System.nanoTime(), "Snapshot", "snapshot-org", AccountType.ORG, owner);
         Workspace healthy = createWorkspace(

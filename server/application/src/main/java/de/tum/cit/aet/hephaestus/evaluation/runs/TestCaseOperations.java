@@ -74,17 +74,7 @@ public class TestCaseOperations {
                 versions(ws, stored.values().stream().flatMap(List::stream).toList());
         return new CursorPageDTO<>(
                 page.content().stream()
-                        .map(c -> new TestCaseDTO(
-                                c.caseRef(),
-                                c.itemId(),
-                                c.reference(),
-                                c.itemVersion(),
-                                c.capturedAt(),
-                                c.expiresAt(),
-                                c.limitations(),
-                                stored.getOrDefault(c.caseRef(), List.of()).stream()
-                                        .map(e -> shown(e, versions, account))
-                                        .toList()))
+                        .map(c -> listed(c, stored.getOrDefault(c.caseRef(), List.of()), versions, account))
                         .toList(),
                 page.nextCursor());
     }
@@ -131,12 +121,15 @@ public class TestCaseOperations {
                 account,
                 new Expectations.Key(saved.caseRef(), version.practiceId(), null, null),
                 new Expectations.Answer(versionId, null, "", 0));
-        return listed(ws, account, saved);
+        var stored = expectations.ofCases(ws, List.of(saved.caseRef())).getOrDefault(saved.caseRef(), List.of());
+        return listed(saved, stored, versions(ws, stored), account);
     }
 
-    private TestCaseDTO listed(long ws, long account, SavedCaseDTO c) {
-        var stored = expectations.ofCases(ws, List.of(c.caseRef())).getOrDefault(c.caseRef(), List.of());
-        var versions = versions(ws, stored);
+    private static TestCaseDTO listed(
+            SavedCaseDTO c,
+            List<Expectations.Expectation> stored,
+            Map<Long, PracticeVersionFacts> versions,
+            long account) {
         return new TestCaseDTO(
                 c.caseRef(),
                 c.itemId(),

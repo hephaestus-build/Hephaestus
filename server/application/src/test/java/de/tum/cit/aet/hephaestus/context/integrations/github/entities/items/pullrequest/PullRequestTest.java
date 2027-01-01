@@ -4,12 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -200,13 +201,24 @@ class PullRequestTest extends BaseUnitTest {
                 .isFalse();
     }
 
+    private static HeadCheckRuns.Run run(String name, String status, @Nullable String conclusion) {
+        return new HeadCheckRuns.Run(
+                name,
+                "CI",
+                conclusion == null ? status : conclusion,
+                conclusion != null,
+                null,
+                null,
+                null,
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, name, null, status, conclusion));
+    }
+
     private static HeadCheckRuns runs(String sha, boolean ended, Instant observedAt) {
         return new HeadCheckRuns(
                 sha,
                 List.of(
-                        new HeadCheckRuns.Run("build", "CI", "success", true, null, null, null),
-                        new HeadCheckRuns.Run(
-                                "test", "CI", ended ? "failure" : "in_progress", ended, null, null, null)),
+                        run("build", "completed", "success"),
+                        ended ? run("test", "completed", "failure") : run("test", "in_progress", null)),
                 true,
                 observedAt,
                 null);
@@ -264,8 +276,8 @@ class PullRequestTest extends BaseUnitTest {
         return pr;
     }
 
-    private static User user(long id) {
-        User user = new User();
+    private static ProviderUser user(long id) {
+        ProviderUser user = new ProviderUser();
         user.setId(id);
         return user;
     }

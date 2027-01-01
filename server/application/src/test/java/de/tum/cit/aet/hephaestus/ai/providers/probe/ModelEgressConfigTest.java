@@ -30,7 +30,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** The server's own clients, as the application builds them, cannot ask a model for an answer past the proxy. */
+/** The server's own clients, as the application builds them, cannot ask a model for an answer outside a probe. */
 @SuppressWarnings("removal") // The guard still covers RestTemplate, which Spring Security 7.2 reads through.
 class ModelEgressConfigTest extends BaseUnitTest {
 
@@ -57,7 +57,7 @@ class ModelEgressConfigTest extends BaseUnitTest {
         model.close();
     }
 
-    /** A bean that asks a keyless model endpoint for an answer with the injected builder, past the proxy. */
+    /** A bean that asks a keyless model endpoint for an answer with the injected builder, outside a probe. */
     record OwnModelClient(RestClient.Builder clients) {
         @Nullable
         String ask(String url, String body) {
@@ -85,14 +85,14 @@ class ModelEgressConfigTest extends BaseUnitTest {
                 "/openai/deployments/d/chat/completions | {\"messages\":[{\"role\":\"user\",\"content\":\"the prompt\"},{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"c\",\"type\":\"function\",\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"c\",\"content\":\"done\"}]}",
                 "/v1/messages/batches | {\"requests\":[{\"custom_id\":\"a\",\"params\":{\"model\":\"m\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"the prompt\"}]}}]}",
             })
-    void shouldRefuseAModelRequestThatABlockingClientSendsPastTheProxy(String path, String body) {
+    void shouldRefuseAModelRequestThatABlockingClientSendsOutsideAProbe(String path, String body) {
         model.enqueue(new MockResponse.Builder().body("{}").build());
         context.run(app -> {
             var client = new OwnModelClient(app.getBean(RestClient.Builder.class));
 
             assertThatThrownBy(() -> client.ask(model.url(path).toString(), body))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageStartingWith("A model request must go through the model proxy: ");
+                    .hasMessageStartingWith("A model request must go through the model probe: ");
             assertThat(model.getRequestCount()).isZero();
         });
     }
@@ -109,13 +109,13 @@ class ModelEgressConfigTest extends BaseUnitTest {
                     .body(CHAT);
 
             assertThatThrownBy(() -> send.retrieve().body(String.class))
-                    .hasMessageContaining("A model request must go through the model proxy");
+                    .hasMessageContaining("A model request must go through the model probe");
             assertThat(model.getRequestCount()).isZero();
         });
     }
 
     @Test
-    void shouldRefuseAModelRequestThatARestTemplateSendsPastTheProxy() {
+    void shouldRefuseAModelRequestThatARestTemplateSendsOutsideAProbe() {
         model.enqueue(new MockResponse.Builder().body("{}").build());
         context.run(app -> {
             var template = app.getBean(RestTemplateBuilder.class).build();
@@ -124,23 +124,23 @@ class ModelEgressConfigTest extends BaseUnitTest {
 
             assertThatThrownBy(() -> template.postForObject(
                             model.url("/anything").uri(), new HttpEntity<>(CHAT, headers), String.class))
-                    .hasMessageContaining("A model request must go through the model proxy");
+                    .hasMessageContaining("A model request must go through the model probe");
             assertThat(model.getRequestCount()).isZero();
         });
     }
 
     @Test
-    void shouldNeverSendThePromptOfAReactiveModelRequestWithoutTheProxysMark() {
+    void shouldNeverSendThePromptOfAReactiveModelRequestWithoutTheProbesMark() {
         model.enqueue(new MockResponse.Builder().body("{}").build());
         model.enqueue(new MockResponse.Builder().body("{}").build());
         context.run(app -> {
             var client = app.getBean(WebClient.Builder.class).build();
 
             assertThatThrownBy(() -> post(client, null))
-                    .hasMessageContaining("A model request must go through the model proxy");
-            // Another caller can set the attribute, but not to the proxy's mark.
+                    .hasMessageContaining("A model request must go through the model probe");
+            // Another caller can set the attribute, but not to the probe's mark.
             assertThatThrownBy(() -> post(client, true))
-                    .hasMessageContaining("A model request must go through the model proxy");
+                    .hasMessageContaining("A model request must go through the model probe");
             // A body written in flushed parts is read whole before it leaves.
             assertThatThrownBy(() -> client.post()
                             .uri(model.url("/stream").uri())
@@ -153,13 +153,13 @@ class ModelEgressConfigTest extends BaseUnitTest {
                             .retrieve()
                             .bodyToMono(String.class)
                             .block())
-                    .hasMessageContaining("A model request must go through the model proxy");
+                    .hasMessageContaining("A model request must go through the model probe");
             assertThat(promptsReceived()).isZero();
         });
     }
 
     @Test
-    void shouldLetTheProxysOwnModelRequestAndConnectionLookupsThrough() {
+    void shouldLetTheProbesOwnModelRequestAndConnectionLookupsThrough() {
         model.enqueue(new MockResponse.Builder().body("{\"data\":[]}").build());
         model.enqueue(new MockResponse.Builder().body("{\"model_info\":{}}").build());
         model.enqueue(new MockResponse.Builder().body("{}").build());
@@ -174,18 +174,18 @@ class ModelEgressConfigTest extends BaseUnitTest {
                     .body("{\"model\":\"m\"}")
                     .retrieve()
                     .body(String.class);
-            var proxied = post(app.getBean(WebClient.Builder.class).build(), ModelEgressConfig.PROXY_MARK);
+            var probeResponse = post(app.getBean(WebClient.Builder.class).build(), ModelEgressConfig.PROBE_MARK);
 
             assertThat(listing).isEqualTo("{\"data\":[]}");
             assertThat(shown).isEqualTo("{\"model_info\":{}}");
-            assertThat(proxied).isEqualTo("{}");
+            assertThat(probeResponse).isEqualTo("{}");
             assertThat(model.getRequestCount()).isEqualTo(3);
         });
     }
 
     private @Nullable String post(WebClient client, @Nullable Object mark) {
         var request = client.post().uri(model.url("/v1/chat/completions").uri());
-        if (mark != null) request = request.attribute(ModelEgressConfig.PROXY_CALL, mark);
+        if (mark != null) request = request.attribute(ModelEgressConfig.PROBE_CALL, mark);
         return request.contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(CHAT)
                 .retrieve()

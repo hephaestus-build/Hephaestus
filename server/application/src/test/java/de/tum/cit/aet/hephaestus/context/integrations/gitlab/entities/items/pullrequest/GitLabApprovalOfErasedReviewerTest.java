@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
@@ -120,7 +120,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         ReflectionTestUtils.setField(writer, "entityManager", mock(EntityManager.class));
         var processor = new GitLabMergeRequestProcessor(
                 users,
-                mock(UserRepository.class),
+                mock(ProviderUserRepository.class),
                 pullRequests,
                 writer,
                 readiness,
@@ -290,8 +290,8 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
                 MR, 5, PROJECT, "merged", VERSION, pr.getTitle(), pr.getDescription(), List.copyOf(approvals));
     }
 
-    private User user(long nativeId) {
-        var user = new User();
+    private ProviderUser user(long nativeId) {
+        var user = new ProviderUser();
         user.setId(nativeId + 1000);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
@@ -299,7 +299,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         return user;
     }
 
-    private static GitLabUserLookup listed(User user) {
+    private static GitLabUserLookup listed(ProviderUser user) {
         return new GitLabUserLookup(
                 "gid://gitlab/User/" + user.getNativeId(), user.getLogin(), null, null, null, null, false);
     }
@@ -308,7 +308,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
     private final List<Approval> rows = new ArrayList<>();
 
-    private Approval approval(User author, @Nullable Instant submittedAt) {
+    private Approval approval(ProviderUser author, @Nullable Instant submittedAt) {
         var approval = new Approval();
         approval.setId(nextId++);
         approval.setUser(author);

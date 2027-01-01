@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -43,9 +43,9 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldReadAWorkspaceAsTheActorOnItsActiveProviderWhenAnotherProviderWasLinkedFirst() {
-        User gitlabActor = userRepository.saveAndFlush(
+        ProviderUser gitlabActor = userRepository.saveAndFlush(
                 TestUserFactory.createUser(264_583_885L, "jordan-gitlab", ensureGitLabProvider()));
-        User githubActor = persistUser("jordan-github");
+        ProviderUser githubActor = persistUser("jordan-github");
         Account account = persistAccount("Two providers");
         link(account, gitlabActor);
         link(account, githubActor);
@@ -74,9 +74,9 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldReadAWorkspaceAsTheActorOnItsConnectedInstanceWhenAnotherInstanceOfTheProviderWasLinkedFirst() {
-        User saasActor =
+        ProviderUser saasActor =
                 userRepository.saveAndFlush(TestUserFactory.createUser(4_001L, "jordan-saas", ensureGitLabProvider()));
-        User selfHostedActor = userRepository.saveAndFlush(TestUserFactory.createUser(
+        ProviderUser selfHostedActor = userRepository.saveAndFlush(TestUserFactory.createUser(
                 4_002L,
                 "ab12cde",
                 gitProviderRepository.save(
@@ -117,7 +117,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody();
     }
 
-    private void link(Account account, User actor) {
+    private void link(Account account, ProviderUser actor) {
         Identity link = new Identity();
         link.setAccount(account);
         link.setServerId(actor.getServerId());

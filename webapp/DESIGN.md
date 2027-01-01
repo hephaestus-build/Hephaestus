@@ -217,6 +217,8 @@ Use the lookup for the task in `domain/integrations/`. Load artwork and previews
 The folders `github`, `gitlab`, `slack`, `figma` and `outline` in `src/integrations/` each hold a complete library of the tool's parts, in the look and the names of the tool.
 A part there needs a story, not a page that draws it.
 Delete a part only if it is a duplicate or shows the tool wrongly, and give that reason in the commit.
+Each of these folders also names, in `context.ts`, the relations and events that have no common type, and the tool's word for a common one.
+`src/domain/items/context/` draws them in one way for every tool: what a piece of work is connected to, what happened to it, and who takes part.
 
 Three rules keep the layers apart:
 
@@ -307,6 +309,7 @@ A list that could not be read shows its error and never the empty text.
 | --- | --- |
 | Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/patterns/page/` |
 | A long page | `SettingsSections` for responsive section links. Use `SectionIndex` for a custom arrangement. |
+| Feedback cards that take an answer | `FeedbackCardList`. It owns the sentence that says who reads an answer, above the first card. Do not put the cards in a list of your own. |
 | Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Clear must remove several filters and return focus. |
 | Data | `DescriptionList` for one record. `Table` for rows, `TableHead` for sort controls and `TableSkeleton` for placeholders. `DataTableHeader` and `DataTableCells` bind a TanStack table. |
 | Growing list | Use `LoadMore` after the rows. Set `loadOnPress` if automatic paging would push later content out of reach. |
@@ -336,9 +339,22 @@ Use `PageBackLink` with a router link when the destination stays the same regard
 A sidebar entry that has two or more pages with a `tab` shows them as tabs under the name of the entry.
 `PageSectionContainer` gives the name and the tabs to `PageHeader` through `PageSectionContext`.
 Show the tabs on each of these pages, so that the reader can go in both directions.
-A page that sets its own `PageSectionContext` passes the tabs on, as `-PeopleScreen.tsx` does, or gives a control that does the same, as `-WorkHead.tsx` does.
+A page that sets its own `PageSectionContext` passes the tabs on, as `ConversationTopLine.tsx` and `-WorkHead.tsx` do.
 A page that another page opens has Back and no tabs (`my-reviews.tsx`).
 A reader who can open only one page of the entry sees no tabs.
+
+Tabs choose what the reader sees. The `ViewManageSwitch` chooses what the reader does.
+Use it where some readers only read a thing and other readers also manage it, such as People.
+**View** is the page that each member gets, and the sidebar of a member always opens it. **Manage** is a page with its own address.
+
+The switch is at the end of the title line on the two pages.
+It replaces a button to the Manage page, and Back on that page.
+Do not use the two-part form in a page header for a different choice.
+
+Add the pair of pages to `MANAGED` in `-PageSectionContainer.tsx`. The switch shows only when the entry of the reader has the two pages.
+A Manage page keeps the tabs of its View page, and the tab of that page stays marked, as on the plans of Mentoring.
+Thus, a reader who cannot manage sees no switch, and an instance admin who is not a member gets the Manage page without one.
+The other page keeps the part of the address that the two pages share, such as the search text.
 
 For a long settings page, pass the available sections to `SettingsSections` in reading order.
 Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.
@@ -722,6 +738,23 @@ When a page cannot read its list, it shows one alert with one Retry, not one for
 A tool view of Work keeps the numbers that it did read.
 The Yours and Workspace views of Work show no chart over a list that they could not read.
 
+### Sections that read different parts
+
+One failure gets one alert only where the parts depend on one read.
+The Profile has three sections, and each reads another part of the product.
+There, each section loads and fails alone, and a failed section leaves the other two in use.
+After Retry loads a section, focus goes to the heading of that section.
+Give each alert its `retrySubject`, so that two Retry buttons on one page have different names.
+
+A number that two sections show comes from one read, and the page gives it to both.
+The section that does not own the read shows no number while that read loads or after it failed. Its own content stays in use.
+
+### Tabs inside a section
+
+`Tabs` removes a panel that is not selected, with the state of each part in it.
+Set `keepMounted` on a panel that holds a form or a list that the reader can unfold.
+Thus, an answer in writing is still there after a look at the other tab.
+
 ### A list that reads again
 
 A list keeps its rows while it reads for new filters, and marks them stale.
@@ -861,6 +894,29 @@ in a sentence instead.
 
 A server value that this build does not recognize uses `definitionFor` and a neutral unknown state.
 Keep its meaning unknown instead of choosing a known status as a fallback.
+
+### The status of a question
+
+Only a question has a status, because only answers to the same question compare.
+A competency, a practice and a page collect questions. They show how many of their questions have each status.
+Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the statuses up to one status or one figure.
+
+A screen that shows the work of everyone shows counts of Checks and never a status.
+The data has two shapes for that: `OwnQuestion` with a status, and `CountedQuestion` with a count of Checks and no field for a status.
+Make a `CountedQuestion` with `countedQuestion`, at the boundary where the data arrives. It copies the key, the question and the count, and nothing else.
+
+`CompetencyList`, `QuestionList` and `LearningEntryLevel` take `scope` with the shape that belongs to it.
+The scope decides what a part shows. Do not decide from the presence of a field.
+A part for everyone reads only the fields of its shape, because an object can carry a field that its type hides.
+Do not add an optional personal field to the shape of everyone.
+
+Show the reader's counts only beside a read that succeeded. Do not show them above a failure, a refusal, or an address that names nothing.
+
+Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
+
+A question without a clear change shows no change. Do not write "no change" in its place.
+One level shows a competency, a practice and each later kind of learning material: `LearningEntryLevel`.
+A screen says "Competency" or "Practice". It never says "learning entry".
 
 ## Icons of concepts
 

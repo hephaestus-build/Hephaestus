@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     @Query(value = """
         SELECT u.id,u.runtime_call,cast(u.source_attempt as int),u.started_at,u.dispatched_at,u.ended_at,
-            u.runtime_attempt->>'end',u.model,CASE WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END,
+            u.attempt_end,u.model,CASE WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END,
             cast(u.input_tokens as bigint),cast(u.output_tokens as bigint)
-        FROM llm_usage_event u JOIN review_assignment a ON a.workspace_id=u.workspace_id AND a.run_id=u.source_id
+        FROM public.run_usage u JOIN review_assignment a ON a.workspace_id=u.workspace_id AND a.run_id=u.source_id
             AND a.review_id=u.review_id
         WHERE u.workspace_id=:workspaceId AND a.run_id=:run AND u.runtime_call IN (:calls)
         ORDER BY u.started_at,u.id
@@ -25,10 +25,10 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
 
     @Query(value = """
         SELECT u.id,a.run_id,u.runtime_call,cast(u.source_attempt as int),u.started_at,u.dispatched_at,u.ended_at,
-            u.runtime_attempt->>'end',u.model,CASE WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END,
+            u.attempt_end,u.model,CASE WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END,
             cast(u.input_tokens as bigint),cast(u.cache_read_tokens as bigint),cast(u.output_tokens as bigint),
             step.node,step.detail
-        FROM llm_usage_event u JOIN review_assignment a ON a.workspace_id=u.workspace_id
+        FROM public.run_usage u JOIN review_assignment a ON a.workspace_id=u.workspace_id
             AND a.review_id=u.review_id AND a.run_id=u.source_id
         LEFT JOIN LATERAL (
           SELECT e.event->'progress'->>'node' AS node,e.event->'progress'->'detail'->>'id' AS detail
@@ -86,7 +86,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
               WHEN e.event->'progress'->>'state'='waiting' THEN greatest(
                 cast(e.event->'progress'->>'at' as timestamptz),cast(e.event->'progress'->>'until' as timestamptz)) END END,
             (SELECT cast(sum(greatest(0,extract(epoch from u.ended_at-u.dispatched_at)*1000)) as bigint)
-                FROM llm_usage_event u WHERE u.workspace_id=a.workspace_id AND u.review_id=a.review_id
+                FROM public.run_usage u WHERE u.workspace_id=a.workspace_id AND u.review_id=a.review_id
                 AND u.source_id=a.run_id AND u.runtime_call IS NOT NULL
                 AND u.dispatched_at IS NOT NULL AND u.ended_at IS NOT NULL)
         """ + LAST + """
@@ -101,10 +101,10 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         AND (cast(:review as uuid) IS NULL OR r.id=:review)
         """;
     String SESSIONS = """
-        FROM llm_usage_event u WHERE u.workspace_id=:workspaceId AND cast(:review as uuid) IS NULL
+        FROM public.run_usage u WHERE u.workspace_id=:workspaceId AND cast(:review as uuid) IS NULL
         AND u.job_type='RUNTIME_SESSION' AND u.source_type='CONVERSATION_TURN'
-        AND u.runtime_attempt->>'role' IN ('personal','calibration') AND u.source_id IS NOT NULL
-        GROUP BY u.source_id,u.runtime_attempt->>'role'
+        AND u.session_role IN ('personal','calibration') AND u.source_id IS NOT NULL
+        GROUP BY u.source_id,u.session_role
         """;
 
     @Query(
@@ -122,7 +122,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
             NULL::bigint AS attempts, NULL::numeric AS cost
         """ + VISIBLE + """
         UNION ALL
-        SELECT u.source_id,NULL::uuid,u.runtime_attempt->>'role',min(u.started_at),min(u.dispatched_at),
+        SELECT u.source_id,NULL::uuid,u.session_role,min(u.started_at),min(u.dispatched_at),
           CASE WHEN bool_and(u.call_state<>'OPEN') THEN max(u.ended_at) END,
           NULL::bigint,NULL::jsonb,false,NULL::text,count(*),
           CASE WHEN count(u.cost_usd)=count(*) AND bool_and(u.pricing_state<>'UNPRICED') THEN sum(u.cost_usd) END
@@ -150,7 +150,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         LEFT JOIN LATERAL (
           SELECT count(*) AS attempts,
             CASE WHEN count(u.cost_usd)=count(*) AND bool_and(u.pricing_state<>'UNPRICED') THEN sum(u.cost_usd) END AS cost
-          FROM llm_usage_event u WHERE u.workspace_id=:workspaceId AND u.review_id=p.review_id
+          FROM public.run_usage u WHERE u.workspace_id=:workspaceId AND u.review_id=p.review_id
             AND u.source_id=p.run_id AND u.runtime_call IS NOT NULL
         ) bill ON p.details
         ORDER BY p.queued_at DESC,p.run_id

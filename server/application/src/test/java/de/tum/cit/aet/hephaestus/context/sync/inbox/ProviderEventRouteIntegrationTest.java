@@ -134,7 +134,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC(), GaugeFixtures.organizations());
-            new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
+            new ProviderEventBacklogSampler(
+                    events, gauges, TestTool.tools(), StoredEventHandling.organizations(fixtureSql.first()));
             gauges.sample();
             assertThat(older.meters
                             .get("integration.inbox.oldest.due.seconds")
@@ -229,7 +230,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldReportOnlyCompletedWorkspaceEventsEvenWhenTheReaderFails() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("event-notice"));
+        var workspace =
+                fixtureSql.read(jdbc -> workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("event-notice")));
         var existing = handler("installation");
         String subject = "github.?.?.installation";
         try (var server = server(existing)) {

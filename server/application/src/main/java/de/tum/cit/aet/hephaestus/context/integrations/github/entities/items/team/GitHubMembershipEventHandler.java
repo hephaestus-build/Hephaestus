@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
@@ -175,7 +175,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
             if (stored.isPresent() && role != null && grant != null) {
                 // The person's row commits in a transaction of its own, so the connection is held before it.
                 sourceWrites.write(grant, () -> {
-                    User user = userProcessor.ensureExists(memberDto, serverId);
+                    ProviderUser user = userProcessor.ensureExists(memberDto, serverId);
                     if (user == null) {
                         log.warn(
                                 "Skipped membership event: reason=userNotFound, userNativeId={}",
@@ -203,7 +203,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
                         userProcessor.stored(memberDto, serverId).ifPresent(user -> handleMemberRemoved(team, user)));
     }
 
-    private void storeMembership(Team team, User user, TeamMembership.Role role) {
+    private void storeMembership(Team team, ProviderUser user, TeamMembership.Role role) {
         var existing = teamMembershipRepository.findByTeam_IdAndUser_Id(team.getId(), user.getId());
         if (existing.isPresent()) {
             if (existing.get().getRole() != role) {
@@ -217,7 +217,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
         log.info("Created team membership: userId={}, teamName={}", user.getId(), sanitizeForLog(team.getName()));
     }
 
-    private void handleMemberRemoved(Team team, User user) {
+    private void handleMemberRemoved(Team team, ProviderUser user) {
         // Delete the membership if it exists
         if (!teamMembershipRepository.existsByTeam_IdAndUser_Id(team.getId(), user.getId())) {
             log.debug(

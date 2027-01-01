@@ -14,8 +14,8 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent.ReviewCommentCreated;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent.ReviewSubmitted;
@@ -73,7 +73,7 @@ class GitLabNoteTest extends BaseUnitTest {
     private static final long AUTHOR = 90_001L;
     private static final long EDITOR = 90_002L;
     private static final long PARENT_AUTHOR = 90_003L;
-    private static final NotePosition LINE = new NotePosition("src/a.ts", "src/a.ts", null, 12, "head", null);
+    private static final NotePosition LINE = new NotePosition("src/a.ts", "src/a.ts", null, 12, "head", null, null);
 
     /** The three places where a note can stand. */
     private enum On {
@@ -83,7 +83,7 @@ class GitLabNoteTest extends BaseUnitTest {
     }
 
     private final GitLabUserService users = mock(GitLabUserService.class);
-    private final UserRepository storedUsers = mock(UserRepository.class);
+    private final ProviderUserRepository storedUsers = mock(ProviderUserRepository.class);
     private final NoteRepository notes = mock(NoteRepository.class);
     private final DiscussionRepository discussions = mock(DiscussionRepository.class);
     private final GitLabIssueRepository issues = mock(GitLabIssueRepository.class);
@@ -140,7 +140,7 @@ class GitLabNoteTest extends BaseUnitTest {
     @EnumSource
     void shouldAttributeTheNoteToItsAuthorWhenSomeoneElseEditsIt(On on) {
         storedParent(on);
-        User author = person(200L, AUTHOR);
+        ProviderUser author = person(200L, AUTHOR);
         when(storedUsers.findByNativeIdAndServerId(AUTHOR, PROVIDER_ID)).thenReturn(Optional.of(author));
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
@@ -153,7 +153,7 @@ class GitLabNoteTest extends BaseUnitTest {
     @EnumSource
     void shouldStoreTheAuthorThatGitLabReportsWhenSomeoneElseEditsANewNote(On on) {
         storedParent(on);
-        User author = reported(200L, AUTHOR);
+        ProviderUser author = reported(200L, AUTHOR);
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
@@ -163,7 +163,7 @@ class GitLabNoteTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource
     void shouldKeepTheStoredAuthorWhenAnEditNamesNoAuthor(On on) {
-        User author = person(200L, AUTHOR);
+        ProviderUser author = person(200L, AUTHOR);
         storedNote(on, storedParent(on)).setAuthor(author);
 
         assertThat(stored(deliver(on, EDITOR, null)).getAuthor()).isSameAs(author);
@@ -187,7 +187,7 @@ class GitLabNoteTest extends BaseUnitTest {
     @EnumSource
     void shouldCorrectAStoredEditorWhenAWebhookNamesTheAuthor(On on) {
         storedNote(on, storedParent(on)).setAuthor(person(201L, EDITOR));
-        User author = reported(200L, AUTHOR);
+        ProviderUser author = reported(200L, AUTHOR);
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
@@ -199,7 +199,7 @@ class GitLabNoteTest extends BaseUnitTest {
     void shouldCorrectAStoredEditorWhenASyncNamesTheAuthor(On on) {
         GitLabWork parent = parent(on);
         storedNote(on, parent).setAuthor(person(201L, EDITOR));
-        User author = person(200L, AUTHOR);
+        ProviderUser author = person(200L, AUTHOR);
         when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(author);
 
         assertThat(stored(read(on, parent)).getAuthor()).isSameAs(author);
@@ -285,9 +285,9 @@ class GitLabNoteTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource
     void shouldStoreTheParentWithItsOwnAuthorWhenItsNoteArrivesFirst(On on) {
-        User commenter = person(200L, AUTHOR);
+        ProviderUser commenter = person(200L, AUTHOR);
         when(users.findOrCreateUser(any(GitLabWebhookUser.class), anyLong())).thenReturn(commenter);
-        User parentAuthor = person(300L, PARENT_AUTHOR);
+        ProviderUser parentAuthor = person(300L, PARENT_AUTHOR);
         when(storedUsers.findByNativeIdAndServerId(PARENT_AUTHOR, PROVIDER_ID)).thenReturn(Optional.of(parentAuthor));
 
         Note note = stored(deliver(on, AUTHOR, AUTHOR, PARENT_AUTHOR, "Words"));
@@ -466,7 +466,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheOldLineWhenTheNoteStandsOnARemovedLine() {
-        var removed = new NotePosition("src/a.ts", "src/a.ts", 17, null, "head", null);
+        var removed = new NotePosition("src/a.ts", "src/a.ts", 17, null, "head", null, null);
 
         Note note = stored(processor.storeDelivered(
                 data("Words", AUTHOR, removed),
@@ -483,7 +483,7 @@ class GitLabNoteTest extends BaseUnitTest {
     void shouldKeepTheFirstPlaceWhenALaterReadNamesAnother() {
         GitLabWork parent = parent(On.CHANGES);
         storedNote(On.CHANGES, parent);
-        var moved = new NotePosition("src/b.ts", "src/b.ts", null, 99, "later", null);
+        var moved = new NotePosition("src/b.ts", "src/b.ts", null, 99, "later", null, null);
 
         Note note = stored(processor.storeDelivered(
                 data("Words", null, moved), parent, null, ProcessingContext.forWebhook(1L, project, "")));
@@ -635,7 +635,7 @@ class GitLabNoteTest extends BaseUnitTest {
         return mergeRequest;
     }
 
-    private void storedMergeRequestOf(User author) {
+    private void storedMergeRequestOf(ProviderUser author) {
         ((MergeRequest) storedParent(On.CHANGES)).setAuthor(author);
     }
 
@@ -665,17 +665,17 @@ class GitLabNoteTest extends BaseUnitTest {
         return note;
     }
 
-    private User reported(long id, long nativeId) {
-        User user = person(id, nativeId);
+    private ProviderUser reported(long id, long nativeId) {
+        ProviderUser user = person(id, nativeId);
         when(users.findOrCreateReportedUser(nativeId, PROVIDER_ID)).thenReturn(user);
         return user;
     }
 
-    private static User person(long id, long nativeId) {
-        var user = new User();
+    private static ProviderUser person(long id, long nativeId) {
+        var user = new ProviderUser();
         user.setId(id);
         user.setNativeId(nativeId);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         return user;
     }
 

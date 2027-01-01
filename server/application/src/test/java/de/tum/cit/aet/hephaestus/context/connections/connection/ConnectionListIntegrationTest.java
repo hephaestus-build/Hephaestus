@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -41,7 +41,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldReadOneAndTwentyConnectionsOfTheWorkspaceWithTheSameQueriesAndNoSecret() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace mine = createWorkspace("list-mine", "List mine", "list-mine", AccountType.ORG, owner);
         ensureAdminMembership(mine);
         Workspace other = createWorkspace("list-other", "List other", "list-other", AccountType.ORG, owner);

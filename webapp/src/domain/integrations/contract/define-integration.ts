@@ -99,6 +99,8 @@ export interface Tool {
 	connectionKeywords?: readonly string[];
 	/** Internal storage states need not be states in the tool. */
 	hideState?: (kind: string, code: string) => boolean;
+	/** The address of a smaller picture, for a picture that the tool serves in sizes. Absent for any other address. */
+	pictureOfSize?: (address: URL, pixels: number) => string | undefined;
 }
 
 /** How a tool draws the content of one item, and what that content says about it. */

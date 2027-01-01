@@ -136,7 +136,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             SELECT i.id,w.native_id,r.native_id AS native_project_id,r.path_with_namespace,w.iid,i.kind,
                    w.id AS row_id, r.id AS project_id, i.server_id, w.head_sha, w.updated_at, w.title, w.description,
                    upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
-                   a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
+                   a.native_number AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITLAB'
@@ -160,8 +160,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 FROM gitlab.issue
             ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.project_id=r.id AND w.native_id=i.native_number
                 AND NOT w.hidden
-            LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
-            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
+            LEFT JOIN public.provider_user a ON a.id=w.author_id AND a.server_id=w.server_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,a.provider_user_key,''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
               AND i.server_id=r.server_id AND w.updated_at IS NOT NULL
             """;
@@ -270,7 +270,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 AND i.kind='gitlab.merge_request'
                   AND r.server_id=c.server_id AND r.native_id=?
                   AND w.server_id=c.server_id AND w.native_id=?
-                  AND a.server_id=c.server_id AND a.native_id=?
+                  AND a.server_id=c.server_id AND a.native_number=?
                 """)
                 .params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
                 .query((row, index) -> new Merge(
@@ -289,11 +289,11 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         jdbc.sql(SUBJECTS + """
                 AND r.server_id=c.server_id AND r.native_id=?
                 AND w.server_id=c.server_id AND w.native_id=? AND i.kind=? AND EXISTS (
-                    SELECT FROM gitlab.note n JOIN public."user" writer
+                    SELECT FROM gitlab.note n JOIN public.provider_user writer
                         ON writer.id=n.author_id AND writer.server_id=n.server_id
-                    WHERE n.server_id=w.server_id AND n.native_id=? AND writer.native_id=?
+                    WHERE n.server_id=w.server_id AND n.native_id=? AND writer.native_number=?
                       AND NOT n.authored_text_erased
-                      AND NOT public.person_identity_erased(writer.server_id,CAST(writer.native_id AS text),'')
+                      AND NOT public.person_identity_erased(writer.server_id,writer.provider_user_key,'')
                       AND ((i.kind='gitlab.merge_request' AND n.merge_request_id=w.id)
                         OR (i.kind='gitlab.work_item' AND n.issue_id=w.id)))
                 """)
@@ -387,26 +387,27 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         v.withdrawn_at IS NOT NULL AS dismissed,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN v.approved_at
                              ELSE coalesce(r.state_changed_at,v.withdrawn_at) END AS submitted_at,
-                        p.reviewers_observed_at AS observed_at,a.server_id,a.native_id,a.type,a.id=p.author_id AS by_author
+                        p.reviewers_observed_at AS observed_at,a.server_id,a.native_number,a.type,a.id=p.author_id AS by_author
                  FROM gitlab.merge_request p
                  JOIN (SELECT merge_request_id,user_id FROM gitlab.reviewer
                        UNION SELECT merge_request_id,user_id FROM gitlab.approval) users ON users.merge_request_id=p.id
-                 JOIN public."user" a ON a.id=users.user_id AND a.server_id=p.server_id
+                 JOIN public.provider_user a ON a.id=users.user_id AND a.server_id=p.server_id
                  LEFT JOIN gitlab.reviewer r ON r.merge_request_id=p.id AND r.user_id=users.user_id
                  LEFT JOIN gitlab.approval v ON v.merge_request_id=p.id AND v.user_id=users.user_id
                  WHERE p.id=? AND p.head_sha=?
-                   AND NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'')
-                 ORDER BY submitted_at NULLS LAST, a.native_id LIMIT 501
+                   AND NOT public.person_identity_erased(a.server_id,a.provider_user_key,'')
+                 ORDER BY submitted_at NULLS LAST, a.native_number LIMIT 501
                  """)
                 .params(work.row(), work.version())
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
-                    var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
+                    var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_number"), null);
                     var state = row.getString("state");
                     if (index < 500 && "APPROVED".equals(state))
                         CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("approval_id"));
                     if (index < 500 && "REQUESTED_CHANGES".equals(state))
-                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("native_id"));
+                        CapturedReferences.include(
+                                DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("native_number"));
                     Member.field(fields, "state", state);
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
                     if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));

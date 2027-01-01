@@ -5,12 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
@@ -23,6 +20,9 @@ import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RecoveredResearchPeriods;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction.Days;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -803,10 +803,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
-        var journalStore = TestDataOwner.contributors(personDataCatalogs).stream()
+        var journalStore = personDataSteps.of(TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(store -> store.store().equals("privacy_journal"))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow());
         var scope = new PersonScope(participant, List.of(), List.of());
         var preview = journalStore.select(scope);
         assertThat(PersonDataBundles.records(journalStore, preview, scope))

@@ -21,6 +21,12 @@ public interface MembershipReviewSelection {
 
     Set<Long> selectableAccountIds(long workspaceId, Collection<Long> accountIds);
 
+    /**
+     * Whether only a missing link to an account in a tool of the workspace keeps the member out of the people scope. It
+     * does not depend on the person's AI choice.
+     */
+    boolean unlinked(long workspaceId, long accountId);
+
     List<Long> selectedAccountIds(long workspaceId);
 
     void replaceSelection(long workspaceId, Collection<Long> accountIds);

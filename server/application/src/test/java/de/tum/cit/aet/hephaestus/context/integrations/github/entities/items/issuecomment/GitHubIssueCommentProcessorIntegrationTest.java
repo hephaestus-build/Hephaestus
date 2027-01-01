@@ -457,7 +457,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldAssignNoErasedPersonToAStub() {
             long nativeId = 961_880_201L;
             long erased = Objects.requireNonNull(jdbc.queryForObject(
-                    "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                    "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                     Long.class,
                     nativeId,
                     githubProvider.getId(),

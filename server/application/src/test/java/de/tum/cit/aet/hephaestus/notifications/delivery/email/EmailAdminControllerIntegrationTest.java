@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -115,7 +116,10 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAnswerThatHephaestusIsUpdatingWhileAMigrationRunsAndHoldsTheOutboxTable() throws Exception {
         try (var _ = RunningMigration.start(dataSource);
-                Connection ddl = dataSource.getConnection();
+                // A migration runs as the owner of the tables, not as the application.
+                Connection ddl = Objects.requireNonNull(
+                                PostgreSQLTestContainer.ownerJdbc().getDataSource())
+                        .getConnection();
                 var statement = ddl.createStatement()) {
             // A change set that rewrites the outbox holds its table: the refusal must not wait for it.
             ddl.setAutoCommit(false);

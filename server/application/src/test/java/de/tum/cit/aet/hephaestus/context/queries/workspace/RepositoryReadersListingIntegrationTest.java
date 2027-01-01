@@ -190,7 +190,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long user(long nativeId) {
         return Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(id,server_id,native_id,login,type,avatar_url,html_url)
+                INSERT INTO provider_user(id,server_id,provider_user_key,login,type,avatar_url,html_url)
                 VALUES (?,?,?,?,'USER','','') RETURNING id
                 """, Long.class, mirrorId(), gitHub, nativeId, "reader-" + nativeId));
     }
@@ -515,8 +515,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(1);
         assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitLab, reader)))
                 .isEmpty();
-        assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM github.repository_access WHERE reader_native_id = ?", Long.class, reader))
+        var neighbour = monitor("provider-neighbour");
+        assertThat(OrganizationJobs.workspace(neighbour.getWorkspaceId())
+                        .call(() -> jdbc.queryForList(
+                                "SELECT id FROM github.repository_access WHERE reader_native_id = ?",
+                                Long.class,
+                                reader)))
+                .as("another workspace does not see who reads the repository")
                 .isEmpty();
     }
 

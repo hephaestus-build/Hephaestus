@@ -292,6 +292,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     @Test
     void shouldCountARefusedSelectionAndKeepEachWithholdingReason() {
         var scenario = data.scenario();
+        data.linkToGitHub(scenario);
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var version = new ItemVersion("closure-selection", null);

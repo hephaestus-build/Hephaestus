@@ -27,7 +27,7 @@ class GuardTriggerTimingDatabaseTest {
                     "derives NEW.native_app_type from the app or its server before the uniqueness check"),
             Map.entry(
                     "github.pull_request.trg_pull_request_keeps_details_erased",
-                    "clears NEW.head_ref_name and NEW.checks_runs when the author is erased"),
+                    "clears NEW.head_ref_name and the NEW.rollup columns when the author is erased"),
             Map.entry("account.account_authority", "raises the account generation by setting NEW.authority_generation"),
             Map.entry(
                     "workspace.workspace_status_narrows_authority",
@@ -52,7 +52,7 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "config_audit_event.trg_config_audit_event_block_mutation", "no foreign key references the table"),
             Map.entry(
-                    "user.trg_user_keeps_erasure_tombstone",
+                    "provider_user.trg_provider_user_keeps_erasure_tombstone",
                     "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",

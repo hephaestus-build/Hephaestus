@@ -12,12 +12,12 @@ import {
 	pageSize,
 	rosterFor,
 } from "@/stories/people-examples";
+import { directoryOf } from "@/stories/people-fixtures";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { researchGroup } from "@/stories/research-group";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { PEOPLE_EXCEPTIONS } from "./people-address";
-import { directoryOf } from "./people-fixtures";
 import { PeopleDirectory } from "./PeopleDirectory";
 
 const meta = preview.meta({

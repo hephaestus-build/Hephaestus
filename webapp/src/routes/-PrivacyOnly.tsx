@@ -1,6 +1,6 @@
+import { useAccountDeletion } from "@/areas/accounts/account/hooks/use-account-deletion";
 import { SuspendedOrganization } from "@/areas/accounts/account/settings/SuspendedOrganization";
-import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
-import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
+import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export default function PrivacyOnly() {

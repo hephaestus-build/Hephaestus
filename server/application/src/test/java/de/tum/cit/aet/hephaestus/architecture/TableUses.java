@@ -106,7 +106,7 @@ final class TableUses {
             "provider_credential_pause",
             "provider_event",
             "sync_job",
-            "user",
+            "provider_user",
             "work_copy_generation",
             "workspace",
             "workspace_onboarding_settings",

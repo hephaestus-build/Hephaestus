@@ -1,4 +1,4 @@
-import { type PricingMode, priceLabel } from "@/areas/ai/lib/llm-pricing";
+import { type PricingMode, priceLabel } from "@/areas/ai/models/forms/llm-pricing";
 import {
 	Field,
 	FieldDescription,

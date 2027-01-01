@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
@@ -55,7 +55,7 @@ public final class ScmReviewFixtures {
     public record Work(
             long id,
             long repositoryId,
-            User author,
+            ProviderUser author,
             String title,
             @Nullable String body) {
         public static Work of(Issue issue) {
@@ -74,7 +74,7 @@ public final class ScmReviewFixtures {
 
     public Recorded result(long workspaceId, long connectionId, Work issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            User author = issue.author();
+            ProviderUser author = issue.author();
             long developer = people.ensureHuman(
                             new PersonIdentity(author.getServerId(), Long.toString(author.getNativeId()), null),
                             author.getName() == null ? author.getLogin() : author.getName())
@@ -266,10 +266,10 @@ public final class ScmReviewFixtures {
     }
 
     /** The author of the issue that {@link #deliveredToBoth} records feedback for. */
-    public static User author(ApplicationContext context, IdentityProvider provider) {
+    public static ProviderUser author(ApplicationContext context, IdentityProvider provider) {
         return TestUserFactory.ensureUser(
                 context.getBean(FixtureSql.class),
-                context.getBean(UserRepository.class),
+                context.getBean(ProviderUserRepository.class),
                 "issue-author",
                 7312345L,
                 provider);

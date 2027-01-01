@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -46,7 +46,7 @@ public class Reviewer {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
     @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_reviewer_user"))
-    private User user;
+    private ProviderUser user;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
@@ -58,9 +58,9 @@ public class Reviewer {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "requested_by_id", foreignKey = @ForeignKey(name = "fk_reviewer_requested_by"))
-    private @Nullable User requestedBy;
+    private @Nullable ProviderUser requestedBy;
 
-    public Reviewer(MergeRequest mergeRequest, User user) {
+    public Reviewer(MergeRequest mergeRequest, ProviderUser user) {
         this.mergeRequest = mergeRequest;
         this.user = user;
         this.id = new Id(mergeRequest.getId(), user.getId());

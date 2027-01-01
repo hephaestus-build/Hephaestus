@@ -1,7 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
@@ -40,7 +46,6 @@ class PersonDataDelivery {
     private final PersonDataScopeResolver scopes;
     private final PersonDataRegistry registry;
     private final ExportRunner exports;
-    private final PersonDataRequestRepository requests;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
@@ -59,7 +64,7 @@ class PersonDataDelivery {
      */
     @Transactional
     public void deliver(UUID id, long actingAccountId) {
-        PersonDataRequest r = requests.lock(id).orElseThrow(PersonDataDelivery::notFound);
+        var r = personData.lockForDelivery(id).orElseThrow(PersonDataDelivery::notFound);
         if (!open(r)) throw conflict("This preview is no longer available. Preview the person again.");
         var frozenScope = personData.scope(r);
         Long accountId = frozenScope.accountId();
@@ -90,7 +95,7 @@ class PersonDataDelivery {
                 UUID.class,
                 Long.toString(accountId));
         var open = ids.stream()
-                .flatMap(id -> requests.findById(Objects.requireNonNull(id)).stream())
+                .flatMap(id -> personData.findDelivery(Objects.requireNonNull(id)).stream())
                 .filter(PersonDataDelivery::delivered)
                 .toList();
         if (open.isEmpty()) return List.of();
@@ -109,7 +114,7 @@ class PersonDataDelivery {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<byte[]> render(UUID id, PersonAct act) {
         long accountId = owners.fromPrincipal(act);
-        PersonDataRequest r = requests.findById(id).orElse(null);
+        PersonRequest r = personData.findDelivery(id).orElse(null);
         if (r == null || !delivered(r) || !active(accountId)) return Optional.empty();
         var frozenScope = personData.scope(r);
         var current = currentScope(frozenScope, accountId).orElse(null);
@@ -157,13 +162,13 @@ class PersonDataDelivery {
                         .orElse(false));
     }
 
-    private static boolean open(PersonDataRequest r) {
+    private static boolean open(PersonRequest r) {
         return r.getState() == PersonDataRequest.State.PREVIEW
                 && r.getScopeJson() != null
                 && !r.getExpiresAt().isBefore(Instant.now());
     }
 
-    private static boolean delivered(PersonDataRequest r) {
+    private static boolean delivered(PersonRequest r) {
         return r.getDeliveredAt() != null && open(r);
     }
 

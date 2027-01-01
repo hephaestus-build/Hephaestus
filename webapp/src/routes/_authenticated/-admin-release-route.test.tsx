@@ -24,17 +24,6 @@ const status = {
 		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
-	runningSince: "2026-09-08T00:00:00Z",
-	history: [
-		{
-			id: 2,
-			version: "1.2.3",
-			channel: "RELEASE",
-			environment: "production",
-			revision: 2,
-			startedAt: "2026-09-08T00:00:00Z",
-		},
-	],
 } satisfies Wire<ReleaseStatus>;
 
 const upgraded = {
@@ -105,9 +94,7 @@ describe("instance overview release card", () => {
 		const user = userEvent.setup();
 		renderRouteAt("/admin");
 		await screen.findByText("Not checked yet", {}, ROUTE_RENDER_WAIT);
-		expect(visibleText(screen.getByText(/running in/iu))).toMatch(
-			/^Running in production, started .+ ago\.$/u,
-		);
+		expect(visibleText(screen.getByText(/running in/iu))).toBe("Running in production.");
 		await user.click(screen.getByRole("button", { name: "Check now" }));
 		await screen.findByText(/GitHub rate-limited the request/u, {}, ROUTE_RENDER_WAIT);
 		expect(checks).toBe(1);

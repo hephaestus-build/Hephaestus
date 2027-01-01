@@ -62,6 +62,7 @@ github.requested_team
 github.review
 github.review_comment
 github.review_thread
+github.status_check_rollup_context
 github.workspace_team
 gitlab.approval
 gitlab.deleted_item
@@ -78,6 +79,8 @@ gitlab.merge_request_commit
 gitlab.merge_request_label
 gitlab.milestone
 gitlab.note
+gitlab.pipeline_job
+gitlab.pipeline_test_suite
 gitlab.project_access
 gitlab.project_member
 gitlab.reviewer

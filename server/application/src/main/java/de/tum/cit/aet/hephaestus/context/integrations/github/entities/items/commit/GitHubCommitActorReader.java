@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.com
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
@@ -240,11 +240,11 @@ public class GitHubCommitActorReader {
         return null;
     }
 
-    private static User.Type inferUserType(String login) {
+    private static ProviderUser.Type inferUserType(String login) {
         if (login != null && login.toLowerCase(Locale.ROOT).endsWith("[bot]")) {
-            return User.Type.BOT;
+            return ProviderUser.Type.BOT;
         }
-        return User.Type.USER;
+        return ProviderUser.Type.USER;
     }
 
     private record UserSnapshot(String login, @Nullable GitHubUserDTO user) {}

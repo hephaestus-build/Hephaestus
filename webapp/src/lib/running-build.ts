@@ -1,4 +1,4 @@
-import { commitUrl, isRelease } from "@/domain/items/source-links";
+import { commitUrl, isRelease } from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 
 /** What runs on this server. */

@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.Stored
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
@@ -61,9 +61,9 @@ class LinkedIssuesTest extends BaseUnitTest {
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
     private final ItemIndexService index = mock();
     private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, index, consent);
-    private final User ada = user(55);
+    private final ProviderUser ada = user(55);
     private @Nullable Integer listed;
-    private final User declined = user(56);
+    private final ProviderUser declined = user(56);
 
     @BeforeEach
     void setUp() {
@@ -235,12 +235,12 @@ class LinkedIssuesTest extends BaseUnitTest {
                 List.of());
     }
 
-    private static StoredIssue issue(int number, String title, User author) {
+    private static StoredIssue issue(int number, String title, ProviderUser author) {
         return new StoredIssue(
                 work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null);
     }
 
-    private static StoredWork work(long id, int number, String title, StoredWork.State state, User author) {
+    private static StoredWork work(long id, int number, String title, StoredWork.State state, ProviderUser author) {
         return new StoredWork(
                 id,
                 id,
@@ -262,8 +262,8 @@ class LinkedIssuesTest extends BaseUnitTest {
                 null);
     }
 
-    private static User user(long nativeId) {
-        var user = new User();
+    private static ProviderUser user(long nativeId) {
+        var user = new ProviderUser();
         user.setId(nativeId);
         user.setNativeId(nativeId);
         user.setServerId(8L);

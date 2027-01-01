@@ -101,7 +101,7 @@ final class GitLabMergeRequestFields {
                     || !status.matches("[A-Z_]{1,48}")
                     || !(job.get("webPath") instanceof String jobPath)
                     || !jobPath.startsWith(prefix)
-                    || !jobPath.substring(prefix.length()).matches("[1-9][0-9]{0,18}")) {
+                    || !jobPath.substring(prefix.length()).matches("[1-9][0-9]{0,17}")) {
                 complete = false;
                 continue;
             }
@@ -111,6 +111,7 @@ final class GitLabMergeRequestFields {
                     ? EvidenceReader.plain(label)
                     : null;
             values.add(new HeadPipelineDetails.Job(
+                    Long.parseLong(jobPath.substring(prefix.length())),
                     EvidenceReader.plain(name),
                     stage,
                     status,

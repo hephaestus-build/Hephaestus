@@ -141,7 +141,7 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
 
         assertThat(resources).hasSize(1);
         SyncResourceState resource = resources.get(0);
-        assertThat(resource.id()).isEqualTo(101L);
+        assertThat(resource.id()).isEqualTo("101");
         assertThat(resource.externalId()).isEqualTo("C1");
         assertThat(resource.name()).isEqualTo("general");
         assertThat(resource.type()).isEqualTo(SyncResourceState.Type.CHANNEL);

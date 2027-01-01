@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -26,7 +25,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResu
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -441,6 +442,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(PlatformTransactionManager.class),
                 mock(AuditLog.class),
                 mock(PersonalSpaceAuditErasure.class),
-                journal);
+                journal,
+                mock(OwnerScope.class));
     }
 }

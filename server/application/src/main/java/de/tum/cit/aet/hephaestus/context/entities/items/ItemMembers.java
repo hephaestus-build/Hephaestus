@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -59,6 +61,14 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         public static void field(List<ItemContent.Part> fields, String place, @Nullable Object value) {
             if (value != null)
                 fields.add(new ItemContent.Part(place, ItemContent.Kind.TEXT, value.toString(), List.of()));
+        }
+
+        private Set<PersonIdentity> authors() {
+            return fields.stream()
+                    .map(ItemContent.Part::byline)
+                    .filter(Objects::nonNull)
+                    .map(ItemContent.Byline::writer)
+                    .collect(Collectors.toSet());
         }
 
         @Override
@@ -166,17 +176,22 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         if (root.version().filter(v -> !version.equals(v)).isPresent())
             return new Candidates(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
         String text = search.text().toLowerCase(Locale.ROOT);
+        var passages = new HashMap<Address, List<Set<PersonIdentity>>>();
         var items = selected.stream()
                 .filter(m -> m.fields().stream()
                         .anyMatch(f -> f.content().toLowerCase(Locale.ROOT).contains(text)))
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
-                .map(m -> new Address(
-                        root.kind(),
-                        root.item(),
-                        root.part(),
-                        Optional.of(m.key()),
-                        Optional.of(revision.orElseGet(() -> version(root, List.of(m))))))
+                .map(m -> {
+                    var address = new Address(
+                            root.kind(),
+                            root.item(),
+                            root.part(),
+                            Optional.of(m.key()),
+                            Optional.of(revision.orElseGet(() -> version(root, List.of(m)))));
+                    passages.put(address, List.of(m.authors()));
+                    return address;
+                })
                 .toList();
         var next = items.size() <= page.limit()
                 ? Optional.<Page>empty()
@@ -184,9 +199,10 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         var missing =
                 next.isPresent() || (page.offset() > 0 && root.version().isEmpty()) ? Optional.of(Gap.INCOMPLETE) : gap;
         return new Candidates(
-                items.stream().limit(page.limit()).toList(),
-                missing,
-                next,
-                missing.isEmpty() ? Optional.of(version) : Optional.empty());
+                        items.stream().limit(page.limit()).toList(),
+                        missing,
+                        next,
+                        missing.isEmpty() ? Optional.of(version) : Optional.empty())
+                .matching(passages);
     }
 }

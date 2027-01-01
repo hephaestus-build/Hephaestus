@@ -168,7 +168,7 @@ Pick the scope with these questions, in this order:
 
 1. Is it a change to CI or to the docs only? Use `ci:` or `docs:` without a scope.
 2. Does one module own the behavior that changes? Use its name, also when the code is in the web app.
-   For example, a change to the Connections pages is `connections`.
+   For example, a change to the Connections pages is `context`.
 3. If not, where does the code live?
    Use `webapp` for the shared interface, and `server` for a change that spans several modules.
    Use `deploy` for Compose files, the chart, images and the database service.
@@ -180,7 +180,7 @@ Leave the scope out if none fits.
 
 **Valid pull request titles:**
 
-- `fix(connections): a workspace holds one Outline connection`
+- `fix(context): a workspace holds one Outline connection`
 - `feat(mentoring): each answer says what Hephaestus used`
 - `fix(webapp): feedback list no longer jumps while it loads`
 - `refactor(server): reviews read practices through a published query`

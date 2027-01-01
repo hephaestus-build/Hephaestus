@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -280,7 +281,7 @@ class EvidenceServiceTest {
 
     private UUID part(List<ItemContent.Part> content) {
         var body = new ItemEvidence.Body(
-                new ItemContent("4", "a", content), Optional.empty(), List.of(), Optional.empty());
+                new ItemContent("4", "a", content), Optional.empty(), List.of(), Map.of(), Optional.empty());
         return new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC))
                 .keep(
                         7,

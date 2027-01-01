@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -42,7 +42,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -153,9 +153,28 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("work-" + other);
     }
 
+    @Test
+    void shouldShowAPersonOnlyTheGroupsThatHaveThemAsAMember(@Autowired TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> {
+            owners.ofPerson(null, List.of(identityOf(person)));
+            assertThat(jdbc.queryForList(
+                            "SELECT user_id FROM gitlab.group_member WHERE group_id IN (SELECT id FROM gitlab.\"group\")",
+                            Long.class))
+                    .containsExactly(person);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.\"group\"", Long.class))
+                    .isEqualTo(1);
+        });
+        transactions.executeWithoutResult(status -> {
+            owners.ofPerson(null, List.of(identityOf(reviewer)));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.\"group\"", Long.class))
+                    .as("a person in no group")
+                    .isZero();
+        });
+    }
+
     private PersonIdentity identityOf(long user) {
         long nativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM \"user\" WHERE id = ?", Long.class, user));
+                jdbc.queryForObject("SELECT native_number FROM provider_user WHERE id = ?", Long.class, user));
         return new PersonIdentity(serverId, Long.toString(nativeId), null);
     }
 

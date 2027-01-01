@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -44,12 +44,12 @@ abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
         WorkspaceContextHolder.clearContext();
     }
 
-    protected record TrialWorkspace(Workspace workspace, User admin) {}
+    protected record TrialWorkspace(Workspace workspace, ProviderUser admin) {}
 
     protected TrialWorkspace trialWorkspace() {
         var github = ensureGitHubProvider();
         String slug = "practice-trial-" + System.nanoTime();
-        User admin = persistUser(slug + "-admin");
+        ProviderUser admin = persistUser(slug + "-admin");
         Workspace workspace = createWorkspace(slug, "Practice trial", slug + "-org", AccountType.ORG, admin);
         workspace.getFeatures().setPracticesEnabled(true);
         workspace = workspaces.saveAndFlush(workspace);

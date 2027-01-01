@@ -50,7 +50,6 @@ class OrganizationPolicyDatabaseTest {
             entry("product_feedback_destination", "The installation has one destination for product feedback."),
             entry("provenance_signing_key", "The installation signs its exports."),
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
-            entry("release_activation", "The installation activates one release."),
             entry("restore_barrier", "A restore holds the entire installation."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
             entry("system_secret", "The server protects its own keys."));
@@ -137,6 +136,42 @@ class OrganizationPolicyDatabaseTest {
                     .doesNotContainAnyElementsOf(revisions);
             assertThat(owner.queryForList(actors, String.class)).containsExactly("1:41", "2");
         }
+    }
+
+    @Test
+    void anOrganizationReadsAndChangesOnlyItsOwnFirstAdministrator() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_first_admin");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        owner.execute("""
+                INSERT INTO organization (id, host, name) VALUES
+                    (1, 'one.example.test', 'One'), (2, 'two.example.test', 'Two'), (3, 'three.example.test', 'Three');
+                INSERT INTO integration_server (id, organization_id, type, server_url) VALUES
+                    (31, 1, 'GITHUB', 'https://github.com'), (32, 2, 'GITHUB', 'https://github.com'),
+                    (33, 3, 'GITHUB', 'https://github.com');
+                INSERT INTO first_admin (organization_id, server_id, subject) VALUES (1, 31, '101'), (2, 32, '102');
+                """);
+        var subjects = "SELECT subject FROM first_admin ORDER BY organization_id";
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            assertThat(jdbc.queryForList(subjects, String.class))
+                    .as("no organization")
+                    .isEmpty();
+            jdbc.execute("SET hephaestus.organization_id = '1'");
+            assertThat(jdbc.queryForList(subjects, String.class)).containsExactly("101");
+            // The statements name no organization, so only the policy protects the other row.
+            assertThat(jdbc.update("UPDATE first_admin SET subject = '201'")).isOne();
+            assertThat(jdbc.update("UPDATE first_admin SET subject = '999' WHERE organization_id = 2"))
+                    .isZero();
+            assertThatThrownBy(() -> jdbc.update(
+                            "INSERT INTO first_admin (organization_id, server_id, subject) VALUES (3, 33, '999')"))
+                    .isInstanceOf(PermissionDeniedDataAccessException.class);
+            assertThatThrownBy(() -> jdbc.update("UPDATE first_admin SET organization_id = 3, server_id = 33"))
+                    .isInstanceOf(PermissionDeniedDataAccessException.class);
+            assertThat(owner.queryForList(subjects, String.class)).containsExactly("201", "102");
+            assertThat(jdbc.update("DELETE FROM first_admin")).isOne();
+        }
+        assertThat(owner.queryForList(subjects, String.class)).containsExactly("102");
     }
 
     @Test

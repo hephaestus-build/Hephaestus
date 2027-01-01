@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,11 +49,14 @@ public class RestoreCheckStore {
         return raised;
     }
 
-    /** Lifts the barrier when nothing is pending; true when this call lifted it. */
+    /** The hold and its audit commit together. The lift reads pending actions after the lock is acquired. */
     @Transactional
-    public boolean lift() {
-        barrier.lockForLift();
-        return barrier.lift() == 1;
+    public boolean confirm(Instant heldSince, Runnable audit) {
+        // PostgreSQL would round a different timestamp to the microsecond of the active hold.
+        if (!heldSince.equals(heldSince.truncatedTo(ChronoUnit.MICROS))) return false;
+        if (barrier.lockForLift(heldSince) != 1 || barrier.lift() != 1) return false;
+        audit.run();
+        return true;
     }
 
     @Transactional(readOnly = true)

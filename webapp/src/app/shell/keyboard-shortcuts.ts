@@ -1,6 +1,5 @@
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import { useShortcut, type ShortcutHandler } from "@ui-sdk/react/shortcuts";
-import type { RefObject } from "react";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 
 /** Whether the reader's keyboard has Command keys. */
@@ -118,18 +117,4 @@ export function isInModalDialog(event: KeyboardEvent): boolean {
 		return document.querySelector(MODAL_DIALOG) !== null;
 	}
 	return target instanceof Element && target.closest(MODAL_DIALOG) !== null;
-}
-
-/** A form or side panel owns its shortcut only while focus stays inside, including in its text fields. */
-export function useFocusedShortcut(
-	region: RefObject<HTMLElement | null>,
-	keys: string | null,
-	run: ShortcutHandler,
-	{ allowInInput = true } = {},
-) {
-	useShortcut(keys, run, {
-		layer: region,
-		allowInInput,
-		when: () => region.current?.contains(document.activeElement) === true,
-	});
 }

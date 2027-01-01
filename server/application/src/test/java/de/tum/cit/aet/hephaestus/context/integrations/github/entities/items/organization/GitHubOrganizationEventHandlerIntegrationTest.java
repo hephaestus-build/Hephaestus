@@ -28,8 +28,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
@@ -115,7 +115,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private OrganizationRepository organizationRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private OrganizationMembershipRepository membershipRepository;
@@ -300,7 +300,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Given - first add a member
         GitHubOrganizationEventDTO addEvent = loadPayload("organization.member_added");
         if (addEvent.membership() != null && addEvent.membership().user() != null) {
-            User member = new User();
+            ProviderUser member = new ProviderUser();
             member.setNativeId(required(addEvent.membership().user().id()));
             member.setServerId(Objects.requireNonNull(githubProvider.getId()));
             member.setLogin(addEvent.membership().user().login());
@@ -330,7 +330,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         long nativeUserId =
                 required(required(required(event.membership()).user()).id());
-        User member = userRepository
+        ProviderUser member = userRepository
                 .findByNativeIdAndServerId(nativeUserId, githubServerId())
                 .orElseThrow();
         assertThat(member.getId()).as("stored and GitHub ids must differ here").isNotEqualTo(nativeUserId);
@@ -559,7 +559,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         long organizationId = required(testOrganization.getId());
         long nativeUserId =
                 required(required(required(added.membership()).user()).id());
-        User member = userRepository
+        ProviderUser member = userRepository
                 .findByNativeIdAndServerId(nativeUserId, githubServerId())
                 .orElseThrow();
         long otherUserId = required(userRepository
@@ -624,7 +624,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         ended.setHtmlUrl("https://github.com/ended");
         ended.setServerId(githubServerId());
         ended = organizationRepository.save(ended);
-        User member = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
+        ProviderUser member = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
         Team gone = storeTeam(501L, ended);
         Team kept = storeTeam(502L, testOrganization);
         for (Team team : List.of(gone, kept)) {
@@ -647,7 +647,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldStoreAMemberOfATeamOnlyWhileTheWorkspaceIsActive() {
         Workspace workspace = connectedWorkspace();
-        User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
+        ProviderUser person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
         teamMembershipRepository.save(
                 new TeamMembership(storeTeam(503L, testOrganization), person, TeamMembership.Role.MEMBER));
         var removed = removalOf(person);
@@ -666,7 +666,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldOnlyLowerTheRoleOfACurrentMemberWhileTheWorkspaceIsSuspended() {
         Workspace workspace = connectedWorkspace();
-        User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "member", githubProvider));
+        ProviderUser person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "member", githubProvider));
         listed(person, OrganizationMemberRole.ADMIN);
         assertThat(currentRoles(workspace)).containsExactly("ADMIN");
         lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
@@ -694,7 +694,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     /** GitHub lists the person with this role, and the workspace hears of the change. */
-    private void listed(User person, OrganizationMemberRole role) {
+    private void listed(ProviderUser person, OrganizationMemberRole role) {
         membershipRepository.upsertMembership(required(testOrganization.getId()), required(person.getId()), role);
         membershipListener.onMemberAdded(new MembershipChangedEvent(
                 readingGrant.connection(),
@@ -709,7 +709,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         return workspaceRepository.findById(deliveryWorkspace).orElseThrow();
     }
 
-    private MembershipChangedEvent removalOf(User person) {
+    private MembershipChangedEvent removalOf(ProviderUser person) {
         return new MembershipChangedEvent(
                 readingGrant.connection(),
                 required(testOrganization.getId()),

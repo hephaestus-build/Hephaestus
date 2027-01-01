@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
@@ -85,7 +85,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     private PullRequestRepository pullRequests;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     /** The owner of the tables, because row security hides what a workspace set. */
     private final JdbcTemplate jdbc = PostgreSQLTestContainer.ownerJdbc();

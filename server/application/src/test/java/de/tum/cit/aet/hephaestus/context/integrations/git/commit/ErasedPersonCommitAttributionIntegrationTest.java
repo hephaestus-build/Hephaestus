@@ -72,7 +72,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         provider = Objects.requireNonNull(gitHub.getId());
         erasedUser = user(ERASED_NATIVE_ID, "erased-person");
         liveUser = user(LIVE_NATIVE_ID, "live-person");
-        fixtureRows.update("UPDATE \"user\" SET login = 'erased:' || id, email = NULL WHERE id = ?", erasedUser);
+        fixtureRows.update("UPDATE provider_user SET login = 'erased:' || id, email = NULL WHERE id = ?", erasedUser);
         restrict(provider, ERASED_NATIVE_ID);
         repository = StoredWorkFixtures.place(jdbc, gitHub, "erasure/commits", 961_890_002L, "PUBLIC")
                 .id();
@@ -255,7 +255,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId, String login) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,

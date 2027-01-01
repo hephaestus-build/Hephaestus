@@ -452,8 +452,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 new UpdateProductFeedbackDestinationsDTO(
                         PUBLIC_REPOSITORY.fullName(), PRIVATE_REPOSITORY.fullName(), null, 50, false, false, true),
                 Objects.requireNonNull(admin.getId()));
-        ReflectionTestUtils.setField(
-                AopTestUtils.<FilingService>getUltimateTargetObject(filing), "lastWrite", Instant.EPOCH);
+        resetFilingTime();
 
         filing.fileDue();
 
@@ -522,9 +521,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             row.setNextAttemptAt(Instant.EPOCH.minusSeconds(1));
             row.setFiledAfter(Instant.EPOCH);
         });
-        if (whileFiling)
-            ReflectionTestUtils.setField(
-                    AopTestUtils.<FilingService>getUltimateTargetObject(filing), "lastWrite", Instant.EPOCH);
+        if (whileFiling) resetFilingTime();
     }
 
     private long fileActions(UUID id) {
@@ -643,8 +640,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
 
         filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
@@ -685,8 +681,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         // The oldest row is claimed first, so rows of earlier tests cannot take this claim.
         queued.setNextAttemptAt(Instant.EPOCH);
         filings.save(queued);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
 
         filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
@@ -811,8 +806,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
 
@@ -868,8 +862,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Timestamp.from(Instant.EPOCH),
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
@@ -907,8 +900,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Timestamp.from(Instant.EPOCH),
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
@@ -1039,8 +1031,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 Timestamp.from(Instant.EPOCH),
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         String lane = "file_issue:" + id;
         var late = changesBeforeItsWrite(
@@ -2167,8 +2158,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "UPDATE product_feedback_filing SET next_attempt_at = ? WHERE feedback_id = ?",
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
 
         feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
@@ -2197,8 +2187,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     private void fileDueAndDrain() {
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
     }
@@ -2696,14 +2685,19 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
     }
 
+    private void resetFilingTime() {
+        var lastWrite = Objects.requireNonNull(
+                ReflectionTestUtils.getField(AopTestUtils.<FilingService>getUltimateTargetObject(filing), "lastWrite"));
+        fixtureSql.first().bind().run(() -> ReflectionTestUtils.invokeMethod(lastWrite, "set", Instant.EPOCH));
+    }
+
     private void fileWhatIsDue(UUID id) {
         jdbc.update(
                 "UPDATE product_feedback_filing SET next_attempt_at = ?, filed_after = ? WHERE feedback_id = ?",
                 Timestamp.from(Instant.EPOCH),
                 Timestamp.from(Instant.EPOCH),
                 id);
-        FilingService target = AopTestUtils.getUltimateTargetObject(filing);
-        ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
+        resetFilingTime();
         filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
     }

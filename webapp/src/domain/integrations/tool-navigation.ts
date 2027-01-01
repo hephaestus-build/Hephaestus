@@ -1,10 +1,17 @@
 import { tools } from "@/domain/integrations/tools";
-import { reportPrivacy } from "@/integrations/github/navigation";
-import { messagePrivacy } from "@/integrations/slack/navigation";
+import { REPOSITORY_URL } from "@/lib/source-links";
 
-/** These destinations have their own routes or settings fragments in this app. */
-export { tool as projectHost } from "@/integrations/github/tool";
-export const privacySettings = { ...messagePrivacy, ...reportPrivacy };
+const repositoryHost = new URL(REPOSITORY_URL).host;
+const host = tools.find(({ publicHost }) => publicHost === repositoryHost);
+if (host === undefined) {
+	throw new Error(`No tool declares ${repositoryHost}, the host of this project's repository.`);
+}
+
+/** The tool whose public site holds the repository of this project. */
+export const projectHost = host;
+
+/** These destinations have their own settings fragments in this app. */
+export { messagePrivacy as privacySettings } from "@/integrations/slack/navigation";
 
 export const toolNames = tools.map(({ name }) => name);
 export const connectionKeywords = tools.flatMap(({ name, connectionKeywords: aliases = [] }) => [

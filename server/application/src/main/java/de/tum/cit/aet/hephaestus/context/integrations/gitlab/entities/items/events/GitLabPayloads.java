@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.events;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.Note;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
@@ -44,7 +44,7 @@ public final class GitLabPayloads {
                 issue.getType(),
                 milestone == null ? null : milestone.getTitle(),
                 issue.getLabels().stream().map(GitLabLabel::getName).toList(),
-                issue.getAssignees().stream().map(User::getId).toList(),
+                issue.getAssignees().stream().map(ProviderUser::getId).toList(),
                 issue.getCreatedAt(),
                 issue.getUpdatedAt(),
                 issue.getClosedAt());
@@ -95,7 +95,7 @@ public final class GitLabPayloads {
                 note.getWork().getProject().getId());
     }
 
-    private static @Nullable Long id(@Nullable User user) {
+    private static @Nullable Long id(@Nullable ProviderUser user) {
         return user == null ? null : user.getId();
     }
 }

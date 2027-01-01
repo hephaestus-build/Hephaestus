@@ -6,7 +6,6 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import type { FeedbackRequest } from "@/api/types.gen";
 import {
 	FEEDBACK_SHORTCUT,
-	useFocusedShortcut,
 	SEND_SHORTCUT,
 	shortcutAria,
 	shortcutLabel,
@@ -38,6 +37,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useFocusedShortcut } from "@/lib/hooks/use-focused-shortcut";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 

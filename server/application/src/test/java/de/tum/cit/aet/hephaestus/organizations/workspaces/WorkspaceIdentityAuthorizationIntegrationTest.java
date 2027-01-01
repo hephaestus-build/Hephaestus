@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.queries.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -273,7 +273,8 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(status == Account.Status.ACTIVE);
     }
 
-    private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
+    private void openIssue(
+            Workspace workspace, IdentityProvider provider, ProviderUser author, int number, String title) {
         long workspaceId = Objects.requireNonNull(workspace.getId());
         long connectionId = WorkspaceTestFixtures.sourceId(workspaceId);
         // The provider confirmed the place public, so every member may read it in Activity.

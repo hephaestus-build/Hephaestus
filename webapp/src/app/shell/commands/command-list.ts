@@ -1,9 +1,9 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
-import { releaseNotesUrl } from "@/domain/items/source-links";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { settingsLink } from "@/domain/navigation/settings-pages";
 import { docUrl } from "@/lib/docs-url";
+import { releaseNotesUrl } from "@/lib/source-links";
 import { instanceEntries, organizationEntries, workspaceAdminEntries } from "./admin-pages";
 import { accountPages, memberEntries } from "./member-pages";
 

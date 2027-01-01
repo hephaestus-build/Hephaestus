@@ -39,7 +39,7 @@ import {
 	render,
 	rendered,
 	type Resource,
-	rolloutAccess,
+	apiEndpoint,
 	secretKeysOf,
 	secretName,
 	tlsSecret,
@@ -50,7 +50,7 @@ import {
 import { isRecord } from "./lib/json.ts";
 
 await test("every role verifies the bundled PostgreSQL at its Service name with the CA alone", () => {
-	const resources = rendered([...layersFor("small"), rolloutAccess]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	const service = resources.find(
 		(resource) => kindOf(resource) === "Service" && componentOf(resource) === "postgresql",
 	);
@@ -128,7 +128,7 @@ await test("an operator can give a starting PostgreSQL longer than the default h
 });
 
 await test("the bundled PostgreSQL offers the hybrid post-quantum group first", () => {
-	const resources = rendered([...layersFor("small"), rolloutAccess]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	const settings = list(get(container(workload(resources, "postgresql")), "args"))
 		.map(String)
 		.filter((argument) => argument.startsWith("ssl_groups="));
@@ -140,7 +140,7 @@ await test("every exec probe outlasts the command it runs", () => {
 	// PostgreSQL's PID 1 init. pg_isready gives up after 3 s, so 10 s lets it answer on its own.
 	const resources = rendered([
 		...layersFor("small"),
-		rolloutAccess,
+		apiEndpoint,
 		backupsOn,
 		{ networkPolicy: { kubernetesApi } },
 	]);
@@ -422,7 +422,7 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const enabled = [
 		...layersFor("small"),
-		rolloutAccess,
+		apiEndpoint,
 		{
 			postgresql: {
 				majorVersion: 19,
@@ -620,7 +620,7 @@ await test("a private S3 CA reaches only Pods that use the backup bucket", () =>
 	};
 	const resources = rendered([
 		...layersFor("small"),
-		rolloutAccess,
+		apiEndpoint,
 		{
 			postgresql: {
 				majorVersion: 19,
@@ -684,7 +684,7 @@ await test("a release that changes neither image restarts PostgreSQL, in every p
 });
 
 await test("every revision migrates the database once, in a Job that only reaches PostgreSQL", () => {
-	const first = rendered([...layersFor("small"), rolloutAccess]);
+	const first = rendered([...layersFor("small"), apiEndpoint]);
 	const migration = first.find(
 		(resource) => kindOf(resource) === "Job" && componentOf(resource) === "migration",
 	);
@@ -845,7 +845,7 @@ await test("PostgreSQL has a lower kubelet OOM adjustment than both runtime cont
 });
 
 await test("each database purpose logs in with its own role, and no Hephaestus process as the administrator", () => {
-	const bundledRelease = rendered([...layersFor("small"), rolloutAccess]);
+	const bundledRelease = rendered([...layersFor("small"), apiEndpoint]);
 	for (const component of ["server"]) {
 		const role = workload(bundledRelease, component);
 		assert.equal(databaseUserOf(container(role)), "hephaestus_app", component);
@@ -911,7 +911,7 @@ await test("every role verifies an external PostgreSQL with the CA alone", () =>
 });
 
 await test("the database admits only the roles that hold its login", () => {
-	const resources = rendered([...layersFor("small"), rolloutAccess]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	// The database admits only the roles that hold its login.
 	const database = resources.find(
 		(resource) => kindOf(resource) === "NetworkPolicy" && nameOf(resource).endsWith("postgresql"),
@@ -928,7 +928,7 @@ await test("the database admits only the roles that hold its login", () => {
 const counts = (resources: Resource[]) => [get(workload(resources, "server"), "spec", "replicas")];
 
 await test("server.stopped stops the server and restores the release", () => {
-	const enabled = [...layersFor("small"), rolloutAccess];
+	const enabled = [...layersFor("small"), apiEndpoint];
 	const running = rendered(enabled);
 	assert.deepEqual(counts(running), [1]);
 
@@ -953,7 +953,7 @@ await test("a restore clone starts PostgreSQL alone before lockdown and migratio
 		profile("small"),
 		prepared,
 		operator,
-		rolloutAccess,
+		apiEndpoint,
 		{
 			server: { stopped: true },
 			migration: { enabled: false },
@@ -990,7 +990,7 @@ await test("a restore clone starts PostgreSQL alone before lockdown and migratio
 });
 
 await test("small PostgreSQL overrides the image calculator and gives each database role its own pool", () => {
-	const resources = rendered([prepared, profile("small"), operator, rolloutAccess]);
+	const resources = rendered([prepared, profile("small"), operator, apiEndpoint]);
 	const postgres = workload(resources, "postgresql");
 	const args = list(get(container(postgres), "args"));
 	const settings = Object.fromEntries(
@@ -1142,7 +1142,7 @@ await test("PostgreSQL refuses a memory limit below its derived size, a request 
 });
 
 await test("a restore that stops the servers keeps max_connections; a count of 0 needs the pin", () => {
-	const base = [prepared, operator, rolloutAccess];
+	const base = [prepared, operator, apiEndpoint];
 	const source = maxConnections(base);
 	assert.ok(typeof source === "string");
 	const stopped = { migration: { enabled: false }, server: { stopped: true } };
@@ -1182,7 +1182,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 	const monitorLimit = /CONNECTION LIMIT (?<count>\d+)/u.exec(monitorSql)?.groups?.count;
 	assert.ok(monitorLimit !== undefined, "the exporter must have a cluster-wide connection bound");
 	const monitor = Number(monitorLimit);
-	const defaults = [prepared, operator, rolloutAccess];
+	const defaults = [prepared, operator, apiEndpoint];
 	for (const { layers, expectedPool, expectedRequired, expectedMaximum } of [
 		{ layers: base, expectedPool: 42, expectedRequired: 112, expectedMaximum: 120 },
 		{
@@ -1278,7 +1278,7 @@ await test("database pool and PostgreSQL settings reject invalid operator values
 		{ postgresql: { parameters: { work_mem: "unbounded" } } },
 		{ postgresql: { parameters: { fsync: "off" } } },
 	]) {
-		assert.equal(render([prepared, profile("small"), operator, rolloutAccess, layer]).ok, false);
+		assert.equal(render([prepared, profile("small"), operator, apiEndpoint, layer]).ok, false);
 	}
 });
 
@@ -1450,6 +1450,7 @@ await test("with backups on, the server may get exactly the two backup CronJobs,
 		},
 	]);
 	const access = serverApiAccess(resources);
+	assert.deepEqual(access.rules, get(reader, "rules"));
 	assert.equal(access.token, true);
 	assert.equal(access.apiEgress, true);
 	assert.deepEqual(String(access.cronJobs).split(",").toSorted(), cronJobs);
@@ -1459,52 +1460,22 @@ await test("with backups on, the server may get exactly the two backup CronJobs,
 	);
 });
 
-/** Rules as comparable text, in a fixed order. */
-const sorted = (rules: unknown[]) =>
-	rules.map((rule) => JSON.stringify(rule)).toSorted(byCodePoint);
-
-await test("the server has the Kubernetes API only for backups or its rollout, and no backup access without backups", () => {
-	const rollout = [
-		{ apiGroups: [""], resources: ["pods"], verbs: ["get"] },
-		{ apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get"] },
-	];
-	// Without backups or a stated API endpoint: no token, no API egress, no Role, no backup schedules.
-	// Release history then records each server start, so it needs no API (docs/admin/instance-admin.mdx).
-	const neither = serverApiAccess(rendered(layersFor("dev")));
-	assert.deepEqual(neither, {
-		token: false,
-		apiEgress: false,
-		cronJobs: undefined,
-		namespace: undefined,
-		rules: [],
-	});
-	// The API endpoint alone: the token, the egress and the rollout reader only.
-	const endpointOnly = serverApiAccess(
-		rendered([...layersFor("dev"), { networkPolicy: { kubernetesApi } }]),
-	);
-	assert.equal(endpointOnly.token, true);
-	assert.equal(endpointOnly.apiEgress, true);
-	assert.equal(endpointOnly.cronJobs, undefined);
-	assert.deepEqual(sorted(endpointOnly.rules), sorted(rollout));
-	// Backups: the backup reader, and the rollout reader that every server with the API holds.
-	const backupsOnly = serverApiAccess(
-		rendered([...layersFor("dev"), backupsOn, { networkPolicy: { kubernetesApi } }]),
-	);
-	assert.equal(backupsOnly.token, true);
-	assert.equal(backupsOnly.apiEgress, true);
-	assert.deepEqual(
-		backupsOnly.rules.map((rule) => JSON.stringify(get(rule, "resources"))).toSorted(byCodePoint),
-		['["cronjobs"]', '["pods"]', '["replicasets"]'],
-	);
-	// A rollout reader has no backup permissions.
-	const rolloutOnly = serverApiAccess(rendered(layersFor("small")));
-	assert.equal(rolloutOnly.token, true);
-	assert.equal(rolloutOnly.apiEgress, true);
-	assert.equal(rolloutOnly.cronJobs, undefined);
-	for (const rule of sorted(rollout)) {
-		assert.ok(sorted(rolloutOnly.rules).includes(rule), rule);
+await test("an API endpoint alone grants the server no token, network access or permissions", () => {
+	for (const size of ["dev", "small", "cluster", "external"] as const) {
+		const resources = rendered(layersFor(size));
+		assert.deepEqual(
+			serverApiAccess(resources),
+			{
+				token: false,
+				apiEgress: false,
+				cronJobs: undefined,
+				namespace: undefined,
+				rules: [],
+			},
+			size,
+		);
+		assert.equal(env(workload(resources, "server"), "HEPHAESTUS_RELEASE_POD"), undefined);
 	}
-	assert.ok(!rolloutOnly.rules.some((rule) => list(get(rule, "resources")).includes("cronjobs")));
 	// Backups need the API endpoint that the network plugin sees.
 	const unstated = render([...layersFor("dev"), backupsOn]);
 	assert.equal(unstated.ok, false);

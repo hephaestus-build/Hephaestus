@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { asArray, asRecord } from "../lib/json.ts";
 import { reviewedWorkspace } from "./reviewed-workspace.ts";
 import { marker } from "./server.ts";
-import { whileHidingGetStarted } from "./state.ts";
+import { whileSkippingTheSetup } from "./state.ts";
 
-void test("a message sent while hiding Get started starts one turn", async () => {
+void test("a message sent while the member skips the setup starts one turn", async () => {
 	const {
 		people: { colleague },
 		workspace,
@@ -17,7 +17,7 @@ void test("a message sent while hiding Get started starts one turn", async () =>
 	const requestId = randomUUID();
 	const text = marker("question");
 	const at = `${place}/conversation`;
-	const answer = await whileHidingGetStarted(workspace, colleague, async () =>
+	const answer = await whileSkippingTheSetup(workspace, colleague, async () =>
 		colleague.request("POST", `${at}/turns`, { requestId, text }),
 	);
 	assert.equal(answer.status, 200, answer.text);

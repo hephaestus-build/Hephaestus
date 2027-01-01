@@ -86,6 +86,41 @@ export const MostlyWithheld = meta.story({
 	},
 });
 
+/**
+ * A practice that somebody has to act on stands apart from the ones that were withheld on purpose, and
+ * before them. Its heading says so in words, and only it is amber.
+ */
+export const WithheldUntilSomebodyActs = meta.story({
+	args: {
+		practices: [
+			practice("links-the-issue", {
+				status: "WITHHELD",
+				reason:
+					"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
+			}),
+			practice("clear-errors", {
+				status: "WITHHELD",
+				needsAction: true,
+				reason:
+					"Hephaestus cannot use this practice’s Review on or About settings for this kind of work. Ask a workspace admin to check them.",
+			}),
+			practice("one-change", { checks: MET }),
+		],
+	},
+	play: async ({ canvas }) => {
+		const headings = canvas
+			.getAllByRole("rowheader")
+			.map((heading) => heading.textContent)
+			.filter((text) => text.startsWith("Withheld"));
+		await expect(headings).toHaveLength(2);
+		await expect(headings[0]).toMatch(/^Withheld, needs action \(1\)/u);
+		await expect(headings[1]).toMatch(/^Withheld \(1\)/u);
+		const act = groupOf(canvas.getByRole("rowheader", { name: /^Withheld, needs action \(1\)/u }));
+		await expect(act.getByText(/Ask a workspace admin to check them\./u)).toBeVisible();
+		await expect(act.queryByText(/reviews were turned off/u)).not.toBeInTheDocument();
+	},
+});
+
 /** Different reasons stand on their own rows. */
 export const FailedAndWithheld = meta.story({
 	args: {

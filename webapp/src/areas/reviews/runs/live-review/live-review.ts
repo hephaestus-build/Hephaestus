@@ -257,6 +257,57 @@ export function spanSeconds(span: Span, now: number) {
 	return Math.max(0, (span.end ?? now) - span.start) / 1000;
 }
 
+export interface StepInRun {
+	run: WorkflowRun;
+	step: RunStep;
+	/** The step that holds it. */
+	inside?: RunStep;
+}
+
+/** Each step of a run. A step stands after the steps that it holds. */
+function stepsOf(run: WorkflowRun, steps = run.steps, inside?: RunStep): StepInRun[] {
+	return steps.flatMap((step) => [...stepsOf(run, step.steps ?? [], step), { run, step, inside }]);
+}
+
+/**
+ * The failed step with the earliest recorded end. When a step and the step that holds it
+ * ended at the same time, the inner step is first: it is the cause.
+ */
+export function firstFailure(runs: readonly WorkflowRun[]) {
+	let first: (StepInRun & { at: number }) | undefined;
+	for (const found of runs.flatMap((run) => stepsOf(run))) {
+		const at = found.step.span?.end;
+		if (
+			found.step.state === "failed" &&
+			at !== undefined &&
+			(first === undefined || at < first.at)
+		) {
+			first = { ...found, at };
+		}
+	}
+	return first;
+}
+
+/**
+ * The waiting step that took longest. A wait that is still open counts up to now.
+ * Less than a second is no wait.
+ */
+export function longestWait(runs: readonly WorkflowRun[], now: number) {
+	let longest: (StepInRun & { seconds: number; open: boolean }) | undefined;
+	for (const found of runs.flatMap((run) => stepsOf(run))) {
+		const { kind, span, state } = found.step;
+		const open = span?.end === undefined;
+		if (kind !== "wait" || span === undefined || (open && !isOpen(state))) {
+			continue;
+		}
+		const seconds = spanSeconds(span, now);
+		if (seconds >= 1 && seconds > (longest?.seconds ?? 0)) {
+			longest = { ...found, seconds, open };
+		}
+	}
+	return longest;
+}
+
 export function modelSeconds(span: Span) {
 	return (span.model ?? []).reduce((sum, part) => sum + part.end - part.start, 0) / 1000;
 }

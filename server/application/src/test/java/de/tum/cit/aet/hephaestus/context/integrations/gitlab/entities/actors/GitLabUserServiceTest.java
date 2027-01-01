@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
@@ -33,7 +33,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
         when(erased.erased(PROVIDER_ID, 90_001L)).thenReturn(true);
         @SuppressWarnings("unchecked")
         var service = new GitLabUserService(
-                mock(UserRepository.class),
+                mock(ProviderUserRepository.class),
                 erased,
                 mock(IdentityProviderLookup.class),
                 mock(GitLabSyncProperties.class),
@@ -55,7 +55,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
     void shouldStoreTheEmptyRowOfAnErasedPersonOnlyForAnItemsAuthor() {
         var erased = mock(ErasedScmPeople.class);
         when(erased.erased(PROVIDER_ID, 90_001L)).thenReturn(true);
-        var users = mock(UserRepository.class);
+        var users = mock(ProviderUserRepository.class);
         @SuppressWarnings("unchecked")
         var service = new GitLabUserService(
                 users,
@@ -76,7 +76,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
         assertThat(service.erasedAuthor(null, PROVIDER_ID)).isNull();
         verify(users, never()).storeErasedTombstone(anyLong(), anyLong());
 
-        var tombstone = new User();
+        var tombstone = new ProviderUser();
         when(users.findByNativeIdAndServerId(90_001L, PROVIDER_ID)).thenReturn(Optional.of(tombstone));
         assertThat(service.erasedAuthor(90_001L, PROVIDER_ID)).isSameAs(tombstone);
 

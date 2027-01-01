@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencin
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabEventHandling;
@@ -42,7 +42,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
 
     private final Groups groups;
     private final GroupWorkspaceMembers workspaceMembers;
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final GitLabRouteWrites routeWrites;
     private final GitLabUserService gitLabUserService;
     private final ErasedScmPeople erased;
@@ -130,7 +130,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
             });
             return;
         }
-        User user = gitLabUserService.findOrCreateReportedUser(userId, serverId);
+        ProviderUser user = gitLabUserService.findOrCreateReportedUser(userId, serverId);
         if (user == null) return;
         groups.replaceMember(
                 group.getId(),

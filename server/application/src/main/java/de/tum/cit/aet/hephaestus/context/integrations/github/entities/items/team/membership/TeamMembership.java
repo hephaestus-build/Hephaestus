@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.membership;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -59,7 +59,7 @@ public class TeamMembership implements Persistable<TeamMembership.Id> {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("userId")
-    private User user;
+    private ProviderUser user;
 
     @Column(length = 32)
     @Enumerated(EnumType.STRING)
@@ -72,7 +72,7 @@ public class TeamMembership implements Persistable<TeamMembership.Id> {
     @Transient
     private boolean isNew = true;
 
-    public TeamMembership(Team team, User user, Role role) {
+    public TeamMembership(Team team, ProviderUser user, Role role) {
         this.team = team;
         this.user = user;
         this.role = role;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
@@ -32,7 +32,7 @@ class GitLabCommitAuthors {
 
     private final CommitRepository commitRepository;
     private final CommitContributorRepository commitContributorRepository;
-    private final UserRepository userRepository;
+    private final ProviderUserRepository userRepository;
     private final GitLabUserService userService;
     private final CommitErasure erasure;
 
@@ -55,7 +55,7 @@ class GitLabCommitAuthors {
     }
 
     /**
-     * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
+     * Resolves each harvested {@code (author ID → email)} pair to a local {@code ProviderUser}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
      * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
      * this project, so that commit queries see the attributed user. An author without a row
@@ -81,11 +81,11 @@ class GitLabCommitAuthors {
             // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
             if (erasure.erased(serverId, author)) continue;
 
-            Optional<User> user = userRepository
+            Optional<ProviderUser> user = userRepository
                     .findByNativeIdAndServerId(author, serverId)
                     .or(() -> Optional.ofNullable(reported.get(author))
                             .map(lookup -> userService.findOrCreateUser(lookup, serverId)));
-            Long userId = user.map(User::getId).orElse(null);
+            Long userId = user.map(ProviderUser::getId).orElse(null);
             if (userId == null) continue;
 
             for (String email : emails) {

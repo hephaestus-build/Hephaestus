@@ -102,7 +102,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 function Work() {
 	const { view = "yours" } = Route.useSearch();
 	return (
-		<WorkHead view={view}>
+		<WorkHead>
 			<WorkItemLinks>
 				<TabView key={view} tab={workTabs[view]} />
 			</WorkItemLinks>

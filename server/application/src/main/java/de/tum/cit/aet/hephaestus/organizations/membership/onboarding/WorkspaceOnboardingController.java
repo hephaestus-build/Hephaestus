@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.organizations.membership.onboarding;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -9,6 +7,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireW
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -46,8 +46,6 @@ public class WorkspaceOnboardingController {
             @Nullable @Pattern(regexp = AiChoice.WORDING_VERSION)
             String wordingVersion) {}
 
-    public record GetStartedRequestDTO(@NonNull @NotNull Boolean hidden) {}
-
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Get your first-visit setup and AI choice in this workspace")
@@ -76,14 +74,6 @@ public class WorkspaceOnboardingController {
     @Operation(summary = "Skip first-visit setup for now without treating that as an AI choice")
     public WorkspaceOnboardingDTO dismissMemberOnboarding(WorkspaceContext context) {
         return service.dismiss(context, CurrentAccount.requireId());
-    }
-
-    @PutMapping("/me/get-started")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Hide or show Get started in this workspace, on each of your devices")
-    public WorkspaceOnboardingDTO updateGetStarted(
-            WorkspaceContext context, @Valid @RequestBody GetStartedRequestDTO request) {
-        return service.setGetStartedHidden(context, CurrentAccount.requireId(), request.hidden());
     }
 
     // Readable by every workspace admin; changing the settings stays with owners.

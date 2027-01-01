@@ -427,8 +427,6 @@ export const AsksForARecentSignIn = meta.story({
 				providers: [
 					{
 						registrationId: "github",
-						providerType: "GITHUB",
-						use: "SIGN_IN",
 						displayName: "GitHub",
 					},
 				],

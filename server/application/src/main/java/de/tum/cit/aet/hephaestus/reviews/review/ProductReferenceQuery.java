@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import java.time.Instant;
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductReferenceQuery {
 
     private final WorkItems rows;
-    private final ReviewMemberRepository members;
+    private final WorkspaceMemberships members;
     private final AccountReferenceService accountReferences;
     private final RegisteredItemLabels labels;
     private final List<ItemReferenceSource> sources;
@@ -112,7 +113,7 @@ public class ProductReferenceQuery {
 
     @Transactional(readOnly = true)
     public Map<Long, ReviewPersonDTO> developers(long workspaceId, Collection<Long> ids) {
-        return ids.isEmpty() ? Map.of() : developersOf(workspaceId, members.memberAccountIds(workspaceId, ids));
+        return ids.isEmpty() ? Map.of() : developersOf(workspaceId, members.accountIdsEverJoined(workspaceId, ids));
     }
 
     private Map<Long, ReviewPersonDTO> developersOf(long workspaceId, Collection<Long> eligible) {

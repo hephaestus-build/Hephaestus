@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.AcceptPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogPracticeInputDTO;
@@ -747,7 +747,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         return EntityTagPrecondition.parse(EntityTagPrecondition.format(etag));
     }
 
-    private void signIn(User owner) {
+    private void signIn(ProviderUser owner) {
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
     }

@@ -2,14 +2,15 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditAccounts;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditExport;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -60,7 +61,7 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(identities).containsOnlyKeys(owner);
         assertThat(Objects.requireNonNull(identities.get(owner)).displayName()).isEqualTo("Export owner");
         assertThat(audit.portableEvents(owner, Instant.EPOCH))
-                .extracting(AuthEventRepository.Entry::eventType)
+                .extracting(AuditExport.Entry::eventType)
                 .containsExactly("LOGIN");
     }
 

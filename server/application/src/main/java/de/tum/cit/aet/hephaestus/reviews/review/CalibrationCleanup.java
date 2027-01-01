@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,12 +20,14 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Resolve addresses under each account's policy, then publish in the transaction that removes the rows. */
 @Component
+@NamedInterface(name = "review", propagate = false)
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation
 public class CalibrationCleanup {
     private final OwnerScope owners;
     private final SavedCaseRepository cases;
+    private final CalibrationSessions sessions;
     private final RuntimeClient client;
     private final CaseEvidence.Removal evidence;
     private final ApplicationEventPublisher events;
@@ -33,12 +36,14 @@ public class CalibrationCleanup {
     CalibrationCleanup(
             OwnerScope owners,
             SavedCaseRepository cases,
+            CalibrationSessions sessions,
             RuntimeClient client,
             CaseEvidence.Removal evidence,
             ApplicationEventPublisher events,
             PlatformTransactionManager transactions) {
         this.owners = owners;
         this.cases = cases;
+        this.sessions = sessions;
         this.client = client;
         this.evidence = evidence;
         this.events = events;
@@ -54,12 +59,12 @@ public class CalibrationCleanup {
     private List<UUID> addresses(long ws, long account, boolean includeUnbound) {
         return Objects.requireNonNull(read.execute(status -> {
             owners.ofJob(account);
-            return cases.findConversationIds(ws, account, includeUnbound);
+            return sessions.findConversationIds(ws, account, includeUnbound);
         }));
     }
 
     void deleting(long ws, long account, UUID savedCase) {
-        for (var id : cases.findConversationIdsOfCase(ws, account, savedCase))
+        for (var id : sessions.findConversationIdsOfCase(ws, account, savedCase))
             events.publishEvent(new Removed(ws, account, id));
         cases.findCase(ws, account, savedCase)
                 .ifPresent(row -> events.publishEvent(new CaseRemoved(ws, savedCase, row.itemId())));
@@ -107,7 +112,7 @@ public class CalibrationCleanup {
         // conversation.
         if (Boolean.TRUE.equals(read.execute(status -> {
             owners.ofJob(command.accountId());
-            return cases.existsSession(ws, command.accountId(), id);
+            return sessions.existsSession(ws, command.accountId(), id);
         }))) return;
         var reply = control(ws, id, "system", "erase");
         if (!"canceled".equals(reply.path("state").asString("")))

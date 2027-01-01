@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -59,6 +59,7 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
                 : ws -> adminService.updateBudget(
                         ws.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(INSTANCE_CAP, null));
         race(
+                OrganizationJobs.workspace(removed.getId())::run,
                 removed,
                 ws -> lifecycle.purgeWorkspace(ws.getWorkspaceSlug()),
                 ws -> assertThatThrownBy(() -> edit.accept(ws)).isInstanceOf(EntityNotFoundException.class));
@@ -98,7 +99,7 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
     @DisplayName("both edits take the workspace lock before writing their budgets")
     void shouldPreserveBothChoicesWhenAdminsEditAtOnce(String scenario) throws Exception {
         boolean instanceAdminHoldsTheRow = scenario.startsWith("the instance admin");
-        User owner = persistUser("cap-race-owner-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"));
+        ProviderUser owner = persistUser("cap-race-owner-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"));
         Workspace workspace = createWorkspace(
                 "cap-race-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"),
                 "Cap Race",
@@ -128,17 +129,24 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
      * after the fact.
      */
     private void race(Workspace workspace, Consumer<Workspace> holder, Consumer<Workspace> follower) throws Exception {
+        race(Runnable::run, workspace, holder, follower);
+    }
+
+    /** A purge selects its workspace before the transaction, so {@code asCaller} wraps the transaction of the holder. */
+    private void race(
+            Consumer<Runnable> asCaller, Workspace workspace, Consumer<Workspace> holder, Consumer<Workspace> follower)
+            throws Exception {
         CountDownLatch holderHasTheRow = new CountDownLatch(1);
         CountDownLatch followerDispatched = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> holding =
-                    pool.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(tx -> {
+            Future<?> holding = pool.submit(OrganizationJobs.capture(
+                    () -> asCaller.accept(() -> transactionTemplate.executeWithoutResult(tx -> {
                         holder.accept(workspace);
                         holderHasTheRow.countDown();
                         await(followerDispatched);
                         awaitFollowerBlockedOnThisRow();
-                    })));
+                    }))));
             Future<?> following = pool.submit(OrganizationJobs.capture(() -> {
                 await(holderHasTheRow);
                 followerDispatched.countDown();

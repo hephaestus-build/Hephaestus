@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Arrays;
 import java.util.List;
@@ -422,13 +423,19 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         connection.setCredentials(new BearerToken("test-token", null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        return connections.saveAndFlush(connection).getId();
+        long id = connections.saveAndFlush(connection).getId();
+        // Activation registers the server of the connection.
+        WorkFixtures.registerServer(workspace.getId(), id);
+        return id;
     }
 
     private long connect(Workspace workspace, GitHubAppConfig config) {
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        return connections.saveAndFlush(connection).getId();
+        long id = connections.saveAndFlush(connection).getId();
+        // Activation registers the server of the connection.
+        WorkFixtures.registerServer(workspace.getId(), id);
+        return id;
     }
 
     private ConnectedRepository seed(long connectionId) {

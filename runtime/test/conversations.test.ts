@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
+import { z } from "zod";
+
 import {
 	failures,
 	Conversations,
@@ -611,6 +613,8 @@ const answerStays = (looked: (conversations: Conversations, position: number) =>
 	const now = conversations.turn(turn.position);
 	assert.ok(now);
 	conversations.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
+	const answer = conversations.messages("main").find((one) => one.text === "The answer");
+	assert.ok(answer);
 	const body = {
 		kind: "uncopy",
 		from: "2026-01-01T00:00:00Z",
@@ -618,7 +622,13 @@ const answerStays = (looked: (conversations: Conversations, position: number) =>
 		items: ["pr1"],
 	} as const;
 	conversations.apply({ at, cause, body }, "gone");
-	return conversations.messages("main").some((one) => one.text === "The answer");
+	const stays = conversations.messages("main").some((one) => one.text === "The answer");
+	// A card on the practice page reads its message by this id, and has nothing to show without it.
+	const { entries } = z
+		.object({ entries: z.array(z.object({ text: z.string() })) })
+		.parse(conversations.inspect({ op: "timeline", section: "entries", ids: [answer.id] }));
+	assert.deepEqual(entries, stays ? [{ text: "The answer" }] : []);
+	return stays;
 };
 const showing = (items?: string[]) => (conversations: Conversations, position: number) => {
 	conversations.looks(position, "one");

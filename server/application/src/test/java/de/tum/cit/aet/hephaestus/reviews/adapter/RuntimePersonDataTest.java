@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -27,9 +28,10 @@ class RuntimePersonDataTest {
         when(jdbc.queryForObject("SELECT public.current_owner_account()", Long.class))
                 .thenReturn(11L);
         var owners = mock(OwnerScope.class);
+        var workspaces = mock(Workspaces.class);
         var transactions = mock(PlatformTransactionManager.class);
         var catalog = new ReviewPeoplePersonDataCatalog(
-                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build(), owners, transactions);
+                new NamedParameterJdbcTemplate(jdbc), JsonMapper.builder().build(), owners, workspaces, transactions);
         var store = (PersonDataCatalog.Store) catalog.contributors().stream()
                 .filter(s -> s.store().equals("review_target"))
                 .findFirst()
@@ -41,6 +43,6 @@ class RuntimePersonDataTest {
         assertThatThrownBy(() -> store.erase(selection, scope)).isInstanceOf(SecurityException.class);
         assertThat(store.select(new PersonScope(null, List.of(), List.of())).rows())
                 .isEmpty();
-        verifyNoInteractions(owners, transactions);
+        verifyNoInteractions(owners, workspaces, transactions);
     }
 }

@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
@@ -93,7 +93,7 @@ public class GitHubPullRequestCommitSyncService {
 
     private final PullRequestRepository pullRequests;
     private final CommitRepository commits;
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final ErasedCommitActors erasedActors;
     private final GitHubGraphQlClientProvider clients;
     private final SourceWrites sourceWrites;

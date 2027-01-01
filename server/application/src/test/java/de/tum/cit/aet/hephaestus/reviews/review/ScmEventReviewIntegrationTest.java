@@ -60,8 +60,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.C
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
@@ -291,7 +291,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     WorkspaceRepository workspaces;
 
     @Autowired
-    UserRepository users;
+    ProviderUserRepository users;
 
     /** Counts down when a delivery first loses a lock to another write and is retried. */
     private final CountDownLatch lockContention = new CountDownLatch(1);
@@ -483,7 +483,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldStartNoReviewOfWorkByAConfirmedBot(
             IdentityProviderType provider, boolean submittedReview, ReviewRequestReason reason) {
         var prepared = prepare(provider, submittedReview);
-        roleHolderBecomes(prepared, User.Type.BOT);
+        roleHolderBecomes(prepared, ProviderUser.Type.BOT);
         long workspace = prepared.item().workspaceId();
 
         publish(prepared);
@@ -523,7 +523,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldRecordAnUnavailableRoleWithoutCallingAnOrganizationABot(
             IdentityProviderType provider, boolean submittedReview) {
         var prepared = prepare(provider, submittedReview);
-        roleHolderBecomes(prepared, User.Type.ORGANIZATION);
+        roleHolderBecomes(prepared, ProviderUser.Type.ORGANIZATION);
         long workspace = prepared.item().workspaceId();
         var id = requestReview(request(prepared)
                 .origin(ReviewOrigin.REQUEST)
@@ -563,7 +563,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldStartNoReviewWhenABotWroteTheWorkAndNoOneHoldsTheOtherRole(IdentityProviderType provider) {
         var prepared = prepare(provider, false);
         practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
-        roleHolderBecomes(prepared, User.Type.BOT);
+        roleHolderBecomes(prepared, ProviderUser.Type.BOT);
 
         publish(prepared);
 
@@ -701,7 +701,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 memberAccount(workspace)));
     }
 
-    private void roleHolderBecomes(Prepared prepared, User.Type type) {
+    private void roleHolderBecomes(Prepared prepared, ProviderUser.Type type) {
         var identity =
                 pin(prepared.item(), prepared.version()).roles().getFirst().identity();
         var holder = users.findByNativeIdAndServerId(Long.parseLong(identity.subject()), identity.serverId())
@@ -1036,7 +1036,17 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private static HeadCheckRuns.Run checkRun(String name, String state, @Nullable Instant finishedAt) {
-        return new HeadCheckRuns.Run(name, "ci", state, finishedAt != null, null, null, finishedAt);
+        boolean ended = finishedAt != null;
+        return new HeadCheckRuns.Run(
+                name,
+                "ci",
+                state,
+                ended,
+                null,
+                null,
+                finishedAt,
+                new HeadCheckRuns.Occurrence(
+                        HeadCheckRuns.Kind.CHECK_RUN, name, null, ended ? "completed" : state, ended ? state : null));
     }
 
     private static HeadCheckRuns settled(String head, List<HeadCheckRuns.Run> runs, Instant readAt) {
@@ -5386,7 +5396,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 noteId,
                 at,
                 at,
-                new NotePosition(null, "File.java", null, 1, null, null),
+                new NotePosition(null, "File.java", null, 1, null, null, null),
                 new CommentRead(
                         pull.getHeadRefOid(),
                         visible,
@@ -5450,14 +5460,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
     }
 
-    private User commandAuthor(ToolChanges.Change pull) {
+    private ProviderUser commandAuthor(ToolChanges.Change pull) {
         return users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
     }
 
     private Runnable webhookCommand(
             Prepared prepared,
             ToolChanges.Change pull,
-            User author,
+            ProviderUser author,
             IdentityProviderType type,
             long noteId,
             Instant at) {
@@ -5536,7 +5546,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private void syncCommand(
             Prepared prepared,
             ToolChanges.Change pull,
-            User author,
+            ProviderUser author,
             IdentityProviderType type,
             long noteId,
             @Nullable Instant createdAt,
@@ -5558,7 +5568,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private void syncCommand(
             Prepared prepared,
             ToolChanges.Change pull,
-            User author,
+            ProviderUser author,
             IdentityProviderType type,
             long noteId,
             @Nullable Instant createdAt,
@@ -5585,7 +5595,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private void syncNote(
             Prepared prepared,
             ToolChanges.Change pull,
-            User author,
+            ProviderUser author,
             long noteId,
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
@@ -5768,11 +5778,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                 .forWebhook(workspace, project(repository), "update")));
     }
 
-    private void command(Prepared prepared, User commenter, long noteId) {
+    private void command(Prepared prepared, ProviderUser commenter, long noteId) {
         command(prepared, commenter, noteId, null);
     }
 
-    private void command(Prepared prepared, User commenter, long noteId, @Nullable String thread) {
+    private void command(Prepared prepared, ProviderUser commenter, long noteId, @Nullable String thread) {
         write(
                 prepared,
                 () -> publisher.publishEvent(new BotCommandReceivedEvent(
@@ -5785,7 +5795,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         thread)));
     }
 
-    private long account(User user) {
+    private long account(ProviderUser user) {
         return Objects.requireNonNull(transactions.execute(ignored -> identities
                 .findActiveByProviderSubject(serverId(user), Long.toString(user.getNativeId()), null)
                 .orElseThrow()
@@ -5793,9 +5803,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getId()));
     }
 
-    private long serverId(User user) {
+    private long serverId(ProviderUser user) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT server_id FROM \"user\" WHERE id = ?", Long.class, user.getId()));
+                jdbc.queryForObject("SELECT server_id FROM provider_user WHERE id = ?", Long.class, user.getId()));
     }
 
     private OccasionHistory event(Prepared prepared) {
@@ -6118,15 +6128,15 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private record MergedWork(
             Prepared prepared,
             IdentityProvider provider,
-            User author,
-            User merger,
-            User approver,
+            ProviderUser author,
+            ProviderUser merger,
+            ProviderUser approver,
             ToolChanges.ApprovalRef approval,
             Instant approvedAt,
             Instant mergedAt) {}
 
     /** An approval of the pull request {@code pullId} by {@code approver}, submitted on {@code commit}. */
-    private ToolChanges.ApprovalRef approve(long pullId, User approver, Instant submittedAt, String commit) {
+    private ToolChanges.ApprovalRef approve(long pullId, ProviderUser approver, Instant submittedAt, String commit) {
         return Objects.requireNonNull(transactions.execute(ignored ->
                 pulls.approve(pullId, users.findById(approver.getId()).orElseThrow(), submittedAt, commit)));
     }
@@ -7911,7 +7921,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             return pulls.repository(pull.repositoryId());
         }
 
-        private User authorOf(Prepared known) {
+        private ProviderUser authorOf(Prepared known) {
             var pull = pulls.findById(StoredWorkFixtures.mirrorId(known.item())).orElseThrow();
             return users.findById(Objects.requireNonNull(pull.getAuthor()).getId())
                     .orElseThrow();
@@ -7992,7 +8002,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             });
         }
 
-        private GitHubPullRequestDTO gitHubPage(User author, Found found) {
+        private GitHubPullRequestDTO gitHubPage(ProviderUser author, Found found) {
             return new JsonMapper()
                     .readValue(
                             """
@@ -8024,7 +8034,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             GitHubPullRequestDTO.class);
         }
 
-        private GitLabMergeRequestProcessor.SyncMergeRequestData gitLabPage(User author, Found found) {
+        private GitLabMergeRequestProcessor.SyncMergeRequestData gitLabPage(ProviderUser author, Found found) {
             boolean merged = found.mergedAt() != null;
             String user = "gid://gitlab/User/" + author.getNativeId();
             return new GitLabMergeRequestProcessor.SyncMergeRequestData(
@@ -8257,7 +8267,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             Workspace workspace,
             IdentityProvider provider,
             StoredRepository repository,
-            User author,
-            User reviewer,
+            ProviderUser author,
+            ProviderUser reviewer,
             long connectionId) {}
 }

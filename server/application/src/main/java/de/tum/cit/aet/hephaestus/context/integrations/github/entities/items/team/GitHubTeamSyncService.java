@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
@@ -349,7 +349,7 @@ public class GitHubTeamSyncService {
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
             long serverId = team.getServerId();
-            User user = userProcessor.ensureExists(userDTO, serverId);
+            ProviderUser user = userProcessor.ensureExists(userDTO, serverId);
 
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
             if (user != null && !erased.erased(serverId, Objects.requireNonNull(userDTO.getDatabaseId()))) {

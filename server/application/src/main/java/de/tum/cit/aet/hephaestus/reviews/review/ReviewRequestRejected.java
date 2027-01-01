@@ -38,7 +38,9 @@ public final class ReviewRequestRejected extends ErrorResponseException {
          * The workspace has a ready review model, and the AI choice of the person who asks keeps every one from the
          * work. A retry fails until that person changes the choice.
          */
-        MEMBER_AI_DECLINED;
+        MEMBER_AI_DECLINED,
+        /** The review needs the AI choice of the person who asks, and they have not chosen yet. */
+        MEMBER_AI_NOT_CHOSEN;
 
         public boolean transientReason() {
             return this == BUDGET_UNAVAILABLE
@@ -159,7 +161,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                 HttpStatus.CONFLICT;
             case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED, LOOKS_USED ->
                 HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case ITEM_INELIGIBLE, MEMBER_AI_DECLINED, MEMBER_AI_NOT_CHOSEN -> HttpStatus.UNPROCESSABLE_CONTENT;
             case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }

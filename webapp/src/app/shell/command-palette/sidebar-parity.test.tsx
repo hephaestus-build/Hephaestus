@@ -125,9 +125,8 @@ const ROLES: [string, Role, boolean, ("main" | "admin")[]][] = [
 
 const SIDEBAR_GROUPS: readonly Command["group"][] = ["Workspace", "Admin"];
 
-/** The setup pages open from Practices and from Mentoring, and the first page of the server is its Overview. */
+/** The setup pages open from Practices, and the first page of the server is its Overview. */
 const ENTRY_OF: Partial<Record<string, string>> = {
-	"Plan setup": "Mentoring",
 	"Practice setup": "Practices",
 	"Create practice": "Practices",
 	"Instance administration": "Overview",

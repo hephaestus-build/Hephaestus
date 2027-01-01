@@ -226,7 +226,7 @@ public class FeedbackGate {
         var stop = answer == null ? null : MaySpeak.answerRefusal(answer, feedback.getDestination());
         // The answer names only the strongest reason, so the facts also read what a stronger one hides.
         boolean inScope = policy.isPresent()
-                && policy.get().getLeftAt() == null
+                && !policy.get().getDeparted()
                 && stop != FeedbackStopReason.OUTSIDE_CURRENT_SCOPE
                 && WorkspaceReviewScope.admitsPerson(
                         policy.get().getPeopleScope(), policy.get().getSelected())

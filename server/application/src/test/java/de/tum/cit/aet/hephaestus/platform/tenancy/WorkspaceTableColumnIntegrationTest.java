@@ -30,6 +30,10 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
             "account_public_activity_hidden_by_default",
             "auth_rate_limit_bucket",
+            // The first administrator of an organization, whom it has before its first workspace. One row each.
+            "first_admin",
+            // The receipt of an erased organization, without a name. It outlives each workspace of the organization.
+            "organization_erasure",
             // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
             "git_repository",
             "shedlock",

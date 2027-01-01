@@ -26,35 +26,43 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
     @Override
     @Transactional(readOnly = true)
     public Set<Long> eligibleAccountIds(long workspaceId) {
-        return reviewable(workspaceId, List.of(), true, false);
+        return reviewable(workspaceId, List.of(), true, false, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Set<Long> eligibleAccountIds(long workspaceId, Collection<Long> accountIds) {
-        return accountIds.isEmpty() ? Set.of() : reviewable(workspaceId, accountIds, false, false);
+        return accountIds.isEmpty() ? Set.of() : reviewable(workspaceId, accountIds, false, false, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Set<Long> selectableAccountIds(long workspaceId) {
-        return reviewable(workspaceId, List.of(), true, true);
+        return reviewable(workspaceId, List.of(), true, true, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Set<Long> selectableAccountIds(long workspaceId, Collection<Long> accountIds) {
-        return accountIds.isEmpty() ? Set.of() : reviewable(workspaceId, accountIds, false, true);
+        return accountIds.isEmpty() ? Set.of() : reviewable(workspaceId, accountIds, false, true, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean unlinked(long workspaceId, long accountId) {
+        var member = List.of(accountId);
+        return !reviewable(workspaceId, member, false, true, false).isEmpty()
+                && reviewable(workspaceId, member, false, true, true).isEmpty();
     }
 
     private Set<Long> reviewable(
-            long workspaceId, Collection<Long> accountIds, boolean allAccounts, boolean anyAiChoice) {
+            long workspaceId, Collection<Long> accountIds, boolean allAccounts, boolean anyAiChoice, boolean linked) {
         var sources = connections.activeSources(workspaceId);
         var serverIds = sources.stream()
                 .flatMap(source -> providers.findId(source.kind().scmProviderType(), source.serverUrl()).stream())
                 .collect(Collectors.toSet());
         var found = memberships.findEligibleAccountIds(
-                workspaceId, accountIds, allAccounts, anyAiChoice, sources.isEmpty(), serverIds);
+                workspaceId, accountIds, allAccounts, anyAiChoice, !linked || sources.isEmpty(), serverIds);
         var suppressed = removals.removedAccounts(found);
         return found.stream().filter(id -> !suppressed.contains(id)).collect(Collectors.toUnmodifiableSet());
     }

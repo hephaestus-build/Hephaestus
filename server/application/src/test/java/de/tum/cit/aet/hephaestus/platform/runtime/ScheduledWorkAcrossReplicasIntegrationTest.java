@@ -159,15 +159,21 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
         try {
             jdbc.update("DELETE FROM shedlock WHERE name = ?", name);
             // Far past any retention, so the job deletes it whenever its body runs.
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                    "nonce-job-" + UUID.randomUUID().toString().substring(0, 8)));
-            nonces.issue(
-                    nonce,
-                    workspace.getId(),
-                    IntegrationKind.GITHUB,
-                    Instant.now().minus(Duration.ofDays(3650)),
-                    Objects.requireNonNull(
-                            accounts.save(new Account("Nonce admin")).getId()));
+            var workspace = fixtureSql
+                    .asCaller(workspaces)
+                    .save(WorkspaceTestFixtures.activeWorkspace(
+                            "nonce-job-" + UUID.randomUUID().toString().substring(0, 8)));
+            fixtureSql
+                    .asCaller(nonces)
+                    .issue(
+                            nonce,
+                            workspace.getId(),
+                            IntegrationKind.GITHUB,
+                            Instant.now().minus(Duration.ofDays(3650)),
+                            Objects.requireNonNull(fixtureSql
+                                    .asCaller(accounts)
+                                    .save(new Account("Nonce admin"))
+                                    .getId()));
             SimpleLock held = secondLocks
                     .lock(new LockConfiguration(Instant.now(), name, Duration.ofMinutes(1), Duration.ZERO))
                     .orElseThrow();

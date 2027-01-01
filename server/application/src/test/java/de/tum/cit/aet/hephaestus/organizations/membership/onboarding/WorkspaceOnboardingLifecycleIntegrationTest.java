@@ -84,8 +84,7 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
                 .isPresent();
         assertThat(settings.findByWorkspaceId(first.getId())).isPresent();
 
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> workspaceLifecycle.purgeWorkspace(first.getWorkspaceSlug()));
+        workspaceLifecycle.purgeWorkspace(first.getWorkspaceSlug());
         assertThat(settings.findByWorkspaceId(first.getId())).isEmpty();
         assertThat(members.findByWorkspace_IdAndId_AccountId(first.getId(), other))
                 .isEmpty();

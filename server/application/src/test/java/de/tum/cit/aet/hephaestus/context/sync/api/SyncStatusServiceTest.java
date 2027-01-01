@@ -176,7 +176,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     private static SyncResourceState resource(
             long id, @Nullable Instant lastSyncedAt, @Nullable String lastError, List<SyncResourceCount> counts) {
         return new SyncResourceState(
-                id,
+                Long.toString(id),
                 "owner/repo" + id,
                 "repo" + id,
                 SyncResourceState.Type.REPOSITORY,
@@ -324,7 +324,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_erroredResourcePresent_healthIsDegraded() {
         when(githubProvider.resources(any(), anyLong()))
                 .thenReturn(List.of(new SyncResourceState(
-                        1L,
+                        "1",
                         "owner/repo",
                         "repo",
                         SyncResourceState.Type.REPOSITORY,

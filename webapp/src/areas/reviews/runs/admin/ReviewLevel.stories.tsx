@@ -933,12 +933,15 @@ export const WithRequestedReview = meta.story({
 	},
 });
 
-/** An admin turned practice reviews off while this review ran, and the history says so. */
-export const StoppedWhenPracticeReviewsWereTurnedOff = meta.story({
+/**
+ * An admin turned reviews off while this review waited or ran. It ended without a fault, and the
+ * history says why.
+ */
+export const EndedWhenReviewsWereTurnedOff = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailCompleted,
-			status: "PARTIAL",
+			status: "CANCELLED",
 			stopReason: "PRACTICES_DISABLED",
 		}),
 	},
@@ -946,10 +949,9 @@ export const StoppedWhenPracticeReviewsWereTurnedOff = meta.story({
 		const panel = within(await settledDrawerPanel());
 		const history = within(panel.getByRole("list", { name: "History" }));
 		await expect(
-			history.getByText(
-				"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
-			),
+			history.getByText("Reviews were turned off before it finished, so it stopped."),
 		).toBeVisible();
+		await expect(panel.queryByText(REVIEW_STATUS_DEFS.FAILED.label)).toBeNull();
 	},
 });
 
@@ -1012,7 +1014,8 @@ export const UnsupportedEvidenceSettings = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const list = within(panel.getByRole("table", { name: PRACTICES }));
-		await expect(list.getByText("Withheld (1)")).toBeVisible();
+		// An admin has to act, so the group says so and is apart from a practice withheld on purpose.
+		await expect(list.getByText("Withheld, needs action (1)")).toBeVisible();
 		await expect(
 			list.getByText(
 				"Hephaestus cannot use this practice’s evidence settings for this work. Ask a workspace admin to check them.",

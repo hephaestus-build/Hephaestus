@@ -379,11 +379,17 @@ Such a choice has these Checks:
   An event, a batch and a request by another person record the review.
   Thus, the answer does not tell which choice it is.
 - A person who asks for a review of their own work gets a 422 if their choice withholds it.
-  The label is `review.refused.own-ai-choice`. For a document or a thread, it is the label of the capture code.
+  The label is `review.refused.own-ai-choice`, or `review.refused.no-ai-choice` if the person has not chosen yet.
+  For a document or a thread, it is the label of the capture code.
   The answer comes before the limits, the budget and the practices in use.
   Only two answers come first: what the workspace refuses, and that the person may not ask.
 - A person who chose No AI cannot ask for a review of a teammate's work.
   The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
+- A person without a standing link to an account in a tool of the workspace cannot ask for a review.
+  The reason is `REQUESTER_UNLINKED`. A member whom an admin hides gets `OUT_OF_REVIEW_SCOPE`.
+  Both reasons come before the AI choice, so they are the same for each choice.
+- `MEMBER_AI_DECLINED` means a choice that the person made. A missing choice has the reason `MEMBER_AI_NOT_CHOSEN`.
+  Only the person who asks reads these two reasons and `REQUESTER_UNLINKED`. The history of the work cannot store them.
 - A request can carry a question. The model reads the question, which is the words of the person who asks.
   Thus, the full choice of that person decides the model, as for a board.
   The review stops if that person leaves the workspace or changes to No AI.
@@ -399,7 +405,7 @@ Such a choice has these Checks:
 - A comment request that is refused gets a public reply on the work.
   The reply is "an AI review is not available for this pull request now", as for a missing model.
   Readers outside the workspace can see that reply.
-  The log line gives the real reason.
+  The log line gives the same public reason, because its reader can know who wrote the comment.
 - A retry can pass when the person changes their choice.
   For In-house, it can also pass when an admin assigns an In-house model.
 

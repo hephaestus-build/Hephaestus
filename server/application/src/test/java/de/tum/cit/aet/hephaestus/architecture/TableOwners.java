@@ -34,7 +34,7 @@ final class TableOwners {
             Map.entry("organization_erasure", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
-            Map.entry("restore_barrier", "operations.recovery"),
+            Map.entry("restore_barrier", "context.commands.action"),
             Map.entry("review_person", "reviews"),
             Map.entry("item_event_change", "context"),
             Map.entry("review_organization", "reviews"),

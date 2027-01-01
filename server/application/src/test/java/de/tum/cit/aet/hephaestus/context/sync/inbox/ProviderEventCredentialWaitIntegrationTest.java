@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -582,7 +583,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnEventOfGitHubUntilItsSuspensionEndsAndHandleTheEventsOfSlackAndOutline() {
         var github = connected(IntegrationKind.GITHUB);
         long event = stored(github, "during-suspension");
-        problems.report(github.getId(), github.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        report(github, ConnectionProblemType.PROVIDER_SUSPENDED, false);
 
         failures.handleFailure(claim(event), answer(403));
 
@@ -596,19 +597,23 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
             assertThat(store.complete(other, claim(other).leaseEpoch())).isTrue();
         }
 
-        problems.report(github.getId(), github.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        report(github, ConnectionProblemType.PROVIDER_SUSPENDED, true);
 
         assertThat(claim(event).failures()).isZero();
     }
 
     private void refuse(Connection connection) {
-        problems.report(
-                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        report(connection, ConnectionProblemType.CREDENTIAL_REFUSED, false);
     }
 
     private void accept(Connection connection) {
-        problems.report(
-                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        report(connection, ConnectionProblemType.CREDENTIAL_REFUSED, true);
+    }
+
+    /** As a check of the connection reports it, which runs in the workspace of the connection. */
+    private void report(Connection connection, ConnectionProblemType problem, boolean recovered) {
+        OrganizationJobs.workspace(connection.getWorkspaceId())
+                .run(() -> problems.report(connection.getId(), connection.getWorkspaceId(), problem, recovered));
     }
 
     private long stored(Connection connection, String delivery) {
@@ -674,7 +679,8 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
+        new ProviderEventBacklogSampler(
+                events, gauges, TestTool.tools(), StoredEventHandling.organizations(fixtureSql.first()));
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
                 .tag("provider", kind.path())

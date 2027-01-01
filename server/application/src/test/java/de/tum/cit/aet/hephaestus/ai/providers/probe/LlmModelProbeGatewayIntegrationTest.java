@@ -31,7 +31,9 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -64,6 +66,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** The model test of an admin against a provider that answers over HTTP, with the real catalog, budget and ledger. */
 class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private RestoreHold restore;
+
     @Autowired
     private SystemSecrets systemSecrets;
 
@@ -142,6 +147,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 callPools,
                 usageEvents,
                 EmergencyStops.off(),
+                restore,
                 // With the model egress guard, so each test also proves the gateway's mark.
                 WebClient.builder().filter(ModelEgressConfig.webClientGuard()),
                 objectMapper,
@@ -445,12 +451,13 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                     "UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=(SELECT call_pool_id FROM llm_model WHERE id=?)",
                     ref.modelId());
             var second = new AtomicReference<LlmModelProbeGateway.Answer>();
+            // The second test is a request of the same organization, sent from the thread of the provider.
+            var ask = OrganizationJobs.captureSupplier(
+                    () -> gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody()));
             upstream.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
-                    if (second.get() == null)
-                        second.set(
-                                gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody()));
+                    if (second.get() == null) second.set(ask.get());
                     return new MockResponse.Builder().code(200).body("{}").build();
                 }
             });

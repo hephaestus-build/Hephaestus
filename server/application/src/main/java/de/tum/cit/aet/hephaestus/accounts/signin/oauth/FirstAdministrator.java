@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAdministratorClaim;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("The first organization administrator can sign in before a workspace exists")
 @RequiredArgsConstructor
 class FirstAdministrator {
-    private final FirstAdministratorClaim rows;
+    private final FirstAdministratorClaims rows;
     private final AccountRepository accounts;
     private final AuthEventLogger audit;
 

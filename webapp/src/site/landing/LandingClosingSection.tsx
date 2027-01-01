@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { REPOSITORY_URL } from "@/domain/items/source-links";
+import { REPOSITORY_URL } from "@/lib/source-links";
 
 interface LandingClosingSectionProps {
 	onSignIn: () => void;

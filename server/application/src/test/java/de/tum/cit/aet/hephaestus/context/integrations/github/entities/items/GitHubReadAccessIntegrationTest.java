@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace.SelectedByTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -129,7 +130,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
 
     private IdentityProvider provider = new IdentityProvider();
     private Workspace workspace = new Workspace();
-    private User reader = new User();
+    private ProviderUser reader = new ProviderUser();
 
     private enum UnrecognizedRole {
         UNKNOWN
@@ -498,7 +499,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     }
 
     @Nested
-    class SeparateWorkspaces {
+    class SeparateWorkspaces implements SelectedByTest {
         /** Each workspace reads with its own credential, so another workspace's listing proves nothing here. */
         @Test
         void shouldNotUseTheListingOfAnotherWorkspace() {
@@ -523,7 +524,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     /** Shared activity shows a repository only when every member reads it. */
     @Test
     void shouldConfirmForSeveralAccountsOnlyWhereTheListingNamesThemAll() {
-        User second = user("second-reader");
+        ProviderUser second = user("second-reader");
         ensureMembership(workspace, second, Membership.WorkspaceRole.MEMBER);
         Repository both = repository(Repository.Visibility.PRIVATE);
         Repository one = repository(Repository.Visibility.PRIVATE);
@@ -726,7 +727,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     }
 
     /** A pull request of the reader that {@code merger} merged. Its checks are of a commit before the last one. */
-    private StoredWorkFixtures.Work merged(Repository repository, User merger) {
+    private StoredWorkFixtures.Work merged(Repository repository, ProviderUser merger) {
         var place = new StoredWorkFixtures.Place(
                 true,
                 id(repository),
@@ -802,7 +803,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         connectActivitySource(workspace, provider);
     }
 
-    private User user(String login) {
+    private ProviderUser user(String login) {
         return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
     }
 
@@ -842,13 +843,13 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     }
 
     /** One sync of {@code target} listed exactly {@code readers}. */
-    private void listed(Workspace target, Repository repository, User... readers) {
+    private void listed(Workspace target, Repository repository, ProviderUser... readers) {
         record(
                 monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                                 id(target), WorkspaceTestFixtures.sourceId(id(target)), repository.getNativeId())
                         .orElseThrow(),
                 new ReaderListing.Listed(
-                        Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));
+                        Arrays.stream(readers).map(ProviderUser::getNativeId).collect(Collectors.toSet())));
     }
 
     private void record(ConnectedRepository monitor, ReaderListing listing) {
@@ -869,7 +870,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         return Objects.requireNonNull(repository.getId());
     }
 
-    private static long id(User user) {
+    private static long id(ProviderUser user) {
         return Objects.requireNonNull(user.getId());
     }
 }

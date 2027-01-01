@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.UnstoredNotes;
@@ -379,7 +379,10 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldKeepTheOriginalPositionWithoutSubmittingAReviewOnEditsOrSync() {
         item(ScmItemEvents.MERGE_REQUEST, change);
         receive(reviewed());
-        assertThat(stored()).containsEntry("commit_sha", REVIEWED);
+        assertThat(stored())
+                .containsEntry("commit_sha", REVIEWED)
+                .containsEntry("start_new_line", 9)
+                .containsEntry("start_old_line", null);
 
         setHead("d".repeat(40));
         receive(edited(reviewed(), "Other words", reviewer));
@@ -484,9 +487,15 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         return payload;
     }
 
+    /** Lines 9 to 12 of the new file. */
     private ObjectNode position(String head) {
-        return mapper.createObjectNode()
-                .put("position_type", "text")
+        var position = mapper.createObjectNode();
+        position.putObject("line_range")
+                .putObject("start")
+                .put("type", "new")
+                .putNull("old_line")
+                .put("new_line", 9);
+        return position.put("position_type", "text")
                 .put("new_path", "src/auth.ts")
                 .put("old_path", "src/auth.ts")
                 .put("new_line", 12)
@@ -496,7 +505,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     /** The same note after {@code editor} changed it. */
-    private static ObjectNode edited(ObjectNode payload, String words, User editor) {
+    private static ObjectNode edited(ObjectNode payload, String words, ProviderUser editor) {
         attributes(payload)
                 .put("action", "update")
                 .put("note", words)
@@ -505,7 +514,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         return payload;
     }
 
-    private static void by(ObjectNode payload, User person) {
+    private static void by(ObjectNode payload, ProviderUser person) {
         payload.putObject("user")
                 .put("id", person.getNativeId())
                 .put("username", person.getLogin())
@@ -583,7 +592,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", head, change.getId());
     }
 
-    private void erase(User person) {
+    private void erase(ProviderUser person) {
         databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 
@@ -597,7 +606,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     private Map<String, @Nullable Object> stored() {
         return jdbc.queryForMap(
-                "SELECT id, author_id, body, issue_id, merge_request_id, new_path, commit_sha FROM gitlab.note"
+                "SELECT id, author_id, body, issue_id, merge_request_id, new_path, commit_sha, start_old_line, start_new_line FROM gitlab.note"
                         + " WHERE server_id = ? AND native_id = ?",
                 serverId,
                 noteId);

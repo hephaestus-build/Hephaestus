@@ -4,18 +4,25 @@ import static de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind.
 import static de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind.GITHUB;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceAppLookup;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -47,7 +54,7 @@ class WorkspaceAppsDatabaseTest {
         try (var source = new SingleConnectionDataSource(
                 databaseRole.jdbcUrl(), databaseRole.username(), databaseRole.password(), true)) {
             var jdbc = JdbcClient.create(source);
-            var apps = new WorkspaceAppLookup(jdbc, secrets);
+            var apps = new WorkspaceAppLookup(jdbc, new AppCredentials(jdbc, secrets));
             assertThat(apps.select(first, FIGMA)).isEmpty();
             new TransactionTemplate(new JdbcTransactionManager(source)).executeWithoutResult(tx -> {
                 jdbc.sql("SELECT set_config('hephaestus.organization_id', ?, true)")
@@ -121,8 +128,8 @@ class WorkspaceAppsDatabaseTest {
         var owner = JdbcClient.create(PostgreSQLTestContainer.ownerJdbc(database));
         var first = client(PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)));
         var second = client(NativeOrganization.otherApplication(database));
-        var one = new WorkspaceAppLookup(first, secrets);
-        var two = new WorkspaceAppLookup(second, secrets);
+        var one = new WorkspaceAppLookup(first, new AppCredentials(first, secrets));
+        var two = new WorkspaceAppLookup(second, new AppCredentials(second, secrets));
         long alpha = workspace(owner, 978000, "alpha");
         long beta = workspace(owner, 978100, "beta");
         long a = server(owner, 978000);
@@ -163,6 +170,8 @@ class WorkspaceAppsDatabaseTest {
         assertThat(one.select(alpha, FIGMA)).contains(offered);
         assertThat(two.select(beta, FIGMA)).contains(offered);
         var local = app(owner, 978000L, null, a);
+        assertThat(two.find(beta, FIGMA, local.appId())).isEmpty();
+        assertThat(two.find(alpha, FIGMA, local.appId())).isEmpty();
         assertThatThrownBy(() -> choose(first, a, local.appId())).isInstanceOf(DataAccessException.class);
         long wrong = owner.sql(
                         "INSERT INTO integration_server(organization_id,type,server_url) VALUES(978100,'SLACK','https://slack.com') RETURNING id")
@@ -190,6 +199,56 @@ class WorkspaceAppsDatabaseTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE workspace SET status='SUSPENDED' WHERE id=?", "DELETE FROM workspace WHERE id=?"})
+    void shouldSerializeAppSelectionWithSuspensionAndDeletion(String change) throws Exception {
+        var database = TestDatabaseCleanup.createMigratedDatabase("app_lock");
+        NativeOrganization.seed(database);
+        var owner = JdbcClient.create(PostgreSQLTestContainer.ownerJdbc(database));
+        var selectedFirst = workspace(owner, 978000, "selected-first");
+        var changedFirst = workspace(owner, 978000, "changed-first");
+        var registered = app(owner, 978000L, null, server(owner, 978000));
+        var role = PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database));
+        try (var reader = new SingleConnectionDataSource(role.jdbcUrl(), role.username(), role.password(), true);
+                var writer = new SingleConnectionDataSource(role.jdbcUrl(), role.username(), role.password(), true)) {
+            var read = JdbcClient.create(reader);
+            var write = JdbcClient.create(writer);
+            var lookup = new WorkspaceAppLookup(read, new AppCredentials(read, secrets));
+            var selection = new TransactionTemplate(new JdbcTransactionManager(reader));
+            var update = new TransactionTemplate(new JdbcTransactionManager(writer));
+            int readerId =
+                    read.sql("SELECT pg_backend_pid()").query(Integer.class).single();
+            int writerId =
+                    write.sql("SELECT pg_backend_pid()").query(Integer.class).single();
+            var changed = selection.execute(tx -> {
+                assertThat(lookup.select(selectedFirst, FIGMA)).contains(registered);
+                var pending = CompletableFuture.supplyAsync(
+                        () -> write.sql(change).param(selectedFirst).update());
+                waitForLock(read, writerId);
+                return pending;
+            });
+            assertThat(Objects.requireNonNull(changed).get(10, TimeUnit.SECONDS))
+                    .isOne();
+            assertThat(lookup.select(selectedFirst, FIGMA)).isEmpty();
+            var selected = update.execute(tx -> {
+                assertThat(write.sql(change).param(changedFirst).update()).isOne();
+                var pending = CompletableFuture.supplyAsync(
+                        () -> selection.execute(ignored -> lookup.find(changedFirst, FIGMA, registered.appId())));
+                waitForLock(write, readerId);
+                return pending;
+            });
+            assertThat(Objects.requireNonNull(selected).get(10, TimeUnit.SECONDS))
+                    .isEmpty();
+        }
+    }
+
+    private static void waitForLock(JdbcClient holder, int waiter) {
+        await().until(() -> holder.sql("SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))")
+                .param(waiter)
+                .query(Boolean.class)
+                .single());
     }
 
     private static long server(JdbcClient jdbc, long organization) {

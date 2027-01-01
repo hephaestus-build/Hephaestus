@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppRepository.Registered;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -37,6 +37,7 @@ public class IntegrationAppService implements AppRegistrations {
     private final EntityManager entities;
     private final IntegrationAppRepository store;
     private final AppConnections connections;
+    private final AppRegistrations.Locks locks;
     private final List<AppRegistration> providers;
     private final SystemSecrets secrets;
     private final AuthEventLogger audit;
@@ -155,10 +156,7 @@ public class IntegrationAppService implements AppRegistrations {
     }
 
     private List<Registered> beforeChange(Scope scope) {
-        store.lockOrganization();
-        // A purge deletes the apps of its workspace, so none may appear after it.
-        if (scope.workspace() != null && !store.holdActive(scope.workspace()))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!locks.holdForChange(scope.workspace())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return store.registered(scope.organization(), scope.workspace());
     }
 

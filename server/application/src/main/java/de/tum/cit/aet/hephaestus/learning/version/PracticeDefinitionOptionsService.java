@@ -84,15 +84,17 @@ public class PracticeDefinitionOptionsService {
                 .map(source -> new ReadSourceOptionDTO(
                         source.kind().value(),
                         source.displayName(),
-                        descriptors.stream()
-                                        .filter(d -> d.reviewParts().contains(source))
-                                        .allMatch(d -> workspaceId == null
-                                                || d.kind().isCapturedWork()
-                                                || Objects.requireNonNull(connected.get(d.kind()))
-                                                        .complete()
-                                                        .contains(source.kind()))
-                                ? List.of(ReadNeed.REQUIRED, ReadNeed.COMPLETE, ReadNeed.OPTIONAL)
-                                : List.of(ReadNeed.REQUIRED, ReadNeed.OPTIONAL),
+                        source.memberOnly()
+                                ? List.of(ReadNeed.OPTIONAL)
+                                : descriptors.stream()
+                                                .filter(d -> d.reviewParts().contains(source))
+                                                .allMatch(d -> workspaceId == null
+                                                        || d.kind().isCapturedWork()
+                                                        || Objects.requireNonNull(connected.get(d.kind()))
+                                                                .complete()
+                                                                .contains(source.kind()))
+                                        ? List.of(ReadNeed.REQUIRED, ReadNeed.COMPLETE, ReadNeed.OPTIONAL)
+                                        : List.of(ReadNeed.REQUIRED, ReadNeed.OPTIONAL),
                         source.citation()))
                 .toList();
         return new PracticeItemTypeOptionDTO(

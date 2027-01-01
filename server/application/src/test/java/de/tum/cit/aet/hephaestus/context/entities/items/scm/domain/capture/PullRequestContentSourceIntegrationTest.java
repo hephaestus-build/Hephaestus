@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
@@ -43,7 +43,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositoryRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private ProviderUserRepository userRepository;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
@@ -81,7 +81,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepQuotedMarkersAndNameTheThreadAndParentAfterTheSessionCloses() {
         PullRequest pr = persistPullRequest(21);
-        User reviewer = persistUser("reviewer-a");
+        ProviderUser reviewer = persistUser("reviewer-a");
         PullRequestReviewThread thread = persistThread(pr);
         PullRequestReviewComment ask = persistComment(pr, thread, reviewer, null, "guard this", at("10:00"));
         persistComment(pr, thread, reviewer, ask, "done in 3f2a1", at("11:00"));
@@ -120,14 +120,14 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         return pullRequestRepository.save(pr);
     }
 
-    private User persistUser(String login) {
-        User user = new User();
+    private ProviderUser persistUser(String login) {
+        ProviderUser user = new ProviderUser();
         user.setNativeId(nextNativeId());
         user.setServerId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setAvatarUrl("https://github.com/" + login + ".png");
         user.setHtmlUrl("https://github.com/" + login);
-        user.setType(User.Type.USER);
+        user.setType(ProviderUser.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         return userRepository.save(user);
@@ -148,7 +148,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     private PullRequestReviewComment persistComment(
             PullRequest pullRequest,
             PullRequestReviewThread thread,
-            User author,
+            ProviderUser author,
             @Nullable PullRequestReviewComment inReplyTo,
             String body,
             Instant createdAt) {

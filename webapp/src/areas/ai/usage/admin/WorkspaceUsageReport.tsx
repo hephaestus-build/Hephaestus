@@ -13,11 +13,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
-import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
-import { BudgetPaceAlert } from "./BudgetPaceAlert";
-import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
-import { CapMeter, capState } from "./CapMeter";
-import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import {
 	type Fx,
 	FxApprox,
@@ -25,7 +20,12 @@ import {
 	FxDisclosure,
 	spendConversion,
 	spendOfCapConversion,
-} from "./fx";
+} from "@/areas/ai/budgets/fx";
+import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
+import { BudgetPaceAlert } from "./BudgetPaceAlert";
+import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
+import { CapMeter, capState } from "./CapMeter";
+import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";

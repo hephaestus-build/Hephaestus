@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditExport;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +12,7 @@ public record ExportBundle(
         List<Identity> identities,
         List<String> featureFlags,
         Preferences preferences,
-        List<AuthEventRepository.Entry> authEvents,
+        List<AuditExport.Entry> authEvents,
         AccountDirectoryService.@Nullable Choice aiChoice,
         List<Passkey> passkeys) {
     public record Passkey(

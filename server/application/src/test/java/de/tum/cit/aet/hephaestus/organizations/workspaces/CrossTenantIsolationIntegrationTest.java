@@ -9,7 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
@@ -108,8 +108,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
-    private User overlapUser;
-    private User bobOnlyB;
+    private ProviderUser overlapUser;
+    private ProviderUser bobOnlyB;
 
     private Workspace workspaceA;
     private Workspace workspaceB;
@@ -124,19 +124,19 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     void provisionTwoTenants() {
         overlapUser = persistUser("mentor");
 
-        User ownerA = persistUser("owner-a");
+        ProviderUser ownerA = persistUser("owner-a");
         workspaceA = createWorkspace("tenant-a", "Tenant A", SHARED_LOGIN, AccountType.ORG, ownerA);
         ensureMembership(workspaceA, overlapUser, WorkspaceRole.ADMIN);
-        User aliceOnlyA = persistUser("alice-only-a");
+        ProviderUser aliceOnlyA = persistUser("alice-only-a");
         ensureMembership(workspaceA, aliceOnlyA, WorkspaceRole.MEMBER);
 
-        User ownerB = persistUser("owner-b");
+        ProviderUser ownerB = persistUser("owner-b");
         workspaceB = createWorkspace("tenant-b", "Tenant B", SHARED_LOGIN, AccountType.ORG, ownerB);
         ensureMembership(workspaceB, overlapUser, WorkspaceRole.ADMIN);
         bobOnlyB = persistUser("bob-only-b");
         ensureMembership(workspaceB, bobOnlyB, WorkspaceRole.MEMBER);
 
-        User ownerC = persistUser("owner-c");
+        ProviderUser ownerC = persistUser("owner-c");
         outsiderWorkspace = createWorkspace("tenant-c", "Tenant C", "org-c", AccountType.ORG, ownerC);
 
         tenantA = seed(workspaceA);
@@ -669,7 +669,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         /** Imports one repository, which {@code reader} and the overlapping person can open, with work of each author. */
-        private void importWork(Workspace workspace, User reader, User... authors) {
+        private void importWork(Workspace workspace, ProviderUser reader, ProviderUser... authors) {
             var rows = new ToolRows(jdbc);
             long id = Objects.requireNonNull(workspace.getId());
             long connection = WorkFixtures.active(id, new ItemKind(ItemKind.GITHUB_REPOSITORY));
@@ -685,7 +685,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     id,
                     connection,
                     repository.id(),
-                    Stream.of(reader, overlapUser).distinct().toArray(User[]::new));
+                    Stream.of(reader, overlapUser).distinct().toArray(ProviderUser[]::new));
             for (int number = 1; number <= authors.length; number++) {
                 StoredWorkFixtures.work(
                                 jdbc,
@@ -701,7 +701,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         /** An account from an import opens nothing until its person signs in. */
-        private long signedIn(User user) {
+        private long signedIn(ProviderUser user) {
             var account = accountRepository.findById(accountId(user)).orElseThrow();
             if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
             return Objects.requireNonNull(

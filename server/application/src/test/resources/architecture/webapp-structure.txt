@@ -1,48 +1,15 @@
 # debt: shrink-only
 # Remove a line when its area takes the file or removes the import.
-areas/accounts/account/settings/EmailPreferencesSection.tsx imports integrations/github/product-feedback.ts | Keep tool details behind the integration lookup or connection controls.
-areas/accounts/hooks/use-account-deletion.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-account-deletion.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-account-deletion.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
-areas/accounts/hooks/use-browser-assistant-setting.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-data-export.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-data-export.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-leave-workspace.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-login-navigation.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-operator-statement.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
 areas/accounts/hooks/use-passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-personal-ai-scope.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-sign-in-providers.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/lib/passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/lib/passkey-support.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/lib/passkeys.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/admin-llm-model-save.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/admin-llm-model-save.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-api-protocol-labels.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-api-protocol-labels.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-form-validation.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-form-validation.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-pricing.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-pricing.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-provider-type.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-provider-type.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-tool-choice-test.test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/llm-tool-choice-test.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/reasoning-effort.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/lib/report-connection-error.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/DataHandlingMark.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/DataHandlingMark.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/ModelKindMark.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/ModelKindMark.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/vocabulary/ModelReadinessStatus.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/vocabulary/ModelReadinessStatus.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/vocabulary/binding-readiness-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/model-purpose-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/model-purpose-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/ai/vocabulary/model-readiness-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/context/connections/admin/integrations/outline/AddCollectionDialog.tsx imports integrations/outline/items/document/CollectionIcon.tsx | Keep tool details behind the integration lookup or connection controls.
@@ -139,12 +106,6 @@ areas/operations/productfeedback/ReportStatusLine.tsx imports integrations/githu
 areas/operations/productfeedback/admin/AdminFeedbackList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
 areas/operations/productfeedback/admin/AdminProductFeedbackDestinationsCard.tsx imports integrations/github/scope.ts | Keep tool details behind the integration lookup or connection controls.
 areas/operations/productfeedback/admin/AdminProductFeedbackNeedsActionList.tsx imports integrations/github/components/Reference.tsx | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/membership/people/PersonDrawer.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.
-areas/organizations/membership/people/people-fixtures.ts imports integrations/github/people.ts | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/membership/people/people-fixtures.ts imports integrations/gitlab/people.ts | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/workspaces/create-workspace/GitHubInstallationSetupPage.tsx imports integrations/github/components/Mark.tsx | Keep tool details behind the integration lookup or connection controls.
-areas/organizations/workspaces/hooks/use-closed-workspace-erasure.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
-areas/organizations/workspaces/hooks/use-workspace-danger-zone.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
 areas/reviews/hooks/review-refetch-interval.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-check-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/hooks/use-feedback-controller.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -217,24 +178,9 @@ areas/reviews/vocabulary/standing-counts.ts has no area part | Move this file in
 areas/reviews/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-components/icons/ai-connection-platform-logos.ts imports api/types.gen.ts | Give the shared component its own props.
-components/icons/ai-model-brand-logos.ts imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/access/SignInProviderButton.tsx imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/access/account-status.ts imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/content/ContributorGrid.tsx imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/content/ContributorGrid.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
-components/patterns/details/LineTabsRail.tsx imports domain/navigation/navigation-labels.ts | Separate the product rule from the shared helper.
 components/patterns/metrics/BucketBars.tsx imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/metrics/time-buckets.ts imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/status/NoWorkspace.tsx imports domain/integrations/tool-navigation.ts | Separate the product rule from the shared helper.
-components/ui/avatar.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
-domain/integrations/tool-navigation.ts imports integrations/github/navigation.ts | Keep tool details behind the integration lookup or connection controls.
-domain/integrations/tool-navigation.ts imports integrations/github/tool.ts | Keep tool details behind the integration lookup or connection controls.
 domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.
 lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the product rule from the shared helper.
 lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.
-lib/running-build.ts imports domain/items/source-links.ts | Separate the product rule from the shared helper.
 routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx imports integrations/figma/components/FileSelection.tsx | Keep tool details behind the integration lookup or connection controls.
-runtime/errors/RouteError.tsx imports components/patterns/status/PageError.tsx | Move the view into the layer that renders it.
-runtime/route-code.ts imports domain/navigation/navigation-entry.ts | Separate the product rule from the shared helper.
-runtime/route-code.ts imports domain/navigation/page-view.ts | Separate the product rule from the shared helper.

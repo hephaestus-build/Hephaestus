@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -81,7 +81,7 @@ public class RequestedTeam {
             updatable = false,
             foreignKey = @ForeignKey(name = "fk_requested_team_requested_by"))
     @ToString.Exclude
-    private @Nullable User requestedBy;
+    private @Nullable ProviderUser requestedBy;
 
     /** Both must already be stored: the pair is the row's key. */
     public RequestedTeam(PullRequest pullRequest, Team team) {

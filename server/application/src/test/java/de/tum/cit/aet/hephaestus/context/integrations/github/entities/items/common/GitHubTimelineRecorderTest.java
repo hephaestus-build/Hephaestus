@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
@@ -111,7 +111,7 @@ class GitHubTimelineRecorderTest extends BaseUnitTest {
 
     private GitHubUserDTO person(long id, String login) {
         var dto = new GitHubUserDTO(id, id, login, null, null, null, null);
-        var user = new User();
+        var user = new ProviderUser();
         user.setId(id);
         when(users.findOrCreate(eq(dto), any())).thenReturn(user);
         return dto;

@@ -117,7 +117,8 @@ class ItemEvidenceTest {
                 return Optional.of(blocked == account ? Set.of() : Set.of("3"));
             }
         };
-        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
+        return new Read(
+                new PartReads<>(provider.integration(), grants, purpose, mock()), UUID.randomUUID(), Owner.TRACE);
     }
 
     private void retain(UUID id) {
@@ -505,7 +506,7 @@ class ItemEvidenceTest {
         var byline = new ItemContent.Byline(new PersonIdentity(1, "other", null), "Robin", Instant.EPOCH, "v1");
         var part = new ItemContent.Part("first", ItemContent.Kind.TEXT, "No mention", List.of(), byline);
         var body = new ItemEvidence.Body(
-                new ItemContent("3", "v1", List.of(part)), Optional.empty(), List.of(), Optional.empty());
+                new ItemContent("3", "v1", List.of(part)), Optional.empty(), List.of(), Map.of(), Optional.empty());
         assertThat(EvidenceText.replace(body, matcher)).isEqualTo(body);
         var address = "docs/@chosen/README";
         var changed = new ArrayList<ArtifactRecords.Copy>();
@@ -616,7 +617,7 @@ class ItemEvidenceTest {
                 return unavailable.contains(connection) ? Optional.of(Set.of()) : Optional.empty();
             }
         };
-        return new Read(new PartReads<>(notes.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
+        return new Read(new PartReads<>(notes.integration(), grants, purpose, mock()), UUID.randomUUID(), Owner.TRACE);
     }
 
     @Test

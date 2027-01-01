@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.releases;
 
-import static de.tum.cit.aet.hephaestus.operations.releases.ReleaseFixtures.activation;
 import static de.tum.cit.aet.hephaestus.operations.releases.ReleaseFixtures.running;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -13,12 +12,10 @@ import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.Failed;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.Found;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.NotModified;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.LatestReleaseDTO;
-import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.ReleaseStartDTO;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -55,13 +52,12 @@ class ReleaseCheckServiceTest {
     }
 
     private final ReleaseCheckClient client = mock(ReleaseCheckClient.class);
-    private final ReleaseHistory history = mock(ReleaseHistory.class);
     private final SteppingClock clock = new SteppingClock();
 
     private ReleaseCheckService service(String version, boolean enabled) {
         var properties = new ReleaseProperties(
-                ReleaseFixtures.COMMIT, ReleaseFixtures.IMAGE, enabled, ReleaseFixtures.ENVIRONMENT, "");
-        return new ReleaseCheckService(running(version), history, client, clock, properties);
+                ReleaseFixtures.COMMIT, ReleaseFixtures.IMAGE, enabled, ReleaseFixtures.ENVIRONMENT);
+        return new ReleaseCheckService(running(version), client, clock, properties);
     }
 
     private static Found found(String version) {
@@ -77,25 +73,14 @@ class ReleaseCheckServiceTest {
     private static final Failed OUTAGE = new Failed(ReleaseCheckFailure.UNAVAILABLE, null);
 
     @Test
-    void shouldReportTheRolloutsAndWhenTheRunningRolloutBecameActive() {
-        // A rollback to 1.2.3 is revision 3 of the Deployment, after 1.3.0 in revision 2.
-        var recent = List.of(
-                activation("1.2.3", 3, NOW),
-                activation("1.3.0", 2, NOW.minus(DAY)),
-                activation("1.2.3", 1, NOW.minus(DAY.multipliedBy(2))));
-        when(history.recent()).thenReturn(recent);
-        when(history.runningSince(recent)).thenReturn(NOW);
-        var status = service("1.2.3", true).status();
-        assertThat(status.runningSince()).isEqualTo(NOW);
-        assertThat(status.history()).extracting(ReleaseStartDTO::revision).containsExactly(3L, 2L, 1L);
-        assertThat(status.history()).extracting(ReleaseStartDTO::version).containsExactly("1.2.3", "1.3.0", "1.2.3");
-    }
-
-    @Test
-    void shouldNotReadTheHistoryWhenThePollHasNothingToCheck() {
-        // The poll runs every minute, and a development build never checks.
-        service("0.0.0-development", true).poll();
-        verifyNoInteractions(history);
+    void eachServerReportsItsOwnIdentityDuringARolloutEvenWhenChecksAreOff() {
+        var oldServer = service("1.2.3", false);
+        var replacement = service("1.3.0", false);
+        assertThat(replacement.status().running().version()).isEqualTo("1.3.0");
+        assertThat(oldServer.status().running().version()).isEqualTo("1.2.3");
+        assertThat(oldServer.status().running().image()).isEqualTo(ReleaseFixtures.IMAGE);
+        assertThat(replacement.status().running().commit()).isEqualTo(ReleaseFixtures.COMMIT);
+        verifyNoInteractions(client);
     }
 
     @Test

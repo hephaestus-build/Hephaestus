@@ -35,8 +35,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.Linke
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
@@ -154,7 +154,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private MergeRequestRepository pulls;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private ScmItemAccess items;
@@ -820,7 +820,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .forEachCommitSignature(any(), anyString(), anyString(), any());
     }
 
-    private User author(ItemRef pullRef) {
+    private ProviderUser author(ItemRef pullRef) {
         return users.findById(Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT m.author_id FROM gitlab.merge_request m WHERE m.id=?",
                         Long.class,

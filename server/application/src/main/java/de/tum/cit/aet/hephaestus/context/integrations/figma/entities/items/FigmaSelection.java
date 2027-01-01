@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -34,4 +35,10 @@ class FigmaSelection {
 
     @Column(name = "workspace_visible", nullable = false)
     private boolean workspaceVisible;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String name;
+
+    @Column(name = "synced_at", nullable = false)
+    private Instant syncedAt;
 }

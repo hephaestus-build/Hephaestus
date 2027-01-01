@@ -24,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({
     "git_repository_history",
-    "user",
+    "provider_user",
     "git_commit",
     "commit_contributor",
     "commit_identity_change",
@@ -53,10 +53,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
-                        "user",
-                        "user",
+                        "provider_user",
+                        "provider_user",
                         "t.id = ANY(:users)",
-                        "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,server_id",
+                        "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,provider_user_key,provider_team_id,server_id",
                         "id",
                         "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         false,

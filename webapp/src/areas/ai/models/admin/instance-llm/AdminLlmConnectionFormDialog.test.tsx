@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { LlmConnection } from "@/api/types.gen";
-import { validateLlmConnectionForm } from "@/areas/ai/lib/llm-form-validation";
+import { validateLlmConnectionForm } from "@/areas/ai/models/forms/llm-form-validation";
 import { hasText } from "@/lib/text";
 
 import {

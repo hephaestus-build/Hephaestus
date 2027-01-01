@@ -139,7 +139,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
     /** The reviews of the item with an open record whose session read that the review ended. The caller binds the workspace. */
     @Query(value = """
         SELECT f.review_id FROM review_feedback f
-        JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
+        JOIN public.review_subject v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
         JOIN item_news n ON n.item_id = v.item_id AND n.workspace_id = v.workspace_id
           AND n.news_id = 'ended:' || f.review_id
         JOIN session_item_read r ON r.item_id = v.item_id AND r.session = :session AND r.n >= n.n

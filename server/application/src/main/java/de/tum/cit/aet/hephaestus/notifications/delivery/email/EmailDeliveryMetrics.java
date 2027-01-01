@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
+import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailDeliveryResult.Outcome;
-import de.tum.cit.aet.hephaestus.notifications.metrics.NotificationMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;

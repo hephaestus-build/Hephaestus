@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
@@ -34,7 +34,7 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
     private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
 
     private Workspace setupWorkspace(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Workspace " + slug, slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -200,7 +200,7 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
         Workspace workspace = setupWorkspace("byo-member-ws");
         // Login must match @WithMentorUser's default "mentor" principal so the workspace membership
         // resolver finds this exact row.
-        User mentor = persistUser("mentor");
+        ProviderUser mentor = persistUser("mentor");
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -219,7 +219,7 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
         Workspace workspaceA = setupWorkspace("byo-tenancy-a");
         WorkspaceLlmConnectionDTO connectionInA = createConnection(workspaceA, "conn-in-a");
 
-        User ownerB = persistUser("byo-tenancy-owner-b");
+        ProviderUser ownerB = persistUser("byo-tenancy-owner-b");
         Workspace workspaceB =
                 createWorkspace("byo-tenancy-b", "Tenancy B", "byo-tenancy-org-b", AccountType.ORG, ownerB);
         ensureAdminMembership(workspaceB);
@@ -241,7 +241,7 @@ class WorkspaceLlmConnectionControllerIntegrationTest extends AbstractWorkspaceI
         // A genuine (non-superadmin) workspace ADMIN — app_admin JWT authority is a separate,
         // instance-wide elevation (see WithAdminUser's javadoc); this proves the ordinary
         // membership-scoped path independent of that bypass.
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace workspace =
                 createWorkspace("byo-realadmin-ws", "Real Admin", "byo-realadmin-org", AccountType.ORG, admin);
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);

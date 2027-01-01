@@ -11,13 +11,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -85,7 +90,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -151,8 +156,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         (long) export.path("stores").path(store).size())
                 .as("Frozen preview/export parity for %s", store)
                 .isEqualTo(count));
-        assertThat(export.path("stores").path("user").size()).isEqualTo(1);
-        assertThat(export.path("stores").path("user").get(0).path("id").asLong())
+        assertThat(export.path("stores").path("provider_user").size()).isEqualTo(1);
+        assertThat(export.path("stores").path("provider_user").get(0).path("id").asLong())
                 .isEqualTo(user.getId());
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
@@ -645,6 +650,21 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindTheRowsOfAnOutlinePersonInTheSuppliedTeamOrInEachTeam() {
+        var outline = provider(IdentityProviderType.OUTLINE);
+        String subject = UUID.randomUUID().toString();
+        long first = person(outline, subject, "first-team");
+        long second = person(outline, subject, "second-team");
+
+        assertThat(resolver.resolve(null, List.of(identity(outline, subject, "first-team")))
+                        .userIds())
+                .containsExactly(first);
+        assertThat(resolver.resolve(null, List.of(identity(outline, subject, null)))
+                        .userIds())
+                .containsExactly(first, second);
+    }
+
+    @Test
     void shouldRejectMissingOrNoncanonicalKeysInsteadOfMatchingLogins() {
         var gitlab = provider(IdentityProviderType.GITLAB);
         user(gitlab, 42);
@@ -673,8 +693,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         return providers.saveAndFlush(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.com"));
     }
 
-    private User user(IdentityProvider provider, long nativeId) {
+    private ProviderUser user(IdentityProvider provider, long nativeId) {
         return users.saveAndFlush(TestUserFactory.createUser(nativeId, "privacy-" + UUID.randomUUID(), provider));
+    }
+
+    private long person(IdentityProvider provider, String subject, String teamId) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> users.idOf(identity(provider, subject, teamId), "Ada")));
     }
 
     private static PersonIdentity identity(IdentityProvider provider, String subject, @Nullable String teamId) {

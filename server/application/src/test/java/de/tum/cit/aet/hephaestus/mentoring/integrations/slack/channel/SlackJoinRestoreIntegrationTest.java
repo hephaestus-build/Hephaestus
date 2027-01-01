@@ -24,8 +24,10 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Map;
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -137,6 +140,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update("DELETE FROM restore_barrier");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAJoinThatSlackShowsDoneAndLiftTheBarrierWhenTheAppIsAMember() {
         lookup(new SlackMessageService.ConversationLookup.Found(
@@ -150,10 +154,12 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("restore_outcome", "FOUND")
                 .containsEntry("readback_ref", CHANNEL)
                 .containsEntry("attempts", 0);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRunAJoinThatSlackShowsAbsentAfterTheBarrierLiftsWhenTheAppIsNoMember() {
         lookup(new SlackMessageService.ConversationLookup.Found(
@@ -166,12 +172,13 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "ADMITTED")
                 .containsEntry("restore_outcome", "ABSENT")
                 .containsEntry("attempts", 0);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
 
         ActionTestSupport.due(jdbc, SlackChannelJoinActions.lane(workspace, CHANNEL));
         ActionTestSupport.runLane(
-                ActionTestSupport.withAdapter(context, adapter()),
+                fixtureSql.asCaller(ActionTestSupport.withAdapter(context, adapter())),
                 jdbc,
                 SlackChannelJoinActions.lane(workspace, CHANNEL));
 
@@ -179,6 +186,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row()).containsEntry("state", "DONE");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"token_revoked, " + SlackJoinAdapter.NO_CONNECTION, "missing_scope, " + SlackJoinAdapter.NO_PERMISSION})
     void shouldEndAJoinUnprovenAndLiftTheBarrierWhenOnlyAReconnectCanLetSlackBeRead(String error, String reason) {
@@ -191,10 +199,12 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("restore_outcome", "UNPROVEN")
                 .containsEntry("restore_reason", reason);
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         verify(slack, never()).joinPublicChannel(workspace, CHANNEL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheJoinPendingAndTheBarrierUpWhileSlackCannotBeRead() {
         lookup(new SlackMessageService.ConversationLookup.Unavailable("ratelimited"));
@@ -224,7 +234,10 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private RestoreChecks restoreChecks() {
-        return ActionTestSupport.restoreChecksWith(context, adapter());
+        var scheduled = new AspectJProxyFactory(ActionTestSupport.restoreChecksWith(context, adapter()));
+        scheduled.setProxyTargetClass(true);
+        scheduled.addAspect(context.getBean(OrganizationJobAspect.class));
+        return scheduled.getProxy();
     }
 
     private SlackJoinAdapter adapter() {

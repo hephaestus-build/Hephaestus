@@ -20,7 +20,7 @@ public class GitHubSubjects {
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,i.workspace_id,
                    w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
                    w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
-                   a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
+                   a.native_number AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
                 AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITHUB'
@@ -44,8 +44,8 @@ public class GitHubSubjects {
                 FROM github.issue
             ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.repository_id=r.id AND w.native_id=i.native_number
                 AND NOT w.hidden
-            LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
-            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
+            LEFT JOIN public.provider_user a ON a.id=w.author_id AND a.server_id=w.server_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,a.provider_user_key,''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
               AND i.server_id=r.server_id AND btrim(w.node_id)<>'' AND w.updated_at IS NOT NULL
             """;

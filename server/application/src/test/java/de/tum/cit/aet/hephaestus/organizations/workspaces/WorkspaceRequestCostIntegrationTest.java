@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceListItemDTO;
@@ -71,7 +71,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void shouldKeepWorkspaceListRequestCostBoundedAsMembershipsGrow() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         var ids = new ArrayList<Long>();
         for (int index = 0; index < 2; index++) {
             var workspace = listWorkspace(owner, index);
@@ -118,7 +118,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .toList();
     }
 
-    private Workspace listWorkspace(User owner, int index) {
+    private Workspace listWorkspace(ProviderUser owner, int index) {
         String slug = "list-cost-%02d".formatted(index);
         var workspace = createWorkspace(slug, "List cost %02d".formatted(index), slug, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
@@ -133,7 +133,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     @WithAdminUser
     void shouldResolveTheWorkspaceInSevenStatementsWhenTheHandlerReadsNothing() {
-        User owner = persistUser("admin");
+        ProviderUser owner = persistUser("admin");
         Workspace workspace = createWorkspace("request-cost", "Request Cost", "request-cost", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
 

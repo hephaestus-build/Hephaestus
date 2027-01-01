@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -48,7 +48,7 @@ public final class ToolRows {
                 """, nativeId(), parent, name, name, privacy, organization);
     }
 
-    public void gitHubMember(long team, User user) {
+    public void gitHubMember(long team, ProviderUser user) {
         jdbc.update(
                 "INSERT INTO github.team_member (team_id, user_id, role) VALUES (?, ?, 'MEMBER')", team, user.getId());
     }
@@ -80,7 +80,7 @@ public final class ToolRows {
                 """, nativeId(), provider, last(path), path, "https://github.com/" + path);
     }
 
-    public long gitHubPullRequest(long repository, int number, String title, User author, String at) {
+    public long gitHubPullRequest(long repository, int number, String title, ProviderUser author, String at) {
         return insert("""
                 INSERT INTO github.pull_request (server_id, repository_id, number, native_id, title, html_url, state,
                     draft, merged, author_id, created_at, updated_at)
@@ -130,7 +130,8 @@ public final class ToolRows {
      * @param origin {@code DIRECT}, {@code INHERITED}, {@code INVITED} or {@code UNKNOWN}
      * @param from the stored group that gives the membership; null if GitLab did not say it
      */
-    public void gitLabMember(long workspace, long group, User user, String level, String origin, @Nullable Long from) {
+    public void gitLabMember(
+            long workspace, long group, ProviderUser user, String level, String origin, @Nullable Long from) {
         OrganizationJobs.workspace(workspace).run(() -> jdbc.update("""
                 INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level, from_group_native_id)
                 VALUES (?, ?, ?, ?, (SELECT native_id FROM gitlab."group" WHERE id = ?))
@@ -156,7 +157,7 @@ public final class ToolRows {
                 """, nativeId(), provider, group, last(path), path, "https://gitlab.com/" + path);
     }
 
-    public long gitLabMergeRequest(long project, int iid, String title, User author, String at) {
+    public long gitLabMergeRequest(long project, int iid, String title, ProviderUser author, String at) {
         return insert("""
                 INSERT INTO gitlab.merge_request (server_id, project_id, iid, native_id, title, web_url, state, draft,
                     author_id, created_at, updated_at)
@@ -166,7 +167,7 @@ public final class ToolRows {
                 """, iid, nativeId(), title, iid, author.getId(), at, at, project);
     }
 
-    public long gitLabIssue(long project, int iid, User author, boolean confidential) {
+    public long gitLabIssue(long project, int iid, ProviderUser author, boolean confidential) {
         return insert("""
                 INSERT INTO gitlab.issue (server_id, project_id, iid, native_id, title, state, confidential, author_id,
                     created_at, updated_at)
@@ -176,7 +177,7 @@ public final class ToolRows {
     }
 
     /** The workspace takes the repository or project through {@code connection}, and the tool named its readers. */
-    public void connect(Tool tool, long workspace, long connection, long repository, User... readers) {
+    public void connect(Tool tool, long workspace, long connection, long repository, ProviderUser... readers) {
         long connected =
                 insert("""
                 INSERT INTO %1$s (workspace_id, connection_id, server_id, native_id, %2$s, visibility_class,
@@ -201,7 +202,7 @@ public final class ToolRows {
     }
 
     /** The tool no longer names {@code reader} to {@code connection}. */
-    public void lose(Tool tool, long workspace, long connection, long repository, User reader) {
+    public void lose(Tool tool, long workspace, long connection, long repository, ProviderUser reader) {
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,
                 workspace,

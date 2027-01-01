@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import java.util.Objects;
@@ -26,7 +26,7 @@ record StoredPayloads(StoredWorkReader stored) {
                 issue.type(),
                 work.milestone(),
                 work.labels(),
-                work.assignees().stream().map(User::getId).toList(),
+                work.assignees().stream().map(ProviderUser::getId).toList(),
                 work.createdAt(),
                 work.updatedAt(),
                 work.closedAt());

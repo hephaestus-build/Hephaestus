@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.BaseGitHubProcessor;
@@ -51,7 +51,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
     public GitHubPullRequestReviewProcessor(
             PullRequestReviewRepository reviewRepository,
             PullRequestRepository prRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
             GitHubPullRequestParents pullRequestParents) {
@@ -203,7 +203,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         // same write and keeps no words (#6208). A marked row takes none: the trigger discards it, so the event must
         // not name it.
         if (review.getAuthor() == null && !review.isAuthoredTextErased() && dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
+            ProviderUser author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
             if (author != null) review.setAuthor(author);
         }
         review.setBody(dto.body());
@@ -267,7 +267,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         review.setUpdatedAt(dto.updatedAt());
 
         if (dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
+            ProviderUser author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
             if (author != null) {
                 review.setAuthor(author);
             }

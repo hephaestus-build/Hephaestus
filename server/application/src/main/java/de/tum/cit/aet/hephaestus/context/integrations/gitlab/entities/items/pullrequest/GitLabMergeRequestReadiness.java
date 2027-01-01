@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabSyncConstants;
@@ -216,7 +216,7 @@ public class GitLabMergeRequestReadiness {
         Map<Long, Approval> standing = new HashMap<>();
         for (Approval approval : approvals.findByMergeRequest_Id(mergeRequest.getId())) {
             if (approval.getWithdrawnAt() != null) continue;
-            User user = approval.getUser();
+            ProviderUser user = approval.getUser();
             long userId = user.getNativeId();
             if (erased(serverId, userId)) continue;
             if (!Objects.equals(serverId, user.getServerId()) || standing.put(userId, approval) != null) return false;
@@ -289,7 +289,7 @@ public class GitLabMergeRequestReadiness {
         boolean changed = false;
         if (mergeRequest.getMergeUser() == null && merger != null) {
             // An erased merger is linked to nothing again (#6188); the merge request keeps no merger.
-            User user = gitLabUserService.isErased(merger, serverId)
+            ProviderUser user = gitLabUserService.isErased(merger, serverId)
                     ? null
                     : gitLabUserService.findOrCreateUser(merger, serverId);
             if (user != null) {
@@ -432,7 +432,7 @@ public class GitLabMergeRequestReadiness {
                 continue;
             }
             if (erased(serverId, approverId)) continue;
-            User user = gitLabUserService.findOrCreateUser(approver, serverId);
+            ProviderUser user = gitLabUserService.findOrCreateUser(approver, serverId);
             if (user == null || !listed.add(approverId)) continue;
 
             Approval approval = stored.get(approverId);
@@ -455,7 +455,7 @@ public class GitLabMergeRequestReadiness {
         }
 
         for (Approval approval : stored.values()) {
-            User user = approval.getUser();
+            ProviderUser user = approval.getUser();
             long userId = user.getNativeId();
             if (approval.getWithdrawnAt() != null || listed.contains(userId) || erased(serverId, userId)) continue;
             approval.setWithdrawnAt(now);
@@ -475,14 +475,14 @@ public class GitLabMergeRequestReadiness {
             @Nullable List<SyncReviewerData> syncReviewers, MergeRequest mergeRequest, ProcessingContext context) {
         if (syncReviewers == null) return false;
         long serverId = mergeRequest.getServerId();
-        Map<User, @Nullable String> listed = new LinkedHashMap<>();
+        Map<ProviderUser, @Nullable String> listed = new LinkedHashMap<>();
         var states = new ArrayList<@Nullable String>();
         for (SyncReviewerData reviewer : syncReviewers) {
             states.add(reviewer.reviewState());
             GitLabUserLookup lookup = reviewer.user();
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.isErased(lookup, serverId)) continue;
-            User user = gitLabUserService.findOrCreateUser(lookup, serverId);
+            ProviderUser user = gitLabUserService.findOrCreateUser(lookup, serverId);
             if (user != null) listed.put(user, reviewer.reviewState());
         }
         return replaceReviewers(mergeRequest, listed, states, context.observedAt());
@@ -495,7 +495,7 @@ public class GitLabMergeRequestReadiness {
      */
     boolean replaceReviewers(
             MergeRequest mergeRequest,
-            Map<User, @Nullable String> listed,
+            Map<ProviderUser, @Nullable String> listed,
             List<@Nullable String> states,
             Instant observedAt) {
         if (!mergeRequest.takesReviewSnapshotAt(observedAt)) return false;
@@ -509,7 +509,7 @@ public class GitLabMergeRequestReadiness {
         boolean changed = mergeRequest.isChangesRequested() != requested;
         mergeRequest.setChangesRequested(requested);
         for (var entry : listed.entrySet()) {
-            User user = entry.getKey();
+            ProviderUser user = entry.getKey();
             String sent = entry.getValue();
             Reviewer reviewer = stored.remove(user.getId());
             if (reviewer == null) {
@@ -537,12 +537,13 @@ public class GitLabMergeRequestReadiness {
      *
      * @return the people whose request had no time, or an earlier one
      */
-    List<User> recordRequests(MergeRequest mergeRequest, List<User> people, Instant at, @Nullable User by) {
+    List<ProviderUser> recordRequests(
+            MergeRequest mergeRequest, List<ProviderUser> people, Instant at, @Nullable ProviderUser by) {
         Map<Long, Reviewer> stored = new HashMap<>();
         for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
             stored.put(reviewer.getUser().getId(), reviewer);
-        List<User> asked = new ArrayList<>();
-        for (User person : people) {
+        List<ProviderUser> asked = new ArrayList<>();
+        for (ProviderUser person : people) {
             Reviewer reviewer = stored.get(person.getId());
             if (reviewer == null
                     || (reviewer.getRequestedAt() != null

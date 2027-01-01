@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.Sy
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.metrics.MonitoredRepositoryMetrics;
+import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -434,9 +435,38 @@ class SyncTargetProviderTest extends BaseUnitTest {
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
-    /** The webhook names no target, so the stable id is the only way to all of them. */
     @Test
-    void shouldRekeyEveryMonitorSharingTheRepositoryWhenHealingFromAWebhook() {
+    void aDeliveryConfirmsOnlyItsOwnMonitorEvenWhenOtherConnectionsShareTheRepository() {
+        var own = monitored(SYNC_TARGET_ID);
+        var otherWorkspace = syncTarget()
+                .id(SYNC_TARGET_ID + 1)
+                .scopeId(WORKSPACE_ID + 1)
+                .connectionId(13L)
+                .nativeId(NATIVE_ID)
+                .repositoryNameWithOwner(OLD_NAME)
+                .build();
+        var otherConnection = syncTarget()
+                .id(SYNC_TARGET_ID + 2)
+                .scopeId(WORKSPACE_ID)
+                .connectionId(14L)
+                .nativeId(NATIVE_ID)
+                .repositoryNameWithOwner(OLD_NAME)
+                .build();
+        when(tool.ofRepository(PROVIDER_ID, NATIVE_ID)).thenReturn(List.of(own, otherWorkspace, otherConnection));
+        when(tool.lock(SYNC_TARGET_ID)).thenReturn(Optional.of(own));
+
+        WorkReadTarget.withConnection(WORKSPACE_ID, 12L, () -> {
+            provider.reconcileSyncTargetsForRepository(PROVIDER_ID, NATIVE_ID, NEW_NAME);
+            return null;
+        });
+
+        verify(monitors).rename(WORKSPACE_ID, SYNC_TARGET_ID, NEW_NAME);
+        verify(tool, never()).lock(otherWorkspace.id());
+        verify(tool, never()).lock(otherConnection.id());
+    }
+
+    @Test
+    void anUnboundReconciliationUpdatesEveryMonitorSharingTheRepository() {
         var first = monitored(SYNC_TARGET_ID);
         var second = monitored(SYNC_TARGET_ID + 1);
         when(tool.ofRepository(PROVIDER_ID, NATIVE_ID)).thenReturn(List.of(first, second));

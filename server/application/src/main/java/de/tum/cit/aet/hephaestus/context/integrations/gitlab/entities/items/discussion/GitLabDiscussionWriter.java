@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssueRepository;
@@ -100,7 +100,7 @@ public class GitLabDiscussionWriter {
         if (note.body() == null || note.createdAt() == null || !GitLabReviewDecisions.isDecision(note.body())) return;
         var from = note.author();
         if (from == null || notes.isErased(from, mergeRequest.getServerId())) return;
-        User author = notes.findOrCreateAuthor(from, mergeRequest.getServerId());
+        ProviderUser author = notes.findOrCreateAuthor(from, mergeRequest.getServerId());
         if (author != null) decisions.record(mergeRequest, author, note.body(), note.createdAt(), false);
     }
 
@@ -137,7 +137,7 @@ public class GitLabDiscussionWriter {
         if (resolved) {
             var from = read.resolvedBy();
             // An erased person is linked to nothing again (#6188).
-            User resolver = from == null || notes.isErased(from, mergeRequest.getServerId())
+            ProviderUser resolver = from == null || notes.isErased(from, mergeRequest.getServerId())
                     ? null
                     : notes.findOrCreateUser(from, mergeRequest.getServerId());
             boolean again = read.resolvedAt() != null && !read.resolvedAt().equals(discussion.getResolvedAt());

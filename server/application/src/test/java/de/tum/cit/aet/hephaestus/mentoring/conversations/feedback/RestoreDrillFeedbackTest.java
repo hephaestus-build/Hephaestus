@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
-import de.tum.cit.aet.hephaestus.context.commands.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +36,7 @@ class RestoreDrillFeedbackTest extends AbstractFeedbackRestoreIntegrationTest {
         assertThat(children().getFirst().getExternalRef()).isEqualTo("ref-own-summary");
         assertThat(provider.summaryCreates).isZero();
         assertThat(provider.noteCreates).isZero();
-        context.getBean(RestoreCheckStore.class).lift();
+        ActionTestSupport.confirmBarrier(context);
         assertThat(context.getBean(RestoreBarrier.class).isUp()).isFalse();
         due();
         sender.send(workspace.getId(), feedbackId);

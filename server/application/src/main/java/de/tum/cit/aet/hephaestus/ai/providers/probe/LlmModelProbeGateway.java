@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.netty.channel.ChannelOption;
@@ -58,6 +59,7 @@ public class LlmModelProbeGateway {
     private final LlmCallPoolRepository pools;
     private final LlmUsageEventRepository ledger;
     private final EmergencyStop stop;
+    private final RestoreHold restore;
     private final ObjectMapper mapper;
     private final WebClient client;
     private final TransactionTemplate ownTransaction;
@@ -71,6 +73,7 @@ public class LlmModelProbeGateway {
             LlmCallPoolRepository pools,
             LlmUsageEventRepository ledger,
             EmergencyStop stop,
+            RestoreHold restore,
             WebClient.Builder clients,
             ObjectMapper mapper,
             PlatformTransactionManager transactions) {
@@ -82,6 +85,7 @@ public class LlmModelProbeGateway {
         this.pools = pools;
         this.ledger = ledger;
         this.stop = stop;
+        this.restore = restore;
         this.mapper = mapper;
         this.ownTransaction = new TransactionTemplate(transactions);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -160,7 +164,7 @@ public class LlmModelProbeGateway {
         try {
             var answer = Objects.requireNonNull(client.post()
                     .uri(URI.create(credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath()))
-                    .attribute(ModelEgressConfig.PROXY_CALL, ModelEgressConfig.PROXY_MARK)
+                    .attribute(ModelEgressConfig.PROBE_CALL, ModelEgressConfig.PROBE_MARK)
                     .headers(headers -> headers.putAll(UpstreamHeaders.of(credential)))
                     .bodyValue(bytes)
                     .exchangeToMono(response -> response.bodyToMono(byte[].class)
@@ -197,6 +201,7 @@ public class LlmModelProbeGateway {
             LlmModelResolver.ProxyCredential credential,
             int input,
             long output) {
+        if (restore.heldForStart()) return refused(503, Refusal.UNAVAILABLE, "Model calls are paused during recovery.");
         if (stop.isOn()) return refused(503, Refusal.UNAVAILABLE, "The emergency stop is on, so no model is called.");
         Long workspace = model.workspaceId();
         var choice = workspace == null ? recorder.lockInstallationBudget() : null;
@@ -257,7 +262,7 @@ public class LlmModelProbeGateway {
     /** @return {@code null} when the answer reports no readable token count, so the call keeps its bound */
     private @Nullable CallUsage measured(String body, LlmApiProtocol protocol) {
         try {
-            var usage = ProxyTokenUsage.from(mapper.readTree(body), protocol);
+            var usage = ProbeTokenUsage.from(mapper.readTree(body), protocol);
             return usage == null ? null : usage.toCallUsage();
         } catch (JacksonException | IllegalArgumentException unreadable) {
             return null;

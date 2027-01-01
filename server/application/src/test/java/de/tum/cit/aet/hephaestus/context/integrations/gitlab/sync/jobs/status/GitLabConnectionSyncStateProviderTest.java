@@ -324,7 +324,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
             assertThat(resources).hasSize(1);
             SyncResourceState resource = resources.get(0);
-            assertThat(resource.id()).isEqualTo(1L);
+            assertThat(resource.id()).isEqualTo("1");
             assertThat(resource.externalId()).isEqualTo("group/synced-repo");
             assertThat(resource.type()).isEqualTo(SyncResourceState.Type.REPOSITORY);
             assertThat(resource.state()).isEqualTo("SYNCED");

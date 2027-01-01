@@ -11,9 +11,21 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -100,7 +112,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityRepository links;
@@ -143,7 +155,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 .getId());
         // A plain store that deletes by its keys. Its predicate matches rows that appear after the admission.
         var grown = new JdbcPersonDataStore(
-                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "");
+                namedJdbc, mapper, "grown_step", "provider_user", "t.name LIKE 'Grown %'", "id,name", "id", "");
         var slackThread = TestDataOwner.contributors(catalogs).stream()
                 .filter(store -> store.store().equals("slack_thread"))
                 .findFirst()
@@ -181,7 +193,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "grown_step")).isEqualTo(43);
-        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_user WHERE name LIKE 'Grown %'", Long.class))
                 .isZero();
     }
 
@@ -206,6 +219,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     /** A custom store, the Slack thread participation: its receipt counts each thread it changed, once. */
     @Test
     void shouldCountEachSlackThreadThatACustomStoreChanged() {
+        new SlackThreadTestSupport(fixtureRows, WorkFixtures.active(workspaceId, ThreadEvents.THREAD))
+                .seedChannel(workspaceId, "T1", "C1", "PENDING");
         thread("1.0");
         thread("2.0");
         UUID id = admit();
@@ -455,7 +470,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         LongStream.range(0, count).forEach(row -> {
             long nativeId = nextUser++;
             var user = users.saveAndFlush(TestUserFactory.createUser(nativeId, "grown-" + nativeId, provider));
-            fixtureRows.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
+            fixtureRows.update("UPDATE provider_user SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
         });
     }
 

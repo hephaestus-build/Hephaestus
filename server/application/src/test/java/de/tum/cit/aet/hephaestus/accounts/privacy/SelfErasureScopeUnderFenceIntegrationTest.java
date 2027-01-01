@@ -6,7 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -45,7 +46,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
     private Removals removals;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -67,7 +68,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), Long.toString(nativeId), null);
         long account = people.ensureHuman(identity, "Fenced developer").requireAccountId();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE server_id=? AND native_id=?",
+                        "SELECT count(*) FROM provider_user WHERE server_id=? AND native_number=?",
                         Long.class,
                         provider.getId(),
                         nativeId))
@@ -115,10 +116,10 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
             erasing.get(60, TimeUnit.SECONDS);
         }
 
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, user))
+        assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, user))
                 .isEqualTo("erased:" + user);
         assertThat(jdbc.queryForObject(
-                        "SELECT name IS NULL AND email IS NULL FROM \"user\" WHERE id=?", Boolean.class, user))
+                        "SELECT name IS NULL AND email IS NULL FROM provider_user WHERE id=?", Boolean.class, user))
                 .isTrue();
         // The request erased the row itself, so its receipt counts it. A completed request keeps no scope, so it is
         // the one request that the erasure added.

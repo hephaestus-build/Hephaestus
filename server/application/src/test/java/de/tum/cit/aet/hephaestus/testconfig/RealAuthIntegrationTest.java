@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.JwtSigningKeyService;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
@@ -99,6 +99,7 @@ public abstract class RealAuthIntegrationTest {
             organization.bind().call(() -> {
                 if (test
                         && caller.isPresent()
+                        && !(context.getRequiredTestInstance() instanceof ServiceWorkspace.SelectedByTest)
                         && OrganizationJobs.currentWorkspace().isEmpty())
                     return OrganizationJobs.workspace(caller.orElseThrow().serviceWorkspaceId())
                             .call(invocation::proceed);

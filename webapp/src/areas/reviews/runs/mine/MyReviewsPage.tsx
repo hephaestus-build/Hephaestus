@@ -25,7 +25,7 @@ import {
 	endedEarly,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
-	REVIEW_PRACTICE_STATUS_DEFS,
+	reviewPracticeStatusDef,
 	reviewReasonSentence,
 } from "@/domain/reviews/review-status-defs";
 import { formatDateTime } from "@/lib/dates";
@@ -93,7 +93,7 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 				{live.practices
 					.filter((p) => !checks.some((r) => r.practiceSlug === p.slug))
 					.map((p) => {
-						const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, p.status);
+						const def = reviewPracticeStatusDef(p.status, p.reason ?? null);
 						// Here the server also gives this reason for a missing consent, so the sentence names no cause.
 						const reason =
 							p.reason === "ROLE_UNAVAILABLE"

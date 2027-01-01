@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHActor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHBot;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model.GHEnterpriseUserAccount;
@@ -46,7 +46,7 @@ public record GitHubUserDTO(
         @JsonProperty("created_at") @Nullable Instant createdAt,
         @JsonProperty("updated_at") @Nullable Instant updatedAt,
         // User type - determined from GitHub API type field or GraphQL __typename
-        @JsonProperty("type") User.Type type) {
+        @JsonProperty("type") ProviderUser.Type type) {
     /**
      * Compact constructor for minimal user references.
      * Profile fields default to null, type defaults to USER.
@@ -75,7 +75,7 @@ public record GitHubUserDTO(
                 null,
                 null,
                 null,
-                User.Type.USER);
+                ProviderUser.Type.USER);
     }
 
     /**
@@ -89,7 +89,7 @@ public record GitHubUserDTO(
             @Nullable String htmlUrl,
             @Nullable String name,
             @Nullable String email,
-            User.Type type) {
+            ProviderUser.Type type) {
         this(
                 id,
                 databaseId,
@@ -172,7 +172,7 @@ public record GitHubUserDTO(
                 toInstant(user.getCreatedAt()),
                 toInstant(user.getUpdatedAt()),
                 // User type
-                User.Type.USER);
+                ProviderUser.Type.USER);
     }
 
     /**
@@ -191,7 +191,7 @@ public record GitHubUserDTO(
                 uriToString(bot.getUrl()),
                 null,
                 null,
-                User.Type.BOT);
+                ProviderUser.Type.BOT);
     }
 
     /**
@@ -211,7 +211,7 @@ public record GitHubUserDTO(
                 uriToString(mannequin.getUrl()),
                 null,
                 mannequin.getEmail(),
-                User.Type.USER);
+                ProviderUser.Type.USER);
     }
 
     /**
@@ -230,7 +230,7 @@ public record GitHubUserDTO(
                 null,
                 org.getName(),
                 org.getEmail(),
-                User.Type.ORGANIZATION);
+                ProviderUser.Type.ORGANIZATION);
     }
 
     /**
@@ -250,7 +250,7 @@ public record GitHubUserDTO(
                 uriToString(enterprise.getUrl()),
                 enterprise.getName(),
                 null,
-                User.Type.USER);
+                ProviderUser.Type.USER);
     }
 
     /**
@@ -266,7 +266,7 @@ public record GitHubUserDTO(
                 uriToString(actor.getUrl()),
                 null,
                 null,
-                User.Type.USER);
+                ProviderUser.Type.USER);
     }
 
     /**
@@ -278,19 +278,19 @@ public record GitHubUserDTO(
      * @param gitHubType the type string from GitHub REST API (may be null)
      * @return the corresponding User.Type, defaults to USER if null or unknown
      */
-    public static User.Type parseGitHubType(@Nullable String gitHubType) {
+    public static ProviderUser.Type parseGitHubType(@Nullable String gitHubType) {
         if (gitHubType == null) {
-            return User.Type.USER;
+            return ProviderUser.Type.USER;
         }
         return switch (gitHubType.toLowerCase(Locale.ROOT)) {
-            case "bot" -> User.Type.BOT;
-            case "organization" -> User.Type.ORGANIZATION;
-            default -> User.Type.USER;
+            case "bot" -> ProviderUser.Type.BOT;
+            case "organization" -> ProviderUser.Type.ORGANIZATION;
+            default -> ProviderUser.Type.USER;
         };
     }
 
     public boolean bot() {
-        return type == User.Type.BOT;
+        return type == ProviderUser.Type.BOT;
     }
 
     /**
@@ -298,7 +298,7 @@ public record GitHubUserDTO(
      * This is useful when the DTO was created from webhook data where the type
      * field may need to be parsed from a string.
      */
-    public User.Type getEffectiveType() {
-        return type != null ? type : User.Type.USER;
+    public ProviderUser.Type getEffectiveType() {
+        return type != null ? type : ProviderUser.Type.USER;
     }
 }

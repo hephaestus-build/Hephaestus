@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedJson;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.Credential;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReadersRead;
@@ -801,7 +801,7 @@ class GitLabEventPreparationTest {
             GitLabUserLookup canonical =
                     new GitLabUserLookup("gid://gitlab/User/9", "alice", "Alice", null, ORIGIN + "/alice", null, null);
             when(userService.fetchCanonicalUsers(WORKSPACE_ID, List.of(9L))).thenReturn(Map.of(9L, canonical));
-            UserRepository users = mock(UserRepository.class);
+            ProviderUserRepository users = mock(ProviderUserRepository.class);
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
             var identityProviders = mock(IdentityProviderLookup.class);
             GitLabUserService realUsers = new GitLabUserService(

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkActivityReader;
@@ -248,7 +248,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldListAndCountOnlyWorkOfRepositoriesThatTheReaderMayRead() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
+        ProviderUser reader = persistUser("testuser");
         Workspace workspace = createWorkspace("work-items", "Work items", "work-items", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Workspace other = createWorkspace("work-items-b", "Other items", "work-items-b", AccountType.ORG, reader);
@@ -411,8 +411,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldCountAndMeasureOnlyReadableWorkAndListExactlyWhatItCounted() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
-        User peer = persistUser("peer");
+        ProviderUser reader = persistUser("testuser");
+        ProviderUser peer = persistUser("peer");
         Workspace workspace = createWorkspace("work-counts", "Work counts", "work-counts", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place open = repository();
@@ -461,7 +461,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 """, nativeIds.incrementAndGet(), provider.getId(), peer.getId(), Long.parseLong(early));
 
         // This person reviewed the pull request that now waits for somebody else, and is only on closed work besides.
-        User former = persistUser("former");
+        ProviderUser former = persistUser("former");
         fixtureRows.update("""
                 INSERT INTO github.review(native_id,server_id,pull_request_id,author_id,submitted_at,state,
                     is_dismissed,body)
@@ -622,7 +622,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldShowWorkOfTwoConnectionsOnceWhileOneOfThemAdmitsTheReader() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
+        ProviderUser reader = persistUser("testuser");
         Workspace workspace = createWorkspace("work-twice", "Work twice", "work-twice", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         long space = Objects.requireNonNull(workspace.getId());
@@ -713,11 +713,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepTwoToolsApartWhenTheirPlacesPeopleAndWorkHaveTheSameNumbers() {
         var gitHub = ensureGitHubProvider();
         var gitLab = ensureGitLabProvider();
-        User onGitHub = persistUser("twin-reader");
-        User onGitLab = userRepository.save(TestUserFactory.createUser(onGitHub.getNativeId(), "same-number", gitLab));
+        ProviderUser onGitHub = persistUser("twin-reader");
+        ProviderUser onGitLab =
+                userRepository.save(TestUserFactory.createUser(onGitHub.getNativeId(), "same-number", gitLab));
         Workspace workspace = createWorkspace("work-twins", "Twins", "work-twins", AccountType.ORG, onGitHub);
         ensureMembership(workspace, onGitLab, WorkspaceRole.MEMBER);
-        var items = new HashMap<User, String>();
+        var items = new HashMap<ProviderUser, String>();
         for (var tool : List.of(Map.entry(gitHub, onGitHub), Map.entry(gitLab, onGitLab))) {
             connectActivitySource(workspace, tool.getKey());
             Place place = StoredWorkFixtures.place(jdbc, tool.getKey(), "readers/twin", 4_711L, "PRIVATE");
@@ -729,7 +730,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     pull(workspace, place, tool.getValue(), 7, "Twin", "2026-12-22T09:00:00Z", Map.of()));
         }
 
-        for (User reader : List.of(onGitHub, onGitLab)) {
+        for (ProviderUser reader : List.of(onGitHub, onGitLab)) {
             String own = Objects.requireNonNull(items.get(reader));
             long account = signedIn(reader);
             assertThat(listedIds(as(workspace, account, "/items?tool=github&tool=gitlab")))
@@ -760,9 +761,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .map(login ->
                         userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider)))
                 .toList();
-        User reader = people.get(0);
-        User peer = people.get(1);
-        User quiet = people.get(2);
+        ProviderUser reader = people.get(0);
+        ProviderUser peer = people.get(1);
+        ProviderUser quiet = people.get(2);
         Workspace workspace = createWorkspace("work-grants", "Work grants", "work-grants", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         long space = Objects.requireNonNull(workspace.getId());
@@ -873,7 +874,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldShowWorkOnlyWhileTheLastCompleteListingOfItsReadersIsRecent(IdentityProviderType type) {
         boolean gitHub = type == IdentityProviderType.GITHUB;
         provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
-        User reader = userRepository.save(
+        ProviderUser reader = userRepository.save(
                 TestUserFactory.createUser(nativeIds.incrementAndGet(), "listing-reader", provider));
         Workspace workspace = createWorkspace("work-listing", "Listing", "work-listing", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -933,7 +934,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldKeepIssuesAndCodeFactsFromAReaderWhomGitLabGivesOnlyTheMergeRequests() {
         provider = ensureGitLabProvider();
-        User reader =
+        ProviderUser reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-reader", provider));
         Workspace workspace = createWorkspace("work-kinds", "Work kinds", "work-kinds", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -976,7 +977,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
                 .isZero();
 
-        User peer =
+        ProviderUser peer =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-peer", provider));
         fixtureRows.update(
                 "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
@@ -1027,7 +1028,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldOpenAnIssueOnlyForAReaderOfItsRepository(IdentityProviderType type) {
         boolean gitLab = type == IdentityProviderType.GITLAB;
         provider = gitLab ? ensureGitLabProvider() : ensureGitHubProvider();
-        User reader =
+        ProviderUser reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "issue-reader", provider));
         Workspace workspace = createWorkspace("work-issue", "Work issue", "work-issue", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -1071,7 +1072,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldOpenAMergeRequestOnlyInItsWorkspaceAndOnlyForAReaderOfItsProject() {
         provider = ensureGitLabProvider();
-        User reader =
+        ProviderUser reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-opener", provider));
         Workspace workspace = createWorkspace("open-one", "Open one", "open-one", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -1087,7 +1088,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, closed);
         String shown = pull(workspace, open, reader, 9, "Restore the route");
         String hidden = pull(workspace, closed, reader, 10, "Rotate the key");
-        User peer = userRepository.save(
+        ProviderUser peer = userRepository.save(
                 TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
         fixtureRows.update(
                 "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
@@ -1127,7 +1128,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
+        ProviderUser reader = persistUser("testuser");
         Workspace workspace = createWorkspace("work-pages", "Work pages", "work-pages", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place open = repository();
@@ -1157,7 +1158,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAnswerEachReadOfWorkWithOneDatabaseConnection(@Autowired DataSource pooled) throws SQLException {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
+        ProviderUser reader = persistUser("testuser");
         Workspace workspace = createWorkspace("work-pool", "Work pool", "work-pool", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place open = repository();
@@ -1207,10 +1208,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldNamePeopleWithoutTheOrderOfTheirNumbersAndOpenTheirClosedWork() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
-        User busy = persistUser("busy");
-        User recent = persistUser("recent");
-        User guest = persistUser("guest");
+        ProviderUser reader = persistUser("testuser");
+        ProviderUser busy = persistUser("busy");
+        ProviderUser recent = persistUser("recent");
+        ProviderUser guest = persistUser("guest");
         Workspace workspace = createWorkspace("work-people", "Work people", "work-people", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place open = repository();
@@ -1255,10 +1256,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldListExactlyTheItemsThatItsActivityCounts() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
-        User peer = persistUser("peer");
+        ProviderUser reader = persistUser("testuser");
+        ProviderUser peer = persistUser("peer");
         // They acted only where the reader may not read, so no answer may name them.
-        User unseen = persistUser("unseen");
+        ProviderUser unseen = persistUser("unseen");
         Workspace workspace =
                 createWorkspace("work-activity", "Work activity", "work-activity", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -1384,7 +1385,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(body(workspace, ofPerson + "github.account." + peer.getId())
                         .get("total")))
                 .isEqualTo(1);
-        for (User user : new User[] {peer, reader}) {
+        for (ProviderUser user : new ProviderUser[] {peer, reader}) {
             var membership = ensureMembership(workspace, user, WorkspaceRole.MEMBER);
             membership.setHidden(true);
             workspaceMembershipRepository.saveAndFlush(membership);
@@ -1438,9 +1439,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldTellNothingOfAHiddenPersonWhoIsAskedTogetherWithAVisibleOne() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
-        User guest = persistUser("guest");
-        User withheld = persistUser("quiet-peer");
+        ProviderUser reader = persistUser("testuser");
+        ProviderUser guest = persistUser("guest");
+        ProviderUser withheld = persistUser("quiet-peer");
         Workspace workspace = createWorkspace("work-mixed", "Work mixed", "work-mixed", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place open = repository();
@@ -1520,7 +1521,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldCompareAPeriodOnlyIfTheOlderWorkOfEveryReadableRepositoryIsImported() {
         provider = ensureGitHubProvider();
-        User reader = persistUser("testuser");
+        ProviderUser reader = persistUser("testuser");
         Workspace workspace =
                 createWorkspace("work-compared", "Work compared", "work-compared", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -1588,8 +1589,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldCreditAMergeAndACloseToWhoeverDidThemAndToNobodyIfTheToolDoesNotSay() {
         provider = ensureGitHubProvider();
-        User author = persistUser("testuser");
-        User maintainer = persistUser("maintainer");
+        ProviderUser author = persistUser("testuser");
+        ProviderUser maintainer = persistUser("maintainer");
         Workspace workspace = createWorkspace("work-credit", "Credit", "work-credit", AccountType.ORG, author);
         connectActivitySource(workspace, provider);
         Place repository = repository();
@@ -1644,11 +1645,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldTellEachActOnGitHubWorkOnceAndNoneThatWasNotSentOrIsNoReview() {
         provider = ensureGitHubProvider();
-        User author = persistUser("testuser");
-        User peer = persistUser("peer");
-        User waiting = persistUser("waiting");
-        User answering = persistUser("answering");
-        User dismissed = persistUser("dismissed");
+        ProviderUser author = persistUser("testuser");
+        ProviderUser peer = persistUser("peer");
+        ProviderUser waiting = persistUser("waiting");
+        ProviderUser answering = persistUser("answering");
+        ProviderUser dismissed = persistUser("dismissed");
         Workspace workspace = createWorkspace("work-acts", "Acts", "work-acts", AccountType.ORG, author);
         connectActivitySource(workspace, provider);
         Place repository = repository();
@@ -1693,7 +1694,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 """, repository.serverId(), nativeIds.incrementAndGet(), stored, answering.getId(), at, at);
 
         var names = Stream.of(author, peer, waiting, answering, dismissed)
-                .collect(Collectors.toMap(user -> "github.account." + user.getId(), User::getLogin));
+                .collect(Collectors.toMap(user -> "github.account." + user.getId(), ProviderUser::getLogin));
         var acts = activity.stream()
                 .filter(reader -> reader.covers(IntegrationKind.GITHUB))
                 .flatMap(reader -> OrganizationJobs.workspace(workspace.getId())
@@ -1729,8 +1730,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .map(login ->
                         userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider)))
                 .toList();
-        User reader = people.getFirst();
-        User peer = people.getLast();
+        ProviderUser reader = people.getFirst();
+        ProviderUser peer = people.getLast();
         Workspace workspace = createWorkspace("work-comments", "Comments", "work-comments", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
         Place place = repository();
@@ -1765,8 +1766,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldPutReviewsAndCommentsOnTheirUtcDayAndLeaveOutTheEndOfThePeriod() {
         provider = ensureGitHubProvider();
-        User author = persistUser("testuser");
-        User peer = persistUser("peer");
+        ProviderUser author = persistUser("testuser");
+        ProviderUser peer = persistUser("peer");
         Workspace workspace = createWorkspace("work-days", "Days", "work-days", AccountType.ORG, author);
         connectActivitySource(workspace, provider);
         Place repository = repository();
@@ -1810,7 +1811,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** Stores a review of the pull request. */
-    private long review(String item, User reviewer, String state, @Nullable String body, String at) {
+    private long review(String item, ProviderUser reviewer, String state, @Nullable String body, String at) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.review(server_id,native_id,pull_request_id,author_id,state,body,html_url,
@@ -1830,7 +1831,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** Stores a comment on the code of the pull request, in a thread of its own. */
-    private long codeComment(String item, long review, @Nullable Long answers, User author, String at) {
+    private long codeComment(String item, long review, @Nullable Long answers, ProviderUser author, String at) {
         long thread = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
                 INSERT INTO github.review_thread(server_id,native_id,pull_request_id,state)
@@ -1855,7 +1856,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** Stores a note on the code of the merge request, in a thread of its own. */
-    private void note(String item, User author, String at) {
+    private void note(String item, ProviderUser author, String at) {
         fixtureRows.update("""
                 WITH thread AS (INSERT INTO gitlab.discussion(server_id,merge_request_id)
                     SELECT w.server_id,w.id FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING *)
@@ -1880,7 +1881,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** An account from an import opens nothing until its person signs in. */
-    private long signedIn(User user) {
+    private long signedIn(ProviderUser user) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
         account.claim();
         return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
@@ -1937,14 +1938,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return (List<Object>) Objects.requireNonNull(value);
     }
 
-    private String pull(Workspace workspace, Place repository, User author, int number, String title) {
+    private String pull(Workspace workspace, Place repository, ProviderUser author, int number, String title) {
         return pull(workspace, repository, author, number, title, "2026-03-04T12:00:00Z", Map.of());
     }
 
     private String pull(
             Workspace workspace,
             Place repository,
-            User author,
+            ProviderUser author,
             int number,
             String title,
             String opened,
@@ -1978,11 +1979,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /** One sync of {@code target} listed exactly {@code readers}. */
-    private void listed(Workspace target, Place repository, User... readers) {
+    private void listed(Workspace target, Place repository, ProviderUser... readers) {
         listed(target, WorkspaceTestFixtures.sourceId(Objects.requireNonNull(target.getId())), repository, readers);
     }
 
-    private void listed(Workspace target, long connection, Place repository, User... readers) {
+    private void listed(Workspace target, long connection, Place repository, ProviderUser... readers) {
         long space = Objects.requireNonNull(target.getId());
         long connected = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM " + repository.connectedTable()
@@ -1994,7 +1995,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         syncTargets.recordRepositoryReaders(
                 syncTargets.beginReadersProof(space, connected, repository.nativeId(), repository.serverId()),
                 new ReaderListing.Listed(
-                        Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));
+                        Arrays.stream(readers).map(ProviderUser::getNativeId).collect(Collectors.toSet())));
     }
 
     private WebTestClient.ResponseSpec get(Workspace workspace, String path) {

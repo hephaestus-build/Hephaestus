@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubEventAction;
@@ -167,7 +167,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
                 && !erased.erased(serverId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             // The person's row commits in a transaction of its own, so the connection is held before it.
             sourceWrites.write(grant, () -> {
-                User user = userProcessor.ensureExists(memberDto, serverId);
+                ProviderUser user = userProcessor.ensureExists(memberDto, serverId);
                 if (user == null) {
                     log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
                 } else {
@@ -185,7 +185,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         }
     }
 
-    private void handleCollaboratorAdded(Repository repository, User user, String role) {
+    private void handleCollaboratorAdded(Repository repository, ProviderUser user, String role) {
         var permission = GitHubAccessReader.permissionName(role);
         Long repositoryId = repository.getId();
         // A single grant is no complete listing, so the stored collaborators stop proving who may read the repository
@@ -218,7 +218,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         }
     }
 
-    private void handleCollaboratorRemoved(Repository repository, User user) {
+    private void handleCollaboratorRemoved(Repository repository, ProviderUser user) {
         var existingCollaborator = collaboratorRepository.findByRepositoryIdAndUserId(repository.getId(), user.getId());
 
         if (existingCollaborator.isPresent()) {

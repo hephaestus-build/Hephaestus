@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.GitHubRepositoryIdentityLookup;
@@ -142,6 +143,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitors;
+
+    @Autowired
+    private InstallationRepositoryMonitors installationMonitors;
 
     @Autowired
     private ManualRepositoryMonitorService manualMonitors;
@@ -285,7 +289,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private void cover(Workspace holder, long installation, @Nullable List<String> names) {
         in(
                 holder,
-                () -> monitors.ensureAllInstallationRepositoriesCovered(
+                () -> installationMonitors.ensureAllInstallationRepositoriesCovered(
                         holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), installation, names, true));
     }
 

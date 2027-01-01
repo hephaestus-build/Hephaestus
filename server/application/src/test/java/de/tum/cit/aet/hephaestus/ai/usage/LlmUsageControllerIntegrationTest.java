@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEvent;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnectionRepository;
@@ -12,12 +10,14 @@ import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -82,7 +82,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final YearMonth PREVIOUS = CURRENT.minusMonths(1);
 
     private Workspace setupWorkspaceWithAdmin(String slug) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Usage " + slug, slug + "-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         return workspace;
@@ -529,7 +529,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void shouldAnswerNotFoundWhenWorkspaceAdminReadsAnotherWorkspacesReport() {
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace ownWorkspace =
                 createWorkspace("usage-own-admin", "Usage own admin", "usage-own-admin-org", AccountType.ORG, admin);
         ensureMembership(ownWorkspace, admin, Membership.WorkspaceRole.ADMIN);
@@ -759,7 +759,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void aWorkspaceAdminCannotTouchTheInstanceCap() {
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace workspace = createWorkspace(
                 "own-provider-budget-boundary",
                 "Byo budget boundary",
@@ -833,7 +833,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void shouldAnswerNotFoundWhenWorkspaceAdminSetsAnotherWorkspacesCap() {
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         Workspace ownWorkspace =
                 createWorkspace("budget-own-admin", "Budget own admin", "budget-own-admin-org", AccountType.ORG, admin);
         ensureMembership(ownWorkspace, admin, Membership.WorkspaceRole.ADMIN);
@@ -863,10 +863,10 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void plainMemberCannotSetTheOwnProviderCap() {
-        User owner = persistUser("budget-member-owner");
+        ProviderUser owner = persistUser("budget-member-owner");
         Workspace workspace =
                 createWorkspace("budget-member", "Budget member", "budget-member-org", AccountType.ORG, owner);
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         webTestClient
@@ -886,10 +886,10 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     @WithMentorUser
     void plainMemberIsForbidden() {
-        User owner = persistUser("usage-member-owner");
+        ProviderUser owner = persistUser("usage-member-owner");
         Workspace workspace =
                 createWorkspace("usage-member", "Usage member", "usage-member-org", AccountType.ORG, owner);
-        User member = persistUser("mentor");
+        ProviderUser member = persistUser("mentor");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         webTestClient

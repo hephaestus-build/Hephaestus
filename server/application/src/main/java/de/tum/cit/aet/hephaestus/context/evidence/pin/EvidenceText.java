@@ -151,6 +151,10 @@ class EvidenceText implements TextErasure.Store {
                         part.byline()))
                 .toList();
         return new ItemEvidence.Body(
-                new ItemContent(old.item(), old.version(), parts), body.gap(), body.writers(), body.image());
+                new ItemContent(old.item(), old.version(), parts),
+                body.gap(),
+                body.writers(),
+                body.authors(),
+                body.image());
     }
 }

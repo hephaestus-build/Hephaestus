@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAdminService;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabGraphQlModel;
@@ -40,10 +40,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailab
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -116,6 +118,7 @@ class ConnectionsStartsAloneIntegrationTest {
             EventAdmission.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
+            OpenProviderEvents.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);
 
@@ -126,8 +129,12 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceAiAvailability.class,
             WorkspaceRoots.ToolOrganizations.class);
 
-    private static final List<Class<?>> ASKED_BY_ACCOUNTS =
-            List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class, TextErasure.class);
+    private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
+            ErasureReplyRemovals.class,
+            RunningActions.class,
+            ScmIdentityLookup.class,
+            SlackDeliveries.class,
+            TextErasure.class);
 
     private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS = List.of(
             Owner.MENTORING, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);

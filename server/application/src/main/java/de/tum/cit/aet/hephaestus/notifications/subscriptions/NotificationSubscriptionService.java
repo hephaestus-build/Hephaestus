@@ -58,13 +58,6 @@ public class NotificationSubscriptionService {
         return subscriptions.subscribedAccountIds(kind);
     }
 
-    public Optional<String> unsubscribeToken(long accountId, NotificationSubscriptionKind kind) {
-        return subscriptions
-                .findByAccountIdAndKind(accountId, kind)
-                .filter(NotificationSubscription::isEnabled)
-                .map(s -> s.getUnsubscribeToken().toString());
-    }
-
     /** A later opt-in must not revive an older optional request. */
     public Optional<String> unsubscribeToken(long accountId, NotificationSubscriptionKind kind, Instant requestedAt) {
         return subscriptions

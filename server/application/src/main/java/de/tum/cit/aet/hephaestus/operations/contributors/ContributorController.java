@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.contributors;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.context.queries.ContributorDTO;
+import de.tum.cit.aet.hephaestus.context.queries.ProjectContributors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @Tag(name = "Contributors", description = "Global contributor information")
 @PreAuthorize("permitAll()")
-@WorkspaceAgnostic("Lists the contributors of the Hephaestus project from GitHub; it reads no workspace data")
+@WorkspaceAgnostic("Lists the contributors of the Hephaestus project and it reads no workspace data")
 public class ContributorController {
 
     private final ProjectContributors contributors;

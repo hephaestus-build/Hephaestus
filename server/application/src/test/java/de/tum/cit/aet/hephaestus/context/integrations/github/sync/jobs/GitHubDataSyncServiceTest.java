@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
@@ -657,7 +657,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     private static ListedCollaborator listed(long databaseId) {
         return new ListedCollaborator(
-                new GitHubUserDTO(null, databaseId, "login" + databaseId, null, null, null, null, User.Type.USER),
+                new GitHubUserDTO(
+                        null, databaseId, "login" + databaseId, null, null, null, null, ProviderUser.Type.USER),
                 GHRepositoryPermission.READ.name());
     }
 

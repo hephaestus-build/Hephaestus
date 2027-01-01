@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -75,7 +75,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private long account;
 
-    private User person;
+    private ProviderUser person;
 
     @BeforeEach
     void setUpTheInstance() {

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reaction;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaLimits;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.URI;
@@ -44,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @ConditionalOnServerRole
-public class FigmaTransport implements ProviderTransport {
+public class FigmaTransport implements ProviderTransport, FigmaLimits {
     private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private final WebClient api;
     private final WebClient images;
@@ -72,6 +73,15 @@ public class FigmaTransport implements ProviderTransport {
     }
 
     @Override
+    public Optional<RateLimitSnapshot> limitOf(String account) {
+        return limits.latest(limit(account)::equals);
+    }
+
+    private static String limit(String account) {
+        return "figma:" + account;
+    }
+
+    @Override
     public Transport bind(
             Receiver receiver,
             long server,
@@ -87,7 +97,7 @@ public class FigmaTransport implements ProviderTransport {
         var client = api.mutate()
                 .defaultHeaders(headers -> headers.setBearerAuth(bearer.token()))
                 .build();
-        String limit = "figma:" + server + ":" + team;
+        String limit = limit(team);
         var subject = account(client, limit).path("id");
         if (!subject.isString() || !team.equals(subject.asString())) throw Failure.credential();
         var owner = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, team);
@@ -161,16 +171,18 @@ public class FigmaTransport implements ProviderTransport {
                                     .putObject("node_offset")
                                     .put("x", 0)
                                     .put("y", 0));
-                    return (R) readJson(
+                    return (R) object(send(
                             client.post()
                                     .uri("/v1/files/{key}/comments", comment.file())
                                     .bodyValue(body),
-                            limit);
+                            limit,
+                            () -> comment.permit().admit(operation)));
                 }
                 if (operation == FigmaApi.DELETE && request instanceof Message message) {
                     send(
                             client.delete().uri("/v1/files/{key}/comments/{id}", message.file(), message.comment()),
-                            limit);
+                            limit,
+                            () -> message.permit().admit(operation));
                 } else if (request instanceof Reaction reaction && operation == FigmaApi.REACT) {
                     send(
                             client.post()
@@ -179,7 +191,8 @@ public class FigmaTransport implements ProviderTransport {
                                             reaction.message().file(),
                                             reaction.message().comment())
                                     .bodyValue(Map.of("emoji", reaction.emoji())),
-                            limit);
+                            limit,
+                            () -> reaction.message().permit().admit(operation));
                 } else if (request instanceof Reaction reaction && operation == FigmaApi.UNREACT) {
                     send(
                             client.delete()
@@ -188,7 +201,8 @@ public class FigmaTransport implements ProviderTransport {
                                             reaction.message().file(),
                                             reaction.message().comment(),
                                             reaction.emoji()),
-                            limit);
+                            limit,
+                            () -> reaction.message().permit().admit(operation));
                 } else throw new IllegalArgumentException();
                 return (R) Boolean.TRUE;
             }
@@ -245,7 +259,10 @@ public class FigmaTransport implements ProviderTransport {
     }
 
     private JsonNode readJson(RequestHeadersSpec<?> request, String limit) {
-        var bytes = send(request, limit);
+        return object(send(request, limit));
+    }
+
+    private JsonNode object(byte[] bytes) {
         try {
             var value = json.readTree(bytes);
             if (!value.isObject()) throw new Failure(UNAVAILABLE);
@@ -256,7 +273,12 @@ public class FigmaTransport implements ProviderTransport {
     }
 
     private byte[] send(RequestHeadersSpec<?> request, String limit) {
+        return send(request, limit, () -> {});
+    }
+
+    private byte[] send(RequestHeadersSpec<?> request, String limit, Runnable beforeSend) {
         limits.check(limit);
+        beforeSend.run();
         var start = clock.instant();
         try {
             return request.exchangeToMono(response -> {

@@ -14,11 +14,18 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { asDate, durationBetween } from "@/lib/dates";
+import { asDate, durationBetween, durationText } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 import { CallDetailPending } from "./CallDetailPending";
-import { callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
+import {
+	callTree,
+	firstFailedCall,
+	longestWait,
+	type CallNode,
+	type CallNames,
+	practiceName,
+} from "./review-calls";
 
 // The list says what each call did. What it asked and answered loads when a reader opens it.
 const ReviewCallDetail = lazy(async () => {
@@ -43,7 +50,41 @@ export function ReviewCallList({ calls, ...options }: ReviewCallListProps) {
 	if (calls.length === 0) {
 		return <p className="text-muted-foreground">No calls were recorded.</p>;
 	}
-	return <CallGroup label="Review calls" nodes={callTree(calls)} {...options} />;
+	const failure = firstFailedCall(calls);
+	const wait = longestWait(calls);
+	return (
+		<div className="min-w-0 space-y-3 text-sm">
+			{(failure !== undefined || wait !== undefined) && (
+				<div className="space-y-1 wrap-anywhere">
+					{failure !== undefined && (
+						<p>
+							First failure: <CallName call={failure.call} detail={options.detail} />,{" "}
+							<ReviewDayTime at={failure.at} />.
+						</p>
+					)}
+					{wait !== undefined && (
+						<p>
+							Longest wait: <CallName call={wait.call} detail={options.detail} />,{" "}
+							{durationText(wait.seconds)}.
+						</p>
+					)}
+				</div>
+			)}
+			<CallGroup label="Review calls" nodes={callTree(calls)} {...options} />
+		</div>
+	);
+}
+
+/** The name of a call in a sentence. It opens the call where the list can open one. */
+function CallName({ call, detail }: Pick<Options, "detail"> & { call: ReviewCall }) {
+	const title = callTitle(call);
+	return detail !== undefined && call.contentState === "KEPT" ? (
+		<Button variant="link" size="inline" onClick={() => detail.onSelect(call.id)}>
+			{title}
+		</Button>
+	) : (
+		<span className="font-medium">{title}</span>
+	);
 }
 
 function callTitle(call: ReviewCall) {

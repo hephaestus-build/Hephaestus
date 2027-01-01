@@ -93,7 +93,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
                 ? collection.getName()
                 : collection.getCollectionId();
         return new SyncResourceState(
-                collection.getId(),
+                Long.toString(collection.getId()),
                 collection.getCollectionId(),
                 name,
                 SyncResourceState.Type.COLLECTION,

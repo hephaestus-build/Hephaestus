@@ -33,6 +33,13 @@ public final class FigmaCatalog {
         }
     }
 
+    /** The name is absent when Figma no longer has the selected file or folder. */
+    public record Listing(Optional<String> name, List<File> files) {
+        public Listing {
+            files = List.copyOf(files);
+        }
+    }
+
     public static String scope(String value) {
         if (!value.matches("(file|folder):[A-Za-z0-9_-]{1,128}"))
             throw new IllegalArgumentException("Invalid Figma selection");
@@ -74,15 +81,20 @@ public final class FigmaCatalog {
         return new Selection(required(folder, "name"), keys.stream().sorted().toList());
     }
 
-    public static SyncRun.Page<List<File>> page(
+    public static SyncRun.Page<Listing> page(
             String scope, Function<String, JsonNode> metadata, Function<String, JsonNode> folders) {
         var files = new ArrayList<File>();
+        Optional<String> name = Optional.empty();
         try {
             if (scope(scope).startsWith("file:")) {
                 String key = scope.substring(5);
-                files.add(metadata(scope, key, metadata.apply(key)));
+                var file = metadata(scope, key, metadata.apply(key));
+                name = Optional.of(file.name());
+                files.add(file);
             } else {
-                for (String key : select(scope, metadata, folders).keys()) {
+                var folder = select(scope, metadata, folders);
+                name = Optional.of(folder.name());
+                for (String key : folder.keys()) {
                     try {
                         files.add(metadata(scope, key, metadata.apply(key)));
                     } catch (Failure failed) {
@@ -93,7 +105,7 @@ public final class FigmaCatalog {
         } catch (Failure failed) {
             if (failed.reason() != Reason.MISSING) throw failed;
         }
-        return new SyncRun.Page<>(files.stream().map(File::id).toList(), Optional.empty(), List.copyOf(files));
+        return new SyncRun.Page<>(files.stream().map(File::id).toList(), Optional.empty(), new Listing(name, files));
     }
 
     public static SyncRun.Answer<File> recheck(

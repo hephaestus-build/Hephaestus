@@ -1014,17 +1014,18 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** The part of the upkeep that looks at every token. */
     private void checkEveryToken() {
-        new ConnectionUpkeep(
-                        List.of(renewal),
-                        List.of(),
-                        tokens,
-                        sharedTokens,
-                        registrar,
-                        problems,
-                        storedConnections,
-                        activeWorkspaces,
-                        instanceWebhooks)
-                .checkAll();
+        var upkeep = new ConnectionUpkeep(
+                List.of(renewal),
+                List.of(),
+                tokens,
+                sharedTokens,
+                registrar,
+                problems,
+                storedConnections,
+                activeWorkspaces,
+                instanceWebhooks);
+        // The upkeep binds each active organization before it checks the tokens.
+        fixtureSql.first().bind().run(upkeep::checkAll);
     }
 
     private Connection connection(String token) {

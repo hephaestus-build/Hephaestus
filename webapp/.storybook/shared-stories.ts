@@ -57,7 +57,6 @@ export function sharedStories() {
 		assigned.set(check, "foundations/Checks");
 	}
 	assigned.set("FeatureFlagDevTools", "foundations/Tools");
-	assigned.set("RouteError", patternGroup("status"));
 	for (const root of ["components", "runtime", "integrations", "domain", "app", "site"]) {
 		const paths = readdirSync(path.resolve(import.meta.dirname, "../src", root), {
 			recursive: true,

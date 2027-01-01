@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedExceptio
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -48,10 +49,11 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final RunModelStarts models = mock(RunModelStarts.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final RestoreHold restore = mock(RestoreHold.class);
     private final EmergencyStop stop = mock(EmergencyStop.class);
     private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
     private final ConversationAdmission admission = new ConversationAdmission(
-            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop, permission);
+            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop, permission, restore);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =
@@ -83,6 +85,12 @@ class ConversationAdmissionTest extends BaseUnitTest {
     }
 
     /** The person gets this answer from the server, so no model says it. */
+    @Test
+    void shouldPauseConversationsDuringRecovery() {
+        when(restore.isUp()).thenReturn(true);
+        assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.PAUSED);
+    }
+
     @Test
     void shouldSayThatHephaestusIsPausedWithoutAModelWhileTheInstanceIsStopped() {
         when(stop.isOn()).thenReturn(true);

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
@@ -84,7 +84,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             CommitAuthorResolver commitAuthorResolver,
             LabelRepository labelRepository,
             MilestoneRepository milestoneRepository,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ScmWorkItemIndex index,
             ApplicationEventPublisher eventPublisher,
@@ -260,8 +260,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             }
         }
 
-        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
-        User mergedBy = dto.mergedBy() != null ? findOrCreateUser(dto.mergedBy(), serverId) : null;
+        ProviderUser author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
+        ProviderUser mergedBy = dto.mergedBy() != null ? findOrCreateUser(dto.mergedBy(), serverId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
 
         // Extract branch info

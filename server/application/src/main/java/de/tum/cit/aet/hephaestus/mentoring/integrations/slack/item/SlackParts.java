@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -383,6 +384,7 @@ public class SlackParts implements ItemParts<Scope> {
     public Candidates query(ItemAccess<Scope> access, Query query) {
         var page = query.page();
         var items = new LinkedHashSet<Address>();
+        var passages = new HashMap<Address, List<Set<PersonIdentity>>>();
         Optional<String> complete = Optional.empty();
         if (query instanceof Find find) {
             if (!KIND.equals(find.kind())) return gap(Gap.UNSUPPORTED);
@@ -392,13 +394,16 @@ public class SlackParts implements ItemParts<Scope> {
             if (!(open(access, address) instanceof Content content)) return gap(Gap.REFUSED);
             if (query instanceof Search search) {
                 for (var part : content.value().parts())
-                    if (matches(part.content(), search.text()))
-                        items.add(new Address(
+                    if (matches(part.content(), search.text())) {
+                        var match = new Address(
                                 KIND,
                                 address.item(),
                                 address.part(),
                                 Optional.of(part.place()),
-                                Optional.of(content.value().version())));
+                                Optional.of(content.value().version()));
+                        items.add(match);
+                        passages.put(match, List.of(content.authorsOf(part.place())));
+                    }
                 if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
                     complete = Optional.of(content.value().version());
             } else return gap(Gap.UNSUPPORTED);
@@ -407,10 +412,11 @@ public class SlackParts implements ItemParts<Scope> {
                 ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
                 : Optional.<Page>empty();
         return new Candidates(
-                items.stream().skip(page.offset()).limit(page.limit()).toList(),
-                complete.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE),
-                next,
-                complete);
+                        items.stream().skip(page.offset()).limit(page.limit()).toList(),
+                        complete.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE),
+                        next,
+                        complete)
+                .matching(passages);
     }
 
     /** Page over SQL matches. A live recheck can remove a candidate without moving the next page. */

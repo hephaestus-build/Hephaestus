@@ -29,6 +29,7 @@ FeedbackCopyRows#commentsToDelete ALL_ROWS NEVER_SERVED erasure locks the copies
 FeedbackCopyRows#copyIdsAbout ALL_ROWS NEVER_SERVED a removal finds the copies of the developer's own feedback that it removes; ids only
 FeedbackCopyRows#counts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRows#existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull ALL_ROWS NEVER_SERVED the posted-copy corrector asks whether the copy it writes is to be deleted; a boolean
+FeedbackCopyRows#feedbackIdsOfCopies ALL_ROWS NEVER_SERVED the preparation of a person's erasure asks whether a copy of this feedback is still being written; ids only
 FeedbackCopyRows#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
 FeedbackCopyRows#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED the conversation claims and the send transaction read the copy they write
 FeedbackCopyRows#findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc CHECKED_IN_JAVA the copies of pieces that a guarded read chose: the readback of pieces the pipeline holds
@@ -69,6 +70,7 @@ ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD revie
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
 PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
 PracticesPersonDataCatalog$3#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
+PracticesPersonDataCatalog$3#select ALL_ROWS NEVER_SERVED the selection of a check names the account that the check is about, so that an admitted erasure expires the exports of that account; an export leaves out the account of another person (CapturedPersonDataContributor); ids only
 PracticesPrivacyRepository#authoredWords ALL_ROWS NEVER_SERVED ReviewText reads the person's own words to erase copies across audiences
 PracticesPrivacyRepository#checkText ALL_ROWS NEVER_SERVED ReviewText finds checks that quote those words for erasure
 PracticesPrivacyRepository#hasAccountChecks ALL_ROWS NEVER_SERVED account absorption checks that no check still names the absorbed account

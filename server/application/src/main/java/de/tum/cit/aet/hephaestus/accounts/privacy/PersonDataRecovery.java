@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -69,7 +72,6 @@ final class PersonDataRecovery implements SmartLifecycle {
     private final PersonIdentityResolver resolver;
     private final ObjectMapper mapper;
     private final Environment environment;
-    private final PersonDataRequestRepository requests;
     private final RecoverySteps steps;
     private final RecoveryWorkspaceSteps workspaceSteps;
     private final RecoveryResearchSteps researchSteps;
@@ -84,7 +86,6 @@ final class PersonDataRecovery implements SmartLifecycle {
             PersonIdentityResolver resolver,
             ObjectMapper mapper,
             Environment environment,
-            PersonDataRequestRepository requests,
             RecoverySteps steps,
             RecoveryWorkspaceSteps workspaceSteps,
             RecoveryResearchSteps researchSteps,
@@ -96,7 +97,6 @@ final class PersonDataRecovery implements SmartLifecycle {
         this.resolver = resolver;
         this.mapper = mapper;
         this.environment = environment;
-        this.requests = requests;
         this.steps = steps;
         this.workspaceSteps = workspaceSteps;
         this.researchSteps = researchSteps;
@@ -474,8 +474,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             Set<String> settled) {
         boolean resolution = externalCopiesRemoved || externalCopiesUnconfirmed;
         PersonScope person = resolver.resolve(null, identities);
-        List<UUID> interrupted =
-                requests.findInterruptedForPerson(null, mapper.writeValueAsString(person.identities()));
+        List<UUID> interrupted = service.interruptedFor(person.identities());
         var outcome = Erasures.NONE;
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {

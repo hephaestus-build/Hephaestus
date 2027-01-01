@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
@@ -37,7 +37,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     @FixtureSql.Rows
@@ -147,19 +147,25 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertRedacted() {
-        assertThat(jdbc.queryForObject(
-                        "SELECT head_ref_name IS NULL AND checks_runs IS NULL FROM github.pull_request t WHERE t.id = ?",
-                        Boolean.class,
-                        authoredChange))
-                .isTrue();
+        assertThat(jdbc.queryForObject("""
+                        SELECT head_ref_name IS NULL AND rollup_sha IS NULL AND NOT EXISTS (
+                            SELECT FROM github.status_check_rollup_context c WHERE c.pull_request_id = t.id)
+                        FROM github.pull_request t WHERE t.id = ?
+                        """, Boolean.class, authoredChange)).isTrue();
     }
 
     private void syncChange(long id, long user) {
         jdbc.update("""
                 UPDATE github.pull_request
-                SET head_ref_name = ?, checks_runs = ?::jsonb
+                SET head_ref_name = ?, rollup_sha = ?, rollup_complete = TRUE, rollup_observed_at = now(),
+                    rollup_awaiting_approval = FALSE
                 WHERE id = ?
-                """, "work-" + user, "{\"name\":\"check-" + user + "\"}", id);
+                """, "work-" + user, "a".repeat(40), id);
+        jdbc.update("""
+                INSERT INTO github.status_check_rollup_context (pull_request_id, position, kind, node_id, name, status)
+                SELECT id, 0, 'CheckRun', 'CR_1', ?, 'queued' FROM github.pull_request
+                WHERE id = ? AND rollup_sha IS NOT NULL
+                """, "check-" + user, id);
     }
 
     private long user() {

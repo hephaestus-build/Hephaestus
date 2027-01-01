@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AppointOwnerRequestDTO;
@@ -55,7 +55,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @BeforeEach
     void setUpWorkspaceWhoseOwnerWasErased() {
         String suffix = Long.toString(System.nanoTime());
-        User owner = persistUser("erased-owner-" + suffix);
+        ProviderUser owner = persistUser("erased-owner-" + suffix);
         workspace = createWorkspace("ownerless-" + suffix, "Ownerless", "ownerless", AccountType.ORG, owner);
         ownerId = accountId(owner);
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ownerId);
@@ -206,7 +206,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseAMemberOfAnotherWorkspaceAndChangeNeitherWorkspace() {
         eraseOwnerMembership();
         String suffix = Long.toString(System.nanoTime());
-        User otherOwner = persistUser("other-owner-" + suffix);
+        ProviderUser otherOwner = persistUser("other-owner-" + suffix);
         Workspace other = createWorkspace("other-" + suffix, "Other", "other-" + suffix, AccountType.ORG, otherOwner);
         long stranger =
                 Objects.requireNonNull(persistAccount("Stranger " + suffix).getId());

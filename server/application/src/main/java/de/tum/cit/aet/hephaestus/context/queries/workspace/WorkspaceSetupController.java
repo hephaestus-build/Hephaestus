@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * The workspace's own setup, for Get started. It answers each member, as the onboarding read
- * ({@code GET /onboarding/me}) does, and only an admin or owner gets the fact. An admin route would ask for a passkey
- * step-up, and Get started shows on every page. Instance-admin elevation gives no access.
+ * The workspace's own setup. It answers each member, as the onboarding read ({@code GET /onboarding/me}) does, and only
+ * an admin or owner gets the fact. An admin route would ask for a passkey step-up. Instance-admin elevation gives no
+ * access.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController

@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -105,7 +104,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -222,7 +221,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 .as("a live person")
                 .isEmpty();
         assertTombstone(ERASED_ID);
-        assertThat(jdbc.queryForMap("SELECT id,login FROM \"user\" WHERE native_id=? AND server_id=?", held, provider))
+        assertThat(jdbc.queryForMap(
+                        "SELECT id,login FROM provider_user WHERE native_number=? AND server_id=?", held, provider))
                 .as("a row the mirror holds")
                 .containsEntry("id", heldRow)
                 .containsEntry("login", "erased-text-" + held);
@@ -305,7 +305,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     void shouldMarkTheItemTextOfARacingAuthorWriteInOnePass(String table) {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
+        jdbc.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", erased);
         seedAuthoredRow(table, 962_080_200L, erased);
         seedAuthoredRow(table, 962_080_300L, other);
         restrict(ERASED_ID);
@@ -617,8 +617,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     /** The row holds the provider's user ID and no value of the payload. */
     private void assertTombstone(long nativeId) {
-        Map<String, @Nullable Object> row =
-                jdbc.queryForMap("SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", nativeId, gitHub.getId());
+        Map<String, @Nullable Object> row = jdbc.queryForMap(
+                "SELECT * FROM provider_user WHERE native_number=? AND server_id=?", nativeId, gitHub.getId());
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")
@@ -770,11 +770,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             restrict(ERASED_ID);
             for (String name : storeNames) {
-                PersonDataContributor store = tools.stream()
+                var store = personDataSteps.of(tools.stream()
                         .flatMap(tool -> tool.stores().stream())
                         .filter(contributor -> contributor.store().equals(name))
                         .findFirst()
-                        .orElseThrow();
+                        .orElseThrow());
                 store.erase(store.select(scope), scope);
             }
         });
@@ -893,9 +893,9 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseGet(() -> Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                        "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                         Long.class,
                         nativeId,
                         gitHub.getId(),
@@ -924,7 +924,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private long userId(long nativeId) {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
-                .map(User::getId)
+                .map(ProviderUser::getId)
                 .orElseThrow();
     }
 

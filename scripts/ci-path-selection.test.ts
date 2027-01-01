@@ -278,12 +278,12 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
 		`${java}/accounts/auth/AuthProperties.java`,
-		`${java}/operations/release/ReleaseProperties.java`,
+		`${java}/operations/releases/ReleaseProperties.java`,
 		`${java}/platform/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
 		`${java}/platform/web/ApplicationProperties.java`,
 		`${java}/platform/web/CorsProperties.java`,
-		`${java}/work/scm/domain/workdir/GitRepositoryProperties.java`,
+		`${java}/context/integrations/git/workdir/GitRepositoryProperties.java`,
 		// The node images and the version of Calico.
 		".github/workflows/ci-kubernetes.yml",
 		".github/actions/docker-hub-mirror/k3s-registries.yaml",
@@ -328,20 +328,16 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		assert.equal(values.has("observability"), false, profile);
 	}
 
-	const slack = `${java}/connections/integrations/slack/client/SlackProperties.java`;
+	const slack = `${java}/context/integrations/slack/connections/client/SlackProperties.java`;
 	assert.ok(stage.matches(slack) && existsSync(slack) && !narrow.matches(slack));
 	assert.ok(tooling.matches(slack));
 
-	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
-	// runtime, and the release history drill reads the revisions of the rollouts.
-	for (const name of ["ai/runtime", "operations/releases/kubernetes"]) {
-		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
-		assert.ok(members.length > 0, name);
-		for (const file of members) {
-			assert.ok(stage.matches(file) && !narrow.matches(file), file);
-			assert.ok(tooling.matches(file), file);
-			assert.equal(pathsOf("release-history").matches(file), name.startsWith("operations/"), file);
-		}
+	// Only the latest k3s runs the turn drills that call the model through the runtime.
+	const runtimeFiles = files.filter((file) => file.startsWith(`${java}/ai/runtime/`));
+	assert.ok(runtimeFiles.length > 0);
+	for (const file of runtimeFiles) {
+		assert.ok(stage.matches(file) && !narrow.matches(file), file);
+		assert.ok(tooling.matches(file), file);
 	}
 });
 

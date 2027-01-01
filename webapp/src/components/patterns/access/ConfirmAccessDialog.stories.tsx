@@ -8,16 +8,12 @@ import { ConfirmAccessDialog } from "./ConfirmAccessDialog";
 
 const gitlab = {
 	registrationId: "gitlab-team",
-	providerType: "GITLAB",
 	mark: GitLabIcon,
-	use: "SIGN_IN" as const,
 	displayName: "Team GitLab",
 };
 const github = {
 	registrationId: "github",
-	providerType: "GITHUB",
 	mark: GitHubIcon,
-	use: "SIGN_IN" as const,
 	displayName: "GitHub",
 };
 
@@ -137,9 +133,7 @@ export const LongProviderName = meta.story({
 			providers: [
 				{
 					registrationId: "gitlab-engineering-europe",
-					providerType: "GITLAB",
 					mark: GitLabIcon,
-					use: "SIGN_IN" as const,
 					displayName: "European engineering and platform operations GitLab",
 				},
 			],
@@ -173,9 +167,7 @@ export const CustomGitLabRegistration = meta.story({
 			providers: [
 				{
 					registrationId: "company-sso",
-					providerType: "GITLAB",
 					mark: GitLabIcon,
-					use: "SIGN_IN" as const,
 					displayName: "Company GitLab",
 				},
 			],

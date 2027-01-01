@@ -3,10 +3,13 @@ import type { Problem, RunEvent, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/runs/admin/fixtures";
 import {
 	findStep,
+	firstFailure,
+	longestWait,
 	reviewCost,
 	shownState,
 	uncheckedPractices,
 	type Check,
+	type RunStep,
 	type Selection,
 	type WorkflowRun,
 } from "./live-review";
@@ -423,4 +426,55 @@ it.each([
 	});
 	expect(data.checks[0]?.problems).toHaveLength(1);
 	expect(data.checks[0]?.problems[0]?.place).toBe(place);
+});
+
+const step = (id: string, patch: Partial<RunStep>): RunStep => ({
+	id,
+	name: id,
+	kind: "step",
+	state: "finished",
+	...patch,
+});
+const runOf = (id: string, steps: RunStep[]): WorkflowRun => ({
+	id,
+	name: id,
+	state: "finished",
+	steps,
+});
+
+it("names the failed step that ended first, and the inner step when it ended with the step that holds it", () => {
+	const inner = step("judge", { state: "failed", span: { start: 10, end: 40 } });
+	const outer = step("check", { state: "failed", span: { start: 5, end: 40 }, steps: [inner] });
+	const later = step("write", { state: "failed", span: { start: 41, end: 50 } });
+	const second = runOf("b", [outer]);
+	expect(firstFailure([runOf("a", [later]), second])).toStrictEqual({
+		run: second,
+		step: inner,
+		inside: outer,
+		at: 40,
+	});
+});
+
+it("names no failure when no step failed or the failed step has no recorded end", () => {
+	const open = step("read", { state: "failed", span: { start: 1 } });
+	expect(
+		firstFailure([runOf("a", [step("ok", { span: { start: 1, end: 2 } }), open])]),
+	).toBeUndefined();
+});
+
+it("names the longest wait, counts an open wait up to now, and leaves out a wait that stopped without an end", () => {
+	const short = step("gate", { kind: "wait", span: { start: 0, end: 4000 } });
+	const waiting = step("pipeline", { kind: "wait", state: "waiting", span: { start: 1000 } });
+	const stopped = step("reply", { kind: "wait", state: "stopped", span: { start: 0 } });
+	const long = step("model", { kind: "model", span: { start: 0, end: 90_000 } });
+	const run = runOf("a", [short, waiting, stopped, long]);
+	expect(longestWait([run], 3000)).toMatchObject({ step: short, seconds: 4, open: false });
+	expect(longestWait([run], 31_000)).toMatchObject({ step: waiting, seconds: 30, open: true });
+});
+
+it("names no wait when no step waited for a second", () => {
+	const quick = step("gate", { kind: "wait", span: { start: 0, end: 400 } });
+	expect(
+		longestWait([runOf("a", [quick, step("read", { span: { start: 0, end: 9000 } })])], 0),
+	).toBeUndefined();
 });

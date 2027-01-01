@@ -17,7 +17,7 @@ import {
 	Mail,
 } from "lucide-react";
 import { useState } from "react";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
 import { OrganizationsCard } from "@/areas/organizations/organization/admin/OrganizationsCard";
 import { useOrganizationSettings } from "@/areas/organizations/organization/hooks/use-organization-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";

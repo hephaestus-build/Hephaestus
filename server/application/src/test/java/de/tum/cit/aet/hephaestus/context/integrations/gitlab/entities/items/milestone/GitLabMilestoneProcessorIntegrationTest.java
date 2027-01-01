@@ -9,8 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -27,7 +31,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @DisplayName("GitLab Milestone Processor")
-class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
+class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    private Workspace workspace = new Workspace();
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
 
     private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
     private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
@@ -677,6 +690,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     // Test Data Setup
 
     private void setupTestData() {
+        workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("milestones"));
         gitlabProvider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() -> gitProviderRepository.save(

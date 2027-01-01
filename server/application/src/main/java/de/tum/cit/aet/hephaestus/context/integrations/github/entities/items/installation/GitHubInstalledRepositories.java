@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.InstalledRepositories;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
@@ -34,9 +33,9 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     private final ActiveConnections sources;
     private final WorkspaceRoots workspaces;
     private final OrganizationService organizations;
-    private final UserRepository users;
+    private final ProviderUserRepository users;
     private final ErasedScmPeople erased;
-    private final WorkspaceRepositoryMonitorService monitors;
+    private final InstallationRepositoryMonitors monitors;
     private final WorkspaceScopeFilter scopeFilter;
 
     @Override
@@ -125,7 +124,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
             case ORGANIZATION -> "ORGANIZATION";
             case USER -> "USER";
         };
-        // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
+        // Three-step upsert (lock, free conflicts, insert) avoids uk_provider_user_login
         // violations under concurrent installs.
         users.acquireLoginLock(login, serverId);
         users.freeLoginConflicts(login, accountId, serverId);

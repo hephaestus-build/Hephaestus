@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
@@ -268,7 +268,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @WithMentorUser
     void shouldKeepTheStoredTokenWhenTheAdminLosesTheRoleDuringTheRequest() throws Exception {
         Workspace workspace = patWorkspace("pat-token-demoted", "ghp_original_token");
-        User admin = persistUser("mentor");
+        ProviderUser admin = persistUser("mentor");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
         long connectionId = scmConnection(workspace).getId();
         var request = tokenRequest(workspace, connectionId, "ghp_replacement_token");
@@ -315,7 +315,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     @WithAdminUser
     void shouldKeepAnAppConnectionUnchangedWhenItIsSentAToken() {
-        User owner = persistUser("pat-token-app-owner");
+        ProviderUser owner = persistUser("pat-token-app-owner");
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         Connection app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null));
@@ -340,7 +340,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Workspace patWorkspace(String slug, String token) {
-        User owner = persistUser(slug + "-owner");
+        ProviderUser owner = persistUser(slug + "-owner");
         Workspace workspace = createTokenWorkspace(slug, slug, slug + "-org", new GitHubPatConfig(null), token, owner);
         ensureAdminMembership(workspace);
         return workspace;

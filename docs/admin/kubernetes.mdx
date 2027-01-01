@@ -4,9 +4,15 @@ description: Verify the signed Helm chart, create its Secrets and Gateway route,
 page_type: how-to
 ---
 
-This procedure installs the signed Helm chart of a release on a Kubernetes cluster on which you are a cluster-admin.
-For one Linux host, [Install on one host](./k3s) does all of these steps with one command.
-For a cluster without cluster-admin rights, or a cluster of several nodes, use [Install on a managed cluster without cluster-admin](./managed-cluster).
+## Check your cluster access [#cluster-access]
+
+Use the signed chart on an existing Kubernetes cluster.
+For a dedicated host without Kubernetes, use [Install on one host](./k3s).
+
+- For namespace access or several nodes, use [Install on a managed cluster](./managed-cluster).
+  That procedure uses `cluster.yaml` and tells you when to return here for the chart, Secrets and site values.
+- If you administer a single-node cluster, continue below.
+  Use `small.yaml` for practice reviews or `dev.yaml` for a trial without reviews.
 
 The commands use the release `hephaestus` in the namespace `hephaestus`.
 
@@ -22,7 +28,7 @@ The commands use the release `hephaestus` in the namespace `hephaestus`.
 - A GitHub OAuth app, its client ID and its client secret, as [First steps § 1](./first-steps#1-configure-a-login-provider) describes.
 - The version of the newest release, from the [releases page](https://github.com/hephaestus-build/Hephaestus/releases), without the leading `v`.
 
-Choose a [profile](./helm-chart#profiles):
+Check the capacity for your [profile](./helm-chart#profiles):
 
 - `small.yaml` runs practice reviews on one node of 4 vCPU, 16 GiB of memory, and 150 GiB of disk.
 - `dev.yaml` is for a trial on a workstation cluster, such as k3d or kind.

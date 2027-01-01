@@ -228,7 +228,9 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         for (var config : List.of(
                 new SlackConfig("T" + workspace.getId(), "Slack", null),
                 new OutlineConfig("https://docs.example.test", "team-" + workspace.getId()))) {
-            var connection = new Connection(workspace.getId(), config.kind(), config);
+            var connection = config instanceof SlackConfig slack
+                    ? ConnectionFixtures.slack(workspace.getId(), slack)
+                    : new Connection(workspace.getId(), config.kind(), config);
             connection.setCredentials(new BearerToken("stored-token", null), converter);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
             connections.saveAndFlush(connection);

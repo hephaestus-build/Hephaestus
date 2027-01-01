@@ -11,7 +11,7 @@ import type {
 import { LlmConnectionApi } from "@/areas/ai/models/admin/llm/LlmConnectionApi";
 import { apiKeyLine } from "@/areas/ai/models/admin/llm/LlmConnectionFields";
 import { LlmKeyRefusedAlert } from "@/areas/ai/models/admin/llm/LlmKeyRefusedAlert";
-import { MODEL_READINESS_DEFS } from "@/areas/ai/vocabulary/model-readiness-defs";
+import { MODEL_READINESS_DEFS } from "@/areas/ai/models/status/model-readiness-defs";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";

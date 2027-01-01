@@ -19,6 +19,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJournalReply;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -283,7 +287,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         var entryId = UUID.randomUUID();
         var refs = Map.<String, Object>of("recordId", entryId);
         when(bucket.store(any(), any())).thenReturn(false);
-        ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, requestId)
+        ScopedValue.where(ErasureJournal.ERASURE_REQUEST, requestId)
                 .run(() -> transactions.executeWithoutResult(
                         status -> journal.record(PrivacyJournalKind.RECORD_DELETED, refs)));
         personData.run(requestId);

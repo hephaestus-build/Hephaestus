@@ -4,7 +4,7 @@ import { computeAccessibleDescription } from "dom-accessibility-api";
 import { assert, describe, expect, it, vi } from "vitest";
 
 import type { LlmModel } from "@/api/types.gen";
-import { validateLlmModelForm } from "@/areas/ai/lib/llm-form-validation";
+import { validateLlmModelForm } from "@/areas/ai/models/forms/llm-form-validation";
 import { hasText } from "@/lib/text";
 import { expectUnavailable } from "@/test/controls";
 

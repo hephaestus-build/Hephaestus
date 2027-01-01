@@ -460,7 +460,7 @@ final class PersonErasureAllStoresFixture {
                 "confirmed_by_account_id",
                 account);
         var moment = UUID.randomUUID();
-        jdbc.update(
+        owner.update(
                 "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
                 moment,
                 workspace,
@@ -855,8 +855,6 @@ final class PersonErasureAllStoresFixture {
                 version.toString(),
                 "captured_at",
                 now,
-                "expires_at",
-                later,
                 "dependencies",
                 new ObjectMapper()
                         .writeValueAsString(Map.of(
@@ -1194,7 +1192,29 @@ final class PersonErasureAllStoresFixture {
                 "title",
                 CANARY,
                 "body",
-                CANARY);
+                CANARY,
+                "rollup_sha",
+                "a".repeat(40),
+                "rollup_complete",
+                false,
+                "rollup_observed_at",
+                Timestamp.from(Instant.EPOCH),
+                "rollup_awaiting_approval",
+                false);
+        row(
+                "github.status_check_rollup_context",
+                "pull_request_id",
+                pullRequest,
+                "position",
+                0,
+                "kind",
+                "CheckRun",
+                "node_id",
+                "CR_" + base,
+                "name",
+                CANARY,
+                "status",
+                "queued");
         row(
                 "github.issue",
                 "id",
@@ -1389,7 +1409,45 @@ final class PersonErasureAllStoresFixture {
                 "description",
                 CANARY,
                 "web_url",
-                CANARY);
+                CANARY,
+                "head_pipeline_sha",
+                "a".repeat(40),
+                "head_pipeline_status",
+                "failed",
+                "head_pipeline_path",
+                "/maps/-/pipelines/31",
+                "head_pipeline_complete",
+                true);
+        row(
+                "gitlab.pipeline_job",
+                "merge_request_id",
+                base + 4,
+                "position",
+                0,
+                "native_id",
+                base + 9,
+                "name",
+                CANARY,
+                "status",
+                "FAILED");
+        row(
+                "gitlab.pipeline_test_suite",
+                "merge_request_id",
+                base + 4,
+                "position",
+                0,
+                "name",
+                CANARY,
+                "total",
+                1,
+                "passed",
+                0,
+                "failed",
+                1,
+                "skipped",
+                0,
+                "errors",
+                0);
         row("gitlab.issue_assignee", "issue_id", base + 10, "user_id", user);
         row("gitlab.merge_request_assignee", "merge_request_id", base + 4, "user_id", user);
         row("gitlab.reviewer", "merge_request_id", base + 4, "user_id", user, "requested_by_id", user);
@@ -1600,8 +1658,8 @@ final class PersonErasureAllStoresFixture {
                 .itemId();
         UUID selection = UUID.randomUUID();
         owner.update("""
-                INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible)
-                VALUES (?,?,?,'file:checkout',false)
+                INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible,name,synced_at)
+                VALUES (?,?,?,'file:checkout',false,'Checkout',now())
                 """, selection, workspace, connection);
         owner.update("""
                 INSERT INTO figma.file(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,
@@ -1987,7 +2045,7 @@ final class PersonErasureAllStoresFixture {
                                     .isNotEqualTo(account));
                 }
                 var references = strings(
-                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'\"user\"'::regclass)",
+                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'provider_user'::regclass)",
                         row.table());
                 for (String reference : references) {
                     if (row.table().equals("agent_action")

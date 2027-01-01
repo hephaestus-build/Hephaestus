@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.dis
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;
@@ -55,7 +55,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
 
     public GitLabNoteProcessor(
             GitLabUserService gitLabUserService,
-            UserRepository userRepository,
+            ProviderUserRepository userRepository,
             NoteRepository notes,
             DiscussionRepository discussions,
             GitLabDeletedItems deletedItems,
@@ -104,13 +104,14 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     /** Stores the note of a webhook. {@code actor} is who acted, which for an edit is the editor. */
     public Result storeDelivered(
             NoteData data, GitLabWork parent, @Nullable GitLabWebhookUser actor, ProcessingContext context) {
-        User author = isErased(data, parent) ? null : findAuthor(data.authorId(), actor, parent.getServerId());
+        ProviderUser author = isErased(data, parent) ? null : findAuthor(data.authorId(), actor, parent.getServerId());
         return store(data, parent, author, context.event(), CommentRead.UNCONFIRMED);
     }
 
     public Result storeRead(
             NoteData data, GitLabWork parent, @Nullable GitLabUserLookup from, EventContext context, CommentRead read) {
-        User author = from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getServerId());
+        ProviderUser author =
+                from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getServerId());
         return store(data, parent, author, context, read);
     }
 
@@ -130,7 +131,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     private Result store(
-            NoteData data, GitLabWork parent, @Nullable User author, EventContext context, CommentRead read) {
+            NoteData data, GitLabWork parent, @Nullable ProviderUser author, EventContext context, CommentRead read) {
         if (isDeleted(parent.getProject(), data.nativeId())) return new Result(Outcome.DELETED, null);
         // The row lock comes first, so the check of the author sees an erasure that blanked the row before this write.
         // A later erasure waits for this write. The database blanks a new note of an erased person.
@@ -170,7 +171,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         return note;
     }
 
-    private Set<String> write(Note note, NoteData data, @Nullable User author) {
+    private Set<String> write(Note note, NoteData data, @Nullable ProviderUser author) {
         Set<String> changed = new HashSet<>();
         String body = Objects.requireNonNullElse(sanitize(data.body()), "");
         // A row from before GitLab had its own tables can miss its words.
@@ -199,7 +200,8 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
             note.setOldLine(position.oldLine());
             note.setNewLine(position.newLine());
             note.setCommitSha(position.headSha());
-            note.setLineRange(position.lineRange());
+            note.setStartOldLine(position.startOldLine());
+            note.setStartNewLine(position.startNewLine());
         }
         if (data.discussionId() != null) link(note, data.discussionId());
         return changed;
@@ -230,7 +232,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private void publish(
             Note note, NoteData data, boolean created, Set<String> changed, EventContext context, CommentRead read) {
         GitLabWork parent = note.getWork();
-        User author = note.getAuthor();
+        ProviderUser author = note.getAuthor();
         if (created) {
             events.publishEvent(
                     note.isOnChanges()
@@ -248,7 +250,12 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
 
     /** A sync that finds a new review command carries it out as the lost webhook would have. */
     private void recoverCommand(
-            Note note, User author, MergeRequest parent, NoteData data, EventContext context, CommentRead read) {
+            Note note,
+            ProviderUser author,
+            MergeRequest parent,
+            NoteData data,
+            EventContext context,
+            CommentRead read) {
         if (context.scopeId() == null
                 || author.getNativeId() == null
                 || !read.canRecover(

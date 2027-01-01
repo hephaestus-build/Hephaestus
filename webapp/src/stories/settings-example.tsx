@@ -17,7 +17,6 @@ import {
 	type ProductFeedbackSharingSettingProps,
 } from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
 import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
-import { SessionsSection } from "@/areas/accounts/account/settings/SessionsSection";
 import {
 	SettingsDialog,
 	type SettingsDialogProps,
@@ -30,6 +29,7 @@ import {
 import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
+import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
 import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
 import {
 	FIRST_SETTINGS_SECTION,

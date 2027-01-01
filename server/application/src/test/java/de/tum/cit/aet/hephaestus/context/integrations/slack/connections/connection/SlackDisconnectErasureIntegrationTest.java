@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -61,6 +60,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
@@ -252,6 +252,25 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        // The webhook address selects the organization. The claimers select it before dispatch,
+        // which resolves the workspace from the stored event.
+        receiver = fixtureSql.asCaller(receiver);
+        consumer = fixtureSql.asCaller(consumer);
+        eventStore = fixtureSql.asCaller(eventStore);
+        dispatch = fixtureSql.asCaller(dispatch);
+        // Direct calls stand in for the admin request, a pass of the sweeper or a read of fixture rows.
+        workspaceRepository = fixtureSql.asCaller(workspaceRepository);
+        connectionRepository = fixtureSql.asCaller(connectionRepository);
+        connectionLifecycle = fixtureSql.asCaller(connectionLifecycle);
+        erasures = fixtureSql.asCaller(erasures);
+        sweeper = fixtureSql.asCaller(sweeper);
+        replays = fixtureSql.asCaller(replays);
+        teams = fixtureSql.asCaller(teams);
+        history = fixtureSql.asCaller(history);
+        checks = fixtureSql.asCaller(checks);
+        responses = fixtureSql.asCaller(responses);
+        messages = fixtureSql.asCaller(messages);
+
         IdentityProvider provider = identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
@@ -261,7 +280,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberId =
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
-        Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, null, null));
+        Connection slack =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UBOT", null, "Slack", null));
         app = WorkFixtures.slackApp(workspace.getId());
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
@@ -550,12 +570,12 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         postSignedRemoval("EvSigned");
 
-        assertThat(eventState("slack-EvSigned")).isEqualTo("QUEUED");
+        assertThat(eventState(app.id() + ":slack-EvSigned")).isEqualTo("QUEUED");
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle())
                 .as("the pause holds every other event")
                 .isFalse();
-        assertThat(eventState("slack-EvSigned")).isEqualTo("DONE");
+        assertThat(eventState(app.id() + ":slack-EvSigned")).isEqualTo("DONE");
         assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, waiting))
                 .isEqualTo("QUEUED");
         assertRemovedWithItsData(conversation);
@@ -929,12 +949,16 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
-        botTokenRevocationService.onUninstall(
-                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
-                team,
-                eventType,
-                eventId,
-                EventSteps.untracked());
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspaceId)
+                        .run(() -> botTokenRevocationService.onUninstall(
+                                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
+                                team,
+                                eventType,
+                                eventId,
+                                EventSteps.untracked())));
     }
 
     private Connection stored() {
@@ -1002,8 +1026,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
-        ThreadCheck conversation = SlackThreadTestSupport.seedThreadCheck(
-                reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId);
+        ThreadCheck conversation = fixtureSql
+                .first()
+                .bind()
+                .call(() -> SlackThreadTestSupport.seedThreadCheck(
+                        reviews, assignments, reviewItems, fixtureRows, item, stored, workspaceId, practice, memberId));
         assertThat(checks.findById(conversation.checkId())).isPresent();
         assertThat(responses.findById(conversation.responseId())).isPresent();
         return conversation;

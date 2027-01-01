@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -93,10 +94,13 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldEndAuthorizationOnlyForAnActiveWorkspaceWhenRecoveryPurgesIt(boolean alreadyPaused) {
         var workspace = team("to-purge");
         long id = slack(workspace.getId(), ConnectionState.DISCONNECTED);
+        // The purge also deletes the Slack app of the workspace, which ends the authorization on its own.
+        fixtureRows.update("UPDATE connection SET app_id = NULL WHERE id = ?", id);
         if (alreadyPaused) lifecycle.suspendWorkspace("to-purge");
         long before = generation(id);
 
-        assertThat(lifecycle.purgeAgain(workspace.getId())).isTrue();
+        assertThat(OrganizationJobs.workspace(workspace.getId()).call(() -> lifecycle.purgeAgain(workspace.getId())))
+                .isTrue();
         assertThat(generation(id)).isEqualTo(alreadyPaused ? before : before + 1);
     }
 

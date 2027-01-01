@@ -103,7 +103,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
         String name = channel.getChannelName() != null ? channel.getChannelName() : channel.getSlackChannelId();
         Instant lastSyncedAt = SlackTs.toInstant(channel.getLastHistorySyncedTs());
         return new SyncResourceState(
-                channel.getId(),
+                Long.toString(channel.getId()),
                 channel.getSlackChannelId(),
                 name,
                 SyncResourceState.Type.CHANNEL,

@@ -17,9 +17,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -177,11 +181,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = preview.getId();
         var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
-        assertThat(scope.outlineDocumentIds())
-                .contains(documents
-                        .findByWorkspaceIdAndId(erasedRows.workspaceId(), erasedRows.document())
-                        .orElseThrow()
-                        .getItemId());
+        assertThat(scope.outlineDocumentIds()).containsExactly(erasedRows.document());
         var counts = counts(preview.getCountsJson());
         for (String store : LEFTOVER_STORES)
             assertThat(counts)
@@ -211,9 +211,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
         // another team than the copy's.
         // The document is the team's: the erasure takes the person off it and keeps its words.
-        var erased = documents
-                .findByWorkspaceIdAndId(erasedRows.workspaceId(), erasedRows.document())
-                .orElseThrow();
+        var erased = document(erasedRows);
         assertThat(erased.getTitle()).isEqualTo(WORDS);
         assertThat(erased.getBodyMarkdown()).isEqualTo(WORDS);
         assertThat(erased.getCreatedBySubject()).isNull();
@@ -228,9 +226,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // The other person of the same instance keeps every row.
         assertThat(rows(control)).as("the other person's rows").containsOnly(1L);
-        var kept = documents
-                .findByWorkspaceIdAndId(control.workspaceId(), control.document())
-                .orElseThrow();
+        var kept = document(control);
         assertThat(kept.getBodyMarkdown()).isEqualTo(WORDS);
         assertThat(kept.getTitle()).isEqualTo(WORDS);
         assertThat(kept.getCreatedBySubject()).isEqualTo(control.subject());
@@ -290,6 +286,13 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(detected())
                 .contains(outline + ":completed")
                 .doesNotContain(outline + ":resumable", outline + ":team-erased", gitlab + ":gitlab-erased");
+    }
+
+    private OutlineDocument document(Leftover rows) {
+        return OrganizationJobs.workspace(rows.workspaceId())
+                .call(() -> documents
+                        .findByWorkspaceIdAndId(rows.workspaceId(), rows.document())
+                        .orElseThrow());
     }
 
     /** The rows that one Outline person's copy left in a workspace of its own. */
@@ -371,7 +374,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setCreatedBySubject(subject);
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
-        documents.saveAndFlush(document);
+        OrganizationJobs.workspace(workspaceId).run(() -> documents.saveAndFlush(document));
         return new Leftover(subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
     }
 

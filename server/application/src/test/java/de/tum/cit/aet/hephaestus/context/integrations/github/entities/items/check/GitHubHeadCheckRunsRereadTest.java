@@ -10,15 +10,14 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
@@ -40,11 +39,6 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-10-27T12:00:00Z");
     private static final String REPOSITORY = "acme/web";
-    private static final HeadCheckRuns.Run RUNNING =
-            new HeadCheckRuns.Run("build", "GitHub Actions", "in_progress", false, null, null, null);
-    private static final HeadCheckRuns.Run PASSED =
-            new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
-
     private static final long GITHUB = 1L;
 
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
@@ -64,19 +58,15 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadAgainOnlyTheHeadsWhoseRunsHaveNotFinishedSinceARecentRead() {
+    void shouldReadTheUnfinishedHeadsOfTheLastDayAgain() {
         var repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(REPOSITORY);
         when(repositories.findByNameWithOwnerAndServerId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
         String lagging = "a".repeat(40);
-        var stillRunning = pullRequest(lagging, lagging, RUNNING, NOW.minus(Duration.ofHours(1)));
-        var finished = pullRequest("b".repeat(40), "b".repeat(40), PASSED, NOW.minus(Duration.ofHours(1)));
-        var dayOld = pullRequest("c".repeat(40), "c".repeat(40), RUNNING, NOW.minus(Duration.ofHours(25)));
-        var pushedSince = pullRequest("d".repeat(40), "e".repeat(40), RUNNING, NOW.minus(Duration.ofHours(1)));
-        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, GitHubWork.State.OPEN))
-                .thenReturn(List.of(stillRunning, finished, dayOld, pushedSince));
-        var settled = new HeadCheckRuns(lagging, List.of(PASSED), true, NOW, null);
+        when(pullRequests.findOpenHeadsWithUnfinishedChecks(7L, NOW.minus(Duration.ofHours(24))))
+                .thenReturn(List.of(lagging));
+        var settled = new HeadCheckRuns(lagging, List.of(), true, NOW, null);
         doAnswer(call -> {
                     call.<Consumer<HeadCheckRuns>>getArgument(3).accept(settled);
                     return null;
@@ -86,10 +76,6 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
 
         reread.reread(3L, REPOSITORY);
 
-        verify(checkRuns).read(eq(3L), eq(REPOSITORY), eq(lagging), any(), eq(true));
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("b".repeat(40)), any(), eq(true));
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("c".repeat(40)), any(), eq(true));
-        verify(checkRuns, never()).read(eq(3L), eq(REPOSITORY), eq("e".repeat(40)), any(), eq(true));
         verify(recorder).observe(eq(7L), eq(settled), any(), any());
     }
 
@@ -103,7 +89,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
 
         reread.reread(3L, REPOSITORY);
 
-        verify(pullRequests, never()).findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(any(), any());
+        verifyNoInteractions(pullRequests);
         verify(checkRuns, never()).read(any(Long.class), anyString(), anyString(), any(), eq(true));
     }
 
@@ -114,19 +100,11 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         repository.setNameWithOwner(REPOSITORY);
         when(repositories.findByNameWithOwnerAndServerId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
         String sha = "a".repeat(40);
-        var pending = pullRequest(sha, sha, RUNNING, NOW.minus(Duration.ofHours(1)));
-        when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, GitHubWork.State.OPEN))
-                .thenReturn(List.of(pending));
+        when(pullRequests.findOpenHeadsWithUnfinishedChecks(7L, NOW.minus(Duration.ofHours(24))))
+                .thenReturn(List.of(sha));
         var lost = mock(SyncRunLostException.class);
         doThrow(lost).when(checkRuns).read(eq(3L), eq(REPOSITORY), eq(sha), any(), eq(true));
 
         assertThatThrownBy(() -> reread.reread(3L, REPOSITORY)).isSameAs(lost);
-    }
-
-    private static PullRequest pullRequest(String runsSha, String head, HeadCheckRuns.Run run, Instant readAt) {
-        var pr = new PullRequest();
-        pr.setHeadRefOid(head);
-        pr.observeHeadCheckRuns(new HeadCheckRuns(runsSha, List.of(run), true, readAt, null));
-        return pr;
     }
 }

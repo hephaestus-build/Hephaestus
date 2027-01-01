@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,10 +38,11 @@ import tools.jackson.databind.ObjectMapper;
         value = {"review_person", "review_target", "evidence_author"},
         dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
 @ErasesColumns({"review_target.person_account_id", "evidence.writer_keys", "evidence.writer_account_ids"})
-public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
+public class ReviewPeoplePersonDataCatalog implements ReviewStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
+    private final Workspaces workspaces;
     private final PlatformTransactionManager transactions;
 
     private <T> T inWorkspace(long workspace, Supplier<T> work) {
@@ -122,8 +124,7 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                 var rows = new ArrayList<PersonDataSelection.RowKey>();
                 if (authorized(scope)) {
                     // An absorbed account and a former member need not have a current membership.
-                    for (long ws : jdbc.getJdbcOperations()
-                            .query("SELECT id FROM workspace ORDER BY id", (rs, i) -> rs.getLong(1)))
+                    for (long ws : workspaces.allIds())
                         rows.addAll(inWorkspace(ws, () -> super.select(scope).rows()));
                 }
                 return new PersonDataSelection(rows);

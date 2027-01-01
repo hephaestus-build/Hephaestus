@@ -3,12 +3,12 @@ import { Folders, PlusIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { buttonVariants } from "@/components/ui/button";
-import { memberships } from "@/domain/integrations/tool-navigation";
 
 /** Whether the reader may create a workspace on this instance, or only an instance admin may. */
 export type WorkspaceCreation = "allowed" | "instance-admin-only";
 
 export interface NoWorkspaceProps {
+	memberships: string;
 	/** Undefined while the creation policy is unread: the page then offers no step it may take back. */
 	creation: WorkspaceCreation | undefined;
 }
@@ -24,7 +24,7 @@ const NOT_A_MEMBER = "You are not a member of any workspace yet.";
  * It offers Create workspace only where the instance allows it. Where only an instance admin may create one,
  * it names who can help. While the policy is unread, it offers no step that it would have to take back.
  */
-export function NoWorkspace({ creation }: NoWorkspaceProps) {
+export function NoWorkspace({ creation, memberships }: NoWorkspaceProps) {
 	return (
 		<EmptyState
 			variant="plain"

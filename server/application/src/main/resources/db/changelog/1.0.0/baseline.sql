@@ -155,8 +155,8 @@ BEGIN
         GROUP BY r.server_id
         ORDER BY r.server_id
     LOOP
-        PERFORM github.forget_repository_reader(target.provider, target.repositories, u.native_id)
-        FROM public."user" AS u
+        PERFORM github.forget_repository_reader(target.provider, target.repositories, u.native_number)
+        FROM public.provider_user AS u
         WHERE u.id = ANY (p_user_ids) AND u.server_id = target.provider;
     END LOOP;
 END
@@ -644,7 +644,28 @@ CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
 BEGIN
     IF NEW.authored_text_erased THEN
         NEW.head_ref_name := NULL;
-        NEW.checks_runs := NULL;
+        NEW.rollup_sha := NULL;
+        NEW.rollup_complete := NULL;
+        NEW.rollup_observed_at := NULL;
+        NEW.rollup_awaiting_approval := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION github.pull_request_drops_rollup_contexts() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    DELETE FROM github.status_check_rollup_context WHERE pull_request_id = NEW.id;
+    RETURN NULL;
+END $$;
+
+CREATE FUNCTION github.status_check_rollup_context_needs_rollup() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM github.pull_request WHERE id = NEW.pull_request_id AND rollup_sha IS NOT NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'pull request % has no rollup for a check', NEW.pull_request_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_status_check_rollup_context_rollup';
     END IF;
     RETURN NEW;
 END $$;
@@ -788,7 +809,7 @@ CREATE FUNCTION gitlab.forget_readers_of_projects(p_project_ids bigint[], p_user
     AS $$
 BEGIN
     PERFORM gitlab.forget_project_readers(target.server_id, target.projects,
-        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_id FROM public."user" u WHERE u.id = ANY (p_user_ids) AND u.server_id = target.server_id) END)
+        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_number FROM public.provider_user u WHERE u.id = ANY (p_user_ids) AND u.server_id = target.server_id) END)
     FROM (SELECT r.server_id, array_agg(r.native_id) AS projects FROM gitlab.project r WHERE r.id = ANY (p_project_ids)
           GROUP BY r.server_id ORDER BY r.server_id) target;
 END
@@ -830,8 +851,34 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
     IF NEW.authored_text_erased THEN
-        NEW.head_pipeline := NULL;
+        NEW.head_pipeline_path := NULL;
+        NEW.head_pipeline_complete := NULL;
+        NEW.tests_total := NULL;
+        NEW.tests_passed := NULL;
+        NEW.tests_failed := NULL;
+        NEW.tests_skipped := NULL;
+        NEW.tests_errors := NULL;
+        NEW.tests_partial := NULL;
         NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION gitlab.merge_request_drops_pipeline_parts() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    DELETE FROM gitlab.pipeline_job WHERE merge_request_id = NEW.id;
+    DELETE FROM gitlab.pipeline_test_suite WHERE merge_request_id = NEW.id;
+    RETURN NULL;
+END $$;
+
+CREATE FUNCTION gitlab.pipeline_part_needs_pipeline() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM gitlab.merge_request WHERE id = NEW.merge_request_id AND head_pipeline_path IS NOT NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'merge request % has no stored pipeline', NEW.merge_request_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_' || TG_TABLE_NAME || '_pipeline';
     END IF;
     RETURN NEW;
 END $$;
@@ -2990,6 +3037,17 @@ END IS TRUE)))),
     CONSTRAINT ck_mentor_open_bounds CHECK ((((call_state)::text <> 'OPEN'::text) OR ((source_type)::text <> ALL ((ARRAY['PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) OR ((settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL) AND (((source_type)::text <> 'PERSONAL_CONVERSATION'::text) OR ((payer_account_id IS NOT NULL) AND (lease_epoch IS NOT NULL))))))
 );
 
+CREATE VIEW public.run_usage WITH (security_invoker = true) AS
+ SELECT workspace_id, id, review_id, source_id, source_type, source_attempt, job_type,
+        runtime_call, runtime_attempt->>'role' AS session_role, runtime_attempt->>'end' AS attempt_end,
+        started_at, dispatched_at, ended_at, call_state, model, input_tokens, cache_read_tokens,
+        output_tokens, pricing_state, cost_usd
+ FROM public.llm_usage_event
+ WHERE workspace_id IS NOT NULL;
+
+REVOKE ALL ON public.run_usage FROM hephaestus_app;
+GRANT SELECT ON public.run_usage TO hephaestus_app;
+
 CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(organization_id bigint, workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
     LANGUAGE sql IMMUTABLE
     AS $$
@@ -3621,6 +3679,10 @@ BEGIN
         UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- The answers sent to each message follow it. An export and an erasure of the claiming account then find both.
+        UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
         UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
@@ -4184,8 +4246,8 @@ CREATE FUNCTION public.roster_skips_erased_user() RETURNS trigger
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM public."user" u WHERE u.id = NEW.user_id
-               AND public.person_identity_erased(u.server_id, u.native_id::text, '')) THEN
+    IF EXISTS (SELECT 1 FROM public.provider_user u WHERE u.id = NEW.user_id
+               AND public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id)) THEN
         RETURN NULL;
     END IF;
     RETURN NEW;
@@ -4289,8 +4351,8 @@ CREATE FUNCTION public.scm_user_erased(target_id bigint) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT EXISTS (SELECT 1 FROM public."user" u WHERE u.id = target_id
-                   AND public.person_identity_erased(u.server_id, u.native_id::text, ''))
+    SELECT EXISTS (SELECT 1 FROM public.provider_user u WHERE u.id = target_id
+                   AND public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id))
 $$;
 
 CREATE FUNCTION public.set_practice_version_meaning_key() RETURNS trigger
@@ -4433,13 +4495,13 @@ $$;
 
 ALTER FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
+CREATE FUNCTION public.provider_user_keeps_erasure_tombstone() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF public.person_identity_erased(NEW.server_id, NEW.native_id::text, '') THEN
+        IF public.person_identity_erased(NEW.server_id, NEW.provider_user_key, NEW.provider_team_id) THEN
             NEW.login := 'erased:' || NEW.id;
             NEW.name := NULL;
             NEW.email := NULL;
@@ -4448,8 +4510,8 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF NOT (public.person_identity_erased(NEW.server_id, NEW.native_id::text, '')
-            OR public.person_identity_erased(OLD.server_id, OLD.native_id::text, '')) THEN
+    IF NOT (public.person_identity_erased(NEW.server_id, NEW.provider_user_key, NEW.provider_team_id)
+            OR public.person_identity_erased(OLD.server_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
         RETURN NEW;
     END IF;
     IF NEW.login IS DISTINCT FROM OLD.login AND NEW.login IS NOT NULL
@@ -4784,7 +4846,10 @@ CREATE TABLE github.pull_request (
     checks_sha character varying(40),
     checks_state character varying(16),
     checks_observed_at timestamp with time zone,
-    checks_runs jsonb,
+    rollup_sha character varying(40),
+    rollup_complete boolean,
+    rollup_observed_at timestamp with time zone,
+    rollup_awaiting_approval boolean,
     reviewers_observed_at timestamp with time zone,
     discussions_observed_at timestamp with time zone,
     discussion_read_whole boolean,
@@ -4798,12 +4863,48 @@ CREATE TABLE github.pull_request (
     read_whole_at timestamp with time zone,
     last_sync_at timestamp with time zone,
     deleted_at timestamp with time zone,
-    CONSTRAINT ck_pull_request_checks_runs CHECK ((jsonb_typeof(checks_runs) = 'object'::text)),
+    CONSTRAINT ck_pull_request_rollup CHECK (num_nonnulls(rollup_sha, rollup_complete, rollup_observed_at, rollup_awaiting_approval) = ANY (ARRAY[0, 4])),
+    CONSTRAINT ck_pull_request_rollup_complete CHECK (NOT (rollup_complete AND rollup_awaiting_approval)),
     CONSTRAINT ck_pull_request_checks_state CHECK (((checks_state)::text = ANY ((ARRAY['CANCELLED'::character varying, 'FAILURE'::character varying, 'NONE'::character varying, 'NO_PIPELINE'::character varying, 'PENDING'::character varying, 'SKIPPED'::character varying, 'SUCCESS'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_merge_state_status CHECK (((merge_state_status)::text = ANY ((ARRAY['BEHIND'::character varying, 'BLOCKED'::character varying, 'CLEAN'::character varying, 'DIRTY'::character varying, 'HAS_HOOKS'::character varying, 'UNKNOWN'::character varying, 'UNSTABLE'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_review_decision CHECK (((review_decision)::text = ANY ((ARRAY['APPROVED'::character varying, 'CHANGES_REQUESTED'::character varying, 'REVIEW_REQUIRED'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_state CHECK (((state)::text = ANY ((ARRAY['OPEN'::character varying, 'CLOSED'::character varying, 'MERGED'::character varying])::text[])))
 );
+
+-- pull_request.rollup_sha: The commit that the rows of github.status_check_rollup_context are about. Can differ from checks_sha and from head_sha.
+-- pull_request.rollup_complete: Whether the read listed every check that GitHub knew of, and each one has ended.
+-- pull_request.rollup_awaiting_approval: Whether a check suite waits for a maintainer to approve its workflows.
+
+CREATE TABLE github.status_check_rollup_context (
+    pull_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    kind character varying(16) NOT NULL,
+    node_id character varying(256) NOT NULL,
+    name character varying(200),
+    status character varying(40),
+    conclusion character varying(40),
+    app_id bigint,
+    app_name character varying(200),
+    details_url character varying(200),
+    started_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    context character varying(200),
+    state character varying(40),
+    target_url character varying(200),
+    created_at timestamp with time zone,
+    CONSTRAINT ck_status_check_rollup_context_kind CHECK (
+        CASE kind
+            WHEN 'CheckRun' THEN name IS NOT NULL AND status IS NOT NULL
+                AND num_nonnulls(context, state, target_url, created_at) = 0
+            WHEN 'StatusContext' THEN context IS NOT NULL AND state IS NOT NULL
+                AND num_nonnulls(name, status, conclusion, app_id, app_name, details_url, started_at, completed_at) = 0
+            ELSE false
+        END),
+    CONSTRAINT ck_status_check_rollup_context_node_id CHECK (btrim(node_id) <> ''),
+    CONSTRAINT ck_status_check_rollup_context_position CHECK ("position" >= 0)
+);
+
+-- status_check_rollup_context: The checks of one commit of a pull request, in the order of GitHub: one row per CheckRun or StatusContext. github.pull_request.rollup_sha names the commit.
 
 CREATE TABLE github.requested_reviewer (
     pull_request_id bigint CONSTRAINT pull_request_requested_reviewers_pull_request_id_not_null NOT NULL,
@@ -5256,7 +5357,14 @@ CREATE TABLE gitlab.merge_request (
     user_notes_count integer,
     head_pipeline_sha character varying(64),
     head_pipeline_status character varying(32),
-    head_pipeline jsonb,
+    head_pipeline_path character varying(512),
+    head_pipeline_complete boolean,
+    tests_total integer,
+    tests_passed integer,
+    tests_failed integer,
+    tests_skipped integer,
+    tests_errors integer,
+    tests_partial boolean,
     head_pipeline_observed_at timestamp with time zone,
     reviewers_observed_at timestamp with time zone,
     discussions_observed_at timestamp with time zone,
@@ -5275,9 +5383,42 @@ CREATE TABLE gitlab.merge_request (
     last_sync_at timestamp with time zone,
     deleted_at timestamp with time zone,
     CONSTRAINT ck_merge_request_discussions_unstored_notes CHECK (((discussions_unstored_notes)::text = ANY ((ARRAY['NONE'::character varying, 'INTERNAL'::character varying, 'REFUSED'::character varying])::text[]))),
-    CONSTRAINT ck_merge_request_head_pipeline CHECK ((jsonb_typeof(head_pipeline) = 'object'::text)),
+    CONSTRAINT ck_merge_request_head_pipeline CHECK ((head_pipeline_path IS NULL) = (head_pipeline_complete IS NULL) AND (head_pipeline_path IS NULL OR num_nonnulls(head_pipeline_sha, head_pipeline_status) = 2)),
+    CONSTRAINT ck_merge_request_tests CHECK (num_nonnulls(tests_total, tests_passed, tests_failed, tests_skipped, tests_errors, tests_partial) = ANY (ARRAY[0, 6]) AND (tests_total IS NULL OR head_pipeline_path IS NOT NULL)),
     CONSTRAINT ck_merge_request_state CHECK (((state)::text = ANY ((ARRAY['opened'::character varying, 'closed'::character varying, 'locked'::character varying, 'merged'::character varying])::text[])))
 );
+
+-- merge_request.head_pipeline_path: The pipeline of head_pipeline_sha whose jobs are in gitlab.pipeline_job. Null when Hephaestus could not read the jobs.
+-- merge_request.head_pipeline_complete: Whether the read listed every job of the pipeline.
+-- merge_request.tests_total: The counts of the test report of the pipeline. Null when Hephaestus has no report.
+
+CREATE TABLE gitlab.pipeline_job (
+    merge_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    native_id bigint NOT NULL,
+    name text NOT NULL,
+    stage text,
+    status character varying(255) NOT NULL,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    CONSTRAINT ck_pipeline_job_position CHECK ("position" >= 0)
+);
+
+-- pipeline_job: The jobs of the pipeline in gitlab.merge_request.head_pipeline_path, in the order of GitLab.
+
+CREATE TABLE gitlab.pipeline_test_suite (
+    merge_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    name text NOT NULL,
+    total integer NOT NULL,
+    passed integer NOT NULL,
+    failed integer NOT NULL,
+    skipped integer NOT NULL,
+    errors integer NOT NULL,
+    CONSTRAINT ck_pipeline_test_suite_position CHECK ("position" >= 0)
+);
+
+-- pipeline_test_suite: The suites of the test report whose counts are in gitlab.merge_request.tests_total and its next columns.
 
 CREATE TABLE gitlab.note (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
@@ -5294,13 +5435,15 @@ CREATE TABLE gitlab.note (
     new_path text,
     old_line integer,
     new_line integer,
-    line_range jsonb,
+    start_old_line integer,
+    start_new_line integer,
     authored_text_erased boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
-    CONSTRAINT ck_note_line_range CHECK ((jsonb_typeof(line_range) = 'object'::text)),
     CONSTRAINT ck_note_work CHECK ((num_nonnulls(merge_request_id, issue_id) = 1))
 );
+
+-- note.start_new_line: The first line of a note on more than one line. new_line is the last one. start_old_line is the same for a removed line.
 
 CREATE TABLE gitlab.reviewer (
     merge_request_id bigint NOT NULL,
@@ -5775,7 +5918,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'MENTORING_CHANGED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'CONNECTION_CONVERSATIONS'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'MENTORING_CHANGED'::character varying, 'RESTORE_HOLD_CONFIRMED'::character varying, 'REVIEWS_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6658,6 +6801,23 @@ CREATE TABLE public.item_event (
     CONSTRAINT ck_item_event_version_or_fence CHECK (((item_version IS NOT NULL) OR (pending_fence IS NOT NULL) OR (NOT ((stop_reason)::text IS DISTINCT FROM 'NO_RECORD'::text))))
 );
 
+CREATE VIEW public.current_item WITH (security_invoker = true) AS
+ SELECT workspace_id, id, acting_connection_id, kind FROM public.item
+ WHERE removed_at IS NULL;
+
+REVOKE ALL ON public.current_item FROM hephaestus_app;
+GRANT SELECT ON public.current_item TO hephaestus_app;
+
+CREATE VIEW public.current_item_event WITH (security_invoker = true) AS
+ SELECT e.workspace_id, c.connection_id, i.kind, e.id, e.item_id, e.item_version, e.name, e.found_by,
+        e.recorded_at, e.occurred_at
+ FROM public.item_connection c
+ JOIN public.current_item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.acting_connection_id=c.connection_id
+ JOIN public.item_event e ON e.workspace_id=i.workspace_id AND e.item_id=i.id;
+
+REVOKE ALL ON public.current_item_event FROM hephaestus_app;
+GRANT SELECT ON public.current_item_event TO hephaestus_app;
+
 ALTER TABLE public.item ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME public.item_id_seq
     START WITH 1
@@ -6923,7 +7083,6 @@ CREATE TABLE public.membership (
     joined_at timestamp with time zone DEFAULT now(),
     left_at timestamp with time zone,
     role_source character varying(16) DEFAULT 'PROVIDER'::character varying NOT NULL,
-    get_started_hidden_at timestamp with time zone,
     last_left_at timestamp with time zone,
     listed_by_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     joined_directly boolean DEFAULT false NOT NULL,
@@ -6942,8 +7101,12 @@ CREATE VIEW public.member_view WITH (security_invoker='true') AS
     hidden,
     joined_at,
     (left_at IS NULL) AS is_current,
-    (joined_at IS NOT NULL) AS has_joined
+    (joined_at IS NOT NULL) AS has_joined,
+    review_selected
    FROM public.membership;
+
+REVOKE ALL ON public.member_view FROM hephaestus_app;
+GRANT SELECT ON public.member_view TO hephaestus_app;
 
 COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. A new statement of another module reads it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
 
@@ -7550,29 +7713,6 @@ CREATE TABLE public.public_usage_policy (
     public_usage_allowed boolean
 );
 
-CREATE TABLE public.release_activation (
-    id bigint NOT NULL,
-    activated_at timestamp(6) with time zone NOT NULL,
-    channel character varying(16) NOT NULL,
-    commit_sha character varying(40),
-    deployment_uid character varying(36),
-    environment character varying(64) NOT NULL,
-    image character varying(512),
-    revision bigint,
-    version character varying(128) NOT NULL,
-    CONSTRAINT ck_release_activation_channel CHECK (((channel)::text = ANY (ARRAY[('RELEASE'::character varying)::text, ('COMMIT'::character varying)::text, ('DEVELOPMENT'::character varying)::text]))),
-    CONSTRAINT ck_release_activation_rollout CHECK (((deployment_uid IS NULL) = (revision IS NULL)))
-);
-
-ALTER TABLE public.release_activation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.release_activation_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
 CREATE TABLE public.research_disclosure (
     id uuid NOT NULL,
     closed_at timestamp(6) with time zone,
@@ -7756,6 +7896,12 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_version_kind CHECK (((version_kind)::text = ANY ((ARRAY['ITEM_REVISION'::character varying, 'SUBMITTED_VERSION'::character varying])::text[])))
 );
 
+CREATE VIEW public.review_subject WITH (security_invoker = true) AS
+ SELECT workspace_id, id, item_id FROM public.review;
+
+REVOKE ALL ON public.review_subject FROM hephaestus_app;
+GRANT SELECT ON public.review_subject TO hephaestus_app;
+
 CREATE TABLE public.review_assignment (
     start_attempts integer DEFAULT 0 NOT NULL CHECK (start_attempts >= 0),
     run_id uuid NOT NULL,
@@ -7890,7 +8036,7 @@ CREATE TABLE public.review_occasion (
     waiting_since timestamp with time zone,
     CONSTRAINT ck_review_occasion_cause CHECK (((event_id IS NOT NULL) AND (name IS NOT NULL) AND (recorded_at IS NOT NULL) AND (id = event_id) AND ((state)::text = ANY ((ARRAY['RECORDED'::character varying, 'WAITING'::character varying, 'STARTED'::character varying, 'WITHHELD'::character varying, 'EXPIRED'::character varying])::text[])))),
     CONSTRAINT ck_review_occasion_claim CHECK ((((claim_id IS NULL) = (claim_until IS NULL)) AND ((claim_id IS NULL) OR (retry_at IS NOT NULL)))),
-    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'MEMBER_AI_DECLINED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
+    CONSTRAINT ck_review_occasion_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY ((ARRAY['GATE_WITHHELD'::character varying, 'COOLDOWN_ACTIVE'::character varying, 'REQUEST_COOLDOWN_ACTIVE'::character varying, 'REQUESTER_QUOTA_EXHAUSTED'::character varying, 'CONCURRENT_DUPLICATE'::character varying, 'COALESCED'::character varying, 'OUT_OF_REVIEW_SCOPE'::character varying, 'BOT_AUTHOR'::character varying, 'BOT_REVIEWER'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'PRACTICES_DISABLED'::character varying, 'NO_ACTIVE_PRACTICE'::character varying, 'REVIEW_MODEL_UNBOUND'::character varying, 'PERSON_DATA_ERASED'::character varying, 'FEEDBACK_MODE_OFF'::character varying, 'SUBJECT_UNLINKED'::character varying, 'MERGE_ACTOR_UNAVAILABLE'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'BUDGET_EXHAUSTED'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'VERSION_SUPERSEDED'::character varying, 'PENDING_DEADLINE_EXCEEDED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_CLOSED'::character varying, 'LEGACY_REVIEW_UNBOUND'::character varying, 'OCCASION_EVIDENCE_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'CONSENT_WITHHELD'::character varying, 'COMMIT_AUTHOR_UNKNOWN'::character varying, 'COMMITS_UNREADABLE'::character varying, 'QUIET_WINDOW'::character varying, 'REVIEW_IN_PROGRESS'::character varying, 'ALREADY_CURRENT'::character varying])::text[]))))
 );
 
 CREATE TABLE public.review_person (
@@ -8188,7 +8334,7 @@ END)),
     CONSTRAINT ck_text_source_via CHECK (((via)::text = ANY ((ARRAY['ARCHIVE'::character varying, 'FETCH'::character varying, 'LOAD'::character varying, 'SITUATION'::character varying])::text[])))
 );
 
-CREATE TABLE public."user" (
+CREATE TABLE public.provider_user (
     id bigint NOT NULL,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -8198,19 +8344,26 @@ CREATE TABLE public."user" (
     login character varying(255),
     name character varying(255),
     type character varying(255),
-    native_id bigint NOT NULL,
+    provider_user_key character varying(255) NOT NULL,
+    provider_team_id character varying(255) DEFAULT ''::character varying NOT NULL,
+    native_number bigint GENERATED ALWAYS AS (CASE WHEN provider_user_key !~ '^[1-9][0-9]{0,18}$' OR provider_user_key::numeric > 9223372036854775807 THEN NULL ELSE provider_user_key::bigint END) STORED,
     server_id bigint NOT NULL,
-    CONSTRAINT ck_user_type CHECK (((type)::text = ANY (ARRAY[('BOT'::character varying)::text, ('ORGANIZATION'::character varying)::text, ('USER'::character varying)::text])))
+    CONSTRAINT ck_provider_user_key CHECK (btrim(provider_user_key) <> ''),
+    CONSTRAINT ck_provider_user_type CHECK (((type)::text = ANY (ARRAY[('BOT'::character varying)::text, ('ORGANIZATION'::character varying)::text, ('USER'::character varying)::text])))
 );
 
-ALTER TABLE public."user" ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.user_id_seq
+ALTER TABLE public.provider_user ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.provider_user_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
 );
+
+-- provider_user: A person, bot or organization as a provider names it: one row for each server, key and team. An erased person keeps an empty row.
+
+-- provider_user.native_number: The key as a number, for providers that number their accounts. An index on it serves reads under row policies, which a cast of the key does not.
 
 CREATE TABLE public.work_copy_generation (
     workspace_id bigint NOT NULL,
@@ -8450,6 +8603,13 @@ CREATE TABLE public.workspace_slug_reservation (
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     slug character varying(64) NOT NULL
 );
+
+CREATE VIEW public.workspace_directory WITH (security_invoker = true) AS
+ SELECT id, organization_id, slug, display_name, kind
+ FROM public.workspace;
+
+REVOKE ALL ON public.workspace_directory FROM hephaestus_app;
+GRANT SELECT ON public.workspace_directory TO hephaestus_app;
 
 CREATE VIEW public.workspace_standing WITH (security_invoker='true') AS
  SELECT id AS workspace_id,
@@ -8696,6 +8856,13 @@ ALTER TABLE ONLY github.pull_request_commit
 ALTER TABLE ONLY github.pull_request_label
     ADD CONSTRAINT pull_request_label_pkey PRIMARY KEY (pull_request_id, label_id);
 
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT status_check_rollup_context_pkey PRIMARY KEY (pull_request_id, "position");
+
+-- Hibernate writes a changed list one position at a time, so a check can have two positions until the commit.
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT uq_status_check_rollup_context_node UNIQUE (pull_request_id, node_id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT pull_request_pkey PRIMARY KEY (id);
 
@@ -8839,6 +9006,16 @@ ALTER TABLE ONLY gitlab.merge_request_commit
 
 ALTER TABLE ONLY gitlab.merge_request_label
     ADD CONSTRAINT merge_request_label_pkey PRIMARY KEY (merge_request_id, label_id);
+
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT pipeline_job_pkey PRIMARY KEY (merge_request_id, "position");
+
+-- Hibernate writes a changed list one position at a time, so a job can have two positions until the commit.
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT uq_pipeline_job_native UNIQUE (merge_request_id, native_id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY gitlab.pipeline_test_suite
+    ADD CONSTRAINT pipeline_test_suite_pkey PRIMARY KEY (merge_request_id, "position");
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT merge_request_pkey PRIMARY KEY (id);
@@ -9290,9 +9467,6 @@ ALTER TABLE ONLY public.provider_resource_operation
 ALTER TABLE ONLY public.public_usage_policy
     ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (organization_id);
 
-ALTER TABLE ONLY public.release_activation
-    ADD CONSTRAINT "release_activationPK" PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.research_disclosure
     ADD CONSTRAINT "research_disclosurePK" PRIMARY KEY (id);
 
@@ -9524,9 +9698,6 @@ ALTER TABLE ONLY public.problem
 ALTER TABLE ONLY public.product_feedback
     ADD CONSTRAINT uk_product_feedback_rate_limit UNIQUE (account_id, submission_minute);
 
-ALTER TABLE ONLY public.release_activation
-    ADD CONSTRAINT uk_release_activation_rollout UNIQUE (environment, deployment_uid, revision);
-
 ALTER TABLE ONLY public.research_disclosure_subject
     ADD CONSTRAINT uk_research_disclosure_subject_account UNIQUE (disclosure_id, account_id);
 
@@ -9668,11 +9839,11 @@ ALTER TABLE ONLY public.person_data_reply_deletion
 ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT uq_provider_resource_operation_identity UNIQUE (identity_hash);
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT uq_user_provider_native_id UNIQUE (server_id, native_id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT uq_provider_user_person UNIQUE (server_id, provider_user_key, provider_team_id);
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT provider_user_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.connection
     ADD CONSTRAINT ux_connection_id_workspace UNIQUE (id, workspace_id);
@@ -10472,8 +10643,6 @@ CREATE INDEX ix_provider_resource_operation_next_attempt ON public.provider_reso
 
 CREATE INDEX ix_provider_resource_operation_owner_operation ON public.provider_resource_operation_owner USING btree (operation_id);
 
-CREATE INDEX ix_release_activation_environment ON public.release_activation USING btree (environment, activated_at);
-
 CREATE INDEX ix_session_account ON public.session USING btree (account_id) WHERE (account_id IS NOT NULL);
 
 CREATE INDEX ix_session_workspace ON public.session USING btree (workspace_id);
@@ -10508,7 +10677,9 @@ CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source USING btree (basis
 
 CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source USING btree (feedback_id, check_id, problem_id) NULLS NOT DISTINCT WHERE (feedback_id IS NOT NULL);
 
-CREATE UNIQUE INDEX uk_user_provider_login ON public."user" USING btree (server_id, lower((login)::text));
+CREATE UNIQUE INDEX uk_provider_user_login ON public.provider_user USING btree (server_id, lower((login)::text));
+
+CREATE INDEX ix_provider_user_number ON public.provider_user USING btree (server_id, native_number);
 
 CREATE UNIQUE INDEX uq_account_export_in_flight ON public.account_export USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('PROCESSING'::character varying)::text]));
 
@@ -10639,6 +10810,19 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_det
 REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
+CREATE TRIGGER trg_pull_request_drops_rollup_contexts AFTER UPDATE ON github.pull_request
+    FOR EACH ROW WHEN (old.rollup_sha IS NOT NULL AND new.rollup_sha IS NULL)
+    EXECUTE FUNCTION github.pull_request_drops_rollup_contexts();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_drops_rollup_contexts;
+REVOKE ALL ON FUNCTION github.pull_request_drops_rollup_contexts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_drops_rollup_contexts() TO hephaestus_app;
+
+CREATE TRIGGER trg_status_check_rollup_context_needs_rollup BEFORE INSERT ON github.status_check_rollup_context
+    FOR EACH ROW EXECUTE FUNCTION github.status_check_rollup_context_needs_rollup();
+ALTER TABLE github.status_check_rollup_context ENABLE ALWAYS TRIGGER trg_status_check_rollup_context_needs_rollup;
+REVOKE ALL ON FUNCTION github.status_check_rollup_context_needs_rollup() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.status_check_rollup_context_needs_rollup() TO hephaestus_app;
+
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_merger_skips_erased_user;
@@ -10748,6 +10932,22 @@ ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_keeps_a
 CREATE TRIGGER trg_merge_request_keeps_pipeline_erased BEFORE INSERT OR UPDATE ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.merge_request_keeps_authored_text_erased();
 
 ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_keeps_pipeline_erased;
+
+CREATE TRIGGER trg_merge_request_drops_pipeline_parts AFTER UPDATE ON gitlab.merge_request
+    FOR EACH ROW WHEN (old.head_pipeline_path IS NOT NULL AND new.head_pipeline_path IS NULL)
+    EXECUTE FUNCTION gitlab.merge_request_drops_pipeline_parts();
+ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_drops_pipeline_parts;
+REVOKE ALL ON FUNCTION gitlab.merge_request_drops_pipeline_parts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION gitlab.merge_request_drops_pipeline_parts() TO hephaestus_app;
+
+CREATE TRIGGER trg_pipeline_job_needs_pipeline BEFORE INSERT ON gitlab.pipeline_job
+    FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
+ALTER TABLE gitlab.pipeline_job ENABLE ALWAYS TRIGGER trg_pipeline_job_needs_pipeline;
+CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline BEFORE INSERT ON gitlab.pipeline_test_suite
+    FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
+ALTER TABLE gitlab.pipeline_test_suite ENABLE ALWAYS TRIGGER trg_pipeline_test_suite_needs_pipeline;
+REVOKE ALL ON FUNCTION gitlab.pipeline_part_needs_pipeline() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION gitlab.pipeline_part_needs_pipeline() TO hephaestus_app;
 
 CREATE TRIGGER trg_merge_request_merge_user_skips_erased_user BEFORE INSERT OR UPDATE OF merge_user_id ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.merge_user_skips_erased_user();
 
@@ -10998,9 +11198,9 @@ CREATE TRIGGER trg_privacy_journal_backup_horizon_write BEFORE INSERT OR DELETE 
 
 CREATE TRIGGER trg_reserve_workspace_slug BEFORE INSERT OR UPDATE OF slug ON public.workspace FOR EACH ROW EXECUTE FUNCTION public.reserve_workspace_slug();
 
-CREATE TRIGGER trg_user_keeps_erasure_tombstone BEFORE INSERT OR UPDATE ON public."user" FOR EACH ROW EXECUTE FUNCTION public.user_keeps_erasure_tombstone();
+CREATE TRIGGER trg_provider_user_keeps_erasure_tombstone BEFORE INSERT OR UPDATE ON public.provider_user FOR EACH ROW EXECUTE FUNCTION public.provider_user_keeps_erasure_tombstone();
 
-ALTER TABLE public."user" ENABLE ALWAYS TRIGGER trg_user_keeps_erasure_tombstone;
+ALTER TABLE public.provider_user ENABLE ALWAYS TRIGGER trg_provider_user_keeps_erasure_tombstone;
 
 CREATE TRIGGER workflow_version_immutable AFTER UPDATE ON public.workflow_version FOR EACH ROW EXECUTE FUNCTION public.guard_workflow_version();
 
@@ -11018,7 +11218,7 @@ CREATE TRIGGER direct_message_grant_exports AFTER INSERT OR DELETE ON slack.dire
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 ALTER TABLE ONLY github.comment
-    ADD CONSTRAINT fk_comment_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_comment_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.comment
     ADD CONSTRAINT fk_comment_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
@@ -11033,13 +11233,13 @@ ALTER TABLE ONLY github.issue_assignee
     ADD CONSTRAINT fk_issue_assignee_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.issue_assignee
-    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_issue_type FOREIGN KEY (issue_type_id) REFERENCES github.issue_type(id) ON DELETE SET NULL;
@@ -11063,7 +11263,7 @@ ALTER TABLE ONLY github.label
     ADD CONSTRAINT fk_label_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.milestone
-    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.milestone
     ADD CONSTRAINT fk_milestone_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
@@ -11072,13 +11272,13 @@ ALTER TABLE ONLY github.pull_request_assignee
     ADD CONSTRAINT fk_pull_request_assignee_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.pull_request_assignee
-    ADD CONSTRAINT fk_pull_request_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT fk_pull_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11092,8 +11292,11 @@ ALTER TABLE ONLY github.pull_request_label
 ALTER TABLE ONLY github.pull_request_label
     ADD CONSTRAINT fk_pull_request_label_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT fk_status_check_rollup_context_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_merged_by FOREIGN KEY (merged_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_merged_by FOREIGN KEY (merged_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT fk_pull_request_milestone FOREIGN KEY (milestone_id) REFERENCES github.milestone(id) ON DELETE SET NULL;
@@ -11108,7 +11311,7 @@ ALTER TABLE ONLY github.repository_collaborator
     ADD CONSTRAINT fk_repository_collaborator_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository_collaborator
-    ADD CONSTRAINT fk_repository_collaborator_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_repository_collaborator_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.repository
     ADD CONSTRAINT fk_repository_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id);
@@ -11117,25 +11320,25 @@ ALTER TABLE ONLY github.requested_reviewer
     ADD CONSTRAINT fk_requested_reviewer_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.requested_reviewer
-    ADD CONSTRAINT fk_requested_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_reviewer
-    ADD CONSTRAINT fk_requested_reviewer_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_reviewer_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_team
     ADD CONSTRAINT fk_requested_team_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.requested_team
-    ADD CONSTRAINT fk_requested_team_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_team_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_team
     ADD CONSTRAINT fk_requested_team_team FOREIGN KEY (team_id) REFERENCES github.team(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.review
-    ADD CONSTRAINT fk_review_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_review_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.review_comment
-    ADD CONSTRAINT fk_review_comment_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_review_comment_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.review_comment
     ADD CONSTRAINT fk_review_comment_in_reply_to FOREIGN KEY (in_reply_to_id) REFERENCES github.review_comment(id) ON DELETE SET NULL;
@@ -11156,7 +11359,7 @@ ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT fk_review_thread_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.review_thread
-    ADD CONSTRAINT fk_review_thread_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_review_thread_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT fk_review_thread_root_comment FOREIGN KEY (root_comment_id) REFERENCES github.review_comment(id) ON DELETE SET NULL;
@@ -11165,7 +11368,7 @@ ALTER TABLE ONLY github.team_member
     ADD CONSTRAINT fk_team_member_team FOREIGN KEY (team_id) REFERENCES github.team(id);
 
 ALTER TABLE ONLY github.team_member
-    ADD CONSTRAINT fk_team_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_team_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT fk_team_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
@@ -11204,7 +11407,7 @@ ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization_member
-    ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization
     ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
@@ -11249,7 +11452,7 @@ ALTER TABLE ONLY gitlab.approval
     ADD CONSTRAINT fk_approval_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.approval
-    ADD CONSTRAINT fk_approval_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_approval_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.discussion
     ADD CONSTRAINT fk_discussion_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
@@ -11258,13 +11461,13 @@ ALTER TABLE ONLY gitlab.discussion
     ADD CONSTRAINT fk_discussion_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.discussion
-    ADD CONSTRAINT fk_discussion_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_discussion_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY gitlab.group_member
     ADD CONSTRAINT fk_group_member_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.group_member
-    ADD CONSTRAINT fk_group_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_group_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab."group"
     ADD CONSTRAINT fk_group_parent_group FOREIGN KEY (connection_id, workspace_id, parent_group_id) REFERENCES gitlab."group"(connection_id, workspace_id, id);
@@ -11273,13 +11476,13 @@ ALTER TABLE ONLY gitlab.issue_assignee
     ADD CONSTRAINT fk_issue_assignee_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.issue_assignee
-    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue_label
     ADD CONSTRAINT fk_issue_label_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
@@ -11303,13 +11506,13 @@ ALTER TABLE ONLY gitlab.merge_request_assignee
     ADD CONSTRAINT fk_merge_request_assignee_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request_assignee
-    ADD CONSTRAINT fk_merge_request_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT fk_merge_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11323,8 +11526,14 @@ ALTER TABLE ONLY gitlab.merge_request_label
 ALTER TABLE ONLY gitlab.merge_request_label
     ADD CONSTRAINT fk_merge_request_label_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT fk_pipeline_job_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY gitlab.pipeline_test_suite
+    ADD CONSTRAINT fk_pipeline_test_suite_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_merge_user FOREIGN KEY (merge_user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_merge_user FOREIGN KEY (merge_user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_milestone FOREIGN KEY (milestone_id) REFERENCES gitlab.milestone(id) ON DELETE SET NULL;
@@ -11333,7 +11542,7 @@ ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.milestone
-    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.milestone
     ADD CONSTRAINT fk_milestone_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id) ON DELETE CASCADE;
@@ -11342,7 +11551,7 @@ ALTER TABLE ONLY gitlab.milestone
     ADD CONSTRAINT fk_milestone_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.note
-    ADD CONSTRAINT fk_note_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_note_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.note
     ADD CONSTRAINT fk_note_discussion FOREIGN KEY (discussion_id) REFERENCES gitlab.discussion(id) ON DELETE CASCADE;
@@ -11360,16 +11569,16 @@ ALTER TABLE ONLY gitlab.project_member
     ADD CONSTRAINT fk_project_member_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project_member
-    ADD CONSTRAINT fk_project_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_project_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.reviewer
     ADD CONSTRAINT fk_reviewer_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.reviewer
-    ADD CONSTRAINT fk_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.reviewer
-    ADD CONSTRAINT fk_reviewer_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_reviewer_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -11462,13 +11671,13 @@ ALTER TABLE ONLY public.commit_identity_resolution
     ADD CONSTRAINT "FKy7gp4dsg6yb3xivtb07fljal" FOREIGN KEY (contributor_id) REFERENCES public.commit_contributor(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.activity_automation
-    ADD CONSTRAINT fk_activity_automation_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_activity_automation_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY public.commit_contributor
     ADD CONSTRAINT fk_commit_contributor_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT fk_commit_contributor_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_commit_contributor_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.commit_file_change
     ADD CONSTRAINT fk_commit_file_change_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11477,10 +11686,10 @@ ALTER TABLE ONLY public.consent_decision
     ADD CONSTRAINT fk_consent_decision_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id);
 
 ALTER TABLE ONLY public.git_commit
-    ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.git_commit
-    ADD CONSTRAINT fk_git_commit_committer FOREIGN KEY (committer_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_git_commit_committer FOREIGN KEY (committer_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.llm_model
     ADD CONSTRAINT fk_llm_model_connection FOREIGN KEY (connection_id) REFERENCES public.llm_connection(id) ON DELETE RESTRICT;
@@ -11761,10 +11970,10 @@ ALTER TABLE ONLY public.issued_jwt
     ADD CONSTRAINT sfk_issued_jwt_session FOREIGN KEY (session_id) REFERENCES public.client_session(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.item_event
-    ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.item_event
-    ADD CONSTRAINT sfk_item_event_on_behalf_of FOREIGN KEY (on_behalf_of_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_item_event_on_behalf_of FOREIGN KEY (on_behalf_of_user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
@@ -12169,8 +12378,8 @@ ALTER TABLE ONLY public.text_source
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT sfk_provider_user_server FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.work_copy_generation
     ADD CONSTRAINT sfk_work_copy_generation_account FOREIGN KEY (account_id) REFERENCES public.account(id);
@@ -12896,6 +13105,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_commit TO hephaes
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_label TO hephaestus_app;
 
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.status_check_rollup_context TO hephaestus_app;
+
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_access TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_collaborator TO hephaestus_app;
@@ -12953,6 +13164,10 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.label TO hephaestus_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_commit TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_label TO hephaestus_app;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.pipeline_job TO hephaestus_app;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.pipeline_test_suite TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.milestone TO hephaestus_app;
 
@@ -13458,9 +13673,27 @@ ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 -- An export or an erasure binds a person and no workspace. A membership is visible only with its group.
+-- The policy of a membership reads its group, so the policy of the group cannot read the membership itself.
+CREATE FUNCTION public.person_gitlab_groups() RETURNS TABLE(group_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH bound AS (
+        SELECT nullif(current_setting('hephaestus.owner_person',true),'')::jsonb AS person
+    )
+    SELECT DISTINCT m.group_id
+    FROM bound b
+    CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text)
+    JOIN public.provider_user u ON u.server_id=s.provider AND u.provider_user_key=s.subject
+        AND u.provider_team_id=''
+    JOIN gitlab.group_member m ON m.user_id=u.id
+    JOIN gitlab."group" g ON g.id=m.group_id
+    JOIN public.workspace w ON w.id=g.workspace_id AND w.organization_id=public.current_organization()
+    WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+      AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
+$$;
+REVOKE ALL ON FUNCTION public.person_gitlab_groups() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_gitlab_groups() TO hephaestus_app;
 CREATE POLICY group_person ON gitlab."group" FOR SELECT TO hephaestus_app
-    USING (public.current_owner_workspace() IS NULL
-        AND nullif(current_setting('hephaestus.owner_person', true), '') IS NOT NULL);
+    USING (id IN (SELECT p.group_id FROM public.person_gitlab_groups() p));
 
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
 CREATE FUNCTION public.tool_person_subjects(tool text)
@@ -13707,6 +13940,8 @@ CREATE TABLE figma.selection (
     connection_id bigint NOT NULL,
     scope varchar(255) NOT NULL,
     workspace_visible boolean NOT NULL,
+    name text NOT NULL,
+    synced_at timestamptz NOT NULL,
     CONSTRAINT uk_figma_selection UNIQUE (workspace_id,connection_id,scope),
     CONSTRAINT uk_figma_selection_id UNIQUE (workspace_id,connection_id,id),
     FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE
@@ -14006,7 +14241,7 @@ CREATE TABLE public.item_event_change (
         REFERENCES public.item_event(id, workspace_id) ON DELETE CASCADE,
     CONSTRAINT sfk_item_event_change_item FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item(id, workspace_id) ON DELETE SET NULL (item_id),
-    CONSTRAINT sfk_item_event_change_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL
+    CONSTRAINT sfk_item_event_change_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL
 );
 
 CREATE INDEX idx_item_event_change_user ON public.item_event_change (user_id);
@@ -14239,7 +14474,7 @@ CREATE TABLE public.personal_message_delivery (
     place_id uuid NOT NULL,
     FOREIGN KEY (organization_id,workspace_id,account_id,connection_id,channel,place_id)
         REFERENCES public.personal_message_place(organization_id,workspace_id,account_id,connection_id,channel,id)
-        ON DELETE CASCADE,
+        ON UPDATE CASCADE ON DELETE CASCADE,
     organization_id bigint DEFAULT public.current_organization() NOT NULL,
     account_id bigint NOT NULL,
     message_id uuid NOT NULL,
@@ -14682,7 +14917,7 @@ BEGIN
     DELETE FROM gitlab.project WHERE server_id=ANY(servers);
     DELETE FROM gitlab."group" WHERE server_id=ANY(servers);
     DELETE FROM public.git_repository WHERE server_id=ANY(servers);
-    DELETE FROM public."user" WHERE server_id=ANY(servers);
+    DELETE FROM public.provider_user WHERE server_id=ANY(servers);
     DELETE FROM public.connection WHERE workspace_id=ANY(spaces);
     DELETE FROM public.integration_app WHERE organization_id=target;
     DELETE FROM public.integration_server WHERE organization_id=target;

@@ -38,6 +38,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+        data.linkToGitHub(scenario);
     }
 
     String root() {

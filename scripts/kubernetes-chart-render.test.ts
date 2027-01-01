@@ -46,7 +46,7 @@ import {
 	profiles,
 	render,
 	rendered,
-	rolloutAccess,
+	apiEndpoint,
 	selects,
 	serverOf,
 	stackOn,
@@ -54,7 +54,6 @@ import {
 	workload,
 	workloads,
 	bundled,
-	hasRolloutAccess,
 	secretName,
 	secretKeysOf,
 } from "./kubernetes-chart-render-support.ts";
@@ -106,7 +105,7 @@ await test("a release package runs the release's images with the operator's valu
 	// The release's own packaging, with the real Helm: it also reads the package back through
 	// `helm show chart` and `helm show values` and refuses one that does not pin these images.
 	const packaged = await packageReleaseChart(prepared.release.version, chart, prepared, directory);
-	const resources = rendered([profile("small"), operator, rolloutAccess], { source: packaged });
+	const resources = rendered([profile("small"), operator, apiEndpoint], { source: packaged });
 	for (const [component, image] of Object.entries(imageOf)) {
 		for (const entry of containers(workload(resources, component))) {
 			assert.equal(get(entry, "image"), prepared.images[image], `${component} image`);
@@ -117,7 +116,7 @@ await test("a release package runs the release's images with the operator's valu
 	assert.equal(envValue(server, "HEPHAESTUS_RELEASE_COMMIT"), prepared.release.commit);
 	assert.equal(envValue(server, "APP_VERSION"), "1.2.3");
 	// The chart source alone still refuses to render without a run's images.
-	assert.match(render([profile("small"), operator, rolloutAccess]).stderr, /images|release/u);
+	assert.match(render([profile("small"), operator, apiEndpoint]).stderr, /images|release/u);
 });
 
 await test("a release package refuses a later quoted images key, which Helm would render", async (t) => {
@@ -147,7 +146,7 @@ function startupWindow(probe: unknown): { shortest: number; longest: number } {
 }
 
 await test("small: a rolling server can finish its drain and start within the upgrade's Helm timeout", () => {
-	const server = workload(rendered([...layersFor("small"), rolloutAccess]), "server");
+	const server = workload(rendered([...layersFor("small"), apiEndpoint]), "server");
 	assert.equal(get(server, "spec", "strategy", "type"), "RollingUpdate");
 	// Past the timeout, Helm rolls the release back, also after its migration ran.
 	const installer = readFileSync(
@@ -278,7 +277,7 @@ await test("the longest release names render bounded, distinct and consistent ob
 	const releases = [`${"r".repeat(52)}a`, `${"r".repeat(52)}b`];
 	const names = new Map<string, Set<string>>();
 	for (const release of releases) {
-		const resources = rendered([...layersFor("small"), rolloutAccess], { release, namespace: "h" });
+		const resources = rendered([...layersFor("small"), apiEndpoint], { release, namespace: "h" });
 		const podLabels = [
 			...workloads(resources),
 			...resources.filter((candidate) => kindOf(candidate) === "Job"),
@@ -374,7 +373,7 @@ await test("the server knows the size of the bundled PostgreSQL volume, and of n
 		"1572864MB",
 	);
 	assert.equal(
-		volumeSize([profile("small"), prepared, operator, rolloutAccess, external]),
+		volumeSize([profile("small"), prepared, operator, apiEndpoint, external]),
 		undefined,
 	);
 });
@@ -580,7 +579,7 @@ await test("a followed commit reports the commit as its version, as the promotio
 await test("every container of the application image names the release that it runs", () => {
 	// The image is promoted without a rebuild, so its JAR cannot know its release. A container
 	// without these values writes logs, spans and metrics with the development version.
-	const resources = rendered([...layersFor("small"), rolloutAccess]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	const image = get(container(workload(resources, "server")), "image");
 	const identities = resources.flatMap((resource) =>
 		[
@@ -618,7 +617,7 @@ await test("every container of the application image names the release that it r
 });
 
 await test("the JVM roles request the memory that they may use", () => {
-	const resources = rendered([...layersFor("small"), rolloutAccess]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	for (const component of ["server"]) {
 		const resourcesOf = get(container(workload(resources, component)), "resources");
 		assert.equal(
@@ -636,16 +635,16 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const backup = { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 };
 	const renders = [
-		...profiles.map((name) => rendered([...layersFor(name), rolloutAccess])),
+		...profiles.map((name) => rendered([...layersFor(name), apiEndpoint])),
 		rendered([
 			...layersFor("small"),
-			rolloutAccess,
+			apiEndpoint,
 			stackOn,
 			{ postgresql: { metrics: { enabled: true }, backup, majorVersion: 19 } },
 		]),
 		rendered([
 			...layersFor("small"),
-			rolloutAccess,
+			apiEndpoint,
 			{
 				postgresql: {
 					backup: { ...backup, readOnly: false, restore: { enabled: true } },
@@ -691,7 +690,7 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 	);
 });
 
-const withRollout = (change: object): Layer[] => [...layersFor("small"), rolloutAccess, change];
+const withSmallProfile = (change: object): Layer[] => [...layersFor("small"), apiEndpoint, change];
 
 await test("values that the chart does not accept fail the render", () => {
 	const provider = {
@@ -856,7 +855,7 @@ await test("values that the chart does not accept fail the render", () => {
 				profile("small"),
 				prepared,
 				operator,
-				rolloutAccess,
+				apiEndpoint,
 				{ ...external, postgresql: { bundled: false, external: { cidr: "10.0.12.0/24" } } },
 			],
 			/postgresql\.external\.host is required/u,
@@ -868,7 +867,7 @@ await test("values that the chart does not accept fail the render", () => {
 		],
 		[
 			"a retired server rollout setting",
-			withRollout({ server: { rolloutStrategy: "Recreate" } }),
+			withSmallProfile({ server: { rolloutStrategy: "Recreate" } }),
 			/server.*rolloutStrategy/u,
 		],
 		[
@@ -890,11 +889,6 @@ await test("values that the chart does not accept fail the render", () => {
 			"an external database in plain text",
 			[...layersFor("external"), { postgresql: { external: { sslmode: "disable" } } }],
 			/sslmode/u,
-		],
-		[
-			"a rollout reader without the API port",
-			withRollout({ networkPolicy: { kubernetesApi: { port: 0 } } }),
-			/networkPolicy\.kubernetesApi\.port is required/u,
 		],
 		[
 			"a backup of an external database",
@@ -982,38 +976,6 @@ await test("the migration knows the configured GitLab, which a connection withou
 			"value",
 		),
 		"https://gitlab.corp.example",
-	);
-});
-
-await test("the server reads its rollout's revision with get on Pods and ReplicaSets, and only with the API endpoint", () => {
-	const resources = rendered(layersFor("small"));
-	const server = workload(resources, "server");
-	assert.equal(
-		get(env(server, "HEPHAESTUS_RELEASE_POD"), "valueFrom", "fieldRef", "fieldPath"),
-		"metadata.name",
-	);
-	const role = resources.find(
-		(resource) => kindOf(resource) === "Role" && nameOf(resource).endsWith("-rollout-reader"),
-	);
-	assert.deepEqual(get(role, "rules"), [
-		{ apiGroups: [""], resources: ["pods"], verbs: ["get"] },
-		{ apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get"] },
-	]);
-	const binding = resources.find(
-		(resource) =>
-			kindOf(resource) === "RoleBinding" && nameOf(resource).endsWith("-rollout-reader"),
-	);
-	assert.deepEqual(
-		list(get(binding, "subjects")).map((subject) => get(subject, "name")),
-		[nameOf(server)],
-	);
-
-	// Without backups or a stated API endpoint, the server has no token and records each start.
-	const without = rendered(layersFor("dev"));
-	assert.equal(env(workload(without, "server"), "HEPHAESTUS_RELEASE_POD"), undefined);
-	assert.equal(
-		without.some((resource) => nameOf(resource).endsWith("-rollout-reader")),
-		false,
 	);
 });
 
@@ -1131,7 +1093,7 @@ await test("only configured model networks reach the runtime, never the SCM or m
 });
 
 await test("disruption budgets protect singleton stores and permit one of two servers to stop", () => {
-	const resources = rendered([prepared, operator, rolloutAccess]);
+	const resources = rendered([prepared, operator, apiEndpoint]);
 	const budgets = resources.filter((resource) => kindOf(resource) === "PodDisruptionBudget");
 	assert.equal(budgets.length, 2);
 	// Singleton stores reject eviction; one server may stop while the other stays available.
@@ -1282,12 +1244,9 @@ for (const name of profiles) {
 			assert.equal(envValue(role, "HEPHAESTUS_RELEASE_COMMIT"), prepared.release.commit);
 			assert.equal(envValue(role, "APP_VERSION"), "1.2.3");
 		}
-		// One migration owner, the revision's Job; no cluster-wide authority. Only the server holds a
-		// Only the server can read its own rollout.
+		// One migration Job owns the revision. No workload needs cluster access without backups.
 		for (const resource of resources.filter(
-			(candidate) =>
-				!(kindOf(candidate) === "Job" && componentOf(candidate) === "migration") &&
-				!nameOf(candidate).endsWith("-rollout-reader"),
+			(candidate) => !(kindOf(candidate) === "Job" && componentOf(candidate) === "migration"),
 		)) {
 			assert.ok(
 				![
@@ -1317,11 +1276,7 @@ for (const name of profiles) {
 		for (const resource of workloads(resources)) {
 			const label = nameOf(resource);
 			const spec = podSpec(resource);
-			assert.equal(
-				get(spec, "automountServiceAccountToken"),
-				componentOf(resource) === "server" && hasRolloutAccess(name),
-				label,
-			);
+			assert.equal(get(spec, "automountServiceAccountToken"), false, label);
 			assert.equal(get(spec, "securityContext", "runAsNonRoot"), true, label);
 			assert.notEqual(get(spec, "securityContext", "runAsUser"), 0, label);
 			assert.equal(get(spec, "securityContext", "seccompProfile", "type"), "RuntimeDefault", label);

@@ -56,9 +56,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @Query(value = """
         WITH named AS MATERIALIZED (
             SELECT :author AND NOT EXISTS (
-                SELECT 1 FROM "user" u
+                SELECT 1 FROM provider_user u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email)) AND btrim(u.email) <> ''
-                  AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
+                  AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
                   AND (u.id = git_commit.author_id
                     OR (u.id = git_commit.committer_id
                         AND lower(git_commit.committer_email) = lower(git_commit.author_email))
@@ -67,9 +67,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                       WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
                         AND lower(cc.email) = lower(git_commit.author_email)))) AS author,
               :committer AND NOT EXISTS (
-                SELECT 1 FROM "user" u
+                SELECT 1 FROM provider_user u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.committer_email)) AND btrim(u.email) <> ''
-                  AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
+                  AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
                   AND ((u.id = git_commit.author_id
                         AND lower(git_commit.author_email) = lower(git_commit.committer_email))
                     OR u.id = git_commit.committer_id

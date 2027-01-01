@@ -48,8 +48,8 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
-/** Hold the checklist write open until the other request answers. */
-export async function whileHidingGetStarted<T>(
+/** Hold the write of a skipped setup page open until the other request answers. */
+export async function whileSkippingTheSetup<T>(
 	workspace: TeamWorkspace,
 	person: Person,
 	send: () => Promise<T>,
@@ -57,12 +57,12 @@ export async function whileHidingGetStarted<T>(
 	const account = await accountOf(person);
 	return together(async (ask) => {
 		const rows = await ask(
-			`UPDATE membership SET get_started_hidden_at = now()
+			`UPDATE membership SET onboarding_seen_revision = 1
 			WHERE workspace_id = $1 AND account_id = $2 AND left_at IS NULL RETURNING account_id`,
 			[workspace.id, account],
 		);
 		if (rows.length !== 1) {
-			throw new Error("The member could not hide Get started");
+			throw new Error("The member could not skip the setup");
 		}
 		return send();
 	});
@@ -268,7 +268,7 @@ async function linkedAccount(serverId: string, person: Person) {
 	const account = await accountOf(person);
 	const id = String(200_000_000 + Number(account));
 	await query(
-		`INSERT INTO "user" (native_id, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
+		`INSERT INTO provider_user (provider_user_key, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
 		SELECT $1, p.id, $3::text, $3::text, 'USER', '', p.server_url || '/' || $3::text, now(), now()
 		FROM integration_server p WHERE p.id = $2`,
 		[id, serverId, person.name],
@@ -535,7 +535,7 @@ export async function openMergeRequest(
 	developer: Person,
 	number = 4,
 ): Promise<MergeRequest> {
-	const [author] = await query('SELECT id FROM "user" WHERE server_id = $1 AND login = $2', [
+	const [author] = await query("SELECT id FROM provider_user WHERE server_id = $1 AND login = $2", [
 		workspace.serverId,
 		developer.name,
 	]);
@@ -1083,7 +1083,7 @@ export async function groupAtProvider(
 	await listedReaders(workspace);
 	await query(
 		`INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level)
-		SELECT $1, id, 'DIRECT', 'DEVELOPER' FROM "user" WHERE server_id = $2 AND login = $3`,
+		SELECT $1, id, 'DIRECT', 'DEVELOPER' FROM provider_user WHERE server_id = $2 AND login = $3`,
 		[id, workspace.serverId, member.name],
 	);
 	return { id, name, provider };
@@ -1168,13 +1168,13 @@ function sha256(text: string): string {
 
 /**
  * The columns with the ID of the person's account or of what the server knows of them from the provider, as
- * `account: table.column` or `user: table.column`, each with its number of rows. `number` is their ID at the provider.
+ * `account: table.column` or `provider_user: table.column`, each with its number of rows. `number` is their ID at the provider.
  */
 export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
 	const columns = await query(
 		`SELECT DISTINCT target.name AS target, c.oid::regclass::text AS place, a.attname AS key FROM pg_class c
 		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
-		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
+		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('provider_user', 'public.provider_user'::regclass)) AS target(name, id)
 		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN ${OWN_SCHEMAS}
 			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
 				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
@@ -1185,7 +1185,7 @@ export async function pointersTo(account: string, number: string): Promise<Map<s
 		const ids =
 			target === "account"
 				? "= $1::bigint"
-				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
+				: "IN (SELECT id FROM provider_user WHERE native_number = $2::bigint)";
 		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
 			FROM ${String(place)} WHERE "${String(key)}" ${ids}`;
 	});

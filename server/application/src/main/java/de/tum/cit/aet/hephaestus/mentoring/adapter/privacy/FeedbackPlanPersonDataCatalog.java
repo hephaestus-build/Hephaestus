@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.PlanRows;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,7 +26,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of Hephaestus that wrote,
@@ -46,7 +46,6 @@ import tools.jackson.databind.node.ObjectNode;
     "send_intent",
     "item_news",
     "person_quiet",
-    "agreed_moment",
     "send_pass",
     "session_item_read",
     "feedback_plan_ended_session",
@@ -55,7 +54,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ErasesColumns({
     "feedback_plan.account_id",
     "person_quiet.account_id",
-    "agreed_moment.account_id",
     "send_intent.settled_by",
     "send_pass.sender",
     "session_person.subject"
@@ -71,109 +69,38 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new Rows(
+                new PlanRows(
+                        jdbc,
+                        mapper,
                         "feedback_plan",
                         "item_id,problem_id,person,place",
                         "item_id,workspace_id,problem_id,finding_id,person,place,state,receipt,delivered_at,page_read_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
-                new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
-                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,due_at"),
-                new Rows("agreed_moment", "workspace_id,id", "workspace_id,item_id,destination,due_at,selector"),
-                new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
-                new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
-                new Rows("feedback_plan_ended_session", "item_id,session", "item_id,workspace_id"),
-                new Rows(SESSION_PERSON, "workspace_id,session,subject", "workspace_id"));
-    }
-
-    /** The rows of one table that name the person. */
-    private class Rows implements PersonDataCatalog.Store {
-        private final String table;
-        private final List<String> keys;
-        private final List<String> exported;
-
-        Rows(String table, String keys, String exported) {
-            this.table = table;
-            this.keys = List.of(keys.split(","));
-            this.exported = List.of(exported.split(","));
-        }
-
-        @Override
-        public String store() {
-            return table;
-        }
-
-        @Override
-        public boolean selectionMustStayUnchanged() {
-            return false;
-        }
-
-        @Override
-        public PersonDataSelection select(PersonScope scope) {
-            return new PersonDataSelection(
-                    rows("person_plan_rows", scope).stream().map(this::key).toList());
-        }
-
-        @Override
-        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-            if (selection.rows().isEmpty()) return List.of();
-            var selected = new HashSet<>();
-            selection.rows().forEach(row -> selected.add(identity(row)));
-            return rows("person_plan_rows", frozenScope).stream()
-                    .filter(row -> selected.contains(identity(key(row))))
-                    .map(this::shown)
-                    .toList();
-        }
-
-        /** Takes the person out of every row, also out of one that came after the admission. */
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            var gone = rows("erase_person_plan_rows", frozenScope);
-            if (table.equals(SESSION_PERSON)) gone.forEach(row -> tell(row, frozenScope));
-            if (selectionMustStayUnchanged()) {
-                var known = new HashSet<>(selection.rows());
-                // The function holds the item locks until commit. Roll back if a send settled after the last selection.
-                if (gone.stream().map(this::key).anyMatch(row -> !known.contains(row))) {
-                    throw new PersonDataSelectionIncomplete("A send changed after the erasure was confirmed.");
-                }
-            }
-            return gone.size();
-        }
-
-        private List<JsonNode> rows(String function, PersonScope scope) {
-            // Without an account no plan names the person.
-            if (scope.accountId() == null) return List.of();
-            return jdbc.query(
-                    "SELECT r::text FROM public." + function + "(:table) r ORDER BY r::text",
-                    Map.of("table", table),
-                    (row, _) -> mapper.readTree(Objects.requireNonNull(row.getString(1))));
-        }
-
-        PersonDataSelection.RowKey key(JsonNode row) {
-            var values = new LinkedHashMap<String, String>();
-            keys.forEach(key -> values.put(key, row.required(key).asString()));
-            return new PersonDataSelection.RowKey(values);
-        }
-
-        /** The columns of a selected row that never change. */
-        Map<String, String> identity(PersonDataSelection.RowKey row) {
-            return row.columns();
-        }
-
-        private JsonNode shown(JsonNode row) {
-            ObjectNode shown = mapper.createObjectNode();
-            exported.forEach(column -> shown.set(column, row.required(column)));
-            return shown;
-        }
+                new PlanRows(jdbc, mapper, "item_news", "item_id,n", "item_id,workspace_id,n,what"),
+                new PlanRows(jdbc, mapper, "person_quiet", "workspace_id,account_id", "workspace_id,due_at"),
+                new PlanRows(jdbc, mapper, "send_pass", "item_id,sender", "item_id,workspace_id,n"),
+                new PlanRows(jdbc, mapper, "session_item_read", "item_id,session", "item_id,workspace_id,n"),
+                new PlanRows(jdbc, mapper, "feedback_plan_ended_session", "item_id,session", "item_id,workspace_id"),
+                new PlanRows(jdbc, mapper, SESSION_PERSON, "workspace_id,session,subject", "workspace_id") {
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        var gone = eraseRows(frozenScope);
+                        gone.forEach(row -> tell(row, frozenScope));
+                        return gone.size();
+                    }
+                });
     }
 
     /**
      * The sends. What a send wrote stays in the tool, so the request lists its place. A person who only said whether a text
      * was sent gets the row in their export and loses their name in it. The text is about others, so it is not listed.
      */
-    private final class Sends extends Rows {
+    private final class Sends extends PlanRows {
         Sends() {
             super(
+                    FeedbackPlanPersonDataCatalog.this.jdbc,
+                    FeedbackPlanPersonDataCatalog.this.mapper,
                     "send_intent",
                     "workspace_id,item_id,intent_key,only_settled",
                     "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at");
@@ -184,9 +111,20 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
             return true;
         }
 
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var gone = eraseRows(frozenScope);
+            var known = new HashSet<>(selection.rows());
+            // The function holds the item locks until commit. Roll back if a send settled after the last selection.
+            if (gone.stream().map(this::key).anyMatch(row -> !known.contains(row))) {
+                throw new PersonDataSelectionIncomplete("A send changed after the erasure was confirmed.");
+            }
+            return gone.size();
+        }
+
         /** Keep the delivery facts the administrator saw, including an attempt without a receipt. */
         @Override
-        PersonDataSelection.RowKey key(JsonNode row) {
+        protected PersonDataSelection.RowKey key(JsonNode row) {
             var values = new LinkedHashMap<>(super.key(row).columns());
             if (!row.required("only_settled").asBoolean()) {
                 values.put("state", row.required("state").asString());
@@ -199,7 +137,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
 
         /** A claim after the selection can add the person to a send that they only settled. */
         @Override
-        Map<String, String> identity(PersonDataSelection.RowKey row) {
+        protected Map<String, String> identity(PersonDataSelection.RowKey row) {
             var identity = new LinkedHashMap<>(row.columns());
             identity.keySet().removeAll(List.of("only_settled", "state", "kind", "receipt"));
             return identity;

@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import { ownItemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { InlineLink } from "@/components/ui/inline-link";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { MyReviewsPage } from "./MyReviewsPage";
 
@@ -44,7 +45,13 @@ const meta = preview.meta({
  * each check, and the findings of a check that has some.
  */
 export const Completed = meta.story({
-	args: { runs: <a href="/runs">See how the review ran</a> },
+	args: {
+		runs: (
+			<InlineLink tone="action" href="/runs">
+				See how the review ran
+			</InlineLink>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("The review ran to the end. It has 3 checks for you to read."),
@@ -196,6 +203,12 @@ export const NoCheck = meta.story({
 							status: "WITHHELD",
 							reason: "ROLE_UNAVAILABLE",
 						},
+						{
+							slug: "boards",
+							name: "Readable boards",
+							status: "WITHHELD",
+							reason: "item_capability_unsupported",
+						},
 					],
 				},
 			},
@@ -205,6 +218,10 @@ export const NoCheck = meta.story({
 		await expect(
 			canvas.getByText("It was not reviewed. This says nothing about the work."),
 		).toBeVisible();
+		// Only the practice that an admin has to repair says that somebody has to act.
+		await expect(canvas.getAllByText("Withheld", { exact: true })).toHaveLength(5);
+		const act = canvas.getByText("Withheld, needs action");
+		await expect(act.closest("li")).toHaveTextContent(/Readable boards.*Ask a workspace admin/u);
 	},
 });
 export const FeedbackHeldBack = meta.story({

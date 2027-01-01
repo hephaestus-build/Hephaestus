@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -181,7 +181,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         if (body == null) return;
         Instant at = BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt());
         if (at == null) return;
-        User author = userService.findOrCreateUser(event.user(), context.serverId());
+        ProviderUser author = userService.findOrCreateUser(event.user(), context.serverId());
         if (author == null) return;
         if (decisions.record(mergeRequest, author, body, at, true))
             mergeRequestReadiness.forgetReviewReadiness(mergeRequest);

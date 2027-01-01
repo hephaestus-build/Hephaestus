@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Service;
 public class ReviewRequestPolicy {
     private final ReviewRepository reviews;
     private final PracticeReviewProperties properties;
-    private final PracticeReviewCoverageService coverage;
+    private final MembershipReviewSelection selection;
     private final Clock clock;
     private final ReviewGate gate;
 
@@ -35,8 +36,9 @@ public class ReviewRequestPolicy {
         long workspaceId = workspace.id();
         var refusal = gate.refusal(workspace, ReviewOrigin.REQUEST);
         if (refusal.isPresent()) return Optional.of(refusal.orElseThrow().eventReason());
-        if (!coverage.eligibleAccountIds(workspaceId).contains(accountId))
-            return Optional.of(ReviewRequestReason.MEMBER_AI_DECLINED);
+        var person = List.of(accountId);
+        if (selection.eligibleAccountIds(workspaceId, person).isEmpty())
+            return Optional.of(personRefusal(workspaceId, person, accountId));
         var now = clock.instant();
         if (quotaExhausted(workspaceId, accountId)) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
         if (!question && reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(15))))
@@ -46,6 +48,14 @@ public class ReviewRequestPolicy {
                 workspaceId, itemId, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING), ReviewKind.TRIAL))
             return Optional.of(ReviewRequestReason.CONCURRENT_DUPLICATE);
         return Optional.empty();
+    }
+
+    /** The link comes first, so a person without one gets the same answer whatever they chose about AI. */
+    private ReviewRequestReason personRefusal(long workspaceId, List<Long> person, long accountId) {
+        if (selection.unlinked(workspaceId, accountId)) return ReviewRequestReason.REQUESTER_UNLINKED;
+        return selection.selectableAccountIds(workspaceId, person).isEmpty()
+                ? ReviewRequestReason.OUT_OF_REVIEW_SCOPE
+                : ReviewRequestReason.MEMBER_AI_DECLINED;
     }
 
     /**

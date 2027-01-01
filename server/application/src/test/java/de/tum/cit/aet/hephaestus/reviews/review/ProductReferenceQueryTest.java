@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,7 @@ class ProductReferenceQueryTest extends BaseUnitTest {
         var stored = new WorkItems.Stored(2, "github.pull_request", null, null, null, null);
         when(rows.items(1L, Set.of(2L))).thenReturn(List.of(stored));
         var references = new ProductReferenceQuery(
-                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, List.of(source));
+                rows, mock(WorkspaceMemberships.class), mock(AccountReferenceService.class), labels, List.of(source));
         assertThat(Objects.requireNonNull(references.items(1L, List.of(2L)).get(2L))
                         .reference())
                 .isEqualTo(ProviderReference.UNAVAILABLE);
@@ -59,7 +60,7 @@ class ProductReferenceQueryTest extends BaseUnitTest {
                         // A document has no number, so its source also gives its title as its label.
                         new ItemLabel(4L, title, title, "document", null, "Notes", null, IntegrationKind.OUTLINE)));
         var references = new ProductReferenceQuery(
-                rows, mock(ReviewMemberRepository.class), mock(AccountReferenceService.class), labels, List.of());
+                rows, mock(WorkspaceMemberships.class), mock(AccountReferenceService.class), labels, List.of());
 
         var named = references.modelLabels(1L, List.of(2L, 4L));
 

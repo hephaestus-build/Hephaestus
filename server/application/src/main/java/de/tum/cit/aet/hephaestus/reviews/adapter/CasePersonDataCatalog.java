@@ -3,15 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.reviews.checks.UnattributedChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStores;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,84 +25,41 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** The saved cases of admins and the captured work in them. */
 @Component
 @PersonDataStores(
-        value = {"evaluation_case", "workflow_conversation"},
+        value = "evaluation_case",
         dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "evaluation_case"))
 @ErasesColumns({
-    "workflow_conversation.account_id",
     "evaluation_case.account_id",
     // The case of an expected answer goes for the admin who wrote the answer and for the person it is about.
     "case_expectation.about_account_id",
     "case_expectation.changed_by"
 })
-public class CasePersonDataCatalog implements PersonDataCatalog {
+public class CasePersonDataCatalog implements ReviewStores {
     private final ObjectProvider<CalibrationCleanup> calibration;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
-    private final ObjectProvider<UnattributedChecks> unattributed;
 
     public CasePersonDataCatalog(
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
-            ObjectProvider<UnattributedChecks> unattributed,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
         this.recordedWork = recordedWork;
-        this.unattributed = unattributed;
     }
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(
-                new Cases(),
-                new LiveJdbcPersonDataStore(
-                        namedJdbc,
-                        mapper,
-                        "workflow_conversation",
-                        "workflow_conversation",
-                        "t.account_id=:account",
-                        "id,workspace_id,workflow_key,case_id,source_run,created_at,stopped",
-                        "id,workspace_id",
-                        "") {
-                    @Override
-                    public List<JsonNode> export(PersonDataSelection selection, PersonScope person) {
-                        var rows = super.export(selection, person);
-                        var account = person.accountId();
-                        if (account != null)
-                            calibration.ifAvailable(service -> {
-                                for (var row : rows) {
-                                    if (row instanceof ObjectNode data)
-                                        data.set(
-                                                "inputs",
-                                                service.inputs(
-                                                        data.required("workspace_id")
-                                                                .asLong(),
-                                                        account,
-                                                        UUID.fromString(data.required("id")
-                                                                .asString())));
-                                }
-                            });
-                        return rows;
-                    }
-
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope person) {
-                        var account = person.accountId();
-                        if (account != null) calibration.ifAvailable(c -> c.account(account));
-                        return super.erase(selection, person);
-                    }
-                });
+        return List.of(new Cases());
     }
 
     void eraseOwnedCases(long account) {
@@ -205,13 +160,5 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                         Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
                 mapper.writeValueAsString(person.identities()),
                 new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));
-    }
-
-    /**
-     * The checks of other developers that go with the person because they are about a change that the person wrote and
-     * nothing tells who made the change that they read. No copy record names anybody for them.
-     */
-    public Set<UUID> resultsWithoutMakers(PersonScope person) {
-        return unattributed.getObject().of(person);
     }
 }

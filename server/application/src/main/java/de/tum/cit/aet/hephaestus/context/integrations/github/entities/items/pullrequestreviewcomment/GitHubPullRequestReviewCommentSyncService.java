@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Whole;
@@ -279,7 +279,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (threadDto.isResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        User resolvedBy = resolver(threadDto.resolvedBy(), serverId);
+                        ProviderUser resolvedBy = resolver(threadDto.resolvedBy(), serverId);
                         if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
@@ -317,7 +317,7 @@ public class GitHubPullRequestReviewCommentSyncService {
     }
 
     /** The resolver of a new thread. An erased person resolves it as nobody (#6188). */
-    private @Nullable User resolver(@Nullable GitHubUserDTO dto, Long serverId) {
+    private @Nullable ProviderUser resolver(@Nullable GitHubUserDTO dto, Long serverId) {
         if (dto == null || userProcessor.erased(serverId, dto.getDatabaseId())) return null;
         return userProcessor.ensureExists(dto, serverId);
     }

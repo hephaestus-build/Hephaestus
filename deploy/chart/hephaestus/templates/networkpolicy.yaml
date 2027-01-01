@@ -80,8 +80,8 @@ spec:
         - port: {{ $journal.port | int }}
           protocol: TCP
     {{- end }}
-    {{- if eq (include "hephaestus.kubernetesApiAccess" .) "true" }}
-    # The server reads backup schedules and its rollout revision.
+    {{- if eq (include "hephaestus.backupsRead" .) "true" }}
+    # The server reads backup schedules.
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.kubernetesApi.cidr }}

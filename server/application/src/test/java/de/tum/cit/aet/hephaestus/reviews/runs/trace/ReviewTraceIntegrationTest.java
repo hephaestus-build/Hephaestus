@@ -35,6 +35,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -168,7 +169,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                         """.formatted(check.getReviewId())));
     }
 
-    /** Also a reason that names what a person chose about AI. */
+    /** Also the reasons that a person's AI choice can cause. The history cannot store a reason that only an answer gives. */
     @Test
     void shouldGiveAnAdminEachStoredReason() throws IllegalAccessException {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
@@ -188,16 +189,21 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 assertThat(detail.toString()).doesNotContain("unreadIssues");
         }
         var event = startedByAnEvent(check, "github.pull_request.opened");
-        for (var reason : ReviewRequestReason.values()) {
-            if (reason == ReviewRequestReason.SOURCE_UNAVAILABLE) continue;
+        // The history shows SOURCE_UNAVAILABLE from a flag. Only the person who asks reads the others.
+        var neverStored = EnumSet.of(
+                ReviewRequestReason.SOURCE_UNAVAILABLE,
+                ReviewRequestReason.MEMBER_AI_DECLINED,
+                ReviewRequestReason.MEMBER_AI_NOT_CHOSEN,
+                ReviewRequestReason.REQUESTER_UNLINKED);
+        for (var reason : EnumSet.complementOf(neverStored)) {
             OccasionHistory.decide(event, "WITHHELD", reason.name(), null);
             assertGives(trace(check), reason.name());
         }
-        // The history shows this reason from a flag. A rollback could not restore a row that stores it.
-        assertThatThrownBy(() ->
-                        OccasionHistory.decide(event, "WITHHELD", ReviewRequestReason.SOURCE_UNAVAILABLE.name(), null))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_review_occasion_reason");
+        for (var reason : neverStored)
+            assertThatThrownBy(() -> OccasionHistory.decide(event, "WITHHELD", reason.name(), null))
+                    .as(reason.name())
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_review_occasion_reason");
     }
 
     @Test

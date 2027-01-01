@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
@@ -26,7 +26,7 @@ class GitLabReviewDecisionsTest extends BaseUnitTest {
     private final ReviewerRepository reviewers = mock(ReviewerRepository.class);
     private final GitLabReviewDecisions decisions = new GitLabReviewDecisions(reviewers);
     private final MergeRequest mergeRequest = new MergeRequest();
-    private final User person = new User();
+    private final ProviderUser person = new ProviderUser();
     private Reviewer reviewer;
 
     @BeforeEach

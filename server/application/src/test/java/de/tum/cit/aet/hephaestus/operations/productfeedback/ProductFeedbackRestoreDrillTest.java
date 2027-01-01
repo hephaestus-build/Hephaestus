@@ -138,6 +138,18 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     @BeforeEach
     void configureGitHub() {
+        // A request or a worker brings its organization. The scheduled checks and follow-up select their own.
+        accounts = fixtureSql.asCaller(accounts);
+        subscriptions = fixtureSql.asCaller(subscriptions);
+        reports = fixtureSql.asCaller(reports);
+        consents = fixtureSql.asCaller(consents);
+        filings = fixtureSql.asCaller(filings);
+        transactions = fixtureSql.asCaller(transactions);
+        actions = fixtureSql.asCaller(actions);
+        reportIssues = fixtureSql.asCaller(reportIssues);
+        executor = fixtureSql.asCaller(executor);
+        removal = fixtureSql.asCaller(removal);
+        erasure = fixtureSql.asCaller(erasure);
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
         when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
@@ -341,6 +353,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                 .isEqualTo(1);
         assertThat(saved(report).getState()).isEqualTo(FilingState.STOPPED);
 
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         erasure.eraseAccount(report.getAccountId());
 
         UUID search = rows.id(IssueActionKeys.key(report.getId()));
@@ -385,6 +398,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoInteractions(updates);
 
         checks.runDue();
+        assertThat(ActionTestSupport.confirmBarrier(context)).isTrue();
         assertThat(barrier.isUp()).isFalse();
         return id;
     }

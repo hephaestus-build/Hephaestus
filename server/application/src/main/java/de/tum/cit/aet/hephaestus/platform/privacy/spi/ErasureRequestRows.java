@@ -10,8 +10,8 @@ import java.util.Set;
  * still redact (#5668).
  */
 public interface ErasureRequestRows {
-    /** Every exact identity that an erasure restricts with no team, once per provider row and subject. */
-    List<PersonIdentity> erasedWithoutTeam();
+    /** Every exact identity that an erasure restricts, with its team if it has one. */
+    List<PersonIdentity> erased();
 
     List<String> providerTypes();
 

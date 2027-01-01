@@ -94,18 +94,6 @@ erDiagram
         BOOLEAN public_usage_allowed
     }
 
-    ReleaseActivation {
-        BIGINT id PK
-        TIMESTAMPTZ activated_at "NOT NULL"
-        VARCHAR(16) channel "NOT NULL"
-        VARCHAR(40) commit_sha
-        VARCHAR(36) deployment_uid UK
-        VARCHAR(64) environment UK "NOT NULL"
-        VARCHAR(512) image
-        BIGINT revision UK
-        VARCHAR(128) version "NOT NULL"
-    }
-
     ResearchDisclosure {
         UUID id PK,UK
         TIMESTAMPTZ closed_at

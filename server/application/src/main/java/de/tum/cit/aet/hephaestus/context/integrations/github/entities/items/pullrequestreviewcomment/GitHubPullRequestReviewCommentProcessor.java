@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
@@ -187,7 +187,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                     // author in the same write and keeps no words (#6208). A marked row takes none: the trigger
                     // discards it, so the event must not name it.
                     if (comment.getAuthor() == null && !comment.isAuthoredTextErased() && dto.author() != null) {
-                        User author = userProcessor.findOrCreateAuthor(
+                        ProviderUser author = userProcessor.findOrCreateAuthor(
                                 dto.author(), Objects.requireNonNull(context.serverId()));
                         if (author != null) comment.setAuthor(author);
                     }
@@ -286,7 +286,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
-            User author = userProcessor.findOrCreateAuthor(
+            ProviderUser author = userProcessor.findOrCreateAuthor(
                     dto.author(), pr.getRepository().getServerId());
             if (author != null) {
                 comment.setAuthor(author);

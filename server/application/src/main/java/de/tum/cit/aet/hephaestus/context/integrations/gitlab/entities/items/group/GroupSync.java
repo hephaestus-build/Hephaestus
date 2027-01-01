@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.RepeatedOutag
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
@@ -219,7 +219,7 @@ public class GroupSync {
                 for (var grantOfUser :
                         relations.getOrDefault(relation.getKey(), Map.of()).values()) {
                     if (users.isErased(grantOfUser.user(), serverId)) continue;
-                    User user = users.findOrCreateUser(grantOfUser.user(), serverId);
+                    ProviderUser user = users.findOrCreateUser(grantOfUser.user(), serverId);
                     // An erasure admitted after the first check leaves no row to store: still an erased person.
                     if (user == null && users.isErased(grantOfUser.user(), serverId)) continue;
                     if (user == null) {

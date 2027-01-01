@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
@@ -856,7 +856,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var person = sourcesOf(mirrored("merger-login", "Erika Muster"), true);
         var frozen = select(person);
         jdbc.update(
-                "UPDATE \"user\" SET login='erased:'||id,name=NULL WHERE id=?",
+                "UPDATE provider_user SET login='erased:'||id,name=NULL WHERE id=?",
                 person.userIds().getFirst());
         UUID repeating = feedback(check, check.getAboutAccountId(), "Ask merger-login before you merge.");
         UUID other = feedback();
@@ -1156,7 +1156,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private PersonScope mirrored(String login, String name) {
         long user = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,avatar_url,html_url,type)
                 VALUES (?,?,?,?,'','','USER') RETURNING id
                 """, Long.class, Long.valueOf(SUBJECT), provider.getId(), login, name));
         return new PersonScope(
