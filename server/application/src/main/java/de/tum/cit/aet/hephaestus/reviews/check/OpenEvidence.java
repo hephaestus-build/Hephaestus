@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -49,7 +48,7 @@ public class OpenEvidence {
     private final CheckProofMapper proofs;
     private final EvidenceAuthorization authorization;
     private final ProductItemQuery items;
-    private final ReviewPracticeRepository practices;
+    private final CheckFreshness freshness;
     private final List<EvidenceReader> readers;
     private final JsonMapper json;
     private final CheckComment feedback;
@@ -108,10 +107,10 @@ public class OpenEvidence {
             if (position.piece() != Piece.COMMENT) return () -> opened;
             return () -> {
                 var answer = comment(id, selected, opened);
-                return snapshot.read(() -> access.isMember(workspaceId, selected.request().reader())
-                                && selected.equals(select.get())
-                        ? answer
-                        : UNAVAILABLE);
+                return snapshot.read(
+                        () -> access.isMember(workspaceId, selected.request().reader()) && selected.equals(select.get())
+                                ? answer
+                                : UNAVAILABLE);
             };
         });
         return finish.get();
@@ -147,26 +146,12 @@ public class OpenEvidence {
         var citation = citation(check, position);
         if (citation == null && ((piece != Piece.HEADER && piece != Piece.COMMENT) || index != 0 || discussion))
             return null;
-        var capture =
-                practices
-                        .sourceCaptures(workspaceId, new UUID[] {check.getReviewId()}, new Long[] {item.itemId()})
-                        .stream()
-                        .filter(row -> row.practiceId() == check.getPracticeId())
-                        .map(CheckSourceCapture::decision)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse(null);
+        var context = freshness.context(workspaceId, id, item);
         return new Selection(
                 check.getReviewId(),
                 owners.getFirst(),
                 new EvidenceReader.Request(
-                        item,
-                        reader,
-                        version,
-                        capture == null ? null : CheckFreshness.decidedAt(capture),
-                        CheckFreshness.fingerprints(capture),
-                        citation,
-                        discussion));
+                        item, reader, version, context.at(), context.currentSources(), citation, discussion));
     }
 
     private EvidencePiece comment(UUID id, Selection selected, EvidencePiece opened) {
@@ -177,13 +162,7 @@ public class OpenEvidence {
                 .orElse(null);
         if (copy == null) return UNAVAILABLE;
         return new EvidencePiece.Comment(
-                "COMMENT",
-                header.source(),
-                request.version(),
-                copy.createdAt(),
-                List.of(),
-                copy.text(),
-                copy.sentAt());
+                "COMMENT", header.source(), request.version(), copy.createdAt(), List.of(), copy.text(), copy.sentAt());
     }
 
     private EvidenceReader.@Nullable Citation citation(ReviewCheck check, Position position) {

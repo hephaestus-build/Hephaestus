@@ -311,11 +311,6 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
-    public void refresh(long workspaceId, long itemId) {
-        points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
-    }
-
-    @Override
     @Transactional
     public Answer<Intent> say(
             long workspaceId,

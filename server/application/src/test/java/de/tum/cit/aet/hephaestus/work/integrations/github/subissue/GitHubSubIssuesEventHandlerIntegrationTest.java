@@ -1,17 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 
-import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -20,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.dto.GitHubSubIssuesEventDTO;
@@ -41,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -71,8 +65,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
-    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     @FixtureSql.Rows
@@ -152,6 +144,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHandleSubIssueAddedEvent() throws Exception {
+        var workspace = monitoredWorkspace();
         GitHubSubIssuesEventDTO event = loadPayload("sub_issues.sub_issue_added");
 
         // Create parent issue
@@ -170,13 +163,11 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .findByRepositoryIdAndNumber(
                         testRepository.getId(), event.subIssue().number())
                 .orElseThrow();
-        assertThat(child.getParentIssue()).isNotNull();
-        assertThat(child.getParentIssue().getId()).isEqualTo(parent.getId());
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).contains(parent.getId());
         assertThat(parent.getSubIssuesTotal()).isEqualTo(1);
         assertThat(parent.getSubIssuesCompleted()).isEqualTo(0);
         var summary = required(event.parentIssue().subIssuesSummary());
-        var workspace = monitoredWorkspace();
-        assertThat(parentOccasions(workspace, parent)).isEmpty();
+        var initial = parentOccasions(workspace, parent);
         ObjectNode withoutSummary = (ObjectNode) objectMapper.readTree(json("sub_issues.sub_issue_added"));
         ((ObjectNode) withoutSummary.required("parent_issue")).remove("sub_issues_summary");
         var noSummary = objectMapper.treeToValue(withoutSummary, GitHubSubIssuesEventDTO.class);
@@ -187,39 +178,26 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var retained = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(retained.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(retained.getSubIssuesCompleted()).isEqualTo(summary.completed());
-        assertThat(required(issueRepository
-                                .findById(child.getId())
-                                .orElseThrow()
-                                .getParentIssue())
-                        .getId())
-                .isEqualTo(parent.getId());
-        assertThat(parentOccasions(workspace, retained)).isEmpty();
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).contains(parent.getId());
+        assertThat(parentOccasions(workspace, retained)).containsExactlyInAnyOrderElementsOf(initial);
 
         // A genuine relationship change without a summary cannot certify the old provider counts.
-        var unlinked = issueRepository.findById(child.getId()).orElseThrow();
-        unlinked.setParentIssue(null);
-        issueRepository.saveAndFlush(unlinked);
-        assertThat(issueRepository.findById(child.getId()).orElseThrow().getParentIssue())
-                .isNull();
+        StoredWorkFixtures.parent(workspaceId, child.getId(), null);
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).isEmpty();
         handleIn(workspaceId, handler, noSummary);
 
         var changed = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(changed.getSubIssuesTotal()).isNull();
         assertThat(changed.getSubIssuesCompleted()).isNull();
-        assertThat(required(issueRepository
-                                .findById(child.getId())
-                                .orElseThrow()
-                                .getParentIssue())
-                        .getId())
-                .isEqualTo(parent.getId());
-        assertThat(parentOccasions(workspace, changed)).hasSize(1);
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).contains(parent.getId());
+        assertThat(parentOccasions(workspace, changed)).containsAll(initial).hasSize(initial.size() + 1);
     }
 
     @Test
     void shouldHandleSubIssueRemovedEvent() throws Exception {
         GitHubSubIssuesEventDTO event = loadPayload("sub_issues.sub_issue_removed");
         var summary = required(event.parentIssue().subIssuesSummary());
-        // Hydrate native text before monitoring, so a metadata edit cannot disguise the summary occasion.
+        var workspace = monitoredWorkspace();
         handleIn(workspaceId, handler, event);
         var parent = issueRepository
                 .findByRepositoryIdAndNumber(
@@ -229,12 +207,11 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .findByRepositoryIdAndNumber(
                         testRepository.getId(), event.subIssue().number())
                 .orElseThrow();
-        assertThat(child.getParentIssue()).isNull();
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).isEmpty();
         parent.setSubIssuesTotal(summary.total() + 3);
         parent.setSubIssuesCompleted(summary.completed() + 1);
         issueRepository.saveAndFlush(parent);
-        var workspace = monitoredWorkspace();
-        assertThat(parentOccasions(workspace, parent)).isEmpty();
+        var initial = parentOccasions(workspace, parent);
 
         handleIn(workspaceId, handler, event);
 
@@ -242,23 +219,16 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(parent.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(parent.getSubIssuesCompleted()).isEqualTo(summary.completed());
         var occasions = parentOccasions(workspace, parent);
-        assertThat(occasions).hasSize(1);
-        assertThat(issueRepository.findById(child.getId()).orElseThrow().getParentIssue())
-                .isNull();
+        assertThat(occasions).containsAll(initial).hasSize(initial.size() + 1);
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).isEmpty();
 
         var retainedParent = createTestIssue(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 event.parentIssue().number() + 10_000,
                 "A different stored parent");
-        child.setParentIssue(retainedParent);
-        issueRepository.saveAndFlush(child);
+        StoredWorkFixtures.parent(workspaceId, child.getId(), retainedParent.getId());
         handleIn(workspaceId, handler, event);
-        assertThat(required(issueRepository
-                                .findById(child.getId())
-                                .orElseThrow()
-                                .getParentIssue())
-                        .getId())
-                .isEqualTo(retainedParent.getId());
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).contains(retainedParent.getId());
 
         // No tracked relationship changes and no provider summary means no new progress fact.
         ObjectNode withoutSummary = (ObjectNode) objectMapper.readTree(json("sub_issues.sub_issue_removed"));
@@ -267,12 +237,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         var unchanged = issueRepository.findById(parent.getId()).orElseThrow();
         assertThat(unchanged.getSubIssuesTotal()).isEqualTo(summary.total());
         assertThat(unchanged.getSubIssuesCompleted()).isEqualTo(summary.completed());
-        assertThat(required(issueRepository
-                                .findById(child.getId())
-                                .orElseThrow()
-                                .getParentIssue())
-                        .getId())
-                .isEqualTo(retainedParent.getId());
+        assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).contains(retainedParent.getId());
         assertThat(parentOccasions(workspace, unchanged)).containsExactlyInAnyOrderElementsOf(occasions);
     }
 
@@ -280,14 +245,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        var config = new GitHubAppConfig(installation, null);
-        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
-        connection.setDisplayName(workspace.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
-        var monitor = connectedRepository(
-                workspace, connection.getId(), testRepository.getNameWithOwner(), testRepository.getNativeId());
-        monitors.saveAndFlush(monitor);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, installation);
+        StoredWorkFixtures.connectRepository(workspaceId, testRepository);
         return workspace;
     }
 

@@ -34,7 +34,6 @@ final class ErasureOrder {
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
-            new Step(REVIEWS, "calibration_file"),
             new Step(REVIEWS, "calibration_session"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),

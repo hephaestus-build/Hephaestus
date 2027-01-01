@@ -112,8 +112,6 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             + " LEFT JOIN outline.collection place " + OutlineDocumentRepository.COLLECTION
             + SELECTED + PERMITTED + """
               AND (CAST(:slug AS text) IS NULL OR d.slug=:slug)
-              AND (CAST(:link AS text) IS NULL OR strpos(d.body_markdown, '/doc/' || :link)>0
-                     OR strpos(d.body_markdown, '/d/' || :link)>0)
             ORDER BY i.id
             """)
     List<Entry> entries(
@@ -122,8 +120,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Param("reader") Reader reader,
             @Param("item") long item,
             @Param("allowed") String[] allowed,
-            @Param("slug") @Nullable String slug,
-            @Param("link") @Nullable String link);
+            @Param("slug") @Nullable String slug);
 
     /** A publication belongs to the document author. Outline does not identify who clicked Publish. */
     @NativeQuery("""

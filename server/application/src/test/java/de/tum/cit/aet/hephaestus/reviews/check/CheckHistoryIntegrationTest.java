@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -16,20 +18,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
@@ -47,11 +47,9 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
@@ -62,7 +60,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
@@ -74,7 +71,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
@@ -479,8 +475,18 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(oldest.getId());
     }
 
+    @Test
+    void shouldKeepBoardProblemsOutOfPersonalHistory(@Autowired BoardStorageData boards) {
+        long workspace = scenario.workspace().getId();
+        OrganizationJobs.workspace(workspace).run(() -> {
+            var board = boards.review(scenario, scenarioAccountId, "Board", Instant.now());
+            assertThat(assessments.checkOfProblem(workspace, scenarioAccountId, board.problemId()))
+                    .isEmpty();
+        });
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"colleague", "another workspace", "left", "board review", "withdrawn source"})
+    @ValueSource(strings = {"colleague", "another workspace", "left", "withdrawn source"})
     void shouldNotReadTheResultOfAProblemThatTheDeveloperMayNotRead(String restriction) {
         long workspace = scenario.workspace().getId();
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
@@ -503,7 +509,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
             case "left" ->
                 fixtureRows.update(
                         "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
-            case "board review" -> new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(check.getReviewId());
             case "withdrawn source" -> decide(purpose -> false);
             default -> throw new IllegalArgumentException(restriction);
         }
@@ -589,7 +594,8 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
         describe(
                 StoredWorkFixtures.mirrorId(
-                        jdbc, work.workspace().getId(), work.item().getId()),
+                        fixtureRows, work.workspace().getId(), work.item().getId()),
+                IdentityProviderType.GITHUB,
                 "Description that now explains why");
         assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         assertStoredWorkVersion(recorded, "DIFFERENT");
@@ -629,8 +635,9 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         readAt(recorded, Instant.now());
         decide(purpose -> false);
 
-        var row = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
-                .getFirst();
+        var row = OrganizationJobs.workspace(recorded.getWorkspaceId())
+                .call(() -> history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
+                        .getFirst());
         assertThat(row.copyAuthorityComplete()).isFalse();
         assertThat(row.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.UNKNOWN);
         assertThat(row.capturedAt()).isNull();
@@ -649,44 +656,36 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         // Only the own review recorded a time, and the other check of the same work must not take it.
         readAt(own, capturedAt);
 
-        var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
-        assertThat(rows).extracting(CheckHistoryEntry::checkId).containsExactly(own.getId(), other.getId());
-        assertThat(rows.getFirst().capturedAt())
-                .isEqualTo(capturedAt)
-                .isNotEqualTo(rows.getFirst().recordedAt());
-        assertThat(rows.getLast().capturedAt()).isNull();
-        assertThat(rows.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_CHECK);
-        assertThat(rows)
-                .extracting(CheckHistoryEntry::storedWorkVersion)
-                .containsOnly(CheckHistoryEntry.StoredWorkVersion.SAME);
-        // One read compares the shared work once.
-        verify(productItems).currentWorkVersion(workspace, work.item().getId());
-        var detail = history.find(workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
-                .orElseThrow();
-        assertThat(detail.capturedAt()).isEqualTo(capturedAt);
-        assertThat(detail.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.SAME);
+        OrganizationJobs.workspace(workspace).run(() -> {
+            var rows = history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20);
+            assertThat(rows).extracting(CheckHistoryEntry::checkId).containsExactly(own.getId(), other.getId());
+            assertThat(rows.getFirst().capturedAt())
+                    .isEqualTo(capturedAt)
+                    .isNotEqualTo(rows.getFirst().recordedAt());
+            assertThat(rows.getLast().capturedAt()).isNull();
+            assertThat(rows.getLast().lapsed()).isEqualTo(NoLongerHolds.NEWER_CHECK);
+            assertThat(rows)
+                    .extracting(CheckHistoryEntry::storedWorkVersion)
+                    .containsOnly(CheckHistoryEntry.StoredWorkVersion.SAME);
+            // One read compares the shared work once.
+            verify(productItems).currentWorkVersion(workspace, work.item().getId());
+            var detail = history.find(
+                            workspace, own.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    .orElseThrow();
+            assertThat(detail.capturedAt()).isEqualTo(capturedAt);
+            assertThat(detail.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.SAME);
+        });
     }
 
     private void readAt(ReviewCheck recorded, Instant time) {
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        assignment.setCaptureDecision(json.createObjectNode().put("decidedAt", time.toString()));
-        captureDecisions.saveAndFlush(assignment);
+        doReturn(Map.of(recorded.getId(), time)).when(reads).times(eq(recorded.getWorkspaceId()), any());
     }
 
-    @Autowired
-    ReviewPracticeRepository captureDecisions;
+    @MockitoSpyBean
+    ReadVersions reads;
 
     @Autowired
     CheckViewQuery checkViews;
-
-    @Autowired
-    ScmItemService captureSource;
-
-    @Autowired
-    JobFolderIndexBuilder captureIndex;
 
     @Autowired
     CheckPresentation presentation;
@@ -702,20 +701,19 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
         var item = itemRows.findById(recorded.getItemId()).orElseThrow();
         describe(
-                StoredWorkFixtures.mirrorId(jdbc, item.getWorkspaceId(), item.getId()),
+                StoredWorkFixtures.mirrorId(fixtureRows, item.getWorkspaceId(), item.getId()),
+                provider,
                 "The revised description explains the changed work.");
 
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
     }
 
-    private void describe(long work, String description) {
-        String table = StoredWorkFixtures.workTable(jdbc, work);
-        fixtureRows.update(
-                "UPDATE " + table + " SET " + (table.startsWith("github.") ? "body" : "description")
-                        + " = ? WHERE id = ?",
-                description,
-                work);
+    private void describe(long work, IdentityProviderType provider, String description) {
+        String sql = provider == IdentityProviderType.GITHUB
+                ? "UPDATE github.pull_request SET body = ? WHERE id = ?"
+                : "UPDATE gitlab.merge_request SET description = ? WHERE id = ?";
+        assertThat(fixtureRows.update(sql, description, work)).isOne();
     }
 
     /** A check on monitored work whose captured sources still match the stored work. */
@@ -727,20 +725,10 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.practice(),
                 itemRows.findById(ref.itemId()).orElseThrow());
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        var kind = new SourceKind("scm.pull-request.core");
-        var contribution = captureSource.capture(
-                productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.5.0", 3));
-        var facts = json.createObjectNode();
-        try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
-            facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));
-        }
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        assignment.setCaptureDecision(facts);
-        captureDecisions.saveAndFlush(assignment);
+        var version = storedVersion(work);
+        doAnswer(_ -> storedVersion(work).equals(version) ? ReadVersions.State.SAME : ReadVersions.State.CHANGED)
+                .when(reads)
+                .compare(any(), eq(recorded.getId()), eq(ref.itemId()), any());
         return recorded;
     }
 
@@ -774,25 +762,13 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(problem -> assertThat(problem.getCheckId()).isEqualTo(recorded.getId()));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"missing", "invalid-kind", "invalid-hash", "scalar", "unsupported"})
-    void shouldNotRenderAResultWithoutUsableCapturedFingerprintsAsCurrent(String fault) {
+    @Test
+    void shouldNotRenderAResultWithoutItsReceiptAsCurrent() {
         var work = monitoredPullRequest();
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        var assignment = captureDecisions
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        recorded.getWorkspaceId(), recorded.getReviewId(), recorded.getPracticeId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        switch (fault) {
-            case "invalid-kind" -> facts.putObject("sourceFingerprints").put("not a source", "a".repeat(64));
-            case "invalid-hash" -> facts.putObject("sourceFingerprints").put("scm.pull-request.core", "invalid");
-            case "scalar" -> facts.put("sourceFingerprints", "invalid");
-            case "unsupported" -> facts.putObject("sourceFingerprints").put("retired.source", "a".repeat(64));
-            default -> {}
-        }
-        assignment.setCaptureDecision(facts);
-        captureDecisions.saveAndFlush(assignment);
+        doReturn(ReadVersions.State.UNAVAILABLE)
+                .when(reads)
+                .compare(any(), eq(recorded.getId()), eq(recorded.getItemId()), any());
         assertCurrentness(recorded, Currentness.UNVERIFIABLE);
         assertOpenProblem(recorded, 0);
     }
@@ -808,26 +784,32 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private String storedVersion(ReviewIntegrationData.Scenario work) {
-        var ref = productItems.require(work.workspace().getId(), work.item().getId());
-        return productItems.pin(ref, null).version().value();
+        long workspace = work.workspace().getId();
+        return OrganizationJobs.workspace(workspace).call(() -> {
+            var ref = productItems.require(workspace, work.item().getId());
+            return productItems.pin(ref, null).version().value();
+        });
     }
 
     /** The conversation's overview and its detail read state the same comparison. */
     private void assertStoredWorkVersion(ReviewCheck recorded, String expected) {
-        JsonNode fact = json.valueToTree(expected);
-        var overview = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20).stream()
-                .filter(entry -> entry.checkId().equals(recorded.getId()))
-                .findFirst()
-                .orElseThrow();
-        var detail = history.find(
-                        recorded.getWorkspaceId(),
-                        recorded.getId(),
-                        scenarioAccountId,
-                        SourceUsePurpose.CONVERSATIONAL_MENTORING)
-                .orElseThrow();
-        for (var entry : List.of(overview, detail)) {
-            JsonNode row = json.valueToTree(entry);
-            assertThat(row.get("storedWorkVersion")).isEqualTo(fact);
-        }
+        OrganizationJobs.workspace(recorded.getWorkspaceId()).run(() -> {
+            JsonNode fact = json.valueToTree(expected);
+            var overview =
+                    history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20).stream()
+                            .filter(entry -> entry.checkId().equals(recorded.getId()))
+                            .findFirst()
+                            .orElseThrow();
+            var detail = history.find(
+                            recorded.getWorkspaceId(),
+                            recorded.getId(),
+                            scenarioAccountId,
+                            SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    .orElseThrow();
+            for (var entry : List.of(overview, detail)) {
+                JsonNode row = json.valueToTree(entry);
+                assertThat(row.get("storedWorkVersion")).isEqualTo(fact);
+            }
+        });
     }
 }

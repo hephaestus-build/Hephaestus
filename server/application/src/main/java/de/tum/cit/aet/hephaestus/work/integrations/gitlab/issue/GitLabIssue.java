@@ -96,11 +96,6 @@ public class GitLabIssue extends BaseGitServiceEntity implements GitLabWork {
     private @Nullable User closedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_issue_id", foreignKey = @ForeignKey(name = "fk_issue_parent_issue"))
-    @ToString.Exclude
-    private @Nullable GitLabIssue parentIssue;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "milestone_id", foreignKey = @ForeignKey(name = "fk_issue_milestone"))
     @ToString.Exclude
     private @Nullable GitLabMilestone milestone;
@@ -148,18 +143,6 @@ public class GitLabIssue extends BaseGitServiceEntity implements GitLabWork {
             inverseForeignKey = @ForeignKey(name = "fk_issue_label_label"))
     @ToString.Exclude
     private Set<GitLabLabel> labels = new HashSet<>();
-
-    /** The issues that block this one. */
-    @ManyToMany
-    @JoinTable(
-            schema = "gitlab",
-            name = "issue_blocking",
-            joinColumns = @JoinColumn(name = "blocked_issue_id"),
-            foreignKey = @ForeignKey(name = "fk_issue_blocking_blocked_issue"),
-            inverseJoinColumns = @JoinColumn(name = "blocking_issue_id"),
-            inverseForeignKey = @ForeignKey(name = "fk_issue_blocking_blocking_issue"))
-    @ToString.Exclude
-    private Set<GitLabIssue> blockedBy = new HashSet<>();
 
     public enum State {
         OPENED,

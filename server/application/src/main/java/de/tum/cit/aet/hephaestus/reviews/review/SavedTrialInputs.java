@@ -1,16 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.context.CaseEvidence;
-import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,7 +15,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 /** The worker reads only the stored owner's work. It has no projection of the note. */
 @Service
@@ -32,18 +27,12 @@ public class SavedTrialInputs {
     private static final Duration MAX_PAUSED_AGE = Duration.ofMinutes(15);
 
     private final Clock clock;
-    private final OwnerScope owners;
     private final ReviewRepository reviews;
     private final CaseRows cases;
     private final CaseAccess access;
     private final CaseSource source;
     private final CasePeople people;
-    private final CaseFiles files;
-    private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
-    private final PersonDataCopyRecorder recorder;
-
-    public record Prepared(PreparedEvidence evidence, JsonNode record) {}
 
     @Transactional(readOnly = true)
     public boolean saved(long workspace, UUID review) {
@@ -126,23 +115,6 @@ public class SavedTrialInputs {
                     case ENDED, DISCUSSION_CHANGED -> throw ended();
                 })
                 .orElseThrow(SavedTrialInputs::ended));
-    }
-
-    /** Called under beginPersonCapture. Record dependencies before loading any bytes. Rebuild Git outside the transaction. */
-    public Prepared prepare(long workspace, UUID reviewId) {
-        var capture = readable(workspace, reviewId);
-        var deps = capture.dependencies();
-        deps.identities().forEach(identity -> {
-            if (Boolean.TRUE.equals(identity.madeChange())) recorder.recordChangeMaker(identity);
-            else recorder.recordIdentity(identity);
-        });
-        deps.writers().forEach(recorder::recordWriter);
-        deps.repositories().forEach(recorder::recordRepository);
-        var saved = transactions.read(() -> {
-            owners.ofJob(capture.account());
-            return files.read(workspace, capture.account(), capture.id(), capture.digest());
-        });
-        return new Prepared(evidence.prepare(workspace, saved), saved.source().record());
     }
 
     private static JobPreparationException ended() {

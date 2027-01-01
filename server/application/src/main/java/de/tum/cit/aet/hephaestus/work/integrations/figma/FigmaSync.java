@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSelectionRepository.Selection;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -40,6 +42,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     private final FigmaSelectionRepository rows;
     private final ConnectionLocks locks;
     private final ItemImports imports;
+    private final ItemText itemText;
     private final FigmaRecovery recovery;
     private final TransactionTemplate transactions;
     static final String KIND = "figma.file";
@@ -131,9 +134,14 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         long connection = source.connectionId();
         if (!rows.selected(workspace, connection, selection, file)) return Saved.STALE;
         var item = imports.supply(source, version, new ItemKind(KIND), file.key(), null);
-        return rows.store(workspace, connection, item.itemId(), selection, file)
+        var result = rows.store(workspace, connection, item.itemId(), selection, file)
                 .orElseThrow(() ->
                         new InvalidInputException("This file is already included. Remove the other selection first."));
+        if (result == Saved.STORED) {
+            var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
+            itemText.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
+        }
+        return result;
     }
 
     private void withdraw(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {

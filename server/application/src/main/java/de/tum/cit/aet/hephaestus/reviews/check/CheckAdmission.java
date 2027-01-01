@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -68,6 +69,7 @@ public class CheckAdmission {
     private final CheckProofMapper proof;
     private final ProblemComparison comparison;
     private final CheckFreshness freshness;
+    private final PinnedEvidence pins;
     private final PracticeTrustMeters trust;
     private final ApplicationEventPublisher events;
     private final JsonMapper json;
@@ -87,8 +89,10 @@ public class CheckAdmission {
             @Nullable String workflowKey,
             @Nullable Long workflowVersionId,
             @Nullable UUID copyId,
-            CapturedTextProbe captured) {
+            CapturedTextProbe captured,
+            Set<UUID> receipts) {
         public Closed {
+            receipts = Set.copyOf(receipts);
             if ((workflowKey == null) != (workflowVersionId == null))
                 throw new IllegalArgumentException("A workflow has a key and a version");
         }
@@ -200,6 +204,7 @@ public class CheckAdmission {
         evidence.saveAllAndFlush(rows.evidence());
         var outcome = check.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
+        if (!closed.receipts().isEmpty()) pins.keepCheck(workspaceId, review.getId(), checkId, closed.receipts());
         var validity = freshness.sourceValidity(workspaceId, List.of(check)).get(checkId);
         var lapsed = validity instanceof CheckValidity.Old old ? old.reason() : null;
         // A listener writes what follows from the check in this transaction, so its failure leaves no check behind.

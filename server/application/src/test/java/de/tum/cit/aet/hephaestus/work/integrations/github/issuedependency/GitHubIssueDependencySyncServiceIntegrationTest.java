@@ -2,6 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -11,23 +16,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import jakarta.persistence.EntityManager;
 import java.util.Objects;
+import java.time.Instant;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Integration tests for {@link GitHubIssueDependencySyncService}.
- * <p>
- * Tests the blocked_by/blocking relationship management.
- * <p>
- * Note: This test class uses @Transactional because it directly calls service methods
- * and needs to access lazy-loaded relationships. This is safe because there are no
- * parallel HTTP handler threads that would compete for database connections.
- */
-@Transactional
 class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -43,7 +38,12 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
-    private EntityManager entityManager;
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    private long workspace;
 
     private IdentityProvider gitProvider;
     private Repository testRepository;
@@ -60,16 +60,21 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
 
         // Create test repository
         testRepository = new Repository();
-        testRepository.setNativeId(98765L);
+        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var builder = WorkspaceTestFixtures.installationWorkspace(installation, "test-org").withSlug("issue-" + installation);
+        workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections, builder, installation).getId();
+        testRepository.setNativeId(installation);
         testRepository.setName("test-repo");
-        testRepository.setNameWithOwner("test-org/test-repo");
+        testRepository.setNameWithOwner("test-org/test-repo-" + installation);
         testRepository.setHtmlUrl("https://github.com/test-org/test-repo");
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        testRepository = repositoryRepository.save(testRepository);
+        testRepository = repositoryRepository.saveAndFlush(testRepository);
+        StoredWorkFixtures.connectRepository(workspace, testRepository);
 
         // Create issue that will be blocked
         blockedIssue = new Issue();
-        blockedIssue.setNativeId(1001L);
+        blockedIssue.setNativeId(installation);
+        blockedIssue.setUpdatedAt(Instant.now());
         blockedIssue.setNumber(10);
         blockedIssue.setTitle("Feature: Implement something");
         blockedIssue.setState(GitHubWork.State.OPEN);
@@ -79,7 +84,8 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
 
         // Create issue that will block
         blockingIssue = new Issue();
-        blockingIssue.setNativeId(1002L);
+        blockingIssue.setNativeId(installation + 1);
+        blockingIssue.setUpdatedAt(Instant.now());
         blockingIssue.setNumber(5);
         blockingIssue.setTitle("Bug: Fix prerequisite");
         blockingIssue.setState(GitHubWork.State.OPEN);
@@ -89,95 +95,35 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
-    void shouldAddBlockingRelationship() {
-        issueDependencySyncService.processIssueDependencyEvent(
-                blockedIssue.getId(), blockingIssue.getId(), true // isBlock
-                );
-
-        Issue refreshedBlockedIssue =
-                issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        assertThat(refreshedBlockedIssue.getBlockedBy()).hasSize(1);
-        assertThat(refreshedBlockedIssue.getBlockedBy())
-                .extracting(Issue::getId)
-                .contains(blockingIssue.getId());
+    void addingTwiceAndRemovingOneBlockerLeavesTheOtherOne() {
+        var third = new Issue();
+        third.setRepository(testRepository);
+        third.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        third.setNativeId(Objects.requireNonNull(blockingIssue.getNativeId()) + 1);
+        third.setTitle("Second prerequisite");
+        third.setNumber(6);
+        third.setUpdatedAt(Instant.now());
+        third.setState(GitHubWork.State.OPEN);
+        issueRepository.saveAndFlush(third);
+        long root = blockedIssue.getId();
+        long first = blockingIssue.getId();
+        OrganizationJobs.workspace(workspace).run(() -> {
+            issueDependencySyncService.processIssueDependencyEvent(workspace, root, first, true);
+            issueDependencySyncService.processIssueDependencyEvent(workspace, root, first, true);
+            issueDependencySyncService.processIssueDependencyEvent(workspace, root, third.getId(), true);
+            assertThat(StoredWorkFixtures.blockers(workspace, root)).containsExactlyInAnyOrder(first, third.getId());
+            issueDependencySyncService.processIssueDependencyEvent(workspace, root, first, false);
+            issueDependencySyncService.processIssueDependencyEvent(workspace, root, first, false);
+            assertThat(StoredWorkFixtures.blockers(workspace, root)).containsExactly(third.getId());
+        });
     }
 
     @Test
-    void shouldRemoveBlockingRelationship() {
-        // Given: Add the relationship first
-        issueDependencySyncService.processIssueDependencyEvent(
-                blockedIssue.getId(), blockingIssue.getId(), true // isBlock
-                );
-
-        Issue refreshed = issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        assertThat(refreshed.getBlockedBy()).hasSize(1);
-
-        // When: Remove the relationship
-        issueDependencySyncService.processIssueDependencyEvent(
-                blockedIssue.getId(), blockingIssue.getId(), false // unblock
-                );
-
-        Issue refreshedAfterRemove =
-                issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        assertThat(refreshedAfterRemove.getBlockedBy()).isEmpty();
-    }
-
-    @Test
-    void shouldBeIdempotentWhenAddingDuplicate() {
-        // Given: Add relationship
-        issueDependencySyncService.processIssueDependencyEvent(blockedIssue.getId(), blockingIssue.getId(), true);
-
-        // When: Add same relationship again
-        issueDependencySyncService.processIssueDependencyEvent(blockedIssue.getId(), blockingIssue.getId(), true);
-
-        // Then: Should still have only one relationship
-        Issue refreshed = issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        assertThat(refreshed.getBlockedBy()).hasSize(1);
-    }
-
-    @Test
-    void shouldHandleMissingBlockedIssueGracefully() {
-        // When: Process event for non-existent blocked issue
-        issueDependencySyncService.processIssueDependencyEvent(
-                999999L, // non-existent
-                blockingIssue.getId(),
-                true);
-
-        // Then: No exception, and blocking issue unchanged
-        Issue refreshedBlocking =
-                issueRepository.findById(blockingIssue.getId()).orElseThrow();
-        assertThat(refreshedBlocking.getBlocking()).isEmpty();
-    }
-
-    @Test
-    void shouldHandleMissingBlockingIssueGracefully() {
-        // When: Process event for non-existent blocking issue
-        issueDependencySyncService.processIssueDependencyEvent(
-                blockedIssue.getId(),
-                999999L, // non-existent
-                true);
-
-        // Then: No exception, blocked issue unchanged
-        Issue refreshedBlocked = issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        assertThat(refreshedBlocked.getBlockedBy()).isEmpty();
-    }
-
-    @Test
-    void blockingRelationshipShouldAppearOnBothSides() {
-        issueDependencySyncService.processIssueDependencyEvent(blockedIssue.getId(), blockingIssue.getId(), true);
-
-        // Clear persistence context to force fresh fetch from database
-        // This is needed because the inverse side (blocking) of the ManyToMany relationship
-        // is only reflected in the database, not in the in-memory cached entities
-        entityManager.flush();
-        entityManager.clear();
-
-        // Then: Check both directions
-        Issue refreshedBlocked = issueRepository.findById(blockedIssue.getId()).orElseThrow();
-        Issue refreshedBlocking =
-                issueRepository.findById(blockingIssue.getId()).orElseThrow();
-
-        assertThat(refreshedBlocked.getBlockedBy()).extracting(Issue::getId).contains(blockingIssue.getId());
-        assertThat(refreshedBlocking.getBlocking()).extracting(Issue::getId).contains(blockedIssue.getId());
+    void missingEndpointsDoNotCreateAnEdge() {
+        OrganizationJobs.workspace(workspace).run(() -> {
+            issueDependencySyncService.processIssueDependencyEvent(workspace, -1, blockingIssue.getId(), true);
+            issueDependencySyncService.processIssueDependencyEvent(workspace, blockedIssue.getId(), -1, true);
+            assertThat(StoredWorkFixtures.blockers(workspace, blockedIssue.getId())).isEmpty();
+        });
     }
 }

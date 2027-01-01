@@ -2,17 +2,35 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The one line that tells a reader what a capture left out, such as "Hidden layers and images were not read." Hephaestus
  * says it, never the model. Only this class puts a limitation code in the words of a check's reader.
  */
-final class NotReadLine {
+public final class NotReadLine {
+    public static @Nullable String from(JsonNode closure) {
+        Map<String, List<String>> omitted = new LinkedHashMap<>();
+        for (var step : closure.path("coverage")) {
+            for (var receipt : step.path("receipts")) {
+                if (receipt.has("cursor")
+                        || "complete".equals(receipt.path("status").asString(""))) continue;
+                omitted.computeIfAbsent(receipt.path("scope").asString(""), _ -> new ArrayList<>())
+                        .addAll(receipt.path("omitted")
+                                .valueStream()
+                                .map(gap -> gap.path("reason").asString(""))
+                                .toList());
+            }
+        }
+        return of(omitted);
+    }
+
     private static final String MESSAGES = "some messages";
     private static final String FILES = "some files";
 

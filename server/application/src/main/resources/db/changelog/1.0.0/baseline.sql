@@ -3258,7 +3258,8 @@ CREATE FUNCTION public.person_calibration_captures(person_account bigint, people
             AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
         ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
         WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
-    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements((c.dependencies->'roles') ||
+                  COALESCE(c.dependencies->'partWriters','[]'::jsonb)) r
                JOIN jsonb_array_elements(roles) i ON r.value=i.value)
     OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
                WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
@@ -4634,7 +4635,6 @@ CREATE TABLE github.issue (
     last_sync_at timestamp with time zone,
     state_reason character varying(32),
     body text,
-    parent_issue_id bigint,
     sub_issues_total integer,
     sub_issues_completed integer,
     issue_type_id bigint,
@@ -4652,11 +4652,6 @@ CREATE TABLE github.issue (
 CREATE TABLE github.issue_assignee (
     issue_id bigint NOT NULL,
     user_id bigint NOT NULL
-);
-
-CREATE TABLE github.issue_blocking (
-    blocked_issue_id bigint NOT NULL,
-    blocking_issue_id bigint NOT NULL
 );
 
 CREATE TABLE github.issue_label (
@@ -4813,11 +4808,6 @@ CREATE TABLE github.organization_member (
     user_id bigint CONSTRAINT organization_membership_user_id_not_null NOT NULL,
     role character varying(32),
     CONSTRAINT ck_organization_member_role CHECK (((role)::text = ANY (ARRAY[('ADMIN'::character varying)::text, ('MEMBER'::character varying)::text])))
-);
-
-CREATE TABLE github.pull_request_closing_issue (
-    pull_request_id bigint NOT NULL,
-    issue_id bigint NOT NULL
 );
 
 CREATE TABLE github.pull_request_commit (
@@ -5143,7 +5133,6 @@ CREATE TABLE gitlab.issue (
     confidential boolean DEFAULT false NOT NULL,
     author_id bigint,
     closed_by_id bigint,
-    parent_issue_id bigint,
     milestone_id bigint,
     user_notes_count integer,
     child_items_total integer,
@@ -5165,11 +5154,6 @@ CREATE TABLE gitlab.issue (
 CREATE TABLE gitlab.issue_assignee (
     issue_id bigint NOT NULL,
     user_id bigint NOT NULL
-);
-
-CREATE TABLE gitlab.issue_blocking (
-    blocked_issue_id bigint NOT NULL,
-    blocking_issue_id bigint NOT NULL
 );
 
 CREATE TABLE gitlab.issue_label (
@@ -5321,11 +5305,6 @@ CREATE TABLE gitlab.label (
     updated_at timestamp with time zone,
     last_sync_at timestamp with time zone,
     CONSTRAINT ck_label_owner CHECK ((num_nonnulls(project_id, group_id) <= 1))
-);
-
-CREATE TABLE gitlab.merge_request_closing_issue (
-    merge_request_id bigint NOT NULL,
-    issue_id bigint NOT NULL
 );
 
 CREATE TABLE gitlab.merge_request_commit (
@@ -5807,26 +5786,13 @@ CREATE TABLE public.calibration_capture (
     item_id bigint NOT NULL,
     item_version character varying(1024) NOT NULL,
     captured_at timestamp with time zone NOT NULL,
-    digest character varying(64) NOT NULL,
     dependencies jsonb NOT NULL,
     note character varying(4000),
     note_edited_at timestamp with time zone,
     runtime_case jsonb,
     CONSTRAINT ck_calibration_capture_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
     CONSTRAINT ck_calibration_capture_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
-    CONSTRAINT ck_calibration_capture_shape CHECK ((((digest)::text ~ '^[0-9a-f]{64}$'::text) AND (((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE)))
-);
-
-CREATE TABLE public.calibration_file (
-    id uuid NOT NULL,
-    workspace_id bigint NOT NULL,
-    account_id bigint NOT NULL,
-    capture_id uuid NOT NULL,
-    path character varying(1024) NOT NULL,
-    sha256 character varying(64) NOT NULL,
-    permissions character varying(9) NOT NULL,
-    content bytea NOT NULL,
-    CONSTRAINT ck_calibration_file_shape CHECK (((length((path)::text) > 0) AND ((sha256)::text ~ '^[0-9a-f]{64}$'::text) AND (octet_length(content) <= 16777216)))
+    CONSTRAINT ck_calibration_capture_shape CHECK ((((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE))
 );
 
 CREATE TABLE public.calibration_session (
@@ -6652,6 +6618,8 @@ CREATE TABLE public.item_connection (
     source_tool varchar(48) NOT NULL,
     server_id bigint NOT NULL,
     parent_item_id bigint,
+    link_keys text[],
+    words tsvector,
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -7935,12 +7903,10 @@ CREATE TABLE public.review_practice (
     practice_version_id bigint,
     status character varying(16) DEFAULT 'QUEUED'::character varying NOT NULL,
     reason character varying(48),
-    capture_decision jsonb,
     method jsonb,
     sealed_feedback_mode character varying(16),
     about character varying(16),
     CONSTRAINT ck_review_practice_about CHECK (((about)::text = ANY ((ARRAY['AUTHOR'::character varying, 'REVIEWER'::character varying, 'ASSIGNEE'::character varying, 'MERGER'::character varying])::text[]))),
-    CONSTRAINT ck_review_practice_decision CHECK (((capture_decision IS NULL) OR (jsonb_typeof(capture_decision) = 'object'::text))),
     CONSTRAINT ck_review_practice_method CHECK (((method IS NULL) OR ((jsonb_typeof(method) = 'object'::text) AND (((((method - 'models'::text) - 'modelDigest'::text) - 'epoch'::text) - 'engineBuild'::text) = '{}'::jsonb) AND
 CASE
     WHEN (jsonb_typeof((method -> 'models'::text)) = 'array'::text) THEN COALESCE(((method ->> 'modelDigest'::text) = (public.review_model_digest((method -> 'models'::text)))::text), false)
@@ -8717,9 +8683,6 @@ ALTER TABLE ONLY github.installation
 ALTER TABLE ONLY github.issue_assignee
     ADD CONSTRAINT issue_assignee_pkey PRIMARY KEY (issue_id, user_id);
 
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT issue_blocking_pkey PRIMARY KEY (blocked_issue_id, blocking_issue_id);
-
 ALTER TABLE ONLY github.issue_label
     ADD CONSTRAINT issue_label_pkey PRIMARY KEY (issue_id, label_id);
 
@@ -8743,9 +8706,6 @@ ALTER TABLE ONLY github.organization
 
 ALTER TABLE ONLY github.pull_request_assignee
     ADD CONSTRAINT pull_request_assignee_pkey PRIMARY KEY (pull_request_id, user_id);
-
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT pull_request_closing_issue_pkey PRIMARY KEY (pull_request_id, issue_id);
 
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT pull_request_commit_pkey PRIMARY KEY (commit_id, pull_request_id);
@@ -8879,9 +8839,6 @@ ALTER TABLE ONLY gitlab."group"
 ALTER TABLE ONLY gitlab.issue_assignee
     ADD CONSTRAINT issue_assignee_pkey PRIMARY KEY (issue_id, user_id);
 
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT issue_blocking_pkey PRIMARY KEY (blocked_issue_id, blocking_issue_id);
-
 ALTER TABLE ONLY gitlab.issue_label
     ADD CONSTRAINT issue_label_pkey PRIMARY KEY (issue_id, label_id);
 
@@ -8896,9 +8853,6 @@ ALTER TABLE ONLY gitlab.label
 
 ALTER TABLE ONLY gitlab.merge_request_assignee
     ADD CONSTRAINT merge_request_assignee_pkey PRIMARY KEY (merge_request_id, user_id);
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT merge_request_closing_issue_pkey PRIMARY KEY (merge_request_id, issue_id);
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT merge_request_commit_pkey PRIMARY KEY (merge_request_id, commit_id);
@@ -9028,9 +8982,6 @@ ALTER TABLE ONLY public.board_feedback_source
 
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT calibration_capture_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT calibration_file_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT calibration_session_pkey PRIMARY KEY (id);
@@ -9491,9 +9442,6 @@ ALTER TABLE ONLY public.calibration_capture
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
 
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT uk_calibration_file_path UNIQUE (account_id, workspace_id, capture_id, path);
-
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT uk_captured_version_request UNIQUE (workspace_id, account_id, request_key);
 
@@ -9893,8 +9841,6 @@ CREATE INDEX idx_issue_assignee_user_id ON github.issue_assignee USING btree (us
 
 CREATE INDEX idx_issue_author_id ON github.issue USING btree (author_id);
 
-CREATE INDEX idx_issue_blocking_blocking_id ON github.issue_blocking USING btree (blocking_issue_id);
-
 CREATE INDEX idx_issue_closed_by_id ON github.issue USING btree (closed_by_id);
 
 CREATE INDEX idx_issue_issue_type_id ON github.issue USING btree (issue_type_id);
@@ -9906,8 +9852,6 @@ CREATE INDEX idx_issue_live ON github.issue USING btree (repository_id) WHERE (d
 CREATE INDEX idx_issue_milestone_id ON github.issue USING btree (milestone_id);
 
 CREATE INDEX idx_issue_native ON github.issue USING btree (provider_id, native_id);
-
-CREATE INDEX idx_issue_parent_issue_id ON github.issue USING btree (parent_issue_id);
 
 CREATE INDEX idx_label_provider ON github.label USING btree (provider_id);
 
@@ -9924,8 +9868,6 @@ CREATE INDEX idx_pull_request_assignee_user ON github.pull_request_assignee USIN
 CREATE INDEX idx_pull_request_author ON github.pull_request USING btree (author_id);
 
 CREATE INDEX idx_pull_request_closed_by ON github.pull_request USING btree (closed_by_id);
-
-CREATE INDEX idx_pull_request_closing_issue_issue_id ON github.pull_request_closing_issue USING btree (issue_id);
 
 CREATE INDEX idx_pull_request_commit_pull_request ON github.pull_request_commit USING btree (pull_request_id);
 
@@ -10013,15 +9955,11 @@ CREATE INDEX idx_issue_assignee_user ON gitlab.issue_assignee USING btree (user_
 
 CREATE INDEX idx_issue_author ON gitlab.issue USING btree (author_id);
 
-CREATE INDEX idx_issue_blocking_blocking ON gitlab.issue_blocking USING btree (blocking_issue_id);
-
 CREATE INDEX idx_issue_closed_by ON gitlab.issue USING btree (closed_by_id);
 
 CREATE INDEX idx_issue_label_label ON gitlab.issue_label USING btree (label_id);
 
 CREATE INDEX idx_issue_milestone ON gitlab.issue USING btree (milestone_id);
-
-CREATE INDEX idx_issue_parent ON gitlab.issue USING btree (parent_issue_id);
 
 CREATE INDEX idx_item_retry_oldest ON gitlab.item_retry USING btree (workspace_id, connected_project_id, kind, last_attempt_at, iid);
 
@@ -10030,8 +9968,6 @@ CREATE INDEX idx_merge_request_assignee_user ON gitlab.merge_request_assignee US
 CREATE INDEX idx_merge_request_author ON gitlab.merge_request USING btree (author_id);
 
 CREATE INDEX idx_merge_request_closed_by ON gitlab.merge_request USING btree (closed_by_id);
-
-CREATE INDEX idx_merge_request_closing_issue_issue ON gitlab.merge_request_closing_issue USING btree (issue_id);
 
 CREATE INDEX idx_merge_request_commit_commit ON gitlab.merge_request_commit USING btree (commit_id);
 
@@ -11158,12 +11094,6 @@ ALTER TABLE ONLY github.issue_assignee
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
 
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocked_issue FOREIGN KEY (blocked_issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocking_issue FOREIGN KEY (blocking_issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
 
@@ -11178,9 +11108,6 @@ ALTER TABLE ONLY github.issue_label
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_milestone FOREIGN KEY (milestone_id) REFERENCES github.milestone(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_parent_issue FOREIGN KEY (parent_issue_id) REFERENCES github.issue(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
@@ -11208,12 +11135,6 @@ ALTER TABLE ONLY github.pull_request
 
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
-
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT fk_pull_request_closing_issue_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT fk_pull_request_closing_issue_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT fk_pull_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11428,12 +11349,6 @@ ALTER TABLE ONLY gitlab.issue_assignee
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
 
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocked_issue FOREIGN KEY (blocked_issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocking_issue FOREIGN KEY (blocking_issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
 
@@ -11445,9 +11360,6 @@ ALTER TABLE ONLY gitlab.issue_label
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_milestone FOREIGN KEY (milestone_id) REFERENCES gitlab.milestone(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_parent_issue FOREIGN KEY (parent_issue_id) REFERENCES gitlab.issue(id);
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
@@ -11469,12 +11381,6 @@ ALTER TABLE ONLY gitlab.merge_request
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT fk_merge_request_closing_issue_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT fk_merge_request_closing_issue_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT fk_merge_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11748,9 +11654,6 @@ ALTER TABLE ONLY public.calibration_capture
 
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT sfk_calibration_capture_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT sfk_calibration_file_capture FOREIGN KEY (capture_id, workspace_id, account_id) REFERENCES public.calibration_capture(id, workspace_id, account_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT sfk_calibration_session_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
@@ -12519,9 +12422,7 @@ ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY calibration_capture_owner ON public.calibration_capture TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-ALTER TABLE public.calibration_file ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY calibration_file_owner ON public.calibration_file TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 
@@ -13087,8 +12988,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_assignee TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_blocking TO hephaestus_app;
-
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_label TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_type TO hephaestus_app;
@@ -13110,8 +13009,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.label TO hephaestus_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.organization TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.organization_member TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_closing_issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_commit TO hephaestus_app;
 
@@ -13157,8 +13054,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_assignee TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_blocking TO hephaestus_app;
-
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_label TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.project TO hephaestus_app;
@@ -13174,8 +13069,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_assignee TO heph
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.item_retry TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.label TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_closing_issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_commit TO hephaestus_app;
 
@@ -13212,8 +13105,6 @@ GRANT UPDATE(note_edited_at) ON TABLE public.calibration_capture TO hephaestus_a
 
 GRANT UPDATE(runtime_case) ON TABLE public.calibration_capture TO hephaestus_app;
 
-REVOKE ALL ON TABLE public.calibration_file FROM hephaestus_app;
-GRANT SELECT,INSERT,DELETE ON TABLE public.calibration_file TO hephaestus_app;
 
 REVOKE UPDATE ON public.item FROM hephaestus_app;
 GRANT UPDATE(removed_at, acting_connection_id) ON public.item TO hephaestus_app;
@@ -14070,22 +13961,70 @@ ALTER TABLE public.item ADD CONSTRAINT fk_item_actor FOREIGN KEY (workspace_id, 
     DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE public.item_relation (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL,
     connection_id bigint NOT NULL,
     from_item_id bigint NOT NULL,
     kind varchar(64) NOT NULL,
-    to_item_id bigint NOT NULL,
-    occurrence_id text,
+    to_item_id bigint,
+    to_link varchar(64),
+    from_part text NOT NULL,
+    from_member text,
+    from_place text NOT NULL,
     version text NOT NULL,
-    PRIMARY KEY (workspace_id, connection_id, from_item_id, kind, to_item_id),
-    CONSTRAINT ck_item_relation_endpoints CHECK (from_item_id <> to_item_id),
+    to_part text NOT NULL,
+    to_member text,
+    to_place text,
+    to_version text,
+    CONSTRAINT ck_item_relation_endpoints CHECK (
+        (to_item_id IS NOT NULL AND from_item_id <> to_item_id AND to_link IS NULL)
+        OR (to_item_id IS NULL AND kind = 'mentions' AND to_link IS NOT NULL AND length(to_link) = 64)),
     FOREIGN KEY (workspace_id, connection_id, from_item_id)
         REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE,
-    FOREIGN KEY (workspace_id, connection_id, to_item_id)
-        REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE
+    FOREIGN KEY (workspace_id, to_item_id)
+        REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, connection_id, to_item_id, kind, from_item_id);
+CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_id, connection_id, from_item_id, kind, to_item_id)
+    WHERE kind IN ('blocks', 'related', 'duplicate', 'closes');
+CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
+    WHERE kind = 'parent';
+CREATE INDEX idx_item_connection_links ON public.item_connection USING gin (link_keys);
+CREATE INDEX idx_item_connection_words ON public.item_connection USING gin (words);
+
+-- Keep a searchable prefix if the vector exceeds PostgreSQL's one MiB limit.
+CREATE FUNCTION public.item_words(body text) RETURNS tsvector
+    LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    RETURN strip(to_tsvector('simple', body));
+EXCEPTION WHEN program_limit_exceeded THEN
+    RETURN strip(to_tsvector('simple', left(body, 32768)));
+END
+$$;
+
+-- Under row security PostgreSQL cannot use the GIN index for the @@ operator.
+CREATE FUNCTION public.matching_items(ws bigint, source bigint, terms text) RETURNS SETOF bigint
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF ws IS NULL OR ws IS DISTINCT FROM public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'No matching workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY SELECT item_id FROM public.item_connection
+        WHERE workspace_id = ws AND connection_id = source
+          AND words @@ plainto_tsquery('simple', terms);
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.matching_items(bigint, bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.matching_items(bigint, bigint, text) TO hephaestus_app;
+
+CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
+CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
+CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
 
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
@@ -14264,7 +14203,6 @@ END $$;
 
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
-CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
 
 CREATE FUNCTION public.release_artifact() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -14292,14 +14230,16 @@ END $$;
 REVOKE ALL ON FUNCTION public.release_artifacts(bigint,text,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.release_artifacts(bigint,text,uuid) TO hephaestus_app;
 
-CREATE FUNCTION public.release_finding_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.release_owned_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM public.release_artifacts(OLD.workspace_id,'FINDING',OLD.id);
+    PERFORM public.release_artifacts(OLD.workspace_id,TG_ARGV[0],OLD.id);
     RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.release_finding_artifacts() FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.release_owned_artifacts() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
-    FOR EACH ROW EXECUTE FUNCTION public.release_finding_artifacts();
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('FINDING');
+CREATE TRIGGER release_check_artifacts AFTER DELETE ON public.review_check
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('CHECK');
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.

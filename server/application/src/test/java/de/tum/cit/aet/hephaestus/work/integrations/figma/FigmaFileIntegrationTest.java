@@ -515,7 +515,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         try {
             var images = reads.follow(read, new Follow(frame, "image", false, new Page(0, 10)));
             assertThat(images.items()).hasSize(1);
-            var image = images.items().getFirst();
+            var image = images.items().getFirst().address();
             assertThat(image.member()).contains("6:7");
             assertThat(image.version()).contains("41");
             assertThat(reads.open(read, image)).isInstanceOfSatisfying(WorkReads.Opened.class, opened -> {

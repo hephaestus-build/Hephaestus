@@ -88,6 +88,25 @@ public final class RepositoryDiff {
         return out.toString(StandardCharsets.UTF_8);
     }
 
+    public static List<DiffEntry> files(Repository repo, ObjectId base, ObjectId head) throws IOException {
+        try (DiffFormatter formatter = formatter(repo, DisabledOutputStream.INSTANCE)) {
+            return entries(repo, formatter, base, head);
+        }
+    }
+
+    /** Format only the requested file. A binary marker or a lossy decode cannot prove a textual change. */
+    public static @Nullable String patch(Repository repo, DiffEntry entry) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (DiffFormatter formatter = formatter(repo, out)) {
+            formatter.format(entry);
+            formatter.flush();
+        }
+        var text = out.toString(StandardCharsets.UTF_8);
+        if (text.indexOf('\uFFFD') >= 0 || text.contains("\nBinary files ")) return null;
+        int hunk = text.indexOf("\n@@ ");
+        return hunk < 0 ? text : text.substring(hunk + 1);
+    }
+
     private static List<DiffEntry> entries(Repository repo, DiffFormatter formatter, ObjectId base, ObjectId head)
             throws IOException {
         try (ObjectReader reader = repo.newObjectReader();

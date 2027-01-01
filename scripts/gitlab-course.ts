@@ -59,8 +59,8 @@ const bot = {
 	web_url: `${origin}/course_bot`,
 	bot: true,
 };
-const head = "b".repeat(40);
-const base = "a".repeat(40);
+const head = asString(process.env.COURSE_GIT_HEAD, "recorded head");
+const base = asString(process.env.COURSE_GIT_BASE, "recorded base");
 const tested = "c".repeat(40);
 const title = "Explain the fallback in limits.ts";
 const explanation = "The default limit is ten to protect the queue.";
@@ -132,7 +132,12 @@ function graph(raw: string) {
 	assert.doesNotMatch(query, /\b(?:trace|systemOutput|jobLog)\b/u);
 	const operation = /^\s*query\s+(?<operation>\w+)/mu.exec(query)?.groups?.operation;
 	const { after } = variables;
-	const user = { ...author, id: "gid://gitlab/User/42", webUrl: author.web_url };
+	const user = {
+		...author,
+		publicEmail: author.email,
+		id: "gid://gitlab/User/42",
+		webUrl: author.web_url,
+	};
 	if (operation === "GetTokenUserType") {
 		return { data: { currentUser: { type: "PROJECT_BOT" } } };
 	}
@@ -327,10 +332,6 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 	if (path === `${groups}21/projects` || path === `${groups}course/projects`) {
 		return [project];
 	}
-	if (method === "GET" && path === "/api/v4/projects/35/repository/commits") {
-		reads.add("commits");
-		return [];
-	}
 	if (path === "/api/v4/projects/35/users") {
 		return [author];
 	}
@@ -373,12 +374,9 @@ function registration(method: string, path: string, raw: string) {
 
 function diffs() {
 	reads.add("diffs");
-	// GitLab can announce one file before it returns the diff. Repeat the fault after judgment.
-	const first = diffReads.length === 0;
-	const afterJudgment =
-		courseModel.stage !== "review" && diffReads.every((stage) => stage === "review");
+	// Exercise a short page at inline delivery. The review reads the Git trees.
 	diffReads.push(courseModel.stage);
-	return first || afterJudgment ? [] : [file];
+	return diffReads.length === 1 ? [] : [file];
 }
 
 function discussion(method: string, path: string, raw: string) {
@@ -575,17 +573,13 @@ async function course() {
 				return;
 			}
 			assert.equal(initial.status, "SUCCEEDED", JSON.stringify(initial.progress));
-			assert.ok(
-				reads.has("commits"),
-				"Read the default branch through GitLab when local checkout is off",
-			);
 			return true;
 		},
 		{ seconds: 75, pause: 750 },
 	);
 	assert.deepEqual(
 		diffReads.filter((stage) => stage === "review"),
-		["review", "review"],
+		[],
 	);
 	assert.ok(
 		!diffReads.includes("comment") && !diffReads.includes("edit"),

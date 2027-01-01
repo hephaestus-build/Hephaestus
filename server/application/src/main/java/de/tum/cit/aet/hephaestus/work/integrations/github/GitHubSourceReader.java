@@ -129,12 +129,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             result.removeIf(section -> section.scope().equals("issues"));
             result.add(change.issues(place(current), linked.withClosingConfirmed()));
         }
-        var authors = current.changeAuthors();
-        if (authors != null) {
-            result.addAll(change.change(place(current), pinned, authors));
-        } else {
-            result.addAll(ChangeSections.unavailable(pull.head()));
-        }
         return List.copyOf(result);
     }
 

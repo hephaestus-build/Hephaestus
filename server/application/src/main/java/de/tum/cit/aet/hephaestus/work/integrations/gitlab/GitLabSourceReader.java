@@ -136,8 +136,6 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             boolean confirmed = linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
             result.add(change.issues(place, confirmed ? linked.withClosingConfirmed() : linked));
         }
-        var authors = merged.changeAuthors();
-        result.addAll(authors == null ? ChangeSections.unavailable(head) : change.change(place, pinned, authors));
         return result;
     }
 }

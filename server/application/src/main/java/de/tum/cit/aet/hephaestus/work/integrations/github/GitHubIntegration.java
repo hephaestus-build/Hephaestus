@@ -33,7 +33,6 @@ class GitHubIntegration implements Integration.Connect {
         return Set.of(
                 GitHubWorkRequests.INSPECT,
                 GitHubWorkRequests.REVISION,
-                GitHubWorkRequests.FILES,
                 GitHubRequests.MESSAGES);
     }
 }

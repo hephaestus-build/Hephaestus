@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -66,6 +68,7 @@ public class GitLabSubIssueSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProjectAdmission admission;
     private final ApplicationEventPublisher events;
+    private final ScmWorkItemIndex index;
 
     public GitLabSubIssueSyncService(
             GitLabIssueRepository issueRepository,
@@ -73,12 +76,14 @@ public class GitLabSubIssueSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProjectAdmission admission,
+            ScmWorkItemIndex index,
             ApplicationEventPublisher events) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.admission = admission;
+        this.index = index;
         this.events = events;
     }
 
@@ -304,21 +309,13 @@ public class GitLabSubIssueSyncService {
             return 0;
         }
 
-        if (!parentIssue.getId().equals(issue.getId())) {
-            if (issue.getParentIssue() == null
-                    || !issue.getParentIssue().getId().equals(parentIssue.getId())) {
-                var previous = issue.getParentIssue();
-                issue = issueRepository.lockById(issue.getId()).orElse(null);
-                if (issue == null) return 0;
-                issue.setParentIssue(parentIssue);
-                issueRepository.saveAndFlush(issue);
-                if (previous != null) publishProgress(previous, scopeId);
-                publishProgress(parentIssue, scopeId);
-                return 1;
-            }
-        }
-
-        return 0;
+        var move = index.parent(scopeId, repository.getId(), issue.getId(), issue.getUpdatedAt(),
+                new Related(parentIssue.getId(), parentIssue.getProject().getId()), null);
+        if (!move.changed()) return 0;
+        if (move.previous() != null)
+            issueRepository.findById(move.previous()).ifPresent(previous -> publishProgress(previous, scopeId));
+        publishProgress(parentIssue, scopeId);
+        return 1;
     }
 
     /**
@@ -331,15 +328,11 @@ public class GitLabSubIssueSyncService {
             Long scopeId) {
         int cleared = 0;
         for (GitLabIssue issue : issues) {
-            if (issue.getParentIssue() != null
-                    && !issuesWithParentInGitLab.contains(issue.getId())
-                    && !unknownHierarchyIssueIds.contains(issue.getId())) {
-                var previous = Objects.requireNonNull(issue.getParentIssue());
-                issue = issueRepository.lockById(issue.getId()).orElse(null);
-                if (issue == null) continue;
-                issue.setParentIssue(null);
-                issueRepository.saveAndFlush(issue);
-                publishProgress(previous, scopeId);
+            if (issuesWithParentInGitLab.contains(issue.getId()) || unknownHierarchyIssueIds.contains(issue.getId()))
+                continue;
+            var move = index.parent(scopeId, issue.getProject().getId(), issue.getId(), issue.getUpdatedAt(), null, null);
+            if (move.changed() && move.previous() != null) {
+                issueRepository.findById(move.previous()).ifPresent(previous -> publishProgress(previous, scopeId));
                 cleared++;
             }
         }

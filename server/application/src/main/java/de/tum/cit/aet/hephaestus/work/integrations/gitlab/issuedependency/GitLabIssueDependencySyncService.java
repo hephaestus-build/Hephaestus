@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
@@ -16,10 +19,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -33,7 +36,7 @@ import org.springframework.stereotype.Service;
  * <p>
  * Uses the GitLab REST API {@code GET /projects/:id/issues/:iid/links}
  * to fetch linked issues. Maps {@code blocks} and {@code is_blocked_by}
- * link types to the {@code issue_blocking} join table.
+ * link types to item relations.
  * <p>
  * Every run reads the links of every issue, because no webhook reports a link change. The calls run one at a time, and
  * the run stops when GitLab limits them. A run that stops, or that could not read some issues' links, does not report
@@ -54,13 +57,16 @@ public class GitLabIssueDependencySyncService {
     private final GitLabIssueRepository issueRepository;
     private final ProjectRepository repositoryRepository;
     private final GitLabCalls gitlab;
+    private final ScmWorkItemIndex index;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueDependencySyncService(
             GitLabIssueRepository issueRepository,
             ProjectRepository repositoryRepository,
             GitLabCalls gitlab,
+            ScmWorkItemIndex index,
             GitLabProjectAdmission admission) {
+        this.index = index;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.gitlab = gitlab;
@@ -150,13 +156,22 @@ public class GitLabIssueDependencySyncService {
             GitLabIssue issue,
             Project repository,
             GitLabProjectAdmission.ProjectRead read) {
-        List<Map<String, Object>> links = access.read(
-                        REQUEST_TIMEOUT,
-                        new ParameterizedTypeReference<List<Map<String, Object>>>() {},
-                        "/projects/{project}/issues/{iid}/links",
-                        projectId,
-                        issue.getIid())
-                .getBody();
+        List<Map<String, Object>> links = new ArrayList<>();
+        var seen = new HashSet<String>();
+        for (int page = 1; ; page++) {
+            var answer = access.read(REQUEST_TIMEOUT, new ParameterizedTypeReference<List<Map<String, Object>>>() {},
+                    "/projects/{project}/issues/{iid}/links?per_page=100&page={page}", projectId, issue.getIid(), page);
+            var body = answer.getBody();
+            if (body == null) return 0;
+            for (var link : body) {
+                if (extractIid(link) == null || !(link.get("link_type") instanceof String)) return 0;
+                if (!seen.add(link.get("project_id") + ":" + extractIid(link))) return 0;
+                links.add(link);
+            }
+            String next = answer.getHeaders().getFirst("X-Next-Page");
+            if (next == null ? body.size() < 100 : next.isBlank()) break;
+            if (body.isEmpty() || (next != null && !next.equals(Integer.toString(page + 1)))) return 0;
+        }
 
         return admission
                 .write(
@@ -169,82 +184,30 @@ public class GitLabIssueDependencySyncService {
     }
 
     private int applyIssueDependencies(
-            @Nullable List<Map<String, Object>> links,
+            List<Map<String, Object>> links,
             GitLabIssue issue,
             Project repository,
             GitLabProjectAdmission.ProjectRead read) {
-        // A response without a body says nothing about this issue's links, so no stored edge is removed.
-        if (links == null) return 0;
-        if (links.isEmpty()) {
-            // No links — clear the stale blockedBy entries this read may change
-            clearBlockersInScope(issue, read);
-            return 0;
-        }
-
-        Set<Long> currentBlockerIds = new HashSet<>();
-
-        int depsFound = 0;
-
-        for (Map<String, Object> link : links) {
-            String linkType = (String) link.get("link_type");
-            if (linkType == null) continue;
-
-            Integer linkedIid = extractIid(link);
-            if (linkedIid == null) continue;
-
-            if ("is_blocked_by".equals(linkType)) {
-                // The linked issue blocks this issue
-                GitLabIssue blocker = findIssueByLink(link, linkedIid, repository);
-                Project referenced = blocker != null ? blocker.getProject() : null;
-                if (blocker != null && referenced != null && admission.allowsReference(read, referenced)) {
-                    currentBlockerIds.add(blocker.getId());
-                    if (!issue.getBlockedBy().contains(blocker)) {
-                        issue.getBlockedBy().add(blocker);
-                        depsFound++;
-                    }
-                }
-            } else if ("blocks".equals(linkType)) {
-                // This issue blocks the linked issue
-                GitLabIssue blocked = findIssueByLink(link, linkedIid, repository);
-                Project referenced = blocked != null ? blocked.getProject() : null;
-                if (blocked != null && referenced != null && admission.allowsReference(read, referenced)) {
-                    GitLabIssue blockedWithDeps =
-                            issueRepository.lockById(blocked.getId()).orElse(null);
-                    if (blockedWithDeps == null) continue;
-                    if (!blockedWithDeps.getBlockedBy().contains(issue)) {
-                        blockedWithDeps.getBlockedBy().add(issue);
-                        issueRepository.saveAndFlush(blockedWithDeps);
-                        depsFound++;
-                    }
-                }
+        var blockedBy = new ArrayList<IssueLink>();
+        var blocking = new ArrayList<IssueLink>();
+        var related = new ArrayList<IssueLink>();
+        for (var link : links) {
+            var peer = findIssueByLink(link, Objects.requireNonNull(extractIid(link)), repository);
+            if (peer == null || peer.isConfidential() || !admission.allowsReference(read, peer.getProject())) continue;
+            var target = new IssueLink(peer.getProject().getId(), peer.getId(), peer.getUpdatedAt());
+            if (!(link.get("link_type") instanceof String type)) return 0;
+            switch (type) {
+                case "is_blocked_by" -> blockedBy.add(target);
+                case "blocks" -> blocking.add(target);
+                case "relates_to" -> related.add(target);
+                default -> { return 0; }
             }
         }
-
-        // Remove stale blockers: issues that no longer block this issue
-        issue.getBlockedBy()
-                .removeIf(blocker -> !currentBlockerIds.contains(blocker.getId()) && mayChange(read, blocker));
-
-        issueRepository.saveAndFlush(issue);
-        return depsFound;
-    }
-
-    /**
-     * Clears the blockers this read may change for an issue that has no links in GitLab.
-     */
-    private void clearBlockersInScope(GitLabIssue issue, GitLabProjectAdmission.ProjectRead read) {
-
-        if (issue.getBlockedBy().removeIf(blocker -> mayChange(read, blocker))) {
-            issueRepository.saveAndFlush(issue);
-        }
-    }
-
-    /**
-     * Whether this read may change an edge to {@code blocker}. An edge to a project the workspace may not refer to
-     * may be used by another workspace. A refusal to read that project does not establish deletion of the edge.
-     */
-    private boolean mayChange(GitLabProjectAdmission.ProjectRead read, GitLabIssue blocker) {
-        Project referenced = blocker.getProject();
-        return referenced != null && admission.allowsReference(read, referenced);
+        long workspace = read.connection().workspaceId();
+        var root = new IssueLink(repository.getId(), issue.getId(), issue.getUpdatedAt());
+        return index.dependencies(workspace, root, Inventory.BLOCKED_BY, blockedBy)
+                + index.dependencies(workspace, root, Inventory.BLOCKING, blocking)
+                + index.dependencies(workspace, root, Inventory.RELATED, related);
     }
 
     /**

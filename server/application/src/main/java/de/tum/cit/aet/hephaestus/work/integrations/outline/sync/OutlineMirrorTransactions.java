@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -34,8 +37,12 @@ import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.net.URI;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +81,8 @@ public class OutlineMirrorTransactions {
     private final ApplicationEventPublisher events;
     private final Outline access;
     private final ItemImports imports;
+    private final ItemText itemText;
+    private final ItemRelations relations;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -155,6 +164,25 @@ public class OutlineMirrorTransactions {
         }
         var saved = documentRepository.saveAndFlush(doc);
         if (existing.isPresent() && previousArchive == null) archived(saved, attempt);
+        var item = saved.getItemId();
+        var slug = saved.getSlug();
+        var revision = saved.getOutlineRevision();
+        if (item != null && slug != null && revision != null && !saved.isDeleted() && slug.matches("[a-zA-Z0-9_~-]+")) {
+            var self = URI.create(grant.serverUrl()).resolve("/doc/" + slug);
+            itemText.stored(
+                    new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId),
+                    "body",
+                    revision.toString(),
+                    List.of(self),
+                    Map.of(
+                            "title",
+                            Objects.requireNonNullElse(saved.getTitle(), ""),
+                            "text",
+                            Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
+        } else if (item != null) {
+            itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+        }
+        if (item != null) parents(workspaceId, connectionId, documentId);
         return OutlineDocumentSnapshot.of(saved);
     }
 
@@ -258,6 +286,21 @@ public class OutlineMirrorTransactions {
         return true;
     }
 
+    private static Address body(long item) {
+        return new Address(
+                DocumentEvents.DOCUMENT.value(), Long.toString(item), "body", Optional.empty(), Optional.empty());
+    }
+
+    private void parents(long workspace, long connection, String document) {
+        for (var edge : documentRepository.parents(workspace, connection, document)) {
+            var targets = Optional.ofNullable(edge.parent()).stream()
+                    .map(id -> new ItemRelations.Target(body(id), Optional.empty(), "parentDocumentId"))
+                    .toList();
+            relations.replace(
+                    workspace, connection, body(edge.child()).at(Long.toString(edge.revision())), "parent", targets);
+        }
+    }
+
     private @Nullable OutlineDocumentSnapshot change(
             long workspaceId,
             long connectionId,
@@ -277,7 +320,15 @@ public class OutlineMirrorTransactions {
                     mutator.accept(doc);
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // After the flush, which holds the row: the other modules take their locks after it.
-                    if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());
+                    if (live && written.isDeleted()) {
+                        var item = written.getItemId();
+                        if (item != null) {
+                            itemText.clear(
+                                    new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+                            parents(workspaceId, connectionId, documentId);
+                        }
+                        erasure.deletedInOutline(workspaceId, written.getId());
+                    }
                     if (live && previousArchive == null) archived(written, attempt);
                     return OutlineDocumentSnapshot.of(written);
                 })

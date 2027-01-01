@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Reader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -57,13 +56,6 @@ interface GitHubStoredSourceRepository extends StoredSourceRows {
     @NativeQuery(
             "SELECT id FROM github.pull_request WHERE repository_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveChanges(long repositoryId);
-
-    @WorkspaceAgnostic("The caller found the ids through items of its own workspace")
-    @NativeQuery("""
-        SELECT link.pull_request_id AS change_id, link.issue_id FROM github.pull_request_closing_issue link
-        WHERE link.pull_request_id IN (:ids) OR link.issue_id IN (:ids)
-        """)
-    List<Closing> findClosings(Collection<Long> ids);
 
     record MonitoredRow(long monitorId, long connectionId, String path, long repositoryId) {}
 

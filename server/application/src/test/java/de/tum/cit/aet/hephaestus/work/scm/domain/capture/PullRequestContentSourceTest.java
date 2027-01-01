@@ -74,7 +74,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1454,23 +1453,6 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
                             failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_TOO_LARGE));
-        }
-
-        /** A reader that pages through the commits has no file whose size could refuse them. */
-        @Test
-        void shouldReadACommitOfAnySizeWithoutItsAddresses() {
-            emitCommit("Fixes #42\n\nCo-authored-by: Ada <ada@example.test>\n" + "x".repeat(4 * 1024 * 1024 + 1));
-            var read = new ArrayList<JsonNode>();
-
-            provider.readCommits(PREPARED, request(sampleMetadata()).work(), read::add);
-
-            assertThat(read).singleElement().satisfies(commit -> {
-                assertThat(commit.path("message").asString())
-                        .startsWith("Fixes #42\n\nCo-authored-by: Ada\n")
-                        .hasSizeGreaterThan(4 * 1024 * 1024);
-                assertThat(commit.at("/references/0/number").asInt()).isEqualTo(42);
-                assertThat(commit.at("/files/0/oldPath").asString()).isEqualTo("before.ts");
-            });
         }
 
         /** A record at the limit fits, and its staged file, which indents it, is over the limit. */

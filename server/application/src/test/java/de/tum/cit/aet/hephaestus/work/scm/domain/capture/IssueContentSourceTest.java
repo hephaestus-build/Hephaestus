@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -417,10 +418,11 @@ class IssueContentSourceTest extends BaseUnitTest {
             IssueRepository.ChildRollup children = mock(IssueRepository.ChildRollup.class);
             when(children.getTotal()).thenReturn(2L);
             when(children.getCompleted()).thenReturn(1L);
-            when(issueRepository.countChildrenByParentIssueId(ISSUE_ID, Issue.State.CLOSED))
+            when(issueRepository.countChildrenByParentIssueId(ISSUE_ID, 1L))
                     .thenReturn(children);
 
-            JsonNode meta = objectMapper.readTree(provider.capture(request(sampleMetadata(), issue), Set.of(CORE))
+            JsonNode meta = objectMapper.readTree(OrganizationJobs.workspace(1L)
+                    .call(() -> provider.capture(request(sampleMetadata(), issue), Set.of(CORE)))
                     .files()
                     .get(METADATA_KEY));
 
@@ -437,10 +439,11 @@ class IssueContentSourceTest extends BaseUnitTest {
             holds(issueRepository, ISSUE_ID, issue);
             IssueRepository.ChildRollup children = mock(IssueRepository.ChildRollup.class);
             when(children.getTotal()).thenReturn(0L);
-            when(issueRepository.countChildrenByParentIssueId(ISSUE_ID, Issue.State.CLOSED))
+            when(issueRepository.countChildrenByParentIssueId(ISSUE_ID, 1L))
                     .thenReturn(children);
 
-            JsonNode meta = objectMapper.readTree(provider.capture(request(sampleMetadata(), issue), Set.of(CORE))
+            JsonNode meta = objectMapper.readTree(OrganizationJobs.workspace(1L)
+                    .call(() -> provider.capture(request(sampleMetadata(), issue), Set.of(CORE)))
                     .files()
                     .get(METADATA_KEY));
 

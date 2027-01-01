@@ -44,8 +44,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @EntityGraph(attributePaths = "project")
     Optional<MergeRequest> findWithProjectById(long id);
 
-    @EntityGraph(attributePaths = {"project", "closingIssues"})
-    Optional<MergeRequest> findWithClosingIssuesById(long id);
+
 
     /** The issues or merge requests whose notes a reconciliation checks. */
     @WorkspaceAgnostic(

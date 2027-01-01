@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.work.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -17,23 +20,44 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Destination;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visibility;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.net.URI;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,6 +68,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -117,9 +142,12 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             var right = open(second, kind, "123", b);
             assertThat(left.itemId()).isEqualTo(right.itemId()).isNotEqualTo(previous);
             previous = left.itemId();
-            assertThatThrownBy(() -> open(first, kind, "123", other)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> open(first, kind, "123", another)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> open(second, kind, "123", another)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> open(first, kind, "123", other))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> open(first, kind, "123", another))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> open(second, kind, "123", another))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
             assertThat(writer.childIds(workspace, a.itemId())).containsExactly(left.itemId());
             assertThat(reads.repositoryItemId(workspace, left.itemId())).isEqualTo(a.itemId());
             assertThat(open(first, kind, "123", a)).isEqualTo(left);
@@ -142,14 +170,14 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.imports(second.toRef())).contains(b.itemId());
         assertThat(writer.find(workspace, b.itemId()).orElseThrow().ref().connectionId())
                 .isNull();
-        assertThatThrownBy(() -> open(first, issue, "123", a)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> open(first, issue, "123", a)).hasRootCauseInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.execute(status -> imports.supply(
                         first.toRef(),
                         new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()),
                         root,
                         "root",
                         null)))
-                .isInstanceOf(IllegalStateException.class);
+                .hasRootCauseInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -193,6 +221,357 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(withdrawn.stopReason()).isEqualTo(ActionStopReason.WITHDRAWN);
         assertThat(Objects.requireNonNull(outcomes.get(started)).receipt()).isEqualTo("comment-17");
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
+    }
+
+    @Test
+    void completeListsAndSingleHooksAgreeOnBothDirections(@Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 56);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issues = List.of("10", "20", "30").stream()
+                .map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(
+                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
+                .toList();
+        var first = issues.getFirst();
+        var second = issues.get(1);
+        var third = issues.getLast();
+        long connection = github.getId();
+        var destination = new Address(second.kind(), second.item(), second.part(), Optional.empty(), Optional.empty());
+        var reader = relationReader(ws, connection, first, Set.of(first, second, destination));
+        var page = new Page(0, 10);
+        OrganizationJobs.workspace(ws).run(() -> {
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third)))
+                    .isEqualTo(2);
+            writer.blocker(ws, connection, second, first, true);
+            var incoming = new Follow(second, "blocks", true, page);
+            assertThat(writer.follow(reader, incoming).items())
+                    .extracting(Located::address)
+                    .containsExactly(first);
+            writer.blocker(ws, connection, second, first, false);
+            assertThat(writer.follow(reader, incoming).items()).isEmpty();
+            assertThat(writer.replaceIssues(ws, connection, third, Inventory.BLOCKING, List.of()))
+                    .isOne();
+
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of(first)))
+                    .isOne();
+            assertThat(writer.replaceIssues(ws, connection, first, Inventory.RELATED, List.of(second)))
+                    .isZero();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page))
+                            .items())
+                    .extracting(Located::address)
+                    .containsExactly(destination);
+            assertThat(writer.follow(reader, new Follow(second, "related", false, page))
+                            .items())
+                    .extracting(Located::address)
+                    .containsExactly(first);
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of()))
+                    .isOne();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page))
+                            .items())
+                    .isEmpty();
+        });
+    }
+
+    @Test
+    void searchesOnlyTheCurrentTextOfTheBoundImport(@Autowired ItemText itemText) {
+        long ws = workspace();
+        var source = connected(ws, IdentityProviderType.GITHUB, 57);
+        var other = connected(ws, IdentityProviderType.GITHUB, 58);
+        var repository = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var a = open(source, issue, "123", open(source, repository, "root", null));
+        var b = open(other, issue, "123", open(other, repository, "root", null));
+        assertThat(a.itemId()).isEqualTo(b.itemId());
+        var jdbc = new JdbcTemplate(dataSource);
+        String find = "SELECT public.matching_items(?,?,?)";
+        OrganizationJobs.workspace(ws)
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    itemText.stored(
+                            a,
+                            "description",
+                            "v1",
+                            List.of(),
+                            Map.of("title", "Login", "body", "Überprüfung required"));
+                    itemText.stored(b, "description", "v1", List.of(), Map.of("title", "Login"));
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "LOGIN überprüfung"))
+                            .containsExactly(a.itemId());
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Überprüfung"))
+                            .isEmpty();
+                    itemText.stored(a, "description", "v2", List.of(), Map.of("body", "Changed decision"));
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "Überprüfung"))
+                            .isEmpty();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
+                            .containsExactly(a.itemId());
+                    itemText.clear(a, "description");
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
+                            .isEmpty();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
+                            .containsExactly(b.itemId());
+                    assertThat(imports.withdraw(other.toRef(), b.itemId())).isTrue();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
+                            .isEmpty();
+                }));
+    }
+
+    @Test
+    void refusesToSearchOutsideTheBoundWorkspace() {
+        var item = root(workspace());
+        var jdbc = new JdbcTemplate(dataSource);
+        for (String bound : List.of("", Long.toString(workspace()))) {
+            transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.queryForObject("SELECT set_config('hephaestus.owner_workspace',?,true)", String.class, bound);
+                assertThatThrownBy(() -> jdbc.queryForList(
+                                "SELECT public.matching_items(?,?,?)",
+                                Long.class,
+                                item.workspaceId(),
+                                item.connectionId(),
+                                "secret"))
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                failure -> assertThat(failure.getSQLState()).isEqualTo("42501"));
+            });
+        }
+    }
+
+    @Test
+    void savesAReferenceBeforeItsIssueArrivesAndRemovesItOnEdit(
+            @Autowired ItemText itemText, @Autowired RelationRows rows) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 52);
+        long connection = github.getId();
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "21", repository);
+        var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "22", repository);
+        var own = List.of(URI.create("https://github.com/Test/repo/pull/21"));
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        var query = new Follow(source, "mentions", false, new Page(0, 10));
+        OrganizationJobs.workspace(ws).run(() -> {
+            transactions.executeWithoutResult(
+                    status -> itemText.stored(
+                            change,
+                            "description",
+                            "v1",
+                            own,
+                            Map.of(
+                                    "body",
+                                    "See #22. See https://github.com/test/repo/issues/22 and https://foreign.example/test/repo/issues/1.")));
+            assertThat(rows.unresolved(ws, connection, source)).isTrue();
+            transactions.executeWithoutResult(status -> itemText.stored(
+                    issue,
+                    "description",
+                    "v2",
+                    List.of(URI.create("https://github.com/test/repo/issues/22")),
+                    Map.of("title", "The bug")));
+            assertThat(rows.unresolved(ws, connection, source)).isFalse();
+            assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
+                assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
+                assertThat(edge.sourcePlace()).isEqualTo("body");
+            });
+            transactions.executeWithoutResult(
+                    status -> itemText.stored(change, "description", "v3", own, Map.of("body", "Fixed.")));
+            assertThat(rows.links(ws, connection, query)).isEmpty();
+        });
+    }
+
+    @Test
+    void resolvesOnlyThePendingMentionsOfThisWorkspaceAndDiscardsAnEditedLink(@Autowired RelationRows rows) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 51);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.of("v1"));
+        var pending = new RelationRows.Pending(
+                new Destination("1".repeat(64), "frame", Optional.of("3:4"), Optional.of("3:4"), Optional.empty()),
+                "body");
+        var query = new Follow(source, "mentions", false, new Page(0, 10));
+        long connection = github.getId();
+        var elsewhere = root(workspace());
+        var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "2", repository);
+        OrganizationJobs.workspace(ws).run(() -> {
+            transactions.executeWithoutResult(status -> rows.pending(ws, connection, source, pending));
+            assertThat(rows.links(ws, connection, query)).isEmpty();
+            assertThat(rows.unresolved(ws, connection, source)).isTrue();
+        });
+        OrganizationJobs.workspace(elsewhere.workspaceId())
+                .run(() -> transactions.executeWithoutResult(status -> rows.arrived(
+                        elsewhere.workspaceId(),
+                        elsewhere.itemId(),
+                        pending.target().key())));
+        OrganizationJobs.workspace(ws).run(() -> {
+            transactions.executeWithoutResult(status -> {
+                rows.lockLinks(ws);
+                assertThat(rows.lookup(ws, pending.target().key())).isEmpty();
+                rows.identify(
+                        ws, connection, issue.itemId(), List.of(pending.target().key()));
+                assertThat(rows.lookup(ws, pending.target().key())).contains(issue.itemId());
+            });
+            assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
+                assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
+                assertThat(edge.target().member()).contains("3:4");
+                assertThat(edge.sourcePlace()).isEqualTo("body");
+            });
+            transactions.executeWithoutResult(status -> {
+                rows.pending(ws, connection, source, pending);
+                rows.replace(ws, connection, source.at("v2"), "mentions", List.of());
+                rows.arrived(ws, issue.itemId(), pending.target().key());
+            });
+            assertThat(rows.links(ws, connection, query)).isEmpty();
+            assertThat(rows.unresolved(ws, connection, source)).isFalse();
+        });
+    }
+
+    @Test
+    void movingAnIssueCannotCreateAHierarchyCycle(@Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 55);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issues = List.of("1", "2", "3").stream()
+                .map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(
+                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
+                .toList();
+        var first = issues.getFirst();
+        var second = issues.get(1);
+        var third = issues.getLast();
+        var toFirst = new ItemRelations.Target(first, Optional.empty(), "parent");
+        var toSecond = new ItemRelations.Target(second, Optional.empty(), "parent");
+        var toThird = new ItemRelations.Target(third, Optional.empty(), "parent");
+        long connection = github.getId();
+        OrganizationJobs.workspace(ws).run(() -> {
+            assertThat(writer.replace(ws, connection, first, "parent", List.of(toSecond)))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird)))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toSecond)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, first, "parent", List.of()))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst)))
+                    .isTrue();
+        });
+    }
+
+    @Test
+    void followsOnlyVisibleRelationsAndReplacesOneCompleteSourceAtATime(
+            @Autowired RelationRows rows, @Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 51);
+        var gitlab = connected(ws, IdentityProviderType.GITLAB, 52);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
+        var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.of("v1"));
+        var target = new Address(
+                issue.kind().value(), Long.toString(issue.itemId()), "description", Optional.empty(), Optional.empty());
+        var mention = new ItemRelations.Target(target, Optional.of("body"), "title");
+        var second = new ItemRelations.Target(target, Optional.of("body"), "body");
+        long from = github.getId();
+        long to = gitlab.getId();
+        var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
+        var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var outside = new Address(
+                elsewhere.kind().value(),
+                Long.toString(elsewhere.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        OrganizationJobs.workspace(ws).run(() -> {
+            writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
+            var readers = mock(ItemReaders.class);
+            var beans = new StaticListableBeanFactory();
+            beans.addBean("readers", readers);
+            var relations = new ItemRelations(rows, beans.getBeanProvider(ItemReaders.class));
+            var visible = new HashSet<>(Set.of(source));
+            var left = relationReader(ws, from, source, visible);
+            var right = relationReader(ws, to, target, visible);
+            when(readers.linked(left)).thenReturn(List.of(right));
+            when(readers.linked(right)).thenReturn(List.of(left));
+            var page = new Page(0, 10);
+            var outgoing = new Follow(source, "mentions", false, page);
+            var incoming = new Follow(target, "mentions", true, page);
+            assertThat(relations.follow(left, outgoing).items()).isEmpty();
+            visible.add(target);
+            assertThat(relations.follow(left, outgoing).items())
+                    .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
+            visible.remove(source);
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            visible.add(source);
+            assertThat(relations.follow(right, incoming).items())
+                    .extracting(Located::address)
+                    .containsExactly(source, source);
+
+            assertThatThrownBy(() -> writer.replace(
+                            ws,
+                            from,
+                            source,
+                            "mentions",
+                            List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
+            assertThat(relations.follow(left, outgoing).items()).hasSize(1);
+            writer.replace(ws, from, source.at("v2"), "mentions", List.of());
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            writer.replace(ws, from, source, "mentions", List.of(mention));
+            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId()))
+                    .isTrue());
+            assertThat(relations.follow(right, incoming).items()).isEmpty();
+            visible.remove(target);
+            assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);
+        });
+    }
+
+    private static PartReads<Visibility> relationReader(
+            long workspace, long connection, Address address, Set<Address> visible) {
+        var provider = new NotebookProvider(Map.of());
+        Integration.Read<Object, Object, Visibility> read = mock();
+        ItemParts<Visibility> parts = mock();
+        when(read.parts()).thenReturn(parts);
+        when(parts.kinds())
+                .thenReturn(Map.of(
+                        address.kind(),
+                        new ItemParts.Kind(
+                                "change",
+                                "Read the work.",
+                                "Find by ID.",
+                                Map.of(address.part(), "Read the description."),
+                                Map.of())));
+        when(parts.visibility(any(), any()))
+                .thenAnswer(call ->
+                        visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
+        var grants = mock(ItemReads.Grants.class);
+        when(grants.check(any()))
+                .thenReturn(new AccessRule.Reader(
+                        workspace,
+                        connection,
+                        1,
+                        "https://example.test",
+                        new ConnectionVersion(1, 1),
+                        Set.of("author")));
+        return new PartReads<>(new Integration<>(provider, read, provider, provider, List.of()), grants, "VIEW");
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
@@ -308,12 +687,17 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                     String.class,
                     Long.toString(own.workspaceId()));
             assertThat(jdbc.queryForList(
-                            "SELECT item_id FROM item_connection WHERE item_id IN (?,?)",
+                            "SELECT item_id FROM item_connection WHERE workspace_id IN (?,?) AND item_id IN (?,?)",
                             Long.class,
+                            own.workspaceId(),
+                            other.workspaceId(),
                             own.itemId(),
                             other.itemId()))
                     .containsExactly(own.itemId());
-            assertThat(jdbc.update("DELETE FROM item_connection WHERE item_id=?", other.itemId()))
+            assertThat(jdbc.update(
+                            "DELETE FROM item_connection WHERE workspace_id=? AND item_id=?",
+                            other.workspaceId(),
+                            other.itemId()))
                     .isZero();
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool)
