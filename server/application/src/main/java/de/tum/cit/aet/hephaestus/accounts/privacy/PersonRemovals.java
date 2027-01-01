@@ -40,6 +40,7 @@ public class PersonRemovals implements Removals {
     private final PlatformTransactionManager transactions;
 
     @Override
+    @Transactional(readOnly = true)
     public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
         // The one check, shared with the erasure triggers (#6185). Each equivalent provider row carries the
         // restriction, so a new provider row cannot reset a permanent native control.
