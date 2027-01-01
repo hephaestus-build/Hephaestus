@@ -46,7 +46,8 @@ final class FigmaFileContent {
         var document = found.path("document");
         if (!document.path("visible").asBoolean(true)) throw new Failure(FigmaApi.Reason.REFUSED);
         if (picture) {
-            parts.add(new Part(requested.id(), Kind.IMAGE, required(document,"type")+" "+text(document,"name"), List.of()));
+            parts.add(new Part(
+                    requested.id(), Kind.IMAGE, required(document, "type") + " " + text(document, "name"), List.of()));
         } else {
             describe(document, found.path("components"), parts, 0);
         }

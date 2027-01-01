@@ -23,7 +23,8 @@ interface ConnectionWebhookRepository extends Repository<ConnectionWebhook, UUID
             UUID id,
             @Nullable Long projectId,
             String nativeId,
-            @Nullable String ownershipHash, @Nullable String subscription) {}
+            @Nullable String ownershipHash,
+            @Nullable String subscription) {}
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository$HookRow(

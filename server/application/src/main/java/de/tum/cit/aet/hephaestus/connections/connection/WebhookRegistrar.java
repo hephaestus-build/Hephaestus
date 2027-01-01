@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import java.util.ArrayList;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -517,9 +517,10 @@ public class WebhookRegistrar {
          * account is never one of them.
          */
         private void releaseUnmonitored() {
-            Predicate<Hook> released = webhook ->
-                    webhook.subscription() != null ? !change.delivering().contains(webhook.id())
-                            : webhook.projectId() != null && !binding.monitoredProjects().contains(webhook.projectId());
+            Predicate<Hook> released = webhook -> webhook.subscription() != null
+                    ? !change.delivering().contains(webhook.id())
+                    : webhook.projectId() != null
+                            && !binding.monitoredProjects().contains(webhook.projectId());
             WebhookSet kept = stored.without(released);
             if (kept.equals(stored)) return;
             registrations.releaseHooks(
@@ -595,7 +596,7 @@ public class WebhookRegistrar {
             var created = resourcesOf(waiting);
             var nextHooks = new ArrayList<>(waiting.values());
             if (change.target() == Target.SUBSCRIPTION && change.registration().equals(stored.registration())) {
-                if (!Objects.equals(stored.route(),change.create().getFirst().route()))
+                if (!Objects.equals(stored.route(), change.create().getFirst().route()))
                     throw new IllegalArgumentException("A registration cannot change its route");
                 nextHooks.addAll(stored.hooks());
             }

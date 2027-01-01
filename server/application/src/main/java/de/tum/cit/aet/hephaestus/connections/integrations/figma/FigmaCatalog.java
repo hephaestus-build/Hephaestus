@@ -29,7 +29,8 @@ public final class FigmaCatalog {
     }
 
     public static String scope(String value) {
-        if (!value.matches("(file|folder):[A-Za-z0-9_-]{1,128}")) throw new IllegalArgumentException("Invalid Figma selection");
+        if (!value.matches("(file|folder):[A-Za-z0-9_-]{1,128}"))
+            throw new IllegalArgumentException("Invalid Figma selection");
         return value;
     }
 
@@ -42,35 +43,43 @@ public final class FigmaCatalog {
     public static File metadata(String scope, String key, JsonNode response) {
         var file = response.path("file");
         try {
-            return new File(scope, FigmaApi.key(key), required(file,"name"),required(file,"editorType"),
-                    FigmaApi.key(required(file,"version")), Instant.parse(required(file,"last_touched_at")));
+            return new File(
+                    scope,
+                    FigmaApi.key(key),
+                    required(file, "name"),
+                    required(file, "editorType"),
+                    FigmaApi.key(required(file, "version")),
+                    Instant.parse(required(file, "last_touched_at")));
         } catch (IllegalArgumentException | DateTimeParseException invalid) {
             throw new Failure(Reason.UNAVAILABLE);
         }
     }
 
-    public static Selection select(String scope, Function<String,JsonNode> metadata, Function<String,JsonNode> folders) {
-        String id = scope(scope).split(":",2)[1];
-        if (scope.startsWith("file:")) return new Selection(metadata(scope,id,metadata.apply(id)).name(),List.of(id));
+    public static Selection select(
+            String scope, Function<String, JsonNode> metadata, Function<String, JsonNode> folders) {
+        String id = scope(scope).split(":", 2)[1];
+        if (scope.startsWith("file:"))
+            return new Selection(metadata(scope, id, metadata.apply(id)).name(), List.of(id));
         var folder = folders.apply(id);
         if (!folder.path("files").isArray()) throw new Failure(Reason.UNAVAILABLE);
         var keys = new HashSet<String>();
         for (var entry : folder.path("files")) {
-            if (!keys.add(FigmaApi.key(required(entry,"key")))) throw new Failure(Reason.UNAVAILABLE);
+            if (!keys.add(FigmaApi.key(required(entry, "key")))) throw new Failure(Reason.UNAVAILABLE);
         }
-        return new Selection(required(folder,"name"),keys.stream().sorted().toList());
+        return new Selection(required(folder, "name"), keys.stream().sorted().toList());
     }
 
-    public static SyncRun.Page<List<File>> page(String scope, Function<String,JsonNode> metadata, Function<String,JsonNode> folders) {
+    public static SyncRun.Page<List<File>> page(
+            String scope, Function<String, JsonNode> metadata, Function<String, JsonNode> folders) {
         var files = new ArrayList<File>();
         try {
             if (scope(scope).startsWith("file:")) {
                 String key = scope.substring(5);
-                files.add(metadata(scope,key,metadata.apply(key)));
+                files.add(metadata(scope, key, metadata.apply(key)));
             } else {
-                for (String key : select(scope,metadata,folders).keys()) {
+                for (String key : select(scope, metadata, folders).keys()) {
                     try {
-                        files.add(metadata(scope,key,metadata.apply(key)));
+                        files.add(metadata(scope, key, metadata.apply(key)));
                     } catch (Failure failed) {
                         if (failed.reason() != Reason.MISSING) throw failed;
                     }
@@ -79,16 +88,18 @@ public final class FigmaCatalog {
         } catch (Failure failed) {
             if (failed.reason() != Reason.MISSING) throw failed;
         }
-        return new SyncRun.Page<>(files.stream().map(File::id).toList(),Optional.empty(),List.copyOf(files));
+        return new SyncRun.Page<>(files.stream().map(File::id).toList(), Optional.empty(), List.copyOf(files));
     }
 
-    public static SyncRun.Answer<File> recheck(String id, Function<String,JsonNode> metadata, Function<String,JsonNode> folders) {
-        String scope = scope(id.split("/",2)[0]);
-        String key = FigmaApi.key(id.substring(scope.length()+1));
+    public static SyncRun.Answer<File> recheck(
+            String id, Function<String, JsonNode> metadata, Function<String, JsonNode> folders) {
+        String scope = scope(id.split("/", 2)[0]);
+        String key = FigmaApi.key(id.substring(scope.length() + 1));
         try {
-            if (scope.startsWith("folder:") && !select(scope,metadata,folders).keys().contains(key)) return new SyncRun.Gone<>(id);
-            if (scope.startsWith("file:") && !scope.equals("file:"+key)) throw new IllegalArgumentException();
-            return new SyncRun.Found<>(id,metadata(scope,key,metadata.apply(key)));
+            if (scope.startsWith("folder:")
+                    && !select(scope, metadata, folders).keys().contains(key)) return new SyncRun.Gone<>(id);
+            if (scope.startsWith("file:") && !scope.equals("file:" + key)) throw new IllegalArgumentException();
+            return new SyncRun.Found<>(id, metadata(scope, key, metadata.apply(key)));
         } catch (Failure failed) {
             if (failed.reason() == Reason.MISSING) return new SyncRun.Gone<>(id);
             throw failed;

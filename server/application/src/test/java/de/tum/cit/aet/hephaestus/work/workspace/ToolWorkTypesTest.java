@@ -50,15 +50,22 @@ class ToolWorkTypesTest extends BaseUnitTest {
         var connections = mock(WorkspaceSources.class);
         var boards = mock(BoardSubmissions.class);
         var choices = mock(BoardReviewChoices.class);
-        var sources = new MemberWorkSources(connections, boards, choices, mock(RepositoryReadAccess.class),
-                mock(AccountIdentityQuery.class), mock(IdentityProviderLookup.class));
+        var sources = new MemberWorkSources(
+                connections,
+                boards,
+                choices,
+                mock(RepositoryReadAccess.class),
+                mock(AccountIdentityQuery.class),
+                mock(IdentityProviderLookup.class));
         String origin = "https://www.figma.com";
         when(connections.activeSources(31L))
                 .thenReturn(List.of(new Source(4L, IdentityProviderType.FIGMA, origin, "")));
         when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
         when(choices.forReview(31L, 8L)).thenReturn(BoardReviewChoices.Answer.PERMITTED);
-        var connected = ProviderReference.Origin.connection(4L, IntegrationKind.FIGMA, origin).tool(null, false);
-        var submitted = ProviderReference.Origin.submission(IntegrationKind.FIGMA).tool(null, false);
+        var connected = ProviderReference.Origin.connection(4L, IntegrationKind.FIGMA, origin)
+                .tool(null, false);
+        var submitted =
+                ProviderReference.Origin.submission(IntegrationKind.FIGMA).tool(null, false);
         assertThat(sources.visible(31L, 7L).get(IntegrationKind.FIGMA)).containsExactly(connected);
         assertThat(sources.visible(31L, 8L).get(IntegrationKind.FIGMA)).containsExactly(connected, submitted);
         assertThat(sources.visible(32L, 8L)).isEmpty();

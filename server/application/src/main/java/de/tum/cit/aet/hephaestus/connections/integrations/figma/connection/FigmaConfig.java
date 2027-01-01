@@ -1,16 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.Set;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-public record FigmaConfig(UUID oauthAppId, String providerAccountId, boolean folders, @Nullable TokenMetadata tokenMetadata)
-        implements ConnectionConfig {
+public record FigmaConfig(
+        UUID oauthAppId,
+        String providerAccountId,
+        boolean folders,
+        @Nullable TokenMetadata tokenMetadata) implements ConnectionConfig {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.FIGMA;
@@ -18,7 +21,7 @@ public record FigmaConfig(UUID oauthAppId, String providerAccountId, boolean fol
 
     @Override
     public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-        return Optional.of(new PersonSourceNamespace(kind.name(),FigmaApi.ORIGIN.toASCIIString()));
+        return Optional.of(new PersonSourceNamespace(kind.name(), FigmaApi.ORIGIN.toASCIIString()));
     }
 
     @Override

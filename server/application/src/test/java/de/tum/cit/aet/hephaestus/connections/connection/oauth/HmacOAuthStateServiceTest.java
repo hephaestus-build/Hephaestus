@@ -22,8 +22,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
-import java.util.UUID;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -152,12 +152,16 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheChosenAppToTheSingleUseState() {
-        var service = HmacOAuthStateService.withNonceStore(SECRET, Duration.ofMinutes(10), new InMemoryNonceStore(), CLOCK);
+        var service =
+                HmacOAuthStateService.withNonceStore(SECRET, Duration.ofMinutes(10), new InMemoryNonceStore(), CLOCK);
         UUID app = UUID.randomUUID();
         String state = service.issue(42, IntegrationKind.FIGMA, 7, app).value();
         String decoded = new String(Base64.getUrlDecoder().decode(state), StandardCharsets.UTF_8);
-        String changed = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                decoded.replace(app.toString(), UUID.randomUUID().toString()).getBytes(StandardCharsets.UTF_8));
+        String changed = Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(
+                        decoded.replace(app.toString(), UUID.randomUUID().toString())
+                                .getBytes(StandardCharsets.UTF_8));
         assertThatThrownBy(() -> service.consume(changed)).isInstanceOf(IllegalArgumentException.class);
         assertThat(service.consume(state).appId()).isEqualTo(app);
         assertThatThrownBy(() -> service.consume(state)).isInstanceOf(IllegalArgumentException.class);

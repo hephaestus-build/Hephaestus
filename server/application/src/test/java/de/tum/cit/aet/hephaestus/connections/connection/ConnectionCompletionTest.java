@@ -284,8 +284,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
@@ -303,8 +302,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAnotherWorkspaceHoldsWithoutNamingIt() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
@@ -318,8 +316,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
@@ -336,8 +333,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRethrowAViolationOfAnotherTable() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());

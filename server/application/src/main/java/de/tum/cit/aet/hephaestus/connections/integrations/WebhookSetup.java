@@ -127,11 +127,11 @@ public interface WebhookSetup {
             @Nullable String route,
             @Nullable String subscription) {
         public NewWebhook(UUID id, @Nullable Long projectId, String url, String secret, @Nullable String route) {
-            this(id,projectId,url,secret,route,null);
+            this(id, projectId, url, secret, route, null);
         }
 
         public WebhookSet.Hook created(String nativeId) {
-            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResource.fingerprint(url),subscription);
+            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResource.fingerprint(url), subscription);
         }
 
         @Override

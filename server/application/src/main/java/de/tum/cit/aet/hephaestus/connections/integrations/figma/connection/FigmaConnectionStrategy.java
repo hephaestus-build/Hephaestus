@@ -31,8 +31,15 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 final class FigmaConnectionStrategy implements RedirectConnectionStrategy, TokenRenewal {
-    private static final Set<String> REQUIRED = Set.of("current_user:read", "file_content:read", "file_metadata:read",
-            "file_versions:read", "file_comments:read", "file_comments:write", "webhooks:read", "webhooks:write");
+    private static final Set<String> REQUIRED = Set.of(
+            "current_user:read",
+            "file_content:read",
+            "file_metadata:read",
+            "file_versions:read",
+            "file_comments:read",
+            "file_comments:write",
+            "webhooks:read",
+            "webhooks:write");
 
     private final OAuthStates states;
     private final WorkspaceApps apps;
@@ -41,8 +48,13 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
     private final PublicApiUrls urls;
     private final Clock clock;
 
-    FigmaConnectionStrategy(OAuthStates states, WorkspaceApps apps, FigmaOAuth oauth, InstanceWebhooks changes,
-            PublicApiUrls urls, Clock clock) {
+    FigmaConnectionStrategy(
+            OAuthStates states,
+            WorkspaceApps apps,
+            FigmaOAuth oauth,
+            InstanceWebhooks changes,
+            PublicApiUrls urls,
+            Clock clock) {
         this.states = states;
         this.apps = apps;
         this.oauth = oauth;
@@ -62,7 +74,9 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
 
     private static Set<String> scopes(Registration app) {
         var granted = Arrays.asList(app.scopes().split("[,\\s]+", -1));
-        if (!granted.containsAll(REQUIRED)) throw new InvalidInputException("The Figma app needs permission to read files and versions and to manage comments and webhooks.");
+        if (!granted.containsAll(REQUIRED))
+            throw new InvalidInputException(
+                    "The Figma app needs permission to read files and versions and to manage comments and webhooks.");
         var requested = new TreeSet<>(REQUIRED);
         if (granted.contains("folders:read")) requested.add("folders:read");
         return requested;
@@ -71,31 +85,38 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
     @Override
     public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
         var app = apps.select(request.workspaceId(), kind())
-                .orElseThrow(() -> new InvalidInputException("Ask an administrator to set up a Figma app for this workspace."));
+                .orElseThrow(() ->
+                        new InvalidInputException("Ask an administrator to set up a Figma app for this workspace."));
         String scopes = String.join(" ", scopes(app));
         var state = states.issue(request.workspaceId(), kind(), request.actorAccountId(), app.appId());
-        var url = oauth.authorize(app,redirect(),scopes,state.value());
+        var url = oauth.authorize(app, redirect(), scopes, state.value());
         return new ConnectInitiation.RedirectToVendor(url, state);
     }
 
     @Override
     public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         var code = callbackParams.get("code");
-        if (!target.kind().equals(kind()) || target.appId() == null || code == null || code.isBlank() || code.length() > 4096)
-            return new ConnectFinalization.Failed("Start the Figma connection again.");
+        if (!target.kind().equals(kind())
+                || target.appId() == null
+                || code == null
+                || code.isBlank()
+                || code.length() > 4096) return new ConnectFinalization.Failed("Start the Figma connection again.");
         var selected = apps.find(target.workspaceId(), kind(), target.appId());
-        if (selected.isEmpty()) return new ConnectFinalization.Failed("This workspace can no longer use the selected Figma app.");
+        if (selected.isEmpty())
+            return new ConnectFinalization.Failed("This workspace can no longer use the selected Figma app.");
         if (!changes.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
         var app = selected.orElseThrow();
         try {
             boolean folders = scopes(app).contains("folders:read");
             var token = oauth.exchange(app, redirect(), code);
             var me = oauth.me(token);
-            return new ConnectFinalization.Completed(me.id(), token, me.handle(),
-                    new FigmaConfig(app.appId(), me.id(), folders, null));
+            return new ConnectFinalization.Completed(
+                    me.id(), token, me.handle(), new FigmaConfig(app.appId(), me.id(), folders, null));
         } catch (FigmaApi.Failure failure) {
             return failure.reason() == FigmaApi.Reason.REFUSED
-                    ? new ConnectFinalization.Failed(ConnectFailure.APP_REFUSED, "Figma refused access. Check the app permissions and start again.")
+                    ? new ConnectFinalization.Failed(
+                            ConnectFailure.APP_REFUSED,
+                            "Figma refused access. Check the app permissions and start again.")
                     : new ConnectFinalization.Failed("Hephaestus could not confirm the Figma account. Try again.");
         }
     }
@@ -127,7 +148,8 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
 
     @Override
     public Look look(Token token) {
-        if (!(token.credential() instanceof OAuthToken grant) || !(token.config() instanceof FigmaConfig config)
+        if (!(token.credential() instanceof OAuthToken grant)
+                || !(token.config() instanceof FigmaConfig config)
                 || !config.oauthAppId().equals(grant.appId())) return new NoAnswer(true, null);
         // After downtime the access token may already have expired. The refresh token is still usable.
         if (clock.instant().isBefore(grant.expiresAt())) {
@@ -142,7 +164,8 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
 
     @Override
     public Renewal renew(Token token, LocalDate expiresAt) {
-        if (!(token.credential() instanceof OAuthToken grant) || !(token.config() instanceof FigmaConfig config)
+        if (!(token.credential() instanceof OAuthToken grant)
+                || !(token.config() instanceof FigmaConfig config)
                 || !config.oauthAppId().equals(grant.appId())) return new NoAnswer(true, null);
         var app = apps.find(token.workspaceId(), kind(), grant.appId());
         if (app.isEmpty()) return new NoAnswer(true, null);

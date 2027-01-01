@@ -10,8 +10,13 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
 @Entity
-@Table(schema = "figma", name = "file_access", uniqueConstraints = @UniqueConstraint(
-        name = "uk_figma_file_access", columnNames = {"workspace_id", "connection_id", "item_id", "reader_subject"}))
+@Table(
+        schema = "figma",
+        name = "file_access",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_figma_file_access",
+                        columnNames = {"workspace_id", "connection_id", "item_id", "reader_subject"}))
 class FigmaFileAccess {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

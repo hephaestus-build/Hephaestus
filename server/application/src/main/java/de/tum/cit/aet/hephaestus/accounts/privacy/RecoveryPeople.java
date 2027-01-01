@@ -152,9 +152,7 @@ class RecoveryPeople {
                 var owners = people.ownersOf(named, at, linkedAt);
                 reached.addAll(owners.accounts());
                 if (owners.otherPerson()) notReached.add(identity.linkedAt(null));
-                if (owners.otherPerson()
-                        || !owners.accounts().isEmpty()
-                        || erased.contains(named)) continue;
+                if (owners.otherPerson() || !owners.accounts().isEmpty() || erased.contains(named)) continue;
                 newAccountFor(identity, linkedAt, orNew)
                         .ifPresentOrElse(reached::add, () -> notReached.add(identity.linkedAt(null)));
             }

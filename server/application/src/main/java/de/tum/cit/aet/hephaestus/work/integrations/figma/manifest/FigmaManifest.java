@@ -38,7 +38,9 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public List<WorkType> workTypes() {
-        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)), new WorkType("file", FigmaFileDescriptor.FILE));
+        return List.of(
+                new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)),
+                new WorkType("file", FigmaFileDescriptor.FILE));
     }
 
     @Override

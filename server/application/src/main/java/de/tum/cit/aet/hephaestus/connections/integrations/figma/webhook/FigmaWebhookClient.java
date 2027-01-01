@@ -23,22 +23,25 @@ final class FigmaWebhookClient {
     private final WebClient api;
     private final JsonMapper json;
 
-    FigmaWebhookClient(WebClient.Builder builder,JsonMapper json) {
+    FigmaWebhookClient(WebClient.Builder builder, JsonMapper json) {
         this.json = json;
-        api = builder.clone().baseUrl("https://api.figma.com/v2")
+        api = builder.clone()
+                .baseUrl("https://api.figma.com/v2")
                 .clientConnector(WebClientConnectors.systemDns())
-                .codecs(c -> c.defaultCodecs().maxInMemorySize(1024*1024)).build();
+                .codecs(c -> c.defaultCodecs().maxInMemorySize(1024 * 1024))
+                .build();
     }
 
-    record Context(String type,String id,String event) {
+    record Context(String type, String id, String event) {
         static Context of(String subscription) {
-            var fields = subscription.split("/",3);
+            var fields = subscription.split("/", 3);
             String scope = FigmaCatalog.scope(fields[1]);
-            return new Context(scope.startsWith("file:") ? "file" : "project",scope.split(":",2)[1],fields[2]);
+            return new Context(scope.startsWith("file:") ? "file" : "project", scope.split(":", 2)[1], fields[2]);
         }
 
         boolean matches(JsonNode webhook) {
-            return type.equalsIgnoreCase(webhook.path("context").asString("")) && id.equals(webhook.path("context_id").asString(""))
+            return type.equalsIgnoreCase(webhook.path("context").asString(""))
+                    && id.equals(webhook.path("context_id").asString(""))
                     && event.equals(webhook.path("event_type").asString(""));
         }
     }
@@ -49,18 +52,32 @@ final class FigmaWebhookClient {
         return id;
     }
 
-    JsonNode create(OAuthToken token,NewWebhook webhook) {
+    JsonNode create(OAuthToken token, NewWebhook webhook) {
         var context = Context.of(Objects.requireNonNull(webhook.subscription()));
-        return send(token,api.post().uri("/webhooks").bodyValue(Map.of("event_type",context.event(),
-                "context",context.type(),"context_id",context.id(),"endpoint",webhook.url(),"passcode",webhook.secret())));
+        return send(
+                token,
+                api.post()
+                        .uri("/webhooks")
+                        .bodyValue(Map.of(
+                                "event_type",
+                                context.event(),
+                                "context",
+                                context.type(),
+                                "context_id",
+                                context.id(),
+                                "endpoint",
+                                webhook.url(),
+                                "passcode",
+                                webhook.secret())));
     }
 
-    JsonNode read(OAuthToken token,String id) {
-        return send(token,api.get().uri("/webhooks/{id}",id));
+    JsonNode read(OAuthToken token, String id) {
+        return send(token, api.get().uri("/webhooks/{id}", id));
     }
 
-    List<JsonNode> list(OAuthToken token,Context context) {
-        var result = send(token,api.get().uri("/webhooks?context={context}&context_id={id}",context.type(),context.id()));
+    List<JsonNode> list(OAuthToken token, Context context) {
+        var result =
+                send(token, api.get().uri("/webhooks?context={context}&context_id={id}", context.type(), context.id()));
         if (!result.path("webhooks").isArray()) throw new Failure(Reason.UNAVAILABLE);
         var matches = new ArrayList<JsonNode>();
         for (var webhook : result.path("webhooks")) {
@@ -69,21 +86,24 @@ final class FigmaWebhookClient {
         return matches;
     }
 
-    void delete(OAuthToken token,String id) {
-        send(token,api.delete().uri("/webhooks/{id}",id));
+    void delete(OAuthToken token, String id) {
+        send(token, api.delete().uri("/webhooks/{id}", id));
     }
 
-    private JsonNode send(OAuthToken token,WebClient.RequestHeadersSpec<?> request) {
+    private JsonNode send(OAuthToken token, WebClient.RequestHeadersSpec<?> request) {
         try {
-            return request.headers(headers -> headers.setBearerAuth(token.accessToken())).exchangeToMono(response -> {
-                if (response.statusCode().is2xxSuccessful()) return response.bodyToMono(JsonNode.class)
-                        .defaultIfEmpty(json.createObjectNode());
-                return Mono.<JsonNode>error(new Failure(switch (response.statusCode().value()) {
-                    case 400,401,403 -> Reason.REFUSED;
-                    case 404 -> Reason.MISSING;
-                    default -> Reason.UNAVAILABLE;
-                }));
-            }).blockOptional(WebClientConnectors.CONNECT_TIMEOUT.plus(WebClientConnectors.READ_TIMEOUT))
+            return request.headers(headers -> headers.setBearerAuth(token.accessToken()))
+                    .exchangeToMono(response -> {
+                        if (response.statusCode().is2xxSuccessful())
+                            return response.bodyToMono(JsonNode.class).defaultIfEmpty(json.createObjectNode());
+                        return Mono.<JsonNode>error(new Failure(
+                                switch (response.statusCode().value()) {
+                                    case 400, 401, 403 -> Reason.REFUSED;
+                                    case 404 -> Reason.MISSING;
+                                    default -> Reason.UNAVAILABLE;
+                                }));
+                    })
+                    .blockOptional(WebClientConnectors.CONNECT_TIMEOUT.plus(WebClientConnectors.READ_TIMEOUT))
                     .orElseThrow(() -> new Failure(Reason.UNAVAILABLE));
         } catch (Failure failed) {
             throw failed;

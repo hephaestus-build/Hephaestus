@@ -16,7 +16,11 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @ConditionalOnServerRole
-@RestControllerAdvice(basePackages={"de.tum.cit.aet.hephaestus.connections.integrations.figma","de.tum.cit.aet.hephaestus.work.integrations.figma"})
+@RestControllerAdvice(
+        basePackages = {
+            "de.tum.cit.aet.hephaestus.connections.integrations.figma",
+            "de.tum.cit.aet.hephaestus.work.integrations.figma"
+        })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 class FigmaControllerAdvice {
@@ -25,21 +29,27 @@ class FigmaControllerAdvice {
     @ExceptionHandler(FigmaApi.Failure.class)
     ProblemDetail unavailable(FigmaApi.Failure failure) {
         return switch (failure.reason()) {
-            case MISSING, REFUSED -> ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Check the link and the Figma account that you used. This account could not open the selection.");
-            case TOO_LARGE -> ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
-                    "This selection is too large to open here. Choose a smaller file.");
-            case UNAVAILABLE -> ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
-                    "Figma did not return the requested details. Try again later.");
+            case MISSING, REFUSED ->
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "Check the link and the Figma account that you used. This account could not open the selection.");
+            case TOO_LARGE ->
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "This selection is too large to open here. Choose a smaller file.");
+            case UNAVAILABLE ->
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.BAD_GATEWAY, "Figma did not return the requested details. Try again later.");
         };
     }
 
     @ExceptionHandler(DeferredUntilException.class)
     ResponseEntity<ProblemDetail> rateLimit(DeferredUntilException limit) {
-        long seconds = Math.max(1,Duration.between(clock.instant(),limit.until()).toSeconds()+1);
+        long seconds =
+                Math.max(1, Duration.between(clock.instant(), limit.until()).toSeconds() + 1);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .header(HttpHeaders.RETRY_AFTER,Long.toString(seconds))
-                .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Figma is limiting requests. Try again later."));
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(ProblemDetail.forStatusAndDetail(
+                        HttpStatus.SERVICE_UNAVAILABLE, "Figma is limiting requests. Try again later."));
     }
 }

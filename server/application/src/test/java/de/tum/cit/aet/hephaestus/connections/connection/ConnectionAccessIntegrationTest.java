@@ -79,7 +79,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PUT, WORKSPACE + "/connections/{id}/reviews", "{\"enabled\":true}"),
             new Operation(HttpMethod.GET, CONNECTION + "/figma/check", "?scope=file:abc", null),
             read(CONNECTION + "/figma/selections"),
-            write(HttpMethod.POST, CONNECTION + "/figma/selections", "{\"scope\":\"file:abc\",\"workspaceVisible\":true}"),
+            write(
+                    HttpMethod.POST,
+                    CONNECTION + "/figma/selections",
+                    "{\"scope\":\"file:abc\",\"workspaceVisible\":true}"),
             write(HttpMethod.DELETE, CONNECTION + "/figma/selections/{selection}", null),
             read(CONNECTION + "/members"),
             write(HttpMethod.PATCH, CONNECTION + "/members", "{\"enabled\": true}"),
