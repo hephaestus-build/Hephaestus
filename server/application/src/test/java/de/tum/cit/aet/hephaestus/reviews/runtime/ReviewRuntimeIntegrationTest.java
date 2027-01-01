@@ -477,7 +477,9 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     private JsonNode publish(long workspace, long author) {
-        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW);
+        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW, json.readTree("""
+                {"inputs":["change"],"roles":[],"kinds":["github.pull_request"],"parts":["record"],"relations":[]}
+                """));
         var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
         transactions.writeOfWorkspace(
                 workspace,

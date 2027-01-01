@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.work.evidence.WorkflowVocabulary;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -15,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -31,6 +34,8 @@ import tools.jackson.databind.JsonNode;
 public class WorkflowDrafts {
     private final WorkflowVersionRepository versions;
     private final RuntimePackages packages;
+    private final WorkflowVocabulary vocabulary;
+    private final WorkflowFiles files;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaces;
     private final StandingWorkspaceAccess access;
@@ -55,6 +60,7 @@ public class WorkflowDrafts {
             long draftRevision,
             long revision,
             Map<String, String> practices,
+            JsonNode declarations,
             @Nullable String version,
             Map<String, String> files,
             @Nullable JsonNode graph,
@@ -88,10 +94,9 @@ public class WorkflowDrafts {
         return new EntityNotFoundException("We could not find this workflow.");
     }
 
-    private Map<String, String> practices(long ws, String key) {
-        var links = new TreeMap<String, String>();
-        for (var link : versions.practicesOf(ws, key)) links.put(link.getSlug(), Long.toString(link.getVersionId()));
-        return Map.copyOf(links);
+    /** A new folder supplies its own role declarations before it has a published graph. */
+    public JsonNode declarations(Set<String> kinds, String source) {
+        return vocabulary.declarations(kinds, files.meta(source).models());
     }
 
     private static @Nullable String id(@Nullable Long value) {
@@ -142,12 +147,21 @@ public class WorkflowDrafts {
                 .setParameter("ws", ws)
                 .setParameter("key", key)
                 .getResultList();
+        var links = new TreeMap<String, String>();
+        var kinds = new TreeSet<String>();
+        for (var link : versions.practicesOf(ws, key)) {
+            links.put(link.getSlug(), Long.toString(link.getVersionId()));
+            kinds.add(link.getKind());
+        }
+        var roles = compiled == null ? List.<String>of()
+                : compiled.path("graph").path("roles").propertyNames();
         return new State(
                 active,
                 draft,
                 head == null ? 0 : head.getDraftRevision(),
                 head == null ? 0 : head.getSettingRevision(),
-                practices(ws, key),
+                Map.copyOf(links),
+                vocabulary.declarations(kinds, roles),
                 selected,
                 chosen == null ? Map.of() : chosen.getFiles(),
                 compiled == null ? null : compiled.get("graph"),
