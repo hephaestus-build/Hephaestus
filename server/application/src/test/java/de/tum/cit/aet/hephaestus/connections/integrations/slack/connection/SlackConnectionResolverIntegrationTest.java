@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackGrants;
@@ -121,7 +120,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
                 .map(MessageTeam::botUserId)
                 .contains("U-OLD");
 
-        before.setConfig(slack("T-REBOT", "U-NEW"));
+        before.setConfig(new SlackConfig("T-REBOT", "U-NEW", null, null, null, null, before.getAppId()));
         connections.saveAndFlush(before);
 
         assertThat(resolver.findActive(workspace.getId()))
@@ -232,8 +231,10 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
             assertThat(resolver.findActive(workspace.getId()))
                     .map(MessageTeam::teamId)
                     .contains("T-ELIGIBLE");
-            meanwhile.executeWithoutResult(
-                    _ -> connections.findById(connection.getId()).orElseThrow().setConfig(slack("T-LATER", null)));
+            meanwhile.executeWithoutResult(_ -> connections
+                    .findById(connection.getId())
+                    .orElseThrow()
+                    .setConfig(new SlackConfig("T-LATER", null, null, null, null, null, connection.getAppId())));
             return true;
         });
 
@@ -267,7 +268,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         return connections.saveAndFlush(connection);
     }
 
-    private static ConnectionConfig slack(String team, @Nullable String bot) {
+    private static SlackConfig slack(String team, @Nullable String bot) {
         return new SlackConfig(team, bot, null, null, null);
     }
 }
