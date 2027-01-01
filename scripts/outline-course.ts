@@ -57,6 +57,7 @@ let signingKey = "";
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const missing = new Set<string>();
+const recorded = new Set<string>();
 const key = "ol_api_" + randomUUID();
 const grant = randomUUID();
 
@@ -75,6 +76,7 @@ function reply(path: string, authorization: string | undefined, raw: string): un
 			pagination: { offset: input.offset ?? 0, limit: input.limit ?? 100, total: rows.length },
 		};
 	}
+	recorded.add(path);
 	switch (path) {
 		case "/api/auth.info":
 			return { data: { team, user: writer } };
@@ -214,9 +216,32 @@ async function course() {
 	);
 	const connectionId = String(asRecord(result.connection, "connection").id);
 	const endpoint = place + "/connections/" + connectionId;
-	await owner.json("POST", endpoint + "/collections", {
-		collections: [{ nativeId: collection.id }],
-	});
+	const selection = asRecord(
+		await owner.json("POST", endpoint + "/collections", {
+			collections: [{ nativeId: collection.id }],
+		}),
+		"selection",
+	);
+	const added = asRecord(asArray(selection.results, "results")[0], "included collection");
+	assert.equal(asRecord(added.collection, "collection").nativeId, collection.id);
+	let lastStatus = "";
+	await eventually(
+		"the first collection sync",
+		async () => {
+			const selected = asRecord(await owner.json("GET", endpoint + "/collections"), "selection");
+			const current = asRecord(asArray(selected.collections, "collections")[0], "collection");
+			const status = asRecord(await owner.json("GET", endpoint + "/sync"), "sync");
+			const job = asRecord(status.activeJob ?? status.lastJob ?? {}, "job");
+			const state = [current.state, job.type, job.status, status.webhookRegistered].join(" ");
+			if (lastStatus !== state) {
+				console.info("Outline collection, sync and webhook", state);
+				lastStatus = state;
+			}
+			assert.notEqual(current.state, "failed");
+			return current.state === "reading" ? true : undefined;
+		},
+		{ seconds: 75, pause: 750 },
+	);
 	const docs = place + "/work/outline/documents";
 	const item = await eventually(
 		"the first document in Work",
@@ -276,7 +301,10 @@ const server = createServer((request, response) => {
 			const path = new URL(request.url ?? "/", "http://localhost").pathname;
 			const result = reply(path, request.headers.authorization, await text(request));
 			response
-				.writeHead(result === undefined ? 404 : 200, { "content-type": "application/json" })
+				.writeHead(result === undefined ? 404 : 200, {
+					"content-type": "application/json",
+					connection: "close",
+				})
 				.end(JSON.stringify(result ?? {}));
 		} catch {
 			console.error("Unexpected request to the Outline recording");
@@ -292,6 +320,7 @@ try {
 	runtime.verify();
 	assert.deepEqual([...missing], []);
 } finally {
+	console.info("Outline methods called", [...recorded]);
 	if (missing.size > 0) console.error("Missing Outline recordings", [...missing]);
 	server.closeAllConnections();
 	server.close();
