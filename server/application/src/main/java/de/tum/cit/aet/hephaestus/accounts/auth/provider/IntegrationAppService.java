@@ -94,7 +94,8 @@ public class IntegrationAppService implements AppRegistrations {
 
     private List<Registered> registered(Scope scope) {
         // A login provider owns its credentials. Its administrator changes them on the sign-in page.
-        return jdbc.sql("""
+        return jdbc
+                .sql("""
             SELECT a.id,coalesce(a.type,s.type) AS kind,coalesce(a.server_url,s.server_url) AS server_url,
                    a.disabled_at IS NULL AS enabled
             FROM integration_app a
@@ -107,7 +108,10 @@ public class IntegrationAppService implements AppRegistrations {
                 .param("organization", scope.organization())
                 .param("workspace", scope.workspace())
                 .query(Registered.class)
-                .list();
+                .list()
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private AppRegistrationsDTO list(Scope scope) {
@@ -140,7 +144,8 @@ public class IntegrationAppService implements AppRegistrations {
     private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
         List<AppConnectionDTO> affected = scope.organization() == null
                 ? List.of()
-                : jdbc.sql("""
+                : jdbc
+                        .sql("""
              SELECT c.workspace_id,c.id AS connection_id FROM connection c
              JOIN workspace w ON w.id=c.workspace_id
              WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
@@ -150,7 +155,10 @@ public class IntegrationAppService implements AppRegistrations {
                         .param("app", row.id())
                         .param("workspace", scope.workspace())
                         .query(AppConnectionDTO.class)
-                        .list();
+                        .list()
+                        .stream()
+                        .map(Objects::requireNonNull)
+                        .toList();
         long count = scope.organization() == null
                 ? jdbc.sql("SELECT public.app_connection_count(?)")
                         .param(row.id())
