@@ -93,7 +93,7 @@ public class SlackParts implements ItemParts<Scope> {
                 new Kind(
                         "conversation",
                         "Read the opening message and replies in order. Attribute each decision to its author and link to that message.",
-                        "Find threads by a phrase in a message.",
+                        "Find threads by words in a message.",
                         Map.of(
                                 MESSAGES,
                                 "Read the messages or one message by its Slack timestamp.",
@@ -330,7 +330,6 @@ public class SlackParts implements ItemParts<Scope> {
             var item = Long.toString(row.item());
             var view = checked(access, item).orElse(null);
             if (view == null) continue;
-            if (view.discussion().messages().stream().noneMatch(m -> matches(m.text(), filter))) continue;
             items.add(root(item).at(view.version()));
         }
         var next = rows.size() > page.limit() && page.offset() <= Integer.MAX_VALUE - 2 * page.limit()

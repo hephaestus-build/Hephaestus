@@ -84,7 +84,7 @@ public class SlackAccess {
     private static final String READABLE = " AND NOT EXISTS (SELECT 1 " + TURNS
             + " AND NOT (true " + SlackMessageRepository.VISIBLE_ON_CHANNEL + "))"
             + " AND EXISTS (SELECT 1 " + TURNS + " AND NOT " + SlackMessageRepository.AUTHOR_CHOSE_NO_AI
-            + " AND (:filter='' OR strpos(lower(m.text),lower(:filter))>0)) ";
+            + " AND (:filter='' OR public.item_words(m.text) @@ plainto_tsquery('simple',:filter))) ";
 
     public List<Selection> list(ItemAccess<Scope> access, long item, int offset, int limit) {
         return find(access, item, "", offset, limit);
@@ -113,7 +113,8 @@ public class SlackAccess {
         var sql = THREADS + """
                 AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
                 AND (:item=0 OR t.item_id=:item)
-                """ + READABLE
+                """ + (filter.isEmpty() ? "" : " AND t.item_id IN (SELECT public.matching_items(:workspaceId,:connectionId,:filter)) ")
+                + READABLE
                 + (access.permitted().isPresent() ? " AND CAST(t.item_id AS text) IN (:permitted)" : "");
         var statement = base(
                         scope.workspaceId(),
