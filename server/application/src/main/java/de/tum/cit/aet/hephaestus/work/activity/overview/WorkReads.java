@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
@@ -660,7 +659,7 @@ public class WorkReads {
             throw new InvalidInputException("This type of work can be counted only with of=activity.");
         if (asked != null
                 && (query.changesOnly() || by.contains("stage"))
-                && asked.stream().noneMatch(type -> type.kind().equals(ScmItemEvents.PULL_REQUEST)))
+                && asked.stream().noneMatch(type -> type.kind().isChange()))
             throw new InvalidInputException(
                     "Only a pull request or a merge request has such a status, stage, role or measure.");
         if (query.has("from")

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -19,8 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 class WorkTypes {
-    private static final Set<ItemKind> STORED = Set.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE);
-
     record Type(IntegrationKind tool, ItemKind kind) {
         /** Whether Hephaestus stores the facts of such work, so that a query can count and filter it. */
         boolean stored() {
@@ -55,7 +52,9 @@ class WorkTypes {
                     });
             manifest.workTypes().stream()
                     // A repository, a file and a review are parts of work, and no list has them as items.
-                    .filter(declared -> !declared.kind().isRepositoryWork() || STORED.contains(declared.kind()))
+                    .filter(declared -> !declared.kind().isRepositoryWork()
+                            || declared.kind().isChange()
+                            || declared.kind().isIssue())
                     .forEach(declared -> {
                         var type = new Type(tool, declared.kind());
                         var key = declared.key(tool);
