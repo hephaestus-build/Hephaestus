@@ -100,7 +100,8 @@ class EvidenceServiceTest {
         });
         when(index.requestFor(eq(7L), any()))
                 .thenAnswer(call -> copies.keySet().stream()
-                        .filter(key -> copies.get(key).id().equals(call.getArgument(1)))
+                        .filter(key ->
+                                Objects.requireNonNull(copies.get(key)).id().equals(call.getArgument(1)))
                         .findFirst());
         when(index.version(eq(7L), anyString()))
                 .thenAnswer(call -> copies.values().stream()
