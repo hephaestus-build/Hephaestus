@@ -237,7 +237,8 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private long pullRequest() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(
+                jdbc.queryForObject("""
                 INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
                 SELECT ?, 'github.pull_request', min(id), 'GITHUB', ? FROM integration_server WHERE type='GITHUB'
                 RETURNING id

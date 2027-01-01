@@ -65,7 +65,17 @@ class SessionCommentsTest {
     private final SessionDeliveries deliveries = mock();
     private final ConversationAddress conversation = mock();
     private final SessionComments comments = new SessionComments(
-            actions, clients, items, sends, points, reviews, deliveries, signer, Clock.systemUTC(), mock(), conversation);
+            actions,
+            clients,
+            items,
+            sends,
+            points,
+            reviews,
+            deliveries,
+            signer,
+            Clock.systemUTC(),
+            mock(),
+            conversation);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen =
             new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
@@ -98,7 +108,8 @@ class SessionCommentsTest {
                         Instant.EPOCH);
         when(items.noun(1, 4)).thenReturn("issue");
         comments.startMessage(1, 7, receipt, 4, Instant.EPOCH);
-        verify(actions).startMessage(eq(1L), eq(7L), eq(receipt), startsWith("I have feedback for you on an issue."), any());
+        verify(actions)
+                .startMessage(eq(1L), eq(7L), eq(receipt), startsWith("I have feedback for you on an issue."), any());
     }
 
     @Test

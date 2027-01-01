@@ -360,8 +360,10 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldTellTheWorkSessionThatAPointWaitsAndNotWhoAskedForIt() {
         call(personal, "quiet", "{'key':'q1','personal':'%s','until':'2099-01-04'}", personal);
 
-        assertThat(entry(onWork).path("blocked").asString()).isEqualTo("it waits; news on the item says when that changes");
-        JsonNode refused = call(work, "say", """
+        assertThat(entry(onWork).path("blocked").asString())
+                .isEqualTo("it waits; news on the item says when that changes");
+        JsonNode refused = call(
+                work, "say", """
                 {'item':'%d','key':'w1','by':'%s','kind':'tell','covers':['%s'],'dependsOn':[],'seen':%d,
                  'text':'The nightly job has no error path.',
                  'action':{'name':'COMMENT','input':{'text':'The nightly job has no error path.'}}}

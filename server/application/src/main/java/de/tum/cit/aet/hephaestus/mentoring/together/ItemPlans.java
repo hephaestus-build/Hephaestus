@@ -567,7 +567,8 @@ public class ItemPlans {
                 .collect(Collectors.toSet());
         Map<String, Boolean> quiet = new HashMap<>();
         return plan.entries().stream()
-                .filter(entry -> entry.state() == Entry.State.PLANNED && entry.key().place() == Place.WORK)
+                .filter(entry ->
+                        entry.state() == Entry.State.PLANNED && entry.key().place() == Place.WORK)
                 .map(Entry::key)
                 .filter(key -> !serious.contains(key.problem()))
                 .filter(key -> quiet.computeIfAbsent(key.person(), person -> {

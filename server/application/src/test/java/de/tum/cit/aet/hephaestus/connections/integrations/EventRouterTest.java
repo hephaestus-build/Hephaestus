@@ -124,8 +124,7 @@ class EventRouterTest {
                 .isEmpty();
         assertThat(EventRouter.unanswered(event(Actor.BOT, Address.MENTION), unreadable, true))
                 .isEmpty();
-        assertThat(EventRouter.unanswered(
-                        event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.DIRECT), unreadable, true))
+        assertThat(EventRouter.unanswered(event(Kind.MESSAGE_EDITED, Actor.PERSON, Address.DIRECT), unreadable, true))
                 .isEmpty();
         assertThat(EventRouter.unanswered(
                         event(Kind.REACTION_ADDED, Actor.PERSON, Address.REPLY_TO_US), unreadable, true))
@@ -133,8 +132,7 @@ class EventRouterTest {
     }
 
     private static Facts known(boolean current, boolean readable) {
-        return new Facts(
-                current, readable, false, false, false, false, false, Optional.empty(), Set.of(), Set.of());
+        return new Facts(current, readable, false, false, false, false, false, Optional.empty(), Set.of(), Set.of());
     }
 
     @Test

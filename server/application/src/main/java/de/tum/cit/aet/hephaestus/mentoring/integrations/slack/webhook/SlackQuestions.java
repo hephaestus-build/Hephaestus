@@ -92,8 +92,7 @@ public class SlackQuestions {
         }
         var principal = client.principal();
         if (!principal.team().equals(SlackEventHandler.teamId(envelope))) return;
-        boolean asked =
-                !deletion && !source.has("bot_id") && SlackMessageEvents.isMention(source, principal.account());
+        boolean asked = !deletion && !source.has("bot_id") && SlackMessageEvents.isMention(source, principal.account());
         var selected = access.addressed(principal, 0, channel, root).orElse(null);
         var state = selected == null
                 ? null

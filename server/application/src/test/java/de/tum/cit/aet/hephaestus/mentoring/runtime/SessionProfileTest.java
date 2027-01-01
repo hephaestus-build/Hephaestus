@@ -42,7 +42,10 @@ class SessionProfileTest {
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionProfile profile = new SessionProfile(
-            profiles, members, Clock.systemUTC(), new ConversationAddress(workspaces, slug -> "https://heph.example/w/" + slug));
+            profiles,
+            members,
+            Clock.systemUTC(),
+            new ConversationAddress(workspaces, slug -> "https://heph.example/w/" + slug));
 
     @BeforeEach
     void workspace() {

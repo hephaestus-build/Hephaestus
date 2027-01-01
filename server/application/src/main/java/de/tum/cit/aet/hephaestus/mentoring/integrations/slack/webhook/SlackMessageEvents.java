@@ -234,10 +234,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 item = Long.toString(selected.item());
                 version = Optional.of(selected.version());
                 thread = root;
-                address = !deletion
-                                && isMention(source, selected.bot())
-                        ? Address.MENTION
-                        : Address.SHARED;
+                address = !deletion && isMention(source, selected.bot()) ? Address.MENTION : Address.SHARED;
             }
         }
         String occurrence = switch (kind) {

@@ -177,7 +177,11 @@ public class ProviderEventDispatch {
         TransactionCallbacks.afterCommit(() -> context.status().erasedByHandler = true);
     }
 
-    record Outcome(EventHandler handler, boolean handled, boolean erased, @Nullable Unanswered unanswered) {}
+    record Outcome(
+            EventHandler handler,
+            boolean handled,
+            boolean erased,
+            @Nullable Unanswered unanswered) {}
 
     /** Runs the handler for a proved event with its lease fence. */
     Outcome dispatch(ProviderEventStore.Claimed claimed, EventHandler handler, Event.@Nullable Connection connection) {

@@ -142,8 +142,7 @@ public final class IntegrationEvents<E> {
                 var state = current.get(index);
                 var facts = routing.facts(source, principal, state);
                 EventRouter.unanswered(source, facts, late).ifPresent(steps::unanswered);
-                EventRouter.decide(source, facts, late)
-                        .forEach(route -> routing.apply(route, principal, state));
+                EventRouter.decide(source, facts, late).forEach(route -> routing.apply(route, principal, state));
             }
         });
         return new Answer.Done();
