@@ -142,7 +142,6 @@ class PointsOnWorkTest extends BaseUnitTest {
                 5,
                 AUTHOR,
                 role,
-                false,
                 true,
                 "MAJOR",
                 "words",

@@ -29,10 +29,5 @@ class CitedSourceAccessTest extends BaseUnitTest {
         assertThat(access.permitsAll(9, facts(rows), purpose)).isEmpty();
         assertThat(access.permitsAll(1, facts(rows), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isEmpty();
-        when(checks.permitsAllHistory(1, facts(rows), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(Set.of(id));
-        assertThat(access.permitsAllHistory(1, facts(rows), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .containsExactly(id);
-        assertThat(access.permitsAllHistory(1, facts(rows), purpose)).isEmpty();
     }
 }

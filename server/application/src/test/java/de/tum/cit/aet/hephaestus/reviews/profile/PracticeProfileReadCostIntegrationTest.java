@@ -760,7 +760,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .aboutAccountId(scenario.account().getId())
                 .aboutRole("AUTHOR")
                 .outcome(CheckOutcome.NOT_MET)
-                .evidenceVersion((short) 1)
                 .recordedAt(Instant.now())
                 .build()
                 .facts();

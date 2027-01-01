@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
@@ -9,7 +8,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -102,23 +100,13 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         String getBasis();
     }
 
-    /** The checks about these items, without those of migrated history. */
     @Query(
-            "SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds AND r.evidenceVersion <> "
-                    + EvidenceVersion.MIGRATED)
+            "SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds")
     List<UUID> findIdsOfItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
     /** The ones among {@code ids} that are still stored. */
     @Query("SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /** The ones among {@code ids} that are stored with their words: a person's erasure clears migrated history. */
-    @Query(
-            value =
-                    "SELECT id FROM review_check WHERE workspace_id = :workspaceId AND id = ANY(:ids) AND evidence_version <> "
-                            + EvidenceVersion.MIGRATED,
-            nativeQuery = true)
-    Set<UUID> findIdsWithWords(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /**
      * Checks recorded before {@code cutoff} that no feedback cites and no running review reads.
@@ -218,7 +206,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
 
     /**
      * What holds now for one item, practice and subject: the newest check of each workflow. A check that is marked
-     * incorrect or of migrated history says nothing about now.
+     * incorrect says nothing about now.
      */
     @Query(
             value = """
@@ -226,7 +214,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
           AND r.about_account_id IS NOT DISTINCT FROM :aboutAccountId
           AND r.about_role IS NOT DISTINCT FROM CAST(:aboutRole AS varchar)
-          AND r.evidence_version <>\s""" + EvidenceVersion.MIGRATED + " AND NOT " + MARKED_INCORRECT + " AND NOT " + REPLACED
+          AND NOT\s""" + MARKED_INCORRECT + " AND NOT " + REPLACED
                     + " ORDER BY r.recorded_at DESC, r.id",
             nativeQuery = true)
     List<ReviewCheck> findHolding(
@@ -274,8 +262,8 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
     List<ReviewCheck> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
-     * The later checks that can close feedback on these practices: not replaced by a newer one, not migrated
-     * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other check, and checking one
+     * The later checks that can close feedback on these practices: not replaced by a newer one
+     * and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other check, and checking one
      * reads the work behind it, so the query leaves them out.
      */
     @Transactional
@@ -285,8 +273,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         WHERE r.workspace_id = :workspaceId AND r.about_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
            AND NOT\s""" + REPLACED + """
-           AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V + """
-           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED
+           AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V
                     + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)
     List<ReviewCheck> findLaterOpportunities(
@@ -422,25 +409,13 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
             nativeQuery = true)
     List<UUID> shareInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** A migrated check {@code r} that holds no text any more: neither its own words nor the text of a quote. */
-    String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
-            + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
-            + EvidenceVersion.CLEARED_SUMMARY + "'"
-            + " AND r.explanation IS NULL AND r.example_note IS NULL AND r.facts IS NULL AND r.warrants IS NULL"
-            + " AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.workspace_id = r.workspace_id AND e.check_id = r.id"
-            + " AND e.quote IS NOT NULL)"
-            + " AND NOT EXISTS (SELECT 1 FROM finding s WHERE s.workspace_id = r.workspace_id AND s.check_id = r.id"
-            + " AND s.statement IS NOT NULL)";
-
     /** What decides whether each check stands, read after the caller locked it, past the loaded entities. */
     @Query(value = """
         SELECT r.id AS "id",
           (""" + REPLACED + """
           ) AS "replaced",
           (""" + MARKED_INCORRECT + """
-          ) AS "markedIncorrect",
-          (""" + EMPTIED + """
-          ) AS "emptied"
+          ) AS "markedIncorrect"
         FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[]))
         """, nativeQuery = true)
     List<HeldState> heldStates(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
@@ -451,8 +426,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         boolean getReplaced();
 
         boolean getMarkedIncorrect();
-
-        boolean getEmptied();
     }
 
     /** Share-locks the checks, and those that sighted the problems, in id order, until the transaction ends. */

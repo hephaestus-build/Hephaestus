@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -26,8 +25,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -237,64 +234,6 @@ class CheckMarkServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(heldBeforeRemoval.secondWaited()).isTrue();
         assertThat(heldBeforeRemoval.first()).isEqualTo(new Checks.Held.MarkedIncorrect());
         assertThat(hold(check)).isEqualTo(new Checks.Held.Stands());
-    }
-
-    /** A migrated check that keeps its text stands. A marked one keeps its mark when its text is cleared. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldNameTheFirstReasonOfAnEmptiedCheck(boolean recordedSources) {
-        var check = migrated(recordedSources);
-        assertThat(hold(check)).isEqualTo(new Checks.Held.Stands());
-
-        var mark = markIncorrect(check);
-        clearText(check);
-        data.check(scenario, CheckOutcome.MET, Instant.now());
-
-        assertThat(hold(check)).isEqualTo(new Checks.Held.MarkedIncorrect());
-        removeMark(check, mark);
-        assertThat(hold(check)).isEqualTo(new Checks.Held.Emptied());
-    }
-
-    @Test
-    void shouldOrderAHoldWithTheClearingOfTheText() {
-        var clearedFirst = migrated(true);
-        var after = meetings.meet(
-                Tx.stopping(() -> clearText(clearedFirst), "explanation=NULL,example_note=NULL"),
-                Tx.running(() -> hold(clearedFirst)));
-        assertThat(after.secondWaited()).isTrue();
-        assertThat(after.second()).isEqualTo(new Checks.Held.Emptied());
-
-        scenario = data.onOtherWork(scenario);
-        var heldFirst = migrated(true);
-        var before = meetings.meet(
-                Tx.stopping(() -> hold(heldFirst), "markedIncorrect"), Tx.running(() -> clearText(heldFirst)));
-        assertThat(before.secondWaited()).isTrue();
-        assertThat(before.first()).isEqualTo(new Checks.Held.Stands());
-        assertThat(hold(heldFirst)).isEqualTo(new Checks.Held.Emptied());
-    }
-
-    /** A check as the 1.0 upgrade left it. The upgrade could not record the source kinds of each one. */
-    private ReviewCheck migrated(boolean recordedSources) {
-        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE review_check SET evidence_version=0,source_kinds=CASE WHEN ? THEN source_kinds END WHERE id=?",
-                    recordedSources,
-                    check.getId());
-        });
-        return check;
-    }
-
-    /** Clears the text as the erasure of another member of the workspace does. */
-    private long clearText(ReviewCheck check) {
-        var member = new PersonScope(data.member(check.getWorkspaceId()).getId(), List.of(), List.of());
-        var texts = catalogs.stream()
-                .flatMap(catalog -> catalog.contributors().stream())
-                .filter(store -> store.store().equals("migrated_check_text"))
-                .findFirst()
-                .orElseThrow();
-        return Objects.requireNonNull(transactions.<Long>execute(status -> texts.erase(texts.select(member), member)));
     }
 
     private Checks.Held hold(ReviewCheck check) {

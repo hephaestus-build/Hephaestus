@@ -27,8 +27,6 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -92,39 +90,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
                 .value();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = CheckOutcome.class,
-            names = {"DOES_NOT_APPLY", "COULD_NOT_DETERMINE"})
-    void shouldKeepHistoricalAssessmentAfterARequestedNonVerdictReallyReplacesIt(CheckOutcome outcome) {
-        var earlier = historicalLiveAssessment();
-        var replacement = admit(outcome, Objects.requireNonNull(earlier.getRevision()));
-        assertOnlyReplaced(earlier, replacement);
-
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.check().id()).containsExactly(earlier.getId());
-        assertThat(practice.dto().strengths()).isEmpty();
-        assertThat(practice.dto().toWorkOn()).isEmpty();
-        assertThat(practice.dto().direction()).isNull();
-        assertThat(practice.dto().trendSupport()).isNull();
-        assertThat(practice.liveRuns()).isEmpty();
-    }
-
-    @Test
-    void shouldPreferAQualifiedCurrentVerdictToTheHistoricalAssessment() {
-        var earlier = historicalLiveAssessment();
-        var replacement = admit(CheckOutcome.NOT_MET, Objects.requireNonNull(earlier.getRevision()));
-        assertOnlyReplaced(earlier, replacement);
-        var practice = snapshot();
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.check().id()).containsExactly(replacement.getId());
-        assertThat(practice.dto().toWorkOn())
-                .extracting(check -> check.checkId())
-                .containsExactly(replacement.getId());
-    }
-
     @Test
     void shouldUseTheSameCurrentStandingForConversationWhenProcessingIsAuthorized() {
         var check = admit(CheckOutcome.NOT_MET, itemVersion);
@@ -152,13 +117,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         assertNotProcessed();
     }
 
-    @Test
-    void shouldKeepAMigratedStandingHumanOnly() {
-        var earlier = historicalLiveAssessment();
-        assertThat(snapshot().dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(snapshot().evidence()).extracting(view -> view.check().id()).containsExactly(earlier.getId());
-        assertNotProcessed();
-    }
 
     @Test
     void shouldRefuseConversationOverAnotherContributorsNoAiChoice() {
@@ -250,26 +208,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         assertThat(checks.findReplacedIds(
                         scenario.workspace().getId(), new UUID[] {earlier.getId(), replacement.getId()}))
                 .containsExactly(earlier.getId());
-    }
-
-    private ReviewCheck historicalLiveAssessment() {
-        var at = Instant.now().minusSeconds(60);
-        var earlier = data.check(scenario, CheckOutcome.MET, at, at, itemVersion);
-        // Only migration creates v0 facts. Set up its historical origin before exercising real admission;
-        // no product assertion runs with the guards disabled.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE review_check SET evidence_version=0 WHERE workspace_id=? AND id=?",
-                    scenario.workspace().getId(),
-                    earlier.getId());
-            jdbc.update(
-                    "UPDATE review SET origin='EVENT',requested_by_id=NULL WHERE workspace_id=? AND id=?",
-                    scenario.workspace().getId(),
-                    earlier.getReviewId());
-        });
-        assertThat(snapshot().dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        return checks.findById(earlier.getId()).orElseThrow();
     }
 
     // Admission in this test records a requested review; a live review comes from an event.

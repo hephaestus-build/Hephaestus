@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.migrated;
-import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.withoutPracticeVersion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -383,73 +381,8 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void shouldReadEarlierReviewsQualifiedWhenNoCurrentReviewReachedThePractice() {
-        add(1, CheckOutcome.NOT_MET);
-        add(2, CheckOutcome.MET);
-        earlier(0);
-        earlier(1);
-
-        var card = card();
-        assertThat(StandingScale.isVerdict(card.standing())).isTrue();
-        assertThat(card.basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(card.toWorkOn()).isEmpty();
-        assertThat(card.strengths()).isEmpty();
-        assertThat(card.direction()).isNull();
-        assertThat(card.trendSupport()).isNull();
-    }
-
-    @Test
-    void shouldSayTheCriteriaAreUnknownWhenAnEarlierReviewNamesNoPracticeVersion() {
-        add(1, CheckOutcome.NOT_MET);
-        add(2, CheckOutcome.MET);
-        earlier(0);
-        var view = data.get(1);
-        data.set(
-                1,
-                new CheckView(
-                        withoutPracticeVersion(migrated(view.check())),
-                        view.practice(),
-                        null,
-                        view.review(),
-                        view.item(),
-                        CheckTestFixtures.fixedFreshness(Freshness.current(null)),
-                        view.sealedFeedbackMode()));
-
-        assertThat(card().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS_CRITERIA_UNKNOWN);
-        assertThat(card().toWorkOn()).isEmpty();
-    }
-
-    @Test
-    void shouldPreferCurrentReviewsOverEarlierReviewsOfThePractice() {
-        add(1, CheckOutcome.NOT_MET);
-        earlier(0);
-        add(2, CheckOutcome.MET);
-
-        assertThat(card().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
-        assertThat(card().toWorkOn()).isEmpty();
-    }
-
-    @Test
-    void shouldRetainEarlierLiveAssessmentWhenARequestedReviewHasNoVerdict() {
-        add(1, CheckOutcome.NOT_MET);
-        earlier(0);
-        var before = card().standing();
-        replace(data.getFirst(), 5, CheckOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST);
-
-        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
-        assertThat(standing.dto().standing()).isEqualTo(before);
-        assertThat(standing.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(standing.dto().toWorkOn()).isEmpty();
-        assertThat(standing.dto().strengths()).isEmpty();
-        assertThat(standing.dto().direction()).isNull();
-        assertThat(standing.dto().trendSupport()).isNull();
-        assertThat(standing.liveRuns()).isEmpty();
-    }
-
-    @Test
     void shouldNotResurrectAnEarlierReviewThatACurrentReviewReplaced() {
         add(1, CheckOutcome.NOT_MET);
-        earlier(0);
         replace(data.getFirst(), 5, CheckOutcome.DOES_NOT_APPLY, ReviewOrigin.EVENT);
 
         assertThat(card().standing()).isEqualTo(PracticeStanding.NO_OPPORTUNITY);
@@ -540,20 +473,6 @@ class PracticeStandingServiceTest {
                 view.check(), view.practice(), view.version(), view.review(), view.item(), view.freshness(), mode);
     }
 
-    // A check the cutover carried over from the earlier model: kept as recorded, without current proof.
-    private void earlier(int index) {
-        var view = data.get(index);
-        data.set(
-                index,
-                new CheckView(
-                        migrated(view.check()),
-                        view.practice(),
-                        view.version(),
-                        view.review(),
-                        view.item(),
-                        CheckTestFixtures.fixedFreshness(Freshness.current(null)),
-                        view.sealedFeedbackMode()));
-    }
 
     private void withFreshness(UUID checkId, Freshness freshness) {
         var view = data.stream()

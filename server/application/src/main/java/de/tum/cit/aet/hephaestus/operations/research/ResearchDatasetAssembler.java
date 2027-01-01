@@ -250,7 +250,6 @@ final class ResearchDatasetAssembler {
                         check.itemVersionRecorded(),
                         check.outcome(),
                         check.severity(),
-                        check.evidenceVersion(),
                         proof(check),
                         check.coverageRecorded() ? "PRESENT" : "NOT_RECORDED",
                         check.endedAt() == null ? "OPEN" : "ENDED",
@@ -352,7 +351,6 @@ final class ResearchDatasetAssembler {
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */
     static String proof(CheckRow check) {
-        if (check.legacyCapture()) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
         return check.practiceVersionId() != null && check.itemVersionRecorded()
                 ? "VERSION_IDENTITIES_RECORDED"
                 : "VERSION_IDENTITIES_INCOMPLETE";

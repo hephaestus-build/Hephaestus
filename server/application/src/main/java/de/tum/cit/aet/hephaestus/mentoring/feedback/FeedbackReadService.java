@@ -136,7 +136,6 @@ public class FeedbackReadService {
                 summary.bodyPreview(),
                 summary.bodyTruncated(),
                 summary.textHidden(),
-                summary.unverifiedHistory(),
                 summary.checkCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),

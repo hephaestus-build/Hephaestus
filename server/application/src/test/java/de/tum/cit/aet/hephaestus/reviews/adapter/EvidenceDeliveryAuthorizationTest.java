@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.resultBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -61,9 +60,6 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .thenReturn(true);
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .containsExactly(check.getId());
-        check = resultBuilder(check).evidenceVersion((short) 0).build();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isEmpty();
         when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of());
         assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -72,29 +68,6 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-    @Test
-    void shouldReadMigratedWordsWithoutCertifyingThemForNewUse() {
-        var access = mock(CitedSourceAccess.class);
-        var authorization = new EvidenceDeliveryAuthorization(
-                mock(ClasspathSourceCatalogRegistry.class), access, evidence(mock(EvidenceRepository.class)));
-        var check = ReviewCheck.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .evidenceVersion((short) 0)
-                .build();
-        when(access.permitsAllHistory(1, List.of(check.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(Set.of(check.getId()));
-        assertThat(authorization.permits(1, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isEmpty();
-        assertThat(authorization.permits(1, check, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
-        assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
-        assertThat(authorization.permits(2, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-    }
 
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)

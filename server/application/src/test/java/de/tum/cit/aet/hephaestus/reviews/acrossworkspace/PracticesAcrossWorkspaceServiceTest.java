@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceSplitPartDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
@@ -282,19 +281,6 @@ class PracticesAcrossWorkspaceServiceTest {
                 .isEqualTo(PracticeStanding.NOT_OBSERVED);
     }
 
-    @Test
-    void shouldSayStandingsRestOnEarlierReviewsWhenOneDeveloperHasThem() {
-        check(reviewed, QUIET, 20, 5, CheckOutcome.MET);
-
-        assertThat(service.read(context).includesEarlierReviews()).isFalse();
-
-        check(reviewed, CAREFUL, 30, 5, CheckOutcome.MET, null, true);
-
-        assertThat(service.read(context).includesEarlierReviews()).isTrue();
-        assertThat(service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30)
-                        .includesEarlierReviews())
-                .isTrue();
-    }
 
     /** Which groups the page shows is a display choice: it changes the rows, never who is counted. */
     @Test
@@ -363,7 +349,6 @@ class PracticesAcrossWorkspaceServiceTest {
                 .aboutRole("AUTHOR")
                 .outcome(recorded.outcome())
                 .recordedAt(recorded.recordedAt())
-                .evidenceVersion(earlierReview ? EvidenceVersion.MIGRATED : EvidenceVersion.CAPTURED)
                 .build();
         data.add(new CheckView(
                 row.facts(),

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
@@ -96,12 +95,8 @@ public class CheckPresentation {
         return findings.findSeen(check.getWorkspaceId(), List.of(check.getId()));
     }
 
-    /**
-     * The words of a problem that a check saw. An erasure takes the words of a problem of migrated history and keeps
-     * its row.
-     */
     static String statement(Finding seen) {
-        return Objects.requireNonNullElse(seen.getStatement(), EvidenceVersion.CLEARED_SUMMARY);
+        return Objects.requireNonNullElse(seen.getStatement(), "Erased text");
     }
 
     /** One problem as a check saw it. {@link #problems(long, Collection, Set, QuoteAccess)} reads many at once. */

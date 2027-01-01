@@ -360,7 +360,7 @@ public class PracticeStandingService {
             Set<UUID> standing = new HashSet<>();
             List<CheckView> live = new ArrayList<>();
             byWork.values().forEach(recorded -> {
-                ResultsOfWork work = ResultsOfWork.of(recorded, details, edge);
+                ChecksOfWork work = ChecksOfWork.of(recorded, details, edge);
                 Map<UUID, CheckView> liveRuns = new LinkedHashMap<>();
                 for (CheckView view : work.standing()) {
                     standing.add(view.check().id());
@@ -447,13 +447,10 @@ public class PracticeStandingService {
      * about the work stands until a newer review of the work replaces it, even when a push started no review of the
      * practice (ADR 0065). Such a check counts but is not quoted: a quote needs current sources, and the lines that
      * it cites may be gone from the new version.
-     *
-     * <p>A migrated predecessor remains historical assessment only. The classifier keeps it out of current proof,
-     * quotes and trends.
      */
-    private record ResultsOfWork(List<CheckView> newestFirst, Details details, Instant moment) {
-        static ResultsOfWork of(List<CheckView> recorded, Details details, Instant moment) {
-            return new ResultsOfWork(
+    private record ChecksOfWork(List<CheckView> newestFirst, Details details, Instant moment) {
+        static ChecksOfWork of(List<CheckView> recorded, Details details, Instant moment) {
+            return new ChecksOfWork(
                     recorded.stream()
                             .sorted(Comparator.comparing(PracticeStandingService::order)
                                     .reversed())
@@ -570,10 +567,6 @@ public class PracticeStandingService {
 
     /**
      * Every eligible practice, so absence of review stays distinct from review without a verdict.
-     *
-     * <p>Current reviews decide a practice they reached with a verdict, from the live runs first. Only a practice
-     * no current review decided falls back to outcomes recorded before the current check model, marked as earlier
-     * reviews. Such a standing quotes nothing and claims no trend: its rows are readable history, not current proof.
      */
     private StandingSnapshot snapshot(
             StandingRows rows,
@@ -584,16 +577,10 @@ public class PracticeStandingService {
         // A check sealed in feedback mode Off or On request neither decides nor is quoted.
         Map<String, List<CheckView>> current = byPractice(
                 rows.current().stream()
-                        .filter(view -> !view.check().migratedHistory())
                         .filter(CheckView::countsForGrowth),
                 readable.standing());
-        Map<String, List<CheckView>> earlier = byPractice(
-                Stream.concat(rows.current().stream(), rows.live().stream())
-                        .filter(view -> view.check().migratedHistory())
-                        .distinct(),
-                readable.standing());
         Map<String, List<CheckView>> live =
-                byPractice(rows.live().stream().filter(view -> !view.check().migratedHistory()), readable.standing());
+                byPractice(rows.live().stream(), readable.standing());
         int window = practiceTrendService.standingWindow();
         Map<String, PracticeEvidence> reviewedBySlug = new LinkedHashMap<>();
         for (PracticeFacts practice : eligibility.practices()) {
@@ -614,8 +601,6 @@ public class PracticeStandingService {
         for (PracticeFacts practice : eligibility.practices()) {
             String slug = practice.slug();
             PracticeEvidence reviewed = Objects.requireNonNull(reviewedBySlug.get(slug));
-            PracticeEvidence recorded =
-                    PracticeEvidence.classify(earlier.getOrDefault(slug, List.of()), rows.details());
             List<CheckView> liveRuns = live.getOrDefault(slug, List.of());
             PracticeTrend trend = practiceTrendService.calculateSelectedPractice(liveRuns, since);
             OptionalDouble liveShare = trend.recentMetShare(window, STANDING_DECAY);
@@ -638,27 +623,8 @@ public class PracticeStandingService {
                         StandingBasis.CURRENT_REVIEWS);
                 standings.add(new StandingSnapshot.PracticeStandingSnapshot(
                         dto, reviewed.observed(), liveRuns, trend, share));
-            } else if (recorded.hasStanding()) {
-                double share = earlierShare(recorded, since, window);
-                PracticeStandingDTO dto = toStanding(
-                        practice,
-                        recorded,
-                        StandingScale.classify(share),
-                        null,
-                        null,
-                        Set.of(),
-                        Map.of(),
-                        rows.details(),
-                        recorded.observed().stream()
-                                        .anyMatch(view -> view.check().practiceVersionId() == null)
-                                ? StandingBasis.EARLIER_REVIEWS_CRITERIA_UNKNOWN
-                                : StandingBasis.EARLIER_REVIEWS);
-                standings.add(new StandingSnapshot.PracticeStandingSnapshot(
-                        dto, recorded.observed(), List.of(), trend, share));
             } else {
-                List<CheckView> withoutVerdict = Stream.concat(
-                                reviewed.withoutVerdict().stream(), recorded.withoutVerdict().stream())
-                        .toList();
+                List<CheckView> withoutVerdict = reviewed.withoutVerdict();
                 standings.add(new StandingSnapshot.PracticeStandingSnapshot(
                         silentStanding(practice, withoutVerdict), withoutVerdict, liveRuns, trend, null));
             }
@@ -669,20 +635,6 @@ public class PracticeStandingService {
         Map<String, StandingSnapshot.PracticeStandingSnapshot> practices = new LinkedHashMap<>();
         standings.forEach(standing -> practices.put(standing.dto().slug(), standing));
         return new StandingSnapshot(practices, eligibility.practicesByGroup());
-    }
-
-    // The live runs first, as for current reviews; requested and backfilled ones only without a live run.
-    private double earlierShare(PracticeEvidence recorded, Instant since, int window) {
-        Map<Boolean, List<CheckView>> byLiveness =
-                recorded.observed().stream().collect(Collectors.partitioningBy(PracticeStandingService::isLive));
-        OptionalDouble live = practiceTrendService.selectedMetShare(
-                byLiveness.getOrDefault(true, List.of()), since, window, STANDING_DECAY);
-        if (live.isPresent()) {
-            return live.getAsDouble();
-        }
-        return practiceTrendService
-                .selectedMetShare(byLiveness.getOrDefault(false, List.of()), since, window, STANDING_DECAY)
-                .orElseGet(() -> recorded.problems().isEmpty() ? 1.0 : 0.0);
     }
 
     // Evidence without a verdict cannot establish a trend direction.

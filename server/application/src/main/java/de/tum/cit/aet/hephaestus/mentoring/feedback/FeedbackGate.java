@@ -526,7 +526,7 @@ public class FeedbackGate {
             for (var check : support) {
                 Long pin = check.getPracticeVersionId();
                 // Historical or unpinned checks cannot support delivery, even if the source is readable.
-                if (pin == null || check.isMigratedHistory()) {
+                if (pin == null) {
                     stale = true;
                     continue;
                 }

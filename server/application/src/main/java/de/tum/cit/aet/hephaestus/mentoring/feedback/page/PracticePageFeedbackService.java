@@ -306,7 +306,6 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
                 card.withdrawn(),
-                card.evidence().stream().anyMatch(CheckFacts::migratedHistory),
                 copy);
     }
 }

@@ -48,7 +48,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -230,29 +229,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("Recorded check", "A recorded problem", "src/Main.java", "Words about the work");
     }
 
-    @Test
-    void shouldShowNoPlaceOfAMigratedResultThatLeftASourceUnnamed() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
-        permit(check);
-        // Only the migration of an earlier release writes such a row, and a stored check cannot change.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.sql("SET LOCAL session_replication_role=replica").update();
-            jdbc.sql("UPDATE review_check SET evidence_version=0,source_kinds=NULL WHERE workspace_id=:ws AND id=:id")
-                    .param("ws", check.getWorkspaceId())
-                    .param("id", check.getId())
-                    .update();
-        });
-
-        var trace = trace(check);
-
-        assertThat(trace.path("content").path("checks").path("shown"))
-                .singleElement()
-                .satisfies(shown -> {
-                    assertThat(shown.path("evidenceHidden").asBoolean()).isFalse();
-                    assertThat(shown.path("summary").asString()).isEqualTo("Recorded check");
-                    assertThat(shown.path("places")).isEmpty();
-                });
-    }
 
     @Test
     void shouldShowTheRestWhenTheFeedbackCannotBeLoaded(
