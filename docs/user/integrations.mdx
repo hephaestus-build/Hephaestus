@@ -19,9 +19,8 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 | [GitLab](./workspace#create-a-workspace) | Reviews of merge requests, issues and code | Today, if your instance operator turned it on |
 | [Slack](#connect-slack) | Questions about team practices in direct messages, and monitored channels | Today, if your instance operator turned it on |
 | [Outline](#connect-outline) | Reading of selected collections | Today, if your instance operator turned it on |
+| [Figma and FigJam](#connect-figma) | Open designs, boards, comments and versions in Work | When your administrator sets up a Figma app |
 | [Chrome extension](./browser-extension) | Review requests and links to comments for you on GitHub and GitLab | Today, if your instance allows it |
-
-FigJam: pilot in preparation.
 
 Workspace admins see their connections on **Integrations**, under **Admin**.
 
@@ -50,21 +49,57 @@ A problem that the server finds when it tries to read a stored credential can ta
 
 ## What each integration can do
 
-A workspace can connect GitHub, GitLab, Slack, and Outline.
-No workspace connects to Figma: each person pairs the plugin with their own account.
+A workspace can connect GitHub, GitLab, Slack, Outline and Figma.
+You can also pair the FigJam plugin with your own account.
 
 Where the answer is no, the table says why.
 
 | What Hephaestus can do | GitHub | GitLab | Slack | Outline | Figma |
 | --- | --- | --- | --- | --- | --- |
-| Hear about changes as they happen | Yes | Yes | Yes | Yes | No. A person submits each selection, so Figma reports no changes. |
-| Renew its own access | Yes | Yes | No. The Slack app uses a token that does not expire. | No. Hephaestus cannot renew an Outline API key. A workspace admin replaces it. | No. Hephaestus stores no Figma token for a workspace. |
-| Post feedback on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus only reads Outline documents. | No. Feedback appears in the plugin. The file can hold a button and a source key, but no feedback. |
-| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Hephaestus only reads Outline documents. | No. A Figma selection has no lines to comment on. |
-| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Outline has no conversations. | No. Figma has no conversations. |
+| Hear about changes as they happen | Yes | Yes | Yes | Yes | Yes, for connected files. The plugin sends a copy only when you ask. |
+| Renew its own access | Yes | Yes | No. The Slack app uses a token that does not expire. | No. Hephaestus cannot renew an Outline API key. A workspace admin replaces it. | Yes, with the Figma app. |
+| Post feedback on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus only reads Outline documents. | Yes, on a frame in a shared file when an admin allows comments. |
+| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Hephaestus only reads Outline documents. | No. Comments can point to a frame. |
+| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Outline has no conversations. | Hephaestus can reply to a comment and react to it. |
 
 For GitHub, Hephaestus renews its access only when the workspace uses the GitHub App.
 If your workspace uses a GitHub personal access token or a GitLab access token, replace the token before it expires.
+
+## Connect Figma
+
+In **Admin**, open **Integrations** and select **Figma**.
+Select **Connect Figma** and sign in with an account that can open the files.
+Select **Include files** and paste a Figma design link, a FigJam board link or a folder ID.
+**Check connection** shows what the account can open. It does not add files to Work.
+
+A frame link includes the **whole file**, including its comments. A folder includes the files directly in it.
+Choose who can read them before you select **Include file** or **Include folder**.
+
+- **Everyone in this workspace** is the default. Members can open the files here even if they cannot open them in Figma. A shared review can use a linked design.
+- **Only members with confirmed Figma access** keeps the files out of shared reviews. Each member confirms access to each file.
+
+To let Hephaestus comment on shared files, select **Allow comments in Figma**.
+Hephaestus can reply and react in the thread. It can correct a comment with a reply. It cannot edit or resolve the comment.
+Select **Stop comments in Figma** to withdraw permission.
+Removing a file or folder from the connection leaves the original in Figma.
+
+### Read a design
+
+In **Work**, choose **Figma**. Search by file name or project ID.
+Open a file, then select a frame or section to see its picture and text.
+Select **File comments** or **Versions** for the whole file.
+
+For a restricted file, first link Figma in [your settings](./user-settings#connected-accounts).
+In Work, expand **Open a restricted Figma file** and select **Authorize Figma**.
+After you return, paste the file link and select **Confirm file access**.
+The confirmation lasts 15 minutes. If you lose access in Figma, the file can disappear sooner.
+Select **Remove my access and confirmations** to stop sharing your permission with Hephaestus.
+
+### Send a FigJam selection
+
+To ask for feedback on a copy, select the work in the FigJam plugin and select **Get feedback**.
+The copy appears separately in Work as **Sent by you**. A change to the original does not change this copy.
+You can delete it in the plugin. Otherwise the history period applies.
 
 ## Slack and Outline in a workspace
 
@@ -86,7 +121,7 @@ Hephaestus writes to Outline only to manage its own webhook subscription.
 It tries to add the subscription when you connect, and it can replace it while the connection is active.
 When you disconnect, it asks Outline to remove the subscription.
 
-A review of a document records its observations on the author's Practices page.
+A review of a document records its Checks on the author's Practices page.
 Hephaestus writes no feedback about a document.
 Members connect their Outline account in [their settings](./user-settings#connected-accounts).
 Without it, a member finds no Outline documents under **Work**, and Hephaestus does not know which documents they wrote.
@@ -130,7 +165,7 @@ You can remove a channel while it activates.
 An announcement that Slack is already posting can still appear, but monitoring stays off.
 
 Hephaestus posts no practice feedback in monitored channels or their threads.
-A review of a channel thread records its observations on the author's Practices page.
+A review of a channel thread records its Checks on the author's Practices page.
 Hephaestus writes no feedback about a thread.
 Hephaestus may use a thread in an answer to you if [you can read the thread in Hephaestus](./privacy.mdx#slack).
 

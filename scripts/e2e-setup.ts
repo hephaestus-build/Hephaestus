@@ -289,21 +289,23 @@ interface IdentitySeedDatabase {
 
 export async function seedIdentity(
 	database: IdentitySeedDatabase,
-	config: Pick<Config, "provider">,
+	config: Pick<Config, "provider" | "appUrl">,
 	accountId: number,
 	{ scmOrigin, scmId, scmLogin }: ScmIdentity,
 ): Promise<number> {
 	const account = await database.query(
-		"SELECT EXISTS (SELECT 1 FROM account WHERE id = $1 AND status='ACTIVE') AS exists",
-		[accountId],
+		`SELECT set_config('hephaestus.organization_id', o.id::text, false) AS organization_id
+         FROM organization o JOIN account a ON a.organization_id=o.id
+         WHERE o.host=$1 AND o.state='ACTIVE' AND a.id=$2 AND a.status='ACTIVE'`,
+		[new URL(config.appUrl).hostname, accountId],
 	);
-	if (account.rows[0]?.exists !== true) {
+	if (account.rows.length !== 1) {
 		throw new Error("E2E_APP_URL and E2E_DB_URL point to different databases");
 	}
 	await database.query("BEGIN");
 	try {
 		const provider = await database.query(
-			"INSERT INTO identity_provider (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT (type, server_url) DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
+			"INSERT INTO integration_server (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT (organization_id, workspace_id, type, server_url) DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
 			[config.provider.toUpperCase(), scmOrigin],
 		);
 		const providerId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
@@ -329,7 +331,7 @@ export async function seedIdentity(
 		}
 		if (existing.rows.length === 0) {
 			await database.query(
-				"INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (provider_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
+				"INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (organization_id, provider_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
 				[accountId, providerId, String(scmId)],
 			);
 		}
@@ -452,25 +454,21 @@ export async function definePractices(
 		{
 			slug: "submit-reviewable-work",
 			name: "Submit reviewable work",
-			events: [
-				"scm.pull_request.opened",
-				"scm.pull_request.ready",
-				"scm.pull_request.synchronized",
-			],
+			events: ["opened", "ready_for_review", "new_version"],
 			criteria:
 				"The MR is appropriately scoped, has a clear description, passes CI, and is not a draft dump. Flag oversized or unfocused MRs and missing descriptions.",
 		},
 		{
 			slug: "act-on-feedback",
 			name: "Act on feedback",
-			events: ["scm.pull_request.synchronized"],
+			events: ["new_version"],
 			criteria:
 				"After reviewers leave comments, the author addresses them with follow-up commits or replies rather than ignoring or force-resolving them.",
 		},
 		{
 			slug: "plan-and-scope-issues",
 			name: "Plan & scope issues",
-			events: ["scm.pull_request.opened"],
+			events: ["opened"],
 			criteria:
 				"The MR references a well-defined, properly scoped issue and stays within that scope. Flag MRs with no linked issue or scope creep.",
 		},
@@ -496,7 +494,7 @@ export async function definePractices(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: entry.criteria,
 			script: null,
-			lineNotes: false,
+			commentAtPlace: false,
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,
@@ -509,7 +507,7 @@ export async function definePractices(
 		await (existing === undefined
 			? api("POST", `/workspaces/${config.workspaceSlug}/practices`, {
 					slug: entry.slug,
-					kind: "scm.pull_request",
+					kind: "change",
 					definition,
 					groupSlug: null,
 					position: null,

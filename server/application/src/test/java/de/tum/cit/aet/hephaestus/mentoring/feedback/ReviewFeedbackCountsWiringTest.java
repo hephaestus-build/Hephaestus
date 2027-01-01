@@ -18,13 +18,13 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
 
     /**
-     * The beans on the path from the review result list to the feedback reads. FeedbackBasisRead reads results through
+     * The beans on the path from the review check list to the feedback reads. FeedbackBasisRead reads checks through
      * FeedbackViews, which binds them with ReviewCheckQueryService, so a count port that needed FeedbackReadService
      * would close a constructor cycle. The implementation of FeedbackViews is internal to Reviews.
      */
     private static final List<Class<?>> PATH = List.of(
             ReviewCheckQueryService.class,
-            reviewsClass("result.FeedbackViewsService"),
+            reviewsClass("check.FeedbackViewsService"),
             ReviewFeedbackCountsAdapter.class,
             ReviewFeedbackTabCountAdapter.class,
             FeedbackReadService.class,

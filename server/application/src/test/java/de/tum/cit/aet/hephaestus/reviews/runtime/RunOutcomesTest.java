@@ -758,6 +758,29 @@ class RunOutcomesTest {
     }
 
     @Test
+    void endsOnlyAnUnacknowledgedStartAfterFiveFailedAttempts() {
+        when(runs.review(7, run.getRunId())).thenReturn(Optional.of(review.getId()));
+        when(reviews.lockByIdAndWorkspaceId(review.getId(), 7)).thenReturn(Optional.of(review));
+        when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
+        for (int attempt = 1; attempt < 5; attempt++) {
+            assertThat(outcomes.fail(7, run.getRunId(), RunOutcomes.START_UNCONFIRMED))
+                    .isFalse();
+            assertThat(run.getEndedAt()).isNull();
+            assertThat(run.getStartAttempts()).isEqualTo(attempt);
+        }
+        assertThat(outcomes.fail(7, run.getRunId(), RunOutcomes.START_UNCONFIRMED))
+                .isTrue();
+        assertThat(run.getEndedAt()).isNotNull();
+        assertThat(run.getStartAckAt()).isNull();
+        assertThat(target.getReason()).isEqualTo("START_UNCONFIRMED");
+        assertThat(outcomes.fail(7, run.getRunId(), RunOutcomes.START_UNCONFIRMED))
+                .isFalse();
+        verify(payments).stopWaiting(7, run.getRunId());
+    }
+
+    @Test
     void shouldStopAnAcknowledgedRunWhenConsentIsWithdrawnButIgnoreALateTransportError() {
         run.acknowledge(Instant.EPOCH);
         review.setRuntimePin(RuntimeProtocol.object());
@@ -766,6 +789,9 @@ class RunOutcomesTest {
         when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
+        assertThat(outcomes.fail(7, run.getRunId(), RunOutcomes.START_UNCONFIRMED))
+                .isFalse();
+        assertThat(run.getStartAttempts()).isZero();
         outcomes.fail(7, run.getRunId(), "WORKFLOW_FAILED");
         assertThat(run.getEndedAt()).isNull();
         try (var logged = new LogCapture(RunOutcomes.class)) {

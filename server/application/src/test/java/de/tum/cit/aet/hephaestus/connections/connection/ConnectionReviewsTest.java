@@ -62,6 +62,8 @@ class ConnectionReviewsTest {
                 action(Operation.REPLY),
                 action(Operation.REACT),
                 action(Operation.EDIT),
+                action(Operation.RESOLVE),
+                action(Operation.REOPEN),
                 action(Operation.DIRECT_MESSAGE));
         when(provider.actions()).thenReturn(actions);
         doReturn(ConnectionState.ACTIVE).when(connection).getState();
@@ -147,14 +149,14 @@ class ConnectionReviewsTest {
         assertThat(reviews.enabled(1, 2)).isEqualTo(comment);
         assertThat(triggers.enabled(event, change.kind())).isTrue();
         triggers.record(event, 11, change.kind());
-        verify(items).record(any(ItemEventInput.class));
+        verify(items).recordObservation(any(), any(ItemEventInput.class));
         reviews.choose(1, 2, 3, !comment);
         assertThat(features.getPracticesEnabled()).isTrue();
         assertThat(reviews.enabled(1, 2)).isEqualTo(!comment);
     }
 
     @Test
-    void enablesTheFourWritesTogetherAndPreservesUnrelatedChoices() {
+    void enablesSupportedCommentAndThreadActionsAndPreservesUnrelatedChoices() {
         connection.allowActions(Set.of(Operation.DIRECT_MESSAGE));
         when(members.holdAdmin(1, 3)).thenReturn(true);
         assertThat(reviews.enabled(1, 2)).isFalse();
@@ -162,7 +164,13 @@ class ConnectionReviewsTest {
         assertThat(reviews.enabled(1, 2)).isTrue();
         assertThat(connection.getAllowedActions())
                 .containsExactlyInAnyOrder(
-                        Operation.COMMENT, Operation.REPLY, Operation.REACT, Operation.EDIT, Operation.DIRECT_MESSAGE);
+                        Operation.COMMENT,
+                        Operation.REPLY,
+                        Operation.REACT,
+                        Operation.EDIT,
+                        Operation.RESOLVE,
+                        Operation.REOPEN,
+                        Operation.DIRECT_MESSAGE);
         reviews.choose(1, 2, 3, true);
         reviews.choose(1, 2, 3, false);
         assertThat(connection.getAllowedActions()).containsExactly(Operation.DIRECT_MESSAGE);

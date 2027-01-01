@@ -57,9 +57,10 @@ export interface WorkColumn {
 }
 
 export interface ActivityMeasure {
+	common?: "change" | "review" | "issue";
 	/** Native type key, for example gitlab.merge_request. */
 	key: string;
-	/** Kind on the API reference, for example scm.pull_request. */
+	/** Kind on the API reference, for example github.pull_request. */
 	kind: string;
 	label: string;
 	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */
@@ -77,8 +78,10 @@ export interface Tool {
 	publicHost?: string;
 	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
-	/** Tools configured in General instead of the workspace connection catalog. */
-	generalSettings?: readonly string[];
+	/** Other names that open the tool in Integrations. */
+	connectionKeywords?: readonly string[];
+	/** Internal storage states need not be states in the tool. */
+	hideState?: (kind: string, code: string) => boolean;
 }
 
 /** How a tool draws the content of one item, and what that content says about it. */
@@ -106,6 +109,7 @@ export interface OwnItem extends WorkItemPage {
 export type OwnItemRead = (
 	path: { workspaceSlug: string; itemId: string },
 	signal: AbortSignal,
+	type?: string,
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
@@ -116,6 +120,15 @@ export type WorkFilter = "repository" | "team" | "project" | "group";
 
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;
+	workLink?: (workspaceSlug: string, href: string, label: ReactNode) => ReactElement | undefined;
+	memberAccess?: {
+		Panel: ComponentType<{
+			workspaceSlug: string;
+			connectionId: number;
+			onChange: () => Promise<unknown>;
+		}>;
+		finish: (params: URLSearchParams) => Promise<string | undefined>;
+	};
 	/** The filters that Work offers while this is its one tool, in their order. */
 	workFilters?: readonly WorkFilter[];
 	item?: OwnItemRead;
@@ -128,8 +141,6 @@ export interface LibraryAdapter extends Tool {
 	places?: string;
 	/** A product can name a specific editor for its own work links. */
 	openIn?: (kind: string) => string | undefined;
-	/** Internal storage states need not be states in the tool. */
-	hideState?: (kind: string, code: string) => boolean;
 }
 
 export interface NativeActivity {

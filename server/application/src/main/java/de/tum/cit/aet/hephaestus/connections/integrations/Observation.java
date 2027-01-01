@@ -18,7 +18,35 @@ public record Observation(
         Actor actor,
         Optional<String> subject,
         Optional<Instant> occurredAt,
-        Address address) {
+        Address address,
+        Optional<ItemParts.Address> messageAddress) {
+    public Observation(
+            Kind kind,
+            @Nullable String item,
+            String state,
+            Optional<String> version,
+            Optional<String> thread,
+            Optional<String> message,
+            Optional<String> parent,
+            Actor actor,
+            Optional<String> subject,
+            Optional<Instant> occurredAt,
+            Address address) {
+        this(
+                kind,
+                item,
+                state,
+                version,
+                thread,
+                message,
+                parent,
+                actor,
+                subject,
+                occurredAt,
+                address,
+                Optional.empty());
+    }
+
     @NamedInterface(name = "integrations", propagate = false)
     public enum Kind {
         OPENED,
@@ -56,6 +84,13 @@ public record Observation(
     }
 
     public Observation {
+        messageAddress.ifPresent(part -> {
+            if (message.isEmpty()
+                    || !part.item().equals(item)
+                    || part.member().isEmpty()
+                    || part.version().isEmpty())
+                throw new IllegalArgumentException("The message address must name a member and version of this item");
+        });
         if (address == Address.DIRECT) {
             if (item != null
                     || state.isBlank()
@@ -78,6 +113,10 @@ public record Observation(
 
     @NamedInterface(name = "integrations", propagate = false)
     public record DirectMessage(long accountId, Observed source) {
+        public long workspaceId() {
+            return source.workspaceId();
+        }
+
         public DirectMessage {
             if (accountId <= 0 || source.event().address() != Address.DIRECT)
                 throw new IllegalArgumentException(
@@ -94,5 +133,9 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Observed(Cause cause, Optional<String> delivery, Observation event) {}
+    public record Observed(Cause cause, Optional<String> delivery, Observation event) {
+        public long workspaceId() {
+            return cause.receiver().workspaceId();
+        }
+    }
 }

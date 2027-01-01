@@ -99,18 +99,18 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
                     REFERENCES privacy_fixture.comment(workspace_id,connection_id,id) ON DELETE CASCADE);
             ALTER TABLE privacy_fixture.reader ENABLE ROW LEVEL SECURITY;
             CREATE POLICY workspace ON privacy_fixture.reader TO hephaestus_app
-                USING (workspace_id=public.current_owner_workspace())
-                WITH CHECK (workspace_id=public.current_owner_workspace());
+                USING (workspace_id=public.required_workspace())
+                WITH CHECK (workspace_id=public.required_workspace());
             ALTER TABLE privacy_fixture.member ENABLE ROW LEVEL SECURITY;
             CREATE POLICY workspace ON privacy_fixture.member TO hephaestus_app
-                USING (workspace_id=public.current_owner_workspace())
-                WITH CHECK (workspace_id=public.current_owner_workspace());
+                USING (workspace_id=public.required_workspace())
+                WITH CHECK (workspace_id=public.required_workspace());
             GRANT USAGE ON SCHEMA privacy_fixture TO hephaestus_app;
             GRANT SELECT,UPDATE,DELETE ON ALL TABLES IN SCHEMA privacy_fixture TO hephaestus_app;
             ALTER TABLE privacy_fixture.comment ENABLE ROW LEVEL SECURITY;
             CREATE POLICY workspace ON privacy_fixture.comment TO hephaestus_app
-                USING (workspace_id=public.current_owner_workspace())
-                WITH CHECK (workspace_id=public.current_owner_workspace());
+                USING (workspace_id=public.required_workspace())
+                WITH CHECK (workspace_id=public.required_workspace());
             SELECT public.install_tool_person_policies('privacy_fixture','OUTLINE');
             """);
         provider = Objects.requireNonNull(providers
@@ -301,6 +301,23 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheNativeVersionIntactWhenRemovingTheAuthor() {
+        owner.execute("""
+            ALTER TABLE privacy_fixture.comment ALTER COLUMN version DROP DEFAULT,
+            ALTER COLUMN version TYPE varchar(255) USING 'figma-42'::varchar(255)
+            """);
+        var author = commentTable().stores().getFirst();
+        var scope = new PersonScope(null, List.of(new PersonIdentity(provider, subject, team)), List.of());
+        tx.executeWithoutResult(status -> {
+            owners.ofPerson(null, scope.identities());
+            assertThat(author.erase(author.select(scope), scope)).isEqualTo(2);
+        });
+        assertThat(owner.queryForList(
+                        "SELECT version FROM privacy_fixture.comment WHERE author_subject IS NULL", String.class))
+                .containsExactly("figma-42", "figma-42");
+    }
+
+    @Test
     void shouldDiscloseOnlyEachRolesFieldsAndSkipAReassignedAuthor() {
         owner.update("UPDATE privacy_fixture.comment SET resolver_subject=? WHERE id=5", subject);
         IntegrationTables catalog = () -> List.of(commentTable());
@@ -324,6 +341,8 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             assertThat(author.erase(selected, scope)).isOne();
             assertThat(author.erase(selected, scope)).isZero();
         });
+        assertThat(owner.queryForObject("SELECT version FROM privacy_fixture.comment WHERE id=2", Long.class))
+                .isEqualTo(1L);
         assertThat(owner.queryForList(
                         "SELECT coalesce(body,'') FROM privacy_fixture.comment ORDER BY id", String.class))
                 .containsExactly("text-1", "", "text-3", "text-4", "text-5");
@@ -342,7 +361,27 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             INSERT INTO privacy_fixture.member(workspace_id,connection_id,comment_id,identity_id)
                 SELECT workspace_id,connection_id,id,? FROM privacy_fixture.comment WHERE id IN (1,2)
             """, id);
-        IntegrationTables catalog = () -> List.of(rows.linked("privacy_fixture.member", "comment_id"));
+        owner.execute("""
+            ALTER TABLE privacy_fixture.member ADD COLUMN credentials_encrypted bytea DEFAULT decode('cafe','hex'),
+                ADD COLUMN renewing_until timestamptz NOT NULL DEFAULT now()
+            """);
+        var privateFields = List.of("credentials_encrypted", "renewing_until");
+        assertThatThrownBy(() -> rows.linked("privacy_fixture.member", privateFields, "credentials_encrypted"))
+                .isInstanceOf(IllegalArgumentException.class);
+        var member = rows.linked("privacy_fixture.member", privateFields, "comment_id");
+        IntegrationTables catalog = () -> List.of(member);
+        var store = member.stores().getFirst();
+        var scope = new PersonScope(account.getId(), List.of(new PersonIdentity(provider, subject, team)), List.of());
+        tx.executeWithoutResult(status -> {
+            owners.ofPerson(account.getId(), scope.identities());
+            var selected = store.select(scope);
+            assertThat(PersonDataBundles.records(store, selected, scope))
+                    .hasSize(2)
+                    .allSatisfy(record -> assertThat(record.propertyNames()).containsExactly("comment_id"));
+            assertThat(store.erase(selected, scope)).isEqualTo(2);
+            assertThat(store.select(scope).rows()).isEmpty();
+            status.setRollbackOnly();
+        });
         var unlink = new LinkedIntegrationRows(jdbc, List.of(catalog));
         tx.executeWithoutResult(status -> {
             owners.ofPerson(account.getId(), List.of(new PersonIdentity(provider, subject, team)));

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class ConversationSlugDatabaseTest {
 
     @Test
-    void shouldRejectConversationOnBothInsertAndUpdateAfterTheFullChain() throws Exception {
+    void shouldRejectConversationOnInsertAndUpdate() throws Exception {
         var database = PostgreSQLTestContainer.createMigratedDatabase("conversation_slug_writes");
         NativeOrganization.seed(database);
         assertThatThrownBy(() -> execute(database, """
@@ -28,10 +28,7 @@ class ConversationSlugDatabaseTest {
                 .isInstanceOfSatisfying(
                         SQLException.class,
                         failure -> assertThat(failure.getSQLState()).isEqualTo("23514"));
-        execute(database, """
-                INSERT INTO workspace(id, slug, account_login, account_type, created_at, display_name, status)
-                VALUES (998003, 'conversation-policy-test', 'slug-policy', 'ORG', now(), 'Slug policy', 'ACTIVE')
-                """);
+        NativeOrganization.workspaces(database, 998003);
         assertThatThrownBy(() -> execute(database, "UPDATE workspace SET slug = 'conversation' WHERE id = 998003"))
                 .isInstanceOfSatisfying(
                         SQLException.class,
@@ -80,6 +77,7 @@ class ConversationSlugDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(NativeOrganization.jdbcUrl(database), database.username(), database.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 }

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useArtwork, workGlyph } from "@/integrations/artwork";
 import type { Artwork, Glyph } from "@/integrations/define-integration";
-import { byProvider } from "@/integrations/registry";
+import { toolByProvider } from "@/integrations/tools";
 import { isRemovedReference, type Visible } from "@/lib/item-reference";
 
 const otherKinds = new Map<string, Glyph>([
@@ -38,7 +38,7 @@ const otherKinds = new Map<string, Glyph>([
 
 /** Unknown codes keep their server label. A glyph cannot confer a capability. */
 export function presentation(to: Visible, adapter?: Artwork) {
-	const tool = byProvider.get(to.origin.provider);
+	const tool = toolByProvider.get(to.origin.provider);
 	const mark = tool?.mark;
 	const neutral = "text-muted-foreground";
 	if (isRemovedReference(to)) {

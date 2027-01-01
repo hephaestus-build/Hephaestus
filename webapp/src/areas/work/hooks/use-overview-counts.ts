@@ -58,7 +58,7 @@ export function allCharts(
 
 /** The requests among the types of a page: the only ones that merge. */
 export const requestTypesOf = (types: readonly CountedType[]) =>
-	types.filter(({ kind }) => kind === ITEM_KIND.pullRequest);
+	types.filter(({ kind }) => kind === ITEM_KIND.pullRequest || kind === ITEM_KIND.mergeRequest);
 
 /**
  * What each tool of these types counted in these days, and in as many days before: one read for

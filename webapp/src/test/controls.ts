@@ -17,7 +17,7 @@ export async function expectInvalidFieldBorder(field: HTMLElement) {
  *
  * When that lookup misses, the trigger falls back to printing the raw value — so asserting the label
  * is what tells a review form that offers "Pull or merge requests" apart from one that asks an admin
- * to authorise "scm.pull_request", which is not a decision anyone outside the schema can check.
+ * to authorise "github.pull_request", which is not a decision anyone outside the schema can check.
  * Worth stating because the fallback is silent: the control still renders, and still reads as filled.
  */
 export async function expectClosedSelectShows(

@@ -141,7 +141,7 @@ class ReviewGateTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         when(practices.inUseForKind(1L, new ItemKind("github.pull_request")))
                 .thenReturn(List.of(practice(1, unreadable)));
@@ -169,7 +169,7 @@ class ReviewGateTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         var opened = practice(1, original);
         var pushed = practice(2, onPush);

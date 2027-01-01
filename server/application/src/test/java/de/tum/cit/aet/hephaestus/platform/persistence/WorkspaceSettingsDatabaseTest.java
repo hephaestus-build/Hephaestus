@@ -114,6 +114,14 @@ class WorkspaceSettingsDatabaseTest {
                 + ")";
     }
 
+    @Test
+    void shouldHideOtherOrganizationsSettingsEvenWhenNoWorkspaceIsBound() {
+        var other = NativeOrganization.otherApplication(settings());
+        for (String query : List.of(defaultsOf(979712), scopeOf(979913), sendingOf(979912), defaultsOf(979714))) {
+            assertThat(PracticeDatabase.column(other, query)).as(query).isEmpty();
+        }
+    }
+
     private static TestDatabase settings() {
         var name = "settings_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
@@ -121,11 +129,9 @@ class WorkspaceSettingsDatabaseTest {
         var migrated = PostgreSQLTestContainer.asOwner(database);
         PostgreSQLTestContainer.migrateDatabase(migrated, "prod");
         NativeOrganization.seed(migrated);
+        NativeOrganization.workspaces(migrated, 979712, 979713, 979714, 979912, 979913, 979914);
         var owner = NativeOrganization.bind(migrated);
         PracticeDatabase.execute(owner, """
-                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
-                SELECT id, 'settings-' || id, 'Settings', 'settings', 'ORG', 'ACTIVE'
-                FROM unnest(ARRAY[979712,979713,979714,979912,979913,979914]) id;
                 INSERT INTO practice_settings(workspace_id,version,default_feedback_mode,work_copy_enabled)
                 VALUES (979712,0,NULL,true),(979713,0,'OFF',false);
                 INSERT INTO feedback_settings(workspace_id,version,delivery_status,pause_count)

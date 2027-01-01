@@ -81,7 +81,8 @@ class SessionComments {
                         o.name(),
                         o.instructions(),
                         inputs(o),
-                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name())))
+                        o.operation() != Operation.EDIT ? List.of() : own(current, o.name()),
+                        Optional.of(o.operation())))
                 .forEach(result::add);
         correction(current).ifPresent(reply -> {
             var previous = own(current, reply.name());
@@ -112,6 +113,62 @@ class SessionComments {
         return actions.own(client, Long.toString(current.item()), editName, current.seen()).stream()
                 .map(o -> new OnWork.Own(o.key(), o.name(), o.at(), o.thread(), Optional.of(o.text())))
                 .toList();
+    }
+
+    record Comment(
+            String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
+
+    /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
+    List<Comment> delivered(long workspace, long item) {
+        var current = current(workspace, item, Optional.empty()).orElse(null);
+        if (current == null) return List.of();
+        var client = clients.open(new Receiver(workspace, current.owner().connection()));
+        if (!client.principal().equals(current.owner())) return List.of();
+        var confirmed = sends.confirmed(workspace, item);
+        var result = new ArrayList<Comment>();
+        for (var edit : current.offers()) {
+            if (edit.operation() != Operation.EDIT) continue;
+            for (var intent : confirmed) {
+                var original = actions.confirmedMessage(current.owner(), Long.toString(item), edit.name(), intent.key())
+                        .orElse(null);
+                if (original == null || original.findings().isEmpty()) continue;
+                actions.preview(client, original, current.seen())
+                        .ifPresent(text -> result.add(new Comment(
+                                Objects.requireNonNull(intent.receipt()),
+                                text,
+                                original,
+                                intent,
+                                current.offers().stream()
+                                        .anyMatch(offer -> offer.name()
+                                                        .equals(original.source()
+                                                                .action())
+                                                && offer.reversible()))));
+            }
+        }
+        return result;
+    }
+
+    void withdraw(Comment comment, String decision) {
+        var source = comment.original().source();
+        var now = clock.instant();
+        var withdrawal = new IntegrationActions.Source(
+                source.owner(),
+                new Cause(source.cause().receiver(), Optional.empty(), decision, now),
+                source.authority(),
+                decision,
+                source.item(),
+                source.thread(),
+                source.seen(),
+                source.action(),
+                source.key(),
+                true,
+                source.findings());
+        actions.enqueue(
+                withdrawal,
+                new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
+                null,
+                null,
+                now.plus(Duration.ofMinutes(30)));
     }
 
     private static List<Input> inputs(Offered offer) {
@@ -171,7 +228,9 @@ class SessionComments {
         var at = now;
         String cause = send.key();
         for (var entry : send.covers()) {
-            var said = Objects.requireNonNull(held.allowed().get(entry)).said();
+            var point = Objects.requireNonNull(held.allowed().get(entry));
+            if (inputs.containsKey("place") && !point.commentAtPlace()) return refuse(ws, item, send);
+            var said = point.said();
             var target = reviews.target(ws, said.reviewId()).orElse(null);
             if (target == null
                     || said.findingId() == null

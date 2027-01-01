@@ -260,7 +260,7 @@ function ItemDescription({
 }) {
 	const { reference, revision, work } = state;
 	const commit =
-		reference.kind === "scm.pull_request" &&
+		(reference.kind === "github.pull_request" || reference.kind === "gitlab.merge_request") &&
 		revision !== undefined &&
 		/^[a-f0-9]{7,64}$/iu.test(revision);
 	return (

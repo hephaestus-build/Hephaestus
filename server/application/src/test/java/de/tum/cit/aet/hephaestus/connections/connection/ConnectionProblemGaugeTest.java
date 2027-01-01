@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Act
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -110,7 +111,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     private MeterRegistry sampled() {
         when(tools.readableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         MeterRegistry meters = new SimpleMeterRegistry();
-        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
         new ConnectionProblemGauge(connections, workspaces, tools, gauges);
         gauges.sample();
         return meters;

@@ -188,14 +188,17 @@ class RunOutcomes {
         return true;
     }
 
-    void fail(long workspace, UUID runId, String reason) {
+    static final String START_UNCONFIRMED = "START_UNCONFIRMED";
+
+    boolean fail(long workspace, UUID runId, String reason) {
         var reviewId = runs.review(workspace, runId).orElseThrow();
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
         var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
-        if (run.getEndedAt() != null) return;
+        if (run.getEndedAt() != null) return false;
+        if (START_UNCONFIRMED.equals(reason) && !run.startRetriesExhausted()) return false;
         if (WITHHELD.equals(reason)) {
             if (review.getRuntimePin() != null) controls.stop(review, run);
-        } else if (run.getStartAckAt() != null) return;
+        } else if (run.getStartAckAt() != null) return false;
         end(run, run.getLastPosition(), "failed");
         gaps(
                 review,
@@ -204,6 +207,7 @@ class RunOutcomes {
                         .toList(),
                 reason);
         seal(review);
+        return true;
     }
 
     private void end(ReviewRun run, long position, String state) {

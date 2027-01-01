@@ -31,7 +31,7 @@ public final class ConnectionProblemGauge {
         this.connections = connections;
         this.workspaces = workspaces;
         this.tools = tools;
-        var read = gauges.read(ConnectionMetricNames.CONNECTION_PROBLEMS, this::waiting);
+        var read = gauges.rows(ConnectionMetricNames.CONNECTION_PROBLEMS, this::waiting);
         for (IntegrationKind kind : tools.readableKinds()) {
             for (ConnectionProblemType problem : ConnectionProblemType.values()) {
                 read.gauge(

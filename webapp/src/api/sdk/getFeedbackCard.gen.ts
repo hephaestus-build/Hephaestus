@@ -13,7 +13,7 @@ import type {
 /**
  * Read the copy on the work of your practice feedback
  *
- * Reads the state of the copy from stored rows. Reading it does not mark the feedback read.
+ * Shows the confirmed comment while you can still read it on the work.
  */
 export const getFeedbackCard = <ThrowOnError extends boolean = false>(
 	options: Options<GetFeedbackCardData, ThrowOnError>,

@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -174,21 +176,25 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private long item(Workspace workspace, String kind) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, ?, ?, ?, now()) RETURNING id",
-                Long.class,
-                id(workspace),
-                kind,
-                WorkspaceTestFixtures.toolOf(kind),
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+        var selected = new ItemKind(kind);
+        if (selected.isCapturedWork()) {
+            return Objects.requireNonNull(
+                    jdbc.queryForObject("""
+                    INSERT INTO item(workspace_id,kind,submission_id,created_at)
+                    VALUES (?, 'design.board', ?, now()) RETURNING id
+                    """, Long.class, id(workspace), BoardRows.board(id(workspace))));
+        }
+        return WorkFixtures.supply(
+                        id(workspace),
+                        WorkFixtures.active(id(workspace), selected),
+                        selected,
+                        Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        null)
+                .itemId();
     }
 
     private long boardItem(Workspace workspace) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'design.board', ?) RETURNING id",
-                Long.class,
-                id(workspace),
-                BoardRows.board(id(workspace))));
+        return item(workspace, ItemKind.CAPTURED_BOARD);
     }
 
     private UUID review(

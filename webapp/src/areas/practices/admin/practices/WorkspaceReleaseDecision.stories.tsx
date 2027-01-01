@@ -5,7 +5,7 @@ import { releaseProposal } from "./fixtures";
 import { WorkspaceReleaseDecision, type WorkspaceReleaseActions } from "./WorkspaceReleaseDecision";
 
 const offer = releaseProposal();
-const choices = { CRITERIA: "CURRENT", LINE_NOTES: "OFFERED" } as const;
+const choices = { CRITERIA: "CURRENT", COMMENT_AT_PLACE: "OFFERED" } as const;
 const key = JSON.stringify([
 	offer.practiceSlug,
 	offer.etag,

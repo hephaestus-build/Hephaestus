@@ -230,7 +230,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422);
         assertThat(get(setup + "/selections", admin).size()).isZero();
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         var selection = Objects.requireNonNull(http.post()
                 .uri("/workspaces/figma-file" + setup + "/selections")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
@@ -242,8 +242,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody());
         var directory = get(files + "?name=check", member);
-        assertThat(directory.at("/files/0/reference/title").asString()).isEqualTo("Checkout");
-        String item = directory.at("/files/0/id").asString();
+        assertThat(directory.at("/content/0/reference/title").asString()).isEqualTo("Checkout");
+        String item = directory.at("/content/0/id").asString();
         String path = files + "/" + item + "?part=frame&member=6:7";
         var frame = get(path, member);
         assertThat(frame.at("/work/revision").asString()).isEqualTo("41");
@@ -278,7 +278,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNoContent();
         assertThat(reader.match(link)).isEmpty();
         noLink(link, member);
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         http.get()
                 .uri("/workspaces/figma-file" + path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + member))
@@ -374,7 +374,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk();
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         String grant = setup + "/access";
         var start = Objects.requireNonNull(http.post()
                 .uri(grant)
@@ -404,13 +404,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .is4xxClientError();
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
         var directory = get(files, member);
-        assertThat(directory.path("files").size()).isOne();
-        String item = directory.at("/files/0/id").asString();
+        assertThat(directory.path("content").size()).isOne();
+        String item = directory.at("/content/0/id").asString();
         String path = files + "/" + item + "?part=frame&member=6:7";
-        assertThat(get(files, admin).path("files").size()).isZero();
+        assertThat(get(files, admin).path("content").size()).isZero();
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
         noLink(link, admin);
         assertThat(get("/work/links/resolve?url=" + link, member).path("itemId").asString())
@@ -432,14 +432,14 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         } finally {
             figma.denied.set(false);
         }
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
         transactions.executeWithoutResult(status ->
                 jdbc.sql("""
                 UPDATE figma.file_access SET expires_at=statement_timestamp()-interval '1 second'
                 WHERE workspace_id=? AND connection_id=?
                 """).params(workspace.getId(), connection.getId()).update());
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
         http.delete()
                 .uri(grant)
@@ -447,7 +447,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isNoContent();
-        assertThat(get(files, member).path("files").size()).isZero();
+        assertThat(get(files, member).path("content").size()).isZero();
     }
 
     private void noLink(URI link, long member) {

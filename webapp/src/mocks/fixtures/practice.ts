@@ -29,7 +29,7 @@ export const mockPullRequestReviewedBy = {
 
 export const mockPullRequestReviewFields = {
 	reviewOn: {
-		events: ["opened", "ready_for_review", "new_version"],
+		events: ["new_version", "opened", "ready_for_review"],
 		state: { draftStatus: ["NOT_DRAFT"] },
 	},
 	about: "AUTHOR",
@@ -327,7 +327,7 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 		criteria: "Keep each change small enough to review in one sitting.",
 		script: null,
-		lineNotes: true,
+		commentAtPlace: true,
 		guidance: {
 			whyItMatters: "Small changes are easier to review.",
 			whatGoodLooksLike: "One change with one clear purpose.",

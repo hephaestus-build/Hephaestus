@@ -1,0 +1,41 @@
+query GetMergeRequestTestCases($fullPath: ID!, $iid: String!, $buildIds: [ID!]!, $job: JobID!, $after: String) {
+    project(fullPath: $fullPath) {
+        id
+        mergeRequest(iid: $iid) {
+            id
+            diffHeadSha
+            headPipeline {
+                id
+                sha
+                updatedAt
+                job(id: $job) {
+                    id
+                    name
+                    status
+                    retried
+                    allowFailure
+                    webPath
+                }
+                testSuite(buildIds: $buildIds) {
+                    name
+                    failedCount
+                    errorCount
+                    suiteError
+                    testCases(first: 100, after: $after) {
+                        pageInfo {
+                            hasNextPage
+                            endCursor
+                        }
+                        nodes {
+                            status
+                            classname
+                            name
+                            file
+                            stackTrace
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

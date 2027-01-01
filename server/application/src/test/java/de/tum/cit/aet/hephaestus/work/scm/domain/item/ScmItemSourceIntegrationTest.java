@@ -950,7 +950,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         item.workspaceId(),
                         item.itemId()))
                 .containsExactlyInAnyOrder(
-                        "scm.pull_request.opened|none|SYNC", "scm.pull_request.opened|" + captured.value() + "|SYNC");
+                        "github.pull_request.opened|none|SYNC",
+                        "github.pull_request.opened|" + captured.value() + "|SYNC");
     }
 
     @Autowired
@@ -2046,7 +2047,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),
-                base.lineNotes(),
+                base.commentAtPlace(),
                 base.guidance());
     }
 
@@ -2667,7 +2668,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             var named = (ProviderReference.Visible) current.reference();
             var repositoryReference = (ProviderReference.Visible)
                     Objects.requireNonNull(refs.get(holder.itemId())).reference();
-            assertThat(repositoryReference.kind()).isEqualTo("scm.repository");
+            assertThat(repositoryReference.kind()).isEqualTo(holder.kind().value());
             assertThat(repositoryReference.path())
                     .isEqualTo(fixture.repository().path());
             assertThat(repositoryReference.url()).isEqualTo(fixture.repository().url());

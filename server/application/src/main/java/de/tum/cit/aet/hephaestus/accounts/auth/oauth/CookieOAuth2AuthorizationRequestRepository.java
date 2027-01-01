@@ -42,11 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code getAttributes()} and MUST survive the round-trip or the token-exchange leg fails.
  *
  * <h2>Encryption</h2>
- * AES-256-GCM. Nonce is the first 12 bytes; ciphertext+tag follow. AAD is the literal
- * {@code "oauth2-state"} — distinct from any tenant or system AAD so a confused-deputy
- * substitution between domains is rejected.
- *
- * <p>One authorization request is stored per browser; starting another replaces it.
+ * The state belongs to this organization, this host and the exact intent cookie present at
+ * authorization. Starting another flow cannot turn a sign-in callback into an account link.
  */
 public class CookieOAuth2AuthorizationRequestRepository
         implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
@@ -104,7 +101,7 @@ public class CookieOAuth2AuthorizationRequestRepository
         }
         try {
             byte[] decoded = Base64.getUrlDecoder().decode(cookie.getValue());
-            byte[] plain = decrypt(decoded);
+            byte[] plain = decrypt(decoded, request);
             return deserialize(plain);
         } catch (RuntimeException ex) {
             log.warn(
@@ -124,7 +121,7 @@ public class CookieOAuth2AuthorizationRequestRepository
             return;
         }
         byte[] plain = serialize(authorizationRequest);
-        byte[] sealed = encrypt(plain);
+        byte[] sealed = encrypt(plain, request);
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(sealed);
         Cookie cookie = new Cookie(COOKIE_NAME, encoded);
         cookie.setHttpOnly(true);
@@ -176,13 +173,25 @@ public class CookieOAuth2AuthorizationRequestRepository
         return null;
     }
 
-    private byte[] encrypt(byte[] plain) {
+    private static void bind(Cipher cipher, HttpServletRequest request) {
+        cipher.updateAAD(AuthIntentCookie.binding(AAD));
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return;
+        for (Cookie cookie : cookies) {
+            if (AuthIntentCookie.COOKIE_NAME.equals(cookie.getName())) {
+                cipher.updateAAD((":" + cookie.getValue()).getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+        }
+    }
+
+    private byte[] encrypt(byte[] plain, HttpServletRequest request) {
         try {
             byte[] nonce = new byte[NONCE_BYTES];
             RNG.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
+            bind(cipher, request);
             byte[] ct = cipher.doFinal(plain);
             byte[] out = new byte[nonce.length + ct.length];
             System.arraycopy(nonce, 0, out, 0, nonce.length);
@@ -193,7 +202,7 @@ public class CookieOAuth2AuthorizationRequestRepository
         }
     }
 
-    private byte[] decrypt(byte[] sealed) {
+    private byte[] decrypt(byte[] sealed, HttpServletRequest request) {
         if (sealed.length < NONCE_BYTES + (TAG_BITS / 8)) {
             throw new IllegalStateException("oauth-state cookie too short");
         }
@@ -204,7 +213,7 @@ public class CookieOAuth2AuthorizationRequestRepository
             System.arraycopy(sealed, NONCE_BYTES, ct, 0, ct.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
+            bind(cipher, request);
             return cipher.doFinal(ct);
         } catch (Exception ex) {
             throw new IllegalStateException("oauth-state decrypt failed", ex);

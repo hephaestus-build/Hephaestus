@@ -18,11 +18,14 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
             @Nullable String occasion,
             @Nullable String state,
             @Nullable UUID reviewId,
-            @Nullable String status) {}
+            @Nullable String status,
+            boolean startUnconfirmed) {}
 
     /** A change has one acting connection. The event, its decision and the review must describe the same version. */
     @NativeQuery("""
-        SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status
+        SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status,
+            EXISTS (SELECT 1 FROM review_target t WHERE t.workspace_id=r.workspace_id AND t.review_id=r.id
+                AND t.reason='START_UNCONFIRMED')
         FROM item_connection c
         JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.acting_connection_id=c.connection_id
         JOIN item_event e ON e.workspace_id=i.workspace_id AND e.item_id=i.id
@@ -31,7 +34,7 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
         LEFT JOIN review r ON r.workspace_id=e.workspace_id AND r.item_id=e.item_id
           AND r.event_id=e.id AND r.item_version=e.item_version
         WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
-          AND i.removed_at IS NULL AND i.kind IN ('github.pull_request','gitlab.merge_request')
+          AND i.removed_at IS NULL AND i.kind IN ('github.pull_request','gitlab.merge_request','outline.document')
           AND e.found_by IN ('WEBHOOK','SYNC')
         ORDER BY e.recorded_at DESC, e.occurred_at DESC, e.id DESC
         LIMIT 1

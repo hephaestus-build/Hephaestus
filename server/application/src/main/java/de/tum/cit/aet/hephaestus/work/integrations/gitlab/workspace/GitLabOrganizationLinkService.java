@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class GitLabOrganizationLinkService {
 
@@ -37,6 +39,7 @@ public class GitLabOrganizationLinkService {
     private final ConnectionLocks locks;
     private final RepositorySourceLocks sourceLocks;
     private final SyncRunFence fence;
+    private final OwnerScope owners;
 
     /**
      * The native ID of the group that the scope's active connection reads; empty without a connection. Only this ID
@@ -71,6 +74,7 @@ public class GitLabOrganizationLinkService {
                 .orElseThrow(() -> new ConnectionEndedException(scopeId))
                 .accountPath();
         if (path.equals(earlier)) return false;
+        owners.keepWorkspaceJob(scopeId);
         // The change locks the workspace row, which comes before the row of the connection.
         workspaces.renameAccount(scopeId, fencingToken.connectionId(), path);
         long groupId = sourceLocks
@@ -88,6 +92,7 @@ public class GitLabOrganizationLinkService {
     @Transactional
     public void link(Workspace workspace) {
         long workspaceId = workspace.getId();
+        owners.keepWorkspaceJob(workspaceId);
         var source = activeSource(workspaceId).orElse(null);
         if (source == null
                 || workspaceGroups

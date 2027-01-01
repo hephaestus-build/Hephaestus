@@ -966,7 +966,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     private Account account(Person person) {
         User user = TestUserFactory.createUser(person.id(), person.login(), provider);
-        TestUserFactory.ensureAccountForUser(accounts, identities, users.saveAndFlush(user));
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, users.saveAndFlush(user));
         return identities
                 .findActiveByProviderSubject(Objects.requireNonNull(provider.getId()), Long.toString(person.id()), null)
                 .orElseThrow()
@@ -989,7 +989,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         var event = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
-            VALUES(?,?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')
+            VALUES(?,?,?,'github.pull_request.opened','v1',now(),'WEBHOOK')
             """, event, item.workspaceId(), item.itemId());
         OccasionHistory.decide(event, state, state.equals("WITHHELD") ? "COALESCED" : null, null);
     }

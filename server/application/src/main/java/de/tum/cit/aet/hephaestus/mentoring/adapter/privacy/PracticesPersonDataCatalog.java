@@ -58,7 +58,6 @@ import tools.jackson.databind.node.ObjectNode;
     "feedback.person_account_id",
     "text_source.person_account_id",
     "review_item_copied_identity.subject",
-    "feedback_copied_identity.subject",
     "feedback_copy_location.person_account_id",
     "feedback_copy_location.subject",
     "work_copy_generation.account_id",
@@ -77,7 +76,6 @@ import tools.jackson.databind.node.ObjectNode;
             "feedback_basis",
             "feedback_decision",
             "feedback",
-            "feedback_copied_identity",
             "check_mark",
             "review_item_copied_identity",
             "review_item",
@@ -196,18 +194,7 @@ public class PracticesPersonDataCatalog
                 + SearchedText.FEEDBACK_COPY.holds("c", names) + " OFFSET 0))";
     }
 
-    /**
-     * The feedback whose composition read the person's words: its own record decides. A record that is not complete
-     * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
-     * their name. Its words are also in its copies: a note keeps them there alone. OFFSET 0 keeps PostgreSQL
-     * from reading the text of every feedback once instead. Feedback without a complete record goes by its text too,
-     * because the people of its record need not include one whom a quote mentions.
-     */
-    private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
-            + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
-            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
-            + feedbackHolds("copy.workspace_id", "copy.feedback_id", ":names")
-            + " UNION SELECT f.id FROM feedback f WHERE NOT f.copied_identities_recorded AND "
+    private static final String FEEDBACK_THAT_NAMES_PERSON = "SELECT f.id FROM feedback f WHERE "
             + heldWithoutRecord("f", names -> feedbackHolds("f.workspace_id", "f.id", names));
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
@@ -225,9 +212,7 @@ public class PracticesPersonDataCatalog
                 + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
                 + " UNION SELECT workspace_id FROM review_item WHERE job_id=ANY(:derivedJobs)"
                 + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-                + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
-                + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-                + " JOIN feedback_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
+                + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
     }
 
     /** What a check {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
@@ -245,7 +230,7 @@ public class PracticesPersonDataCatalog
 
     private static final String FEEDBACK_IDS =
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
-                    + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ")";
+                    + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_THAT_NAMES_PERSON + ")";
 
     /** The person's feedback with every revision of its quiet-edit lineages, which an erasure takes together. */
     private static final String LINEAGE_IDS = FeedbackPersonDataStore.lineagesOf(FEEDBACK_IDS);
@@ -337,15 +322,19 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,moment_id",
                                 "id,workspace_id",
                                 "created_by_account_id=NULL"),
-                        new FeedbackPersonDataStore(
+                        new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
-                                bindings,
                                 "feedback_response",
                                 "feedback_response",
-                                "t.feedback_id",
-                                FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at"),
+                                """
+                                EXISTS (SELECT 1 FROM finding f JOIN review_check c
+                                   ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+                                  WHERE f.workspace_id=t.workspace_id AND f.id=t.feedback_id AND c.about_account_id=:account)
+                                """,
+                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
+                                "id,workspace_id",
+                                ""),
                         new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
@@ -450,10 +439,6 @@ public class PracticesPersonDataCatalog
                                 return erased;
                             }
                         },
-                        // Deleting the feedback deletes its rows (ON DELETE CASCADE). This step exports them, and it
-                        // deletes those of the feedback that stays.
-                        new CopiedIdentityPersonDataStore(
-                                jdbc, mapper, bindings, "feedback_copied_identity", "feedback_id"),
                         // Last, after every store whose rows a copy authorizes: the copies that remain stay with
                         // their review items until then. A review item that an earlier store deletes takes its copies
                         // with it through the cascade, as its detail list did before the copies had their own table.
@@ -530,7 +515,7 @@ public class PracticesPersonDataCatalog
                                 Set<Long> fenced = new TreeSet<>(deleted.keySet());
                                 fenced.addAll(jdbc.queryForList(
                                         "SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.id IN("
-                                                + FEEDBACK_IDS_OF_COPIES + ")",
+                                                + FEEDBACK_THAT_NAMES_PERSON + ")",
                                         bindings(frozenScope),
                                         Long.class));
                                 context.exclude(fenced);
@@ -541,7 +526,7 @@ public class PracticesPersonDataCatalog
                                 fenced.forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
                                         "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
-                                                + FEEDBACK_IDS_OF_COPIES + ")",
+                                                + FEEDBACK_THAT_NAMES_PERSON + ")",
                                         bindings(frozenScope),
                                         row -> {
                                             ids(copying, row.getLong(1))

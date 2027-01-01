@@ -6,7 +6,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { copyCount, workCopy } from "./work-copy";
 
 const pull = exampleReference({
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	provider: "GITHUB",
 	id: "1",
 	nativeLabel: "#123",

@@ -26,7 +26,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A SwiftUI view that fetches, decodes or saves is a view nobody can preview, test or reuse, and its logic is invisible to the next screen that needs the same data. Keeping that work in a model or store is what lets the view stay a description of the screen.
   whatGoodLooksLike: Views describe the screen from state they are handed; requests, decoding and file or preference access live in a model, store or service the view talks to through a method or a binding, and SwiftData is used through its own view-side idiom.

@@ -276,12 +276,15 @@ public class AccountService implements AccountDeletion {
         account.setOrganizationAdmin(granted);
         accountRepository.save(account);
         if (!granted) sessionRevocation.revokeAccount(accountId, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
-        authEventLogger
+        if (!authEventLogger
                 .event(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED, AuthEvent.Result.SUCCESS)
                 .account(accountId)
                 .actingAccount(actingAccountId)
                 .details("{\"organizationAdmin\":" + granted + "}")
-                .record();
+                .recordNowInCurrentTransaction()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "We could not record the role change. Try again.");
+        }
     }
 
     private boolean lockTargetAndCheckForAnotherAdmin(long accountId) {

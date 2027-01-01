@@ -74,7 +74,7 @@ export const ExactSummaryAndInlinePackage = meta.story({
 			canvas.getByRole("heading", { name: "Keep the retry boundary explicit" }),
 		).toBeVisible();
 		await expect(canvas.getByText(longPath)).toBeVisible();
-		// The summary and the line notes each carry the AI label.
+		// The summary and the comments at specific places each carry the AI label.
 		await expect(canvas.getAllByText(WRITTEN_BY_HEPHAESTUS)).toHaveLength(2);
 		await expect(
 			canvas.getByText(

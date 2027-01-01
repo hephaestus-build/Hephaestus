@@ -698,7 +698,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 

@@ -451,6 +451,7 @@ class StoredTransitionQualificationTest {
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = connection.createStatement()) {
                 connection.setAutoCommit(false);
+                statement.execute("SET LOCAL hephaestus.organization_id = '978000'");
                 statement.execute("SET CONSTRAINTS ALL IMMEDIATE");
                 statement.execute(transition.arrange());
                 try {

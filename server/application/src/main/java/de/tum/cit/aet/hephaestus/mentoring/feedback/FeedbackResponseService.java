@@ -31,27 +31,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class FeedbackResponseService {
 
     private final FeedbackResponseRepository responses;
-    private final FeedbackRepository feedbackRepository;
-    private final FeedbackVisibilityService visibility;
+    private final DeliveredFeedback delivered;
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Removals removals;
     private final FeedbackResponseMeters trust;
-    private final CommentRemoval removal;
 
     public FeedbackResponseDTO replaceResponse(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        if (!Boolean.TRUE.equals(request.removeComment()))
-            return respond(workspace.id(), feedbackId, developerId, request);
-        if (request.resolution() != FeedbackResolution.DISAGREE)
+        if (Boolean.TRUE.equals(request.removeComment()) && request.resolution() != FeedbackResolution.DISAGREE)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
-        requireWritable(developerId);
-        requireShown(workspace.id(), feedbackId, developerId, false);
-        removal.lock(workspace.id(), feedbackId, developerId);
-        var response = respond(workspace.id(), feedbackId, developerId, request);
-        removal.ask(workspace.id(), feedbackId, developerId);
-        return response;
+        return respond(workspace.id(), feedbackId, developerId, request);
     }
 
     /** For an answer that no page took: one that begins here stays closed to admins. */
@@ -76,10 +67,8 @@ public class FeedbackResponseService {
         var comment = request.comment();
         validate(resolution, usefulness, comment);
         requireWritable(developerId);
-        requireShown(workspaceId, feedbackId, developerId, true);
-        if (visibility.withdrawn(workspaceId, feedbackId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback was withdrawn.");
-        }
+        var card = requireShown(workspaceId, feedbackId, developerId, true);
+        if (Boolean.TRUE.equals(request.removeComment())) delivered.withdraw(workspaceId, card);
         var current = responses.findCurrent(workspaceId, feedbackId);
         if (current.filter(row -> row.getResolution() == resolution
                         && row.getUsefulness() == usefulness
@@ -147,15 +136,13 @@ public class FeedbackResponseService {
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }
 
-    private Feedback requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
-        if (feedbackRepository.findShown(feedbackId, workspaceId).isEmpty())
-            throw new EntityNotFoundException("Feedback", feedbackId.toString());
-        Feedback feedback = (lock
-                        ? feedbackRepository.lockByIdAndWorkspaceId(feedbackId, workspaceId)
-                        : feedbackRepository.findByIdAndWorkspaceId(feedbackId, workspaceId))
-                .filter(row -> row.getDeveloperId() == developerId && row.getDeliveredAt() != null)
+    private DeliveredFeedback.Card requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
+        var card = delivered.read(workspaceId, developerId).stream()
+                .filter(shown -> shown.id().equals(feedbackId))
+                .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
-        return feedback;
+        if (lock) delivered.hold(workspaceId, developerId, card);
+        return card;
     }
 
     private void requireWritable(long developerId) {

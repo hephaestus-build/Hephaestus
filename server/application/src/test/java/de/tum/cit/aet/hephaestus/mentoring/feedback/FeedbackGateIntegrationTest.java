@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -133,7 +134,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
         var selected = Mockito.mock(WorkDeclarations.Declaration.class);
-        when(selected.destinations()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.PRACTICE_PAGE));
+        when(selected.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
+        when(selected.kind()).thenReturn(supportedItem.kind());
+        when(declarations.commentsOn(supportedItem.kind())).thenReturn(true);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
     }
 
@@ -642,11 +645,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldAdmitThePrivateFeedbackOfAnIssueReviewWhenCommentsOnTheWorkAreOff() {
         // An item's kind is immutable, so the issue is its own item with its own review.
         itemKind = "github.issue";
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.issue','GITHUB',42,?) RETURNING id",
-                Long.class,
-                workspace.getId(),
-                Timestamp.from(AT))));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        createReviewOn(WorkFixtures.supply(
+                        workspace.getId(),
+                        WorkFixtures.active(workspace.getId(), selectedKind),
+                        selectedKind,
+                        "42",
+                        null)
+                .itemId());
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
         var check = check();
@@ -789,11 +795,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var elsewhereOwner = persistUser("feedback-elsewhere-owner");
         var elsewhere = createWorkspace(
                 "feedback-elsewhere", "Feedback elsewhere", "feedback-elsewhere-org", AccountType.ORG, elsewhereOwner);
-        var foreignItem = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',43,?) RETURNING id",
-                Long.class,
-                elsewhere.getId(),
-                Timestamp.from(AT));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        var foreignItem = WorkFixtures.supply(
+                        elsewhere.getId(),
+                        WorkFixtures.active(elsewhere.getId(), selectedKind),
+                        selectedKind,
+                        "43",
+                        null)
+                .itemId();
         var foreignReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -806,12 +815,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 elsewhere.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        var foreign = feedback.saveAndFlush(copyOf(
-                piece,
-                foreignReview,
-                accountId(elsewhereOwner),
-                elsewhere.getId(),
-                Objects.requireNonNull(foreignItem)));
+        var foreign = feedback.saveAndFlush(
+                copyOf(piece, foreignReview, accountId(elsewhereOwner), elsewhere.getId(), foreignItem));
         var allowed = Stream.of(admitted, closedOnly, incorrect, fenced)
                 .map(each -> resultsOf(each).getFirst().getId())
                 .collect(Collectors.toSet());
@@ -946,15 +951,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void inARepository() {
-        // An item never changes its parent, so the test sets it past the guard.
-        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
-                  VALUES (?,'github.repository','GITHUB',4242,now()) RETURNING id)
-                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
-                """, workspace.getId(), workspace.getId(), itemId);
-        });
+        var kind = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long connection = WorkFixtures.active(workspace.getId(), kind);
+        var repository = WorkFixtures.supply(workspace.getId(), connection, kind, "4242", null);
+        jdbc.update("""
+                UPDATE item_connection SET parent_item_id=?
+                WHERE workspace_id=? AND connection_id=? AND item_id=?
+                """, repository.itemId(), workspace.getId(), connection, itemId);
         // The work now names its repository, so the stubs of the work without one no longer match.
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot(supportedItem, "open", "v1"));

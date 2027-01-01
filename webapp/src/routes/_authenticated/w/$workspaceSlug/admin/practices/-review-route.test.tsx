@@ -119,9 +119,9 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 				content: [
 					{
 						id: "101",
-						kind: "scm.repository",
+						kind: "github.repository",
 						reference: exampleWireReference({
-							kind: "scm.repository",
+							kind: "github.repository",
 							provider: "GITHUB",
 							id: "101",
 							title: "owner/repo",
@@ -1202,12 +1202,12 @@ describe("review route", () => {
 function repositoryItem(id: string, fields: { label: string; unnamed?: true; removedAt?: string }) {
 	return {
 		id,
-		kind: "scm.repository",
+		kind: "github.repository",
 		reference: fields.unnamed
 			? { availability: "UNAVAILABLE" }
 			: exampleWireReference({
 					provider: "GITHUB",
-					kind: "scm.repository",
+					kind: "github.repository",
 					id,
 					title: fields.label,
 					availability: fields.removedAt == null ? "AVAILABLE" : "REMOVED",

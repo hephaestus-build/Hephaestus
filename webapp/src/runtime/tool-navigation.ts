@@ -8,14 +8,12 @@ export { tool as projectHost } from "@/integrations/github/tool";
 export const privacySettings = { ...messagePrivacy, ...reportPrivacy };
 
 export const toolNames = tools.map(({ name }) => name);
-export const connectionKeywords = tools
-	.filter((tool) => !tool.generalSettings)
-	.map((tool) => tool.name);
-export const generalKeywords = tools.flatMap(({ name, generalSettings }) =>
-	generalSettings ? [name, ...generalSettings] : [],
-);
+export const connectionKeywords = tools.flatMap(({ name, connectionKeywords: aliases = [] }) => [
+	name,
+	...aliases,
+]);
 export const reviewKeywords = tools.flatMap(({ nouns }) => {
-	const request = nouns?.get("scm.pull_request");
+	const request = nouns?.get("github.pull_request");
 	return request ? [request.one, request.many] : [];
 });
 

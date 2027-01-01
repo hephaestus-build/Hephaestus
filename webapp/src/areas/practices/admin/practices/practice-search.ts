@@ -5,12 +5,12 @@ import {
 } from "@/components/practice-vocabulary/practice-setup-address";
 
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
-import { workKindFilter } from "@/lib/item-kinds";
+import { practiceKindFilter } from "@/lib/item-kinds";
 
 export const PRACTICE_SEARCH_PARAMS: ("focus" | "library")[] = ["focus", "library"];
 
 export const practiceSearchSchema = z.object({
-	focus: workKindFilter,
+	focus: practiceKindFilter,
 	library: z.boolean().optional().catch(undefined),
 });
 

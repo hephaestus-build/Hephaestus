@@ -210,7 +210,7 @@ A deleted collection stays in the list with the state **Deleted in Outline** unt
 Slack sends an event when a person deletes or edits a message in a monitored channel.
 For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
 A handled [event](#provider-events) keeps the words until its own retention ends.
-Observations, feedback and answers can still quote the message until their retention ends.
+Checks, feedback and answers can still quote the message until their retention ends.
 
 For an edit, Hephaestus stores the new text.
 Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.

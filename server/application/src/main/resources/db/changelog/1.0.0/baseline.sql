@@ -636,6 +636,16 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF NEW.authored_text_erased THEN
+        NEW.head_ref_name := NULL;
+        NEW.checks_runs := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION github.work_keeps_authored_text_erased() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -803,7 +813,11 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
-    IF NEW.authored_text_erased THEN NEW.head_pipeline := NULL; END IF; RETURN NEW;
+    IF NEW.authored_text_erased THEN
+        NEW.head_pipeline := NULL;
+        NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
 END $$;
 
 CREATE FUNCTION gitlab.merge_user_skips_erased_user() RETURNS trigger
@@ -1730,7 +1744,9 @@ CREATE FUNCTION public.connection_webhook_holders(p_target text, p_native_id tex
     SELECT r.workspace_id, r.connection_id, h.id, h.project_id, r.route::text
     FROM public.connection_webhook AS h
     JOIN public.connection_webhook_registration AS r ON r.id = h.registration_id AND r.workspace_id = h.workspace_id
+    JOIN public.workspace AS w ON w.id = r.workspace_id
     WHERE h.target = p_target AND h.native_id = p_native_id
+      AND (public.current_organization() IS NULL OR w.organization_id = public.current_organization())
 $$;
 
 ALTER FUNCTION public.connection_webhook_holders(p_target text, p_native_id text) OWNER TO hephaestus_owner;
@@ -1795,6 +1811,17 @@ CREATE FUNCTION public.current_owner_workspace() RETURNS bigint
     WHERE id = nullif(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint
       AND organization_id = public.current_organization()
 $$;
+
+-- A person export or unlink has a separate read policy. It never acquires the workspace's rights.
+CREATE FUNCTION public.required_workspace() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF nullif(current_setting('hephaestus.owner_workspace',true),'') IS NULL
+       AND nullif(current_setting('hephaestus.owner_person',true),'') IS NULL
+       AND nullif(current_setting('hephaestus.unlink_identity',true),'') IS NULL THEN
+        RAISE EXCEPTION 'no workspace is bound' USING ERRCODE='insufficient_privilege';
+    END IF;
+    RETURN public.current_owner_workspace();
+END $$;
 
 CREATE FUNCTION public.delete_board_feedback_of_source() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1917,8 +1944,7 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
-        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds OR
-             (kinds IN ('scm.', 'docs.', 'chat.') AND starts_with(c.dependencies->>'kind',kinds)))
+        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
@@ -2448,6 +2474,9 @@ BEGIN
      AND to_jsonb(NEW)-'actor_account_id'-'reason'-'note' IS NOT DISTINCT FROM to_jsonb(OLD)-'actor_account_id'-'reason'-'note'
      AND (NEW.reason IS NOT DISTINCT FROM OLD.reason OR (OLD.reason IS NOT NULL AND NEW.reason='Erased administrator text'))
      AND (NEW.note IS NULL OR NEW.note IS NOT DISTINCT FROM OLD.note) THEN RETURN NEW; END IF;
+ ELSIF TG_TABLE_NAME='feedback_response' THEN
+  IF OLD.comment IS NOT NULL AND NEW.comment='[erased]'
+     AND to_jsonb(NEW)-'comment' IS NOT DISTINCT FROM to_jsonb(OLD)-'comment' THEN RETURN NEW; END IF;
  END IF;
  RAISE EXCEPTION 'feedback history is append-only' USING ERRCODE='55000';
 END $$;
@@ -2800,7 +2829,7 @@ CREATE FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH place AS MATERIALIZED (
-        SELECT c.workspace_id, c.id, c.feedback_id, f.person_account_id, named.locator
+        SELECT c.workspace_id, c.id, f.review_id, f.reviewed_item_id, f.person_account_id, named.locator
         FROM unnest(copy_ids, locators) AS named(id, locator)
         JOIN public.feedback_copy c ON c.id = named.id AND c.workspace_id = p_workspace
         JOIN public.feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
@@ -2810,9 +2839,9 @@ CREATE FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids
             provider_type, provider_origin, subject, team_id)
         SELECT p.workspace_id, p.id, p.locator, recorded, p.person_account_id, NULL, NULL, NULL, NULL FROM place p
         UNION ALL
-        SELECT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.provider_origin, i.subject, i.team_id
-        FROM place p JOIN public.feedback_copied_identity i
-            ON i.feedback_id = p.feedback_id AND i.workspace_id = p.workspace_id
+        SELECT DISTINCT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.provider_origin, i.subject, i.team_id
+        FROM place p JOIN public.review_item_copied_identity i
+            ON i.review_id = p.review_id AND i.item_id = p.reviewed_item_id AND i.workspace_id = p.workspace_id
         RETURNING copy_id
     ) SELECT DISTINCT copy_id FROM kept
 $$;
@@ -2832,20 +2861,22 @@ BEGIN
         SELECT c.* FROM added e CROSS JOIN LATERAL public.llm_charge(e) c
         WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
         UNION ALL
-        SELECT c.workspace_id, c.purse, -c.confirmed, -c.bounded, -c.held, -c.unmeasured, -c.unknown_count
+        SELECT c.organization_id, c.workspace_id, c.purse, -c.confirmed, -c.bounded, -c.held, -c.unmeasured, -c.unknown_count
         FROM removed e CROSS JOIN LATERAL public.llm_charge(e) c
         WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
     )
-    SELECT workspace_id, purse, sum(confirmed) confirmed, sum(bounded) bounded, sum(held) held,
+    SELECT organization_id, workspace_id, purse, sum(confirmed) confirmed, sum(bounded) bounded, sum(held) held,
            sum(unmeasured) unmeasured, sum(unknown_count) unknown_count
-    FROM changes GROUP BY workspace_id, purse ORDER BY workspace_id NULLS FIRST, purse
+    FROM changes GROUP BY organization_id, workspace_id, purse
+    ORDER BY organization_id NULLS FIRST, workspace_id NULLS FIRST, purse
  LOOP
     IF ROW(change.confirmed, change.bounded, change.held, change.unmeasured, change.unknown_count)
        = ROW(0::numeric, 0::numeric, 0::numeric, 0::bigint, 0::bigint) THEN CONTINUE; END IF;
     UPDATE public.llm_budget b SET confirmed_usd = b.confirmed_usd + change.confirmed,
         upper_bound_usd = b.upper_bound_usd + change.bounded, open_usd = b.open_usd + change.held,
         unmeasured_calls = b.unmeasured_calls + change.unmeasured, unknown_calls = b.unknown_calls + change.unknown_count
-    WHERE (b.workspace_id = change.workspace_id OR (b.workspace_id IS NULL AND change.workspace_id IS NULL))
+    WHERE b.organization_id IS NOT DISTINCT FROM change.organization_id
+      AND b.workspace_id IS NOT DISTINCT FROM change.workspace_id
       AND b.purse = change.purse
       AND b.month_start = current_month;
  END LOOP;
@@ -2855,6 +2886,7 @@ END $$;
 ALTER FUNCTION public.llm_adjust_charges() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.llm_usage_event (
+    organization_id bigint,
     id uuid NOT NULL,
     workspace_id bigint,
     job_type character varying(40) NOT NULL,
@@ -2929,17 +2961,22 @@ END IS TRUE)))),
     CONSTRAINT ck_mentor_open_bounds CHECK ((((call_state)::text <> 'OPEN'::text) OR ((source_type)::text <> ALL ((ARRAY['PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) OR ((settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL) AND (((source_type)::text <> 'PERSONAL_CONVERSATION'::text) OR ((payer_account_id IS NOT NULL) AND (lease_epoch IS NOT NULL))))))
 );
 
-CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
+CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(organization_id bigint, workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
     LANGUAGE sql IMMUTABLE
     AS $$
- SELECT e.workspace_id,
-        CASE WHEN e.workspace_id IS NOT NULL THEN e.funding_source::text
-             WHEN e.source_type = 'PERSONAL_CONVERSATION' THEN 'PERSONAL' ELSE 'INSTALLATION' END,
+ SELECT charge.organization_id, charge.workspace_id, charge.purse,
         CASE WHEN NOT b AND e.pricing_state <> 'UNPRICED' THEN coalesce(e.cost_usd,0) ELSE 0 END,
         CASE WHEN b THEN e.cost_bound_usd ELSE 0 END,
         CASE WHEN e.call_state = 'OPEN' THEN coalesce(e.cost_bound_usd,0) ELSE 0 END,
         b::int, (e.pricing_state = 'UNPRICED' AND e.cost_bound_usd IS NULL)::int
  FROM (SELECT e.cost_bound_usd IS NOT NULL AND (e.call_state = 'OPEN' OR e.pricing_state = 'UNPRICED') AS b) bound
+ CROSS JOIN (
+     SELECT NULL::bigint, NULL::bigint, 'INSTALLATION'::text WHERE e.funding_source = 'INSTANCE'
+     UNION ALL
+     SELECT e.organization_id, e.workspace_id,
+            CASE WHEN e.workspace_id IS NULL THEN 'PERSONAL' ELSE e.funding_source::text END
+     WHERE e.workspace_id IS NOT NULL OR e.source_type = 'PERSONAL_CONVERSATION'
+ ) AS charge(organization_id,workspace_id,purse)
 $$;
 
 CREATE FUNCTION public.llm_model_ends_own_call_pool() RETURNS trigger
@@ -2981,15 +3018,16 @@ DECLARE
  change record;
 BEGIN
  FOR change IN
-    SELECT c.workspace_id, c.purse, sum(c.confirmed) confirmed, sum(c.bounded) bounded, sum(c.held) held,
+    SELECT c.organization_id, c.workspace_id, c.purse, sum(c.confirmed) confirmed, sum(c.bounded) bounded, sum(c.held) held,
            sum(c.unmeasured) unmeasured, sum(c.unknown_count) unknown_count
     FROM added e CROSS JOIN LATERAL public.llm_charge(e) c
     WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
-    GROUP BY c.workspace_id, c.purse ORDER BY c.workspace_id NULLS FIRST, c.purse
+    GROUP BY c.organization_id, c.workspace_id, c.purse
+    ORDER BY c.organization_id NULLS FIRST, c.workspace_id NULLS FIRST, c.purse
  LOOP
-    INSERT INTO public.llm_budget AS b(id, workspace_id, purse, version, month_start, confirmed_usd,
+    INSERT INTO public.llm_budget AS b(id, organization_id, workspace_id, purse, version, month_start, confirmed_usd,
         upper_bound_usd, open_usd, unmeasured_calls, unknown_calls)
-    SELECT gen_random_uuid(), change.workspace_id, change.purse, 0, current_month, change.confirmed,
+    SELECT gen_random_uuid(), change.organization_id, change.workspace_id, change.purse, 0, current_month, change.confirmed,
         change.bounded, change.held, change.unmeasured, change.unknown_count
     WHERE change.workspace_id IS NULL OR EXISTS (
         SELECT 1 FROM public.workspace WHERE id = change.workspace_id AND status <> 'PURGED')
@@ -3008,6 +3046,7 @@ END $$;
 ALTER FUNCTION public.llm_record_charges() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.llm_budget (
+    organization_id bigint,
     purse character varying(32) NOT NULL,
     monthly_usd numeric(12,2),
     origin character varying(16),
@@ -3032,7 +3071,8 @@ CREATE FUNCTION public.llm_workspace_budgets(p_workspace bigint, lock_purse text
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF p_workspace <> public.current_owner_workspace() THEN
+    IF NOT EXISTS (SELECT FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization())
+       OR p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'llm_workspace_budgets: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF lock_purse IS NULL THEN
@@ -3591,9 +3631,9 @@ DECLARE
 BEGIN
   IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
     'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] THEN RETURN false; END IF;
   IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
   IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
     OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
     OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
@@ -3689,7 +3729,7 @@ BEGIN
       WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
   IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
     OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
-  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'commentAtPlace')<>'boolean' THEN RETURN false; END IF;
   IF jsonb_typeof(d->'guidance')<>'object'
     OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
     OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
@@ -4116,6 +4156,7 @@ CREATE TABLE public.connection (
     CONSTRAINT ck_connection_kind CHECK ((((kind)::text COLLATE "C") ~ '^[A-Z][A-Z0-9_]{0,15}$'::text)),
     CONSTRAINT ck_connection_origin CHECK (
 CASE
+    WHEN kind='FIGMA' THEN origin IS NOT DISTINCT FROM 'https://www.figma.com'
     WHEN ((kind)::text = 'SLACK'::text) THEN (NOT ((origin)::text IS DISTINCT FROM 'https://slack.com'::text))
     ELSE (((origin IS NULL) = (server_url IS NULL)) AND (((kind)::text <> 'OUTLINE'::text) OR ((state)::text <> 'ACTIVE'::text) OR (origin IS NOT NULL)))
 END),
@@ -4368,6 +4409,10 @@ CREATE FUNCTION public.workspace_feedback_defaults(p_workspace bigint) RETURNS T
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'workspace_feedback_defaults: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -4386,6 +4431,10 @@ CREATE FUNCTION public.workspace_feedback_sending(p_workspace bigint) RETURNS TA
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'workspace_feedback_sending: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -4404,6 +4453,10 @@ CREATE FUNCTION public.workspace_review_scope(p_workspace bigint) RETURNS TABLE(
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'workspace_review_scope: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -5679,7 +5732,7 @@ CREATE TABLE public.auth_event (
     user_agent character varying(512),
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6184,7 +6237,6 @@ CREATE TABLE public.feedback (
     delivered_at timestamp with time zone,
     composition jsonb DEFAULT '{}'::jsonb NOT NULL,
     provenance text,
-    copied_identities_recorded boolean DEFAULT false NOT NULL,
     item_kind character varying(64),
     item_tool character varying(32),
     audience character varying(16) NOT NULL,
@@ -6200,27 +6252,6 @@ CREATE TABLE public.feedback (
     CONSTRAINT ck_feedback_state CHECK (((state)::text = ANY (ARRAY[('AWAITING_APPROVAL'::character varying)::text, ('READY'::character varying)::text, ('DELIVERED'::character varying)::text, ('UNCONFIRMED'::character varying)::text, ('WITHHELD'::character varying)::text, ('REJECTED'::character varying)::text, ('REPLACED'::character varying)::text, ('FAILED'::character varying)::text]))),
     CONSTRAINT ck_feedback_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['VOLUME_CAPPED'::character varying, 'COMPOSER_WITHHELD'::character varying, 'NOTHING_NEW'::character varying, 'REPEATS_DELIVERED_NOTE'::character varying, 'REACTED_DISAGREE'::character varying, 'REACTED_NOT_APPLICABLE'::character varying, 'CONVERSATION_EXPIRED'::character varying, 'DELIVERY_UNCONFIRMED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'CONSENT_WITHHELD'::character varying, 'ITEM_CLOSED'::character varying, 'ITEM_MERGED'::character varying, 'ITEM_STATE_INELIGIBLE'::character varying, 'ISSUE_SNAPSHOT_CHANGED'::character varying, 'PUBLIC_SUBJECT_INELIGIBLE'::character varying, 'NO_AI'::character varying, 'DELIVERY_OFF'::character varying, 'PERSON_SUPPRESSED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'EMPTY_AFTER_SANITIZE'::character varying, 'INSTANCE_SILENCED'::character varying, 'FEEDBACK_OFF'::character varying, 'FEEDBACK_ON_REQUEST'::character varying, 'WORKSPACE_DISABLED'::character varying, 'WORKSPACE_DELIVERY_PAUSED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'OUTSIDE_CURRENT_SCOPE'::character varying, 'APPROVAL_STALE'::character varying, 'PRACTICE_REQUIRES_APPROVAL'::character varying, 'APPROVAL_RETIRED'::character varying, 'WORK_COPY_OFF'::character varying, 'BACKFILL_QUIET'::character varying, 'REVIEWED_VERSION_CHANGED'::character varying, 'SOURCE_BRANCH_MISSING'::character varying, 'REVIEW_CANCELLED'::character varying, 'EVIDENCE_NOT_PERMITTED'::character varying, 'NO_EVIDENCE'::character varying, 'UNCORROBORATED'::character varying, 'PUBLIC_HISTORY_CHANGED'::character varying, 'PUBLIC_DELIVERY_UNRESOLVED'::character varying, 'STEP_LIMIT'::character varying, 'NOT_COMPOSED'::character varying, 'NOT_SENT_AGAIN'::character varying, 'DEADLINE_PASSED'::character varying, 'RESTORE_HELD'::character varying, 'LINEAGE_CLOSED'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying, 'PRACTICE_STOPPED'::character varying, 'WORK_CHANGED'::character varying, 'PRACTICE_CHANGED'::character varying, 'WORK_AND_PRACTICE_CHANGED'::character varying, 'CHECK_MARKED_INCORRECT'::character varying])::text[])))),
     CONSTRAINT ck_feedback_withheld CHECK ((((state)::text <> 'WITHHELD'::text) OR (stop_reason IS NOT NULL)))
-);
-
-CREATE TABLE public.feedback_copied_identity (
-    id bigint NOT NULL,
-    feedback_id uuid NOT NULL,
-    provider_origin character varying(1024) NOT NULL,
-    provider_type character varying(16) NOT NULL,
-    subject character varying(255) NOT NULL,
-    team_id character varying(255),
-    workspace_id bigint NOT NULL,
-    only_named boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_feedback_copied_identity_provider CHECK (((provider_type)::text = ANY (ARRAY[('GITHUB'::character varying)::text, ('GITLAB'::character varying)::text, ('SLACK'::character varying)::text, ('OUTLINE'::character varying)::text])))
-);
-
-ALTER TABLE public.feedback_copied_identity ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.feedback_copied_identity_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
 );
 
 CREATE TABLE public.feedback_copy (
@@ -6676,6 +6707,7 @@ CREATE TABLE public.learning_goal (
 );
 
 CREATE TABLE public.llm_call_permit (
+    organization_id bigint,
     id uuid NOT NULL,
     acquired_at timestamp(6) with time zone DEFAULT now() NOT NULL,
     band character varying(16) CONSTRAINT llm_call_permit_call_class_not_null NOT NULL,
@@ -7729,6 +7761,7 @@ CREATE TABLE public.review (
 );
 
 CREATE TABLE public.review_assignment (
+    start_attempts integer DEFAULT 0 NOT NULL CHECK (start_attempts >= 0),
     run_id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
@@ -9040,9 +9073,6 @@ ALTER TABLE ONLY public.evidence
 ALTER TABLE ONLY public.llm_model_price
     ADD CONSTRAINT ex_llm_model_price_no_overlap EXCLUDE USING gist (model_id WITH =, tstzrange(effective_from, effective_to) WITH &&);
 
-ALTER TABLE ONLY public.feedback_copied_identity
-    ADD CONSTRAINT "feedback_copied_identityPK" PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.feedback_copy_location
     ADD CONSTRAINT "feedback_copy_locationPK" PRIMARY KEY (id);
 
@@ -9524,7 +9554,7 @@ ALTER TABLE ONLY public.item
     ADD CONSTRAINT uk_item_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.llm_budget
-    ADD CONSTRAINT uk_llm_budget_purse UNIQUE NULLS NOT DISTINCT (workspace_id, purse);
+    ADD CONSTRAINT uk_llm_budget_purse UNIQUE NULLS NOT DISTINCT (organization_id, workspace_id, purse);
 
 ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT uk_llm_usage_event_workspace UNIQUE (id, workspace_id);
@@ -10164,10 +10194,6 @@ CREATE INDEX idx_evidence_writer_accounts ON public.evidence USING gin (writer_a
 
 CREATE INDEX idx_evidence_writer_keys ON public.evidence USING gin (writer_keys);
 
-CREATE INDEX idx_feedback_copied_identity_feedback ON public.feedback_copied_identity USING btree (feedback_id, workspace_id);
-
-CREATE INDEX idx_feedback_copied_identity_person ON public.feedback_copied_identity USING btree (provider_type, provider_origin, subject);
-
 CREATE INDEX idx_feedback_copy_location_account ON public.feedback_copy_location USING btree (person_account_id);
 
 CREATE INDEX idx_feedback_copy_location_expiry ON public.feedback_copy_location USING btree (workspace_id, recorded_at);
@@ -10713,6 +10739,13 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_closer_sk
 CREATE TRIGGER trg_pull_request_keeps_authored_text_erased BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.work_keeps_authored_text_erased();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_authored_text_erased;
+
+-- PostgreSQL runs the shared authored text guard before this guard in name order.
+CREATE TRIGGER trg_pull_request_keeps_details_erased BEFORE INSERT OR UPDATE ON github.pull_request
+    FOR EACH ROW EXECUTE FUNCTION github.pull_request_keeps_details_erased();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_details_erased;
+REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 
@@ -11799,9 +11832,6 @@ ALTER TABLE ONLY public.evidence
 ALTER TABLE ONLY public.evidence
     ADD CONSTRAINT sfk_evidence_finding FOREIGN KEY (problem_id, check_id, workspace_id) REFERENCES public.finding(problem_id, check_id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.feedback_copied_identity
-    ADD CONSTRAINT sfk_feedback_copied_identity_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.feedback_copy
     ADD CONSTRAINT sfk_feedback_copy_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
 
@@ -11850,8 +11880,10 @@ ALTER TABLE ONLY public.feedback_preference
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT sfk_feedback_replaces FOREIGN KEY (replaces_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE SET NULL (replaces_id);
 
+ALTER TABLE public.finding ADD CONSTRAINT uk_finding_workspace UNIQUE (id,workspace_id);
+
 ALTER TABLE ONLY public.feedback_response
-    ADD CONSTRAINT sfk_feedback_response_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_feedback_response_finding FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.finding(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback_response
     ADD CONSTRAINT sfk_feedback_response_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
@@ -11923,7 +11955,7 @@ ALTER TABLE ONLY public.learning_goal
     ADD CONSTRAINT sfk_learning_goal_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_budget
-    ADD CONSTRAINT sfk_llm_budget_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_llm_budget_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_call_permit
     ADD CONSTRAINT sfk_llm_call_permit_pool FOREIGN KEY (pool_id) REFERENCES public.llm_call_pool(id) ON DELETE RESTRICT;
@@ -11938,16 +11970,16 @@ ALTER TABLE ONLY public.llm_model_workspace_grant
     ADD CONSTRAINT sfk_llm_model_grant_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_payer_account FOREIGN KEY (payer_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_llm_usage_event_payer_account FOREIGN KEY (organization_id, payer_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (payer_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT sfk_llm_usage_event_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review(id, workspace_id) ON DELETE SET NULL (review_id);
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_session_account FOREIGN KEY (session_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_llm_usage_event_session_account FOREIGN KEY (organization_id, session_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (session_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_llm_usage_event_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.mcp_client_grant
     ADD CONSTRAINT sfk_mcp_client_grant_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -12421,11 +12453,11 @@ CREATE POLICY organization_reservation ON github.workspace_organization FOR SELE
 
 ALTER TABLE github.repository_access ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE github.stopped_repository ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY stopped_repository_owner ON github.stopped_repository TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY stopped_repository_owner ON github.stopped_repository TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE github.workspace_organization ENABLE ROW LEVEL SECURITY;
 
@@ -12435,15 +12467,15 @@ CREATE POLICY connected_project_owner ON gitlab.connected_project TO hephaestus_
 
 ALTER TABLE gitlab.item_retry ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY item_retry_owner ON gitlab.item_retry TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY item_retry_owner ON gitlab.item_retry TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE gitlab.project_access ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY project_access_owner ON gitlab.project_access TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY project_access_owner ON gitlab.project_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE gitlab.stopped_project ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY stopped_project_owner ON gitlab.stopped_project TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY stopped_project_owner ON gitlab.stopped_project TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE gitlab.workspace_group ENABLE ROW LEVEL SECURITY;
 
@@ -12463,15 +12495,15 @@ ALTER TABLE public.artifact ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.artifact_dependency ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.board_feedback ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY board_feedback_owner ON public.board_feedback TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY board_feedback_owner ON public.board_feedback TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.board_feedback_source ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY board_feedback_source_owner ON public.board_feedback_source TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY board_feedback_source_owner ON public.board_feedback_source TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
 
@@ -12495,11 +12527,11 @@ CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app USIN
 
 ALTER TABLE public.card_command ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY card_command_owner ON public.card_command TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY card_command_owner ON public.card_command TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.comment_placement ENABLE ROW LEVEL SECURITY;
 
@@ -12507,11 +12539,11 @@ CREATE POLICY comment_placement_owner ON public.comment_placement TO hephaestus_
 
 ALTER TABLE public.connection_webhook ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY connection_webhook_owner ON public.connection_webhook TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY connection_webhook_owner ON public.connection_webhook TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.connection_webhook_registration ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY connection_webhook_registration_owner ON public.connection_webhook_registration TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY connection_webhook_registration_owner ON public.connection_webhook_registration TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.evidence ENABLE ROW LEVEL SECURITY;
 
@@ -12519,19 +12551,19 @@ CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app USING ((worksp
 
 ALTER TABLE public.feedback_copy_location ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_copy_location_owner ON public.feedback_copy_location TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY feedback_copy_location_owner ON public.feedback_copy_location TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.feedback_plan ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.feedback_plan_ended_session ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_plan_ended_session_owner ON public.feedback_plan_ended_session TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY feedback_plan_ended_session_owner ON public.feedback_plan_ended_session TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-CREATE POLICY feedback_plan_owner ON public.feedback_plan TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY feedback_plan_owner ON public.feedback_plan TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.feedback_plan_problem ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_plan_problem_owner ON public.feedback_plan_problem TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY feedback_plan_problem_owner ON public.feedback_plan_problem TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.feedback_preference ENABLE ROW LEVEL SECURITY;
 
@@ -12539,7 +12571,7 @@ CREATE POLICY feedback_preference_owner ON public.feedback_preference TO hephaes
 
 ALTER TABLE public.feedback_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_settings_owner ON public.feedback_settings TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY feedback_settings_owner ON public.feedback_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.item_connection ENABLE ROW LEVEL SECURITY;
 
@@ -12549,9 +12581,9 @@ ALTER TABLE public.item_news ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.item_news_head ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY item_news_head_owner ON public.item_news_head TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY item_news_head_owner ON public.item_news_head TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-CREATE POLICY item_news_owner ON public.item_news TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY item_news_owner ON public.item_news TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.learning_goal ENABLE ROW LEVEL SECURITY;
 
@@ -12569,7 +12601,7 @@ CREATE POLICY contact_settings_owner ON public.contact_settings TO hephaestus_ap
 
 ALTER TABLE public.mentoring_plan ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_plan_owner ON public.mentoring_plan TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY mentoring_plan_owner ON public.mentoring_plan TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.mentoring_plan_person ENABLE ROW LEVEL SECURITY;
 
@@ -12577,15 +12609,15 @@ ALTER TABLE public.mentoring_plan_person_milestone ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY mentoring_plan_person_milestone_owner ON public.mentoring_plan_person_milestone TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-CREATE POLICY mentoring_plan_person_owner ON public.mentoring_plan_person TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY mentoring_plan_person_owner ON public.mentoring_plan_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.mentoring_plan_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_plan_version_owner ON public.mentoring_plan_version TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY mentoring_plan_version_owner ON public.mentoring_plan_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.notice ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notice_owner ON public.notice TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY notice_owner ON public.notice TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.own_note ENABLE ROW LEVEL SECURITY;
 
@@ -12593,15 +12625,15 @@ CREATE POLICY own_note_owner ON public.own_note TO hephaestus_app USING ((accoun
 
 ALTER TABLE public.person_quiet ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY person_quiet_owner ON public.person_quiet TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY person_quiet_owner ON public.person_quiet TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.practice_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY practice_settings_owner ON public.practice_settings TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY practice_settings_owner ON public.practice_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.practice_version_publication ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY practice_version_publication_owner ON public.practice_version_publication TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY practice_version_publication_owner ON public.practice_version_publication TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.practice_version_use ENABLE ROW LEVEL SECURITY;
 
@@ -12613,15 +12645,15 @@ CREATE POLICY problem_owner ON public.problem TO hephaestus_app USING ((workspac
 
 ALTER TABLE public.review_assignment ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_assignment_owner ON public.review_assignment TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY review_assignment_owner ON public.review_assignment TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.review_feedback ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_feedback_owner ON public.review_feedback TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY review_feedback_owner ON public.review_feedback TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.review_occasion ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_occasion_owner ON public.review_occasion TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY review_occasion_owner ON public.review_occasion TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.review_person ENABLE ROW LEVEL SECURITY;
 
@@ -12635,35 +12667,35 @@ CREATE POLICY review_person_read ON public.review_person FOR SELECT TO hephaestu
 
 ALTER TABLE public.review_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_settings_owner ON public.review_settings TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY review_settings_owner ON public.review_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.review_target ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_target_owner ON public.review_target TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY review_target_owner ON public.review_target TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.run_event ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY run_event_owner ON public.run_event TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY run_event_owner ON public.run_event TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.send_intent ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY send_intent_owner ON public.send_intent TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY send_intent_owner ON public.send_intent TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.send_pass ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY send_pass_owner ON public.send_pass TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY send_pass_owner ON public.send_pass TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.session ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.session_item_read ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY session_item_read_owner ON public.session_item_read TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY session_item_read_owner ON public.session_item_read TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 CREATE POLICY session_owner ON public.session TO hephaestus_app USING ((((workspace_id = public.current_owner_workspace()) AND (public.current_owner_board() IS NULL)) OR (account_id = public.current_owner_account()))) WITH CHECK ((((workspace_id = public.current_owner_workspace()) AND (public.current_owner_board() IS NULL)) OR (account_id = public.current_owner_account())));
 
 ALTER TABLE public.session_person ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
@@ -12685,27 +12717,27 @@ CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_
 
 ALTER TABLE public.workflow_head ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.workflow_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_version_owner ON public.workflow_version TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workflow_version_owner ON public.workflow_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.workspace_action_setting ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_action_setting_owner ON public.workspace_action_setting TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workspace_action_setting_owner ON public.workspace_action_setting TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.workspace_join_link ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_join_link_owner ON public.workspace_join_link TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workspace_join_link_owner ON public.workspace_join_link TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.workspace_sync_state ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_sync_state_owner ON public.workspace_sync_state TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workspace_sync_state_owner ON public.workspace_sync_state TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE slack.channel_member ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY slack_channel_member_owner ON slack.channel_member TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY slack_channel_member_owner ON slack.channel_member TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 CREATE POLICY slack_channel_member_person_erasure ON slack.channel_member FOR DELETE TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
     u.slack_user_id
@@ -12739,7 +12771,7 @@ CREATE TRIGGER invalidate_members AFTER DELETE ON slack.team_member
 
 ALTER TABLE slack.team_member ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY slack_team_member_owner ON slack.team_member TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY slack_team_member_owner ON slack.team_member TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 CREATE POLICY slack_team_member_person_erasure ON slack.team_member FOR DELETE TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
     u.slack_user_id
@@ -13294,10 +13326,10 @@ CREATE TRIGGER check_artifact_owner BEFORE INSERT OR UPDATE OF workspace_id,orga
 
 -- The restrictive organization policy still applies after the workspace is gone.
 CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace() OR
+    USING (workspace_id = public.required_workspace() OR
         (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
          AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint))
-    WITH CHECK (workspace_id = public.current_owner_workspace() OR
+    WITH CHECK (workspace_id = public.required_workspace() OR
         (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
          AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint));
 
@@ -13305,6 +13337,9 @@ ALTER TABLE public.integration_server ADD CONSTRAINT fk_server_workspace
     FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id);
 
 CREATE TABLE public.integration_app (
+    disabled_at timestamptz,
+    client_secret_set_at timestamptz NOT NULL DEFAULT now(),
+    signing_secret_set_at timestamptz,
     CONSTRAINT ck_integration_app_type CHECK (type IN ('FIGMA','GITHUB','GITLAB','OIDC','OUTLINE','SLACK')),
     native_app_id varchar(128) CHECK (btrim(native_app_id) <> ''),
     native_app_type varchar(10),
@@ -13357,7 +13392,8 @@ BEGIN
     IF NEW.app_id IS NOT NULL AND NOT EXISTS (
         SELECT FROM public.integration_app a JOIN public.workspace w ON w.id=NEW.workspace_id
         LEFT JOIN public.integration_server s ON s.id=a.server_id
-        WHERE a.id=NEW.app_id AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
+        WHERE a.id=NEW.app_id AND (NEW.state <> 'ACTIVE' OR a.disabled_at IS NULL)
+          AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
           AND ((a.organization_id=w.organization_id AND s.id=NEW.server_id AND s.type=NEW.kind)
                OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.origin, NEW.server_url)))
           AND (NEW.kind <> 'SLACK' OR NEW.state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
@@ -13373,7 +13409,7 @@ CREATE FUNCTION public.webhook_registration(p_app uuid) RETURNS TABLE(native_app
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT a.native_app_id, a.signing_secret FROM public.integration_app a
     LEFT JOIN public.organization o ON o.id=a.organization_id
-    WHERE a.id=p_app AND a.native_app_type='SLACK' AND (a.organization_id IS NULL OR o.state='ACTIVE')
+    WHERE a.id=p_app AND a.disabled_at IS NULL AND a.native_app_type='SLACK' AND (a.organization_id IS NULL OR o.state='ACTIVE')
       AND public.current_organization() IS NULL AND current_setting('hephaestus.webhook_registration',true)='on'
 $$;
 
@@ -13393,6 +13429,35 @@ END $$;
 
 CREATE TRIGGER login_app AFTER INSERT OR UPDATE ON public.login_provider
     FOR EACH ROW EXECUTE FUNCTION public.check_login_app();
+
+CREATE TABLE public.first_admin (
+    organization_id bigint DEFAULT public.current_organization() PRIMARY KEY REFERENCES public.organization(id) ON DELETE CASCADE,
+    server_id bigint NOT NULL,
+    subject varchar(255) NOT NULL CHECK (btrim(subject) <> ''),
+    FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id)
+);
+
+-- Keep the actor in the first host's audit log and hold the grant until the assignment commits.
+CREATE FUNCTION public.audit_first_admin(p_created boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    acting bigint := nullif(current_setting('hephaestus.first_admin_actor',true),'')::bigint;
+    target bigint := public.current_organization();
+    source bigint;
+BEGIN
+    SELECT a.organization_id INTO source FROM public.account a JOIN public.organization o ON o.id=a.organization_id
+    WHERE a.id=acting AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization
+        AND EXISTS (SELECT FROM public.organization t WHERE t.id=target AND NOT t.first_organization)
+    FOR SHARE OF a;
+    IF NOT FOUND THEN RETURN false; END IF;
+    INSERT INTO public.auth_event (organization_id, acting_account_id, event_type, result, details)
+    VALUES (source, acting, 'FIRST_ADMIN_ASSIGNED', 'SUCCESS',
+            json_build_object('organizationId',target,'created',p_created)::text);
+    RETURN true;
+END $$;
+
+REVOKE ALL ON FUNCTION public.audit_first_admin(boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.audit_first_admin(boolean) TO hephaestus_app;
 
 CREATE TABLE public.emergency_access (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -13418,6 +13483,11 @@ CREATE TABLE public.problem_absence (
 CREATE INDEX idx_absence_problem ON public.problem_absence(workspace_id,problem_id);
 
 CREATE TABLE public.artifact_reference (
+    trace_ended_at timestamptz,
+    finding_id uuid,
+    FOREIGN KEY (workspace_id, finding_id) REFERENCES public.finding(workspace_id,id) ON DELETE CASCADE,
+    CONSTRAINT ck_artifact_finding CHECK ((owner_kind='FINDING')=(finding_id IS NOT NULL)
+        AND (finding_id IS NULL OR finding_id=owner_id)),
     workspace_id bigint NOT NULL,
     artifact_id uuid NOT NULL,
     owner_kind varchar(16) NOT NULL,
@@ -13437,9 +13507,76 @@ ALTER TABLE gitlab."group" ADD CONSTRAINT fk_group_connection
     FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
 
 ALTER TABLE public.integration_app ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION public.first_host() RETURNS boolean
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM public.organization
+                   WHERE id=public.current_organization() AND first_organization)
+$$;
+
+ALTER TABLE public.llm_budget
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD CONSTRAINT ck_llm_budget_owner CHECK ((organization_id IS NULL) = (purse='INSTALLATION'));
+
+-- Admission locks the installation budget on every host. The owner and balances are never application writes.
+REVOKE UPDATE ON public.llm_budget FROM hephaestus_app;
+GRANT UPDATE(monthly_usd, account_limit_usd, origin, version) ON public.llm_budget TO hephaestus_app;
+CREATE POLICY register_budget ON public.llm_budget AS RESTRICTIVE FOR INSERT TO hephaestus_app
+    WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY change_budget ON public.llm_budget AS RESTRICTIVE FOR UPDATE TO hephaestus_app
+    USING (true) WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY remove_budget ON public.llm_budget AS RESTRICTIVE FOR DELETE TO hephaestus_app
+    USING (organization_id IS NOT NULL);
+
+ALTER TABLE public.llm_usage_event
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD CONSTRAINT ck_llm_usage_owner CHECK (organization_id IS NOT NULL OR
+        (workspace_id IS NULL AND payer_account_id IS NULL AND session_account_id IS NULL
+         AND source_type IN ('PROBE','PRODUCT_FEEDBACK_DRAFT')));
+ALTER TABLE public.llm_call_permit
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_llm_permit_owner CHECK (organization_id IS NOT NULL OR (workspace_id IS NULL AND band='BACKGROUND'));
+
+CREATE INDEX idx_llm_permit_owner ON public.llm_call_permit (organization_id,workspace_id);
+CREATE INDEX idx_llm_usage_owner ON public.llm_usage_event (organization_id,workspace_id);
+CREATE INDEX idx_llm_usage_owner_payer ON public.llm_usage_event (organization_id,payer_account_id) WHERE payer_account_id IS NOT NULL;
+CREATE INDEX idx_llm_usage_owner_session ON public.llm_usage_event (organization_id,session_account_id) WHERE session_account_id IS NOT NULL;
+
+CREATE FUNCTION public.llm_organization_totals(p_month date)
+    RETURNS TABLE(organization_id bigint, confirmed_usd numeric, upper_bound_usd numeric, unmeasured_calls bigint, unknown boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT e.organization_id, sum(c.confirmed), sum(c.bounded), sum(c.unmeasured), bool_or(c.unknown_count > 0)
+    FROM public.llm_usage_event e CROSS JOIN LATERAL public.llm_charge(e) c
+    WHERE public.first_host() AND c.purse='INSTALLATION'
+      AND e.occurred_at >= p_month::timestamp AT TIME ZONE 'UTC'
+      AND e.occurred_at < (p_month + INTERVAL '1 month') AT TIME ZONE 'UTC'
+    GROUP BY e.organization_id
+$$;
+REVOKE ALL ON FUNCTION public.llm_organization_totals(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.llm_organization_totals(date) TO hephaestus_app;
+
+-- Every organization can use an installation app. Only the first host can change it.
 CREATE POLICY integration_app_owner ON public.integration_app TO hephaestus_app
     USING (organization_id = public.current_organization() OR organization_id IS NULL)
-    WITH CHECK (organization_id = public.current_organization() OR (organization_id IS NULL AND public.current_organization() IS NULL));
+    WITH CHECK (organization_id = public.current_organization() OR organization_id IS NULL);
+CREATE POLICY register_app ON public.integration_app AS RESTRICTIVE FOR INSERT TO hephaestus_app
+    WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY change_app ON public.integration_app AS RESTRICTIVE FOR UPDATE TO hephaestus_app
+    USING (organization_id IS NOT NULL OR public.first_host())
+    WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY remove_app ON public.integration_app AS RESTRICTIVE FOR DELETE TO hephaestus_app
+    USING (organization_id IS NOT NULL OR public.first_host());
+
+CREATE FUNCTION public.app_connection_count(p_app uuid) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT count(*) FROM public.connection c JOIN public.integration_app a ON a.id=c.app_id
+    WHERE a.id=p_app AND a.organization_id IS NULL AND c.state='ACTIVE' AND public.first_host()
+$$;
+REVOKE ALL ON FUNCTION public.app_connection_count(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.app_connection_count(uuid) TO hephaestus_app;
 
 ALTER TABLE public.account ADD CONSTRAINT fk_account_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
@@ -13448,9 +13585,6 @@ ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN 
 ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
-    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE public.event_publication ADD CONSTRAINT fk_event_publication_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.workspace ADD CONSTRAINT fk_workspace_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
@@ -13465,19 +13599,19 @@ ALTER TABLE public.workspace_slug_reservation ADD CONSTRAINT fk_workspace_slug_r
 
 ALTER TABLE public.problem_absence ENABLE ROW LEVEL SECURITY;
 CREATE POLICY problem_absence_owner ON public.problem_absence TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
 
 ALTER TABLE public.emergency_access ENABLE ROW LEVEL SECURITY;
 CREATE POLICY emergency_access_owner ON public.emergency_access TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 ALTER TABLE public.artifact_reference ENABLE ROW LEVEL SECURITY;
 CREATE POLICY artifact_reference_owner ON public.artifact_reference TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
 CREATE FUNCTION public.tool_person_subjects(tool text)
@@ -13538,12 +13672,12 @@ DECLARE
 BEGIN
     FOR t IN
         SELECT c.oid::regclass AS target, a.attname AS col, a.attnotnull AS required
-        FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+        FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
         WHERE c.relnamespace=ns AND c.relkind IN ('r','p') AND NOT c.relispartition
           AND a.attnum>0 AND NOT a.attisdropped AND (a.attname='identity_id' OR a.attname ~ '_subject$')
         ORDER BY c.oid,a.attnum
     LOOP
-        IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t.target) THEN
+        IF NOT (SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid=t.target) THEN
             RAISE EXCEPTION 'Missing workspace policy for %', t.target;
         END IF;
         access := format('(workspace_id,connection_id,%I) IN
@@ -13712,8 +13846,8 @@ DO $$ DECLARE t text; BEGIN
             'collection_group_membership','document_user'] LOOP
         EXECUTE format('ALTER TABLE outline.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %1$s_owner ON outline.%1$I TO hephaestus_app
-            USING (workspace_id = public.current_owner_workspace())
-            WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+            USING (workspace_id = public.required_workspace())
+            WITH CHECK (workspace_id = public.required_workspace())', t);
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('outline','OUTLINE');
@@ -13778,9 +13912,9 @@ CREATE TABLE figma.file_access (
     connection_id bigint NOT NULL,
     item_id bigint NOT NULL,
     identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
-    reader_subject varchar(255) NOT NULL,
+    figma_user_id varchar(255) NOT NULL,
     expires_at timestamptz NOT NULL,
-    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,reader_subject),
+    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,figma_user_id),
     FOREIGN KEY (workspace_id,connection_id,item_id)
         REFERENCES figma.file(workspace_id,connection_id,item_id) ON DELETE CASCADE,
     FOREIGN KEY (workspace_id,connection_id,identity_id)
@@ -13791,14 +13925,14 @@ CREATE INDEX idx_figma_file_access_identity ON figma.file_access(identity_id,wor
 
 GRANT USAGE ON SCHEMA figma TO hephaestus_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA figma TO hephaestus_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA figma TO hephaestus_app;
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA figma TO hephaestus_app;
 
 DO $$ DECLARE t text; BEGIN
     FOREACH t IN ARRAY ARRAY['selection','file','member_grant','file_access'] LOOP
         EXECUTE format('ALTER TABLE figma.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %1$s_owner ON figma.%1$I TO hephaestus_app
-            USING (workspace_id = public.current_owner_workspace())
-            WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+            USING (workspace_id = public.required_workspace())
+            WITH CHECK (workspace_id = public.required_workspace())', t);
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('figma','FIGMA');
@@ -13895,7 +14029,7 @@ CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, con
 
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 CREATE TABLE public.agreed_moment (
     id uuid PRIMARY KEY,
@@ -13924,7 +14058,7 @@ CREATE UNIQUE INDEX uk_moment_session ON public.agreed_moment (workspace_id, ste
 
 ALTER TABLE public.agreed_moment ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agreed_moment_owner ON public.agreed_moment TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 
 CREATE FUNCTION public.workspaces_with_session_moments(p_now timestamptz) RETURNS SETOF bigint
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -13974,7 +14108,38 @@ ALTER TABLE public.agent_action
 
 CREATE INDEX idx_agent_action_target ON public.agent_action (organization_id, target_account_id) WHERE target_account_id IS NOT NULL;
 
+CREATE TABLE public.personal_message_place (
+    organization_id bigint DEFAULT public.current_organization() NOT NULL,
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    id uuid NOT NULL,
+    connection_id bigint NOT NULL,
+    channel text NOT NULL,
+    sender text NOT NULL,
+    native_id text NOT NULL,
+    thread text,
+    revision text NOT NULL,
+    removed boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (organization_id,id),
+    UNIQUE (organization_id,workspace_id,connection_id,channel,native_id),
+    UNIQUE (organization_id,workspace_id,account_id,connection_id,channel,id),
+    FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (organization_id,account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_personal_place_connection ON public.personal_message_place (workspace_id,connection_id);
+CREATE INDEX idx_personal_place_account ON public.personal_message_place (organization_id,account_id);
+ALTER TABLE public.personal_message_place ENABLE ROW LEVEL SECURITY;
+CREATE POLICY place_owner ON public.personal_message_place TO hephaestus_app
+    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_place TO hephaestus_app;
+
 CREATE TABLE public.personal_message_delivery (
+    place_id uuid NOT NULL,
+    FOREIGN KEY (organization_id,workspace_id,account_id,connection_id,channel,place_id)
+        REFERENCES public.personal_message_place(organization_id,workspace_id,account_id,connection_id,channel,id)
+        ON DELETE CASCADE,
     organization_id bigint DEFAULT public.current_organization() NOT NULL,
     account_id bigint NOT NULL,
     message_id uuid NOT NULL,
@@ -13994,7 +14159,7 @@ CREATE TABLE public.personal_message_delivery (
 CREATE INDEX idx_personal_delivery_connection ON public.personal_message_delivery (workspace_id,connection_id);
 ALTER TABLE public.personal_message_delivery ENABLE ROW LEVEL SECURITY;
 CREATE POLICY delivery_owner ON public.personal_message_delivery TO hephaestus_app
-    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
 
 DO $$
@@ -14008,6 +14173,8 @@ BEGIN
     END LOOP;
 END $$;
 
+CREATE INDEX idx_artifact_reference_end ON public.artifact_reference (workspace_id,owner_kind,trace_ended_at,owner_id);
+CREATE INDEX idx_artifact_reference_finding ON public.artifact_reference (workspace_id,finding_id) WHERE finding_id IS NOT NULL;
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
 CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
@@ -14049,6 +14216,8 @@ BEGIN
                           'public.event_publication'::regclass) THEN CONTINUE; END IF;
         -- In GitHub, organization_id and installation.account_id are native identifiers.
         rule := CASE
+            WHEN t.relation='public.llm_budget'::regclass THEN
+                'organization_id IS NULL OR organization_id = public.current_organization()'
             WHEN t.relation='public.provider_event'::regclass THEN
                 'organization_id = public.current_organization() OR (organization_id IS NULL
                     AND public.current_organization() IS NULL
@@ -14087,8 +14256,7 @@ BEGIN
                     WHEN 'session_account_id'=ANY(t.columns)
                     THEN 'WHEN coalesce(session_account_id,payer_account_id) IS NOT NULL THEN coalesce(session_account_id,payer_account_id) IN (SELECT id FROM public.account) '
                     ELSE '' END ||
-                CASE WHEN t.relation='public.llm_budget'::regclass THEN 'ELSE true END'
-                    ELSE 'ELSE public.current_organization() IS NULL END' END
+                'ELSE public.current_organization() IS NULL END'
         END;
         -- Link rows have no server column. Every end of the link must be visible, including a nullable author.
         IF rule IS NULL AND (t.schema_name IN ('github','gitlab') OR t.relation IN (
@@ -14206,18 +14374,18 @@ REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.run
 GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
 
 -- A verified setup can claim its pending installation without listing other requests.
-CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, workspace bigint)
+CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)
     RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
     PERFORM FROM public.connection c JOIN public.workspace w ON w.id=c.workspace_id
-    WHERE w.organization_id=public.current_organization() AND c.workspace_id=workspace
+    WHERE w.organization_id=public.current_organization() AND c.workspace_id=p_workspace
         AND c.kind='GITHUB' AND c.state='ACTIVE' AND c.github_installation_id=installation
         AND native_account > 0
     FOR UPDATE OF c;
     IF NOT FOUND THEN RETURN false; END IF;
     INSERT INTO github.installation AS i
         (installation_id, account_id, account_type, workspace_id, status, received_at, decided_at)
-    VALUES (installation, native_account, account_type, workspace, 'ADOPTED', now(), now())
+    VALUES (installation, native_account, account_type, p_workspace, 'ADOPTED', now(), now())
     ON CONFLICT (installation_id) DO UPDATE
     SET workspace_id=EXCLUDED.workspace_id, status='ADOPTED', account_id=EXCLUDED.account_id,
         decided_at=CASE WHEN i.status='ADOPTED' THEN i.decided_at ELSE now() END
@@ -14229,9 +14397,48 @@ END $$;
 REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;
 
-ALTER TABLE public.finding ADD CONSTRAINT uk_finding_workspace UNIQUE (id,workspace_id);
 ALTER TABLE public.feedback_plan
     ADD COLUMN finding_id uuid,
     ADD CONSTRAINT sfk_feedback_plan_finding FOREIGN KEY (finding_id,workspace_id)
         REFERENCES public.finding(id,workspace_id) ON DELETE SET NULL (finding_id);
 CREATE INDEX idx_feedback_plan_finding ON public.feedback_plan(finding_id,workspace_id) WHERE finding_id IS NOT NULL;
+
+CREATE INDEX idx_group_connection_id_workspace_id_parent_group_id ON gitlab."group" (connection_id, workspace_id, parent_group_id);
+CREATE INDEX idx_group_provider_id ON gitlab."group" (provider_id);
+CREATE INDEX idx_workspace_group_connection_id_workspace_id_group_id ON gitlab.workspace_group (connection_id, workspace_id, group_id);
+CREATE INDEX idx_agent_action_organization_id_subject_account_id ON public.agent_action (organization_id, subject_account_id);
+CREATE INDEX idx_agent_action_organization_id_workspace_id ON public.agent_action (organization_id, workspace_id);
+CREATE INDEX idx_agreed_moment_account_id ON public.agreed_moment (account_id);
+CREATE INDEX idx_artifact_organization_id ON public.artifact (organization_id);
+CREATE INDEX idx_auth_event_organization_id ON public.auth_event (organization_id);
+CREATE INDEX idx_check_mark_created_by_id ON public.check_mark (created_by_id);
+CREATE INDEX idx_check_mark_removed_by_id ON public.check_mark (removed_by_id);
+CREATE INDEX idx_config_audit_event_organization_id ON public.config_audit_event (organization_id);
+CREATE INDEX idx_connection_server_id ON public.connection (server_id);
+CREATE INDEX idx_consent_decision_organization_id ON public.consent_decision (organization_id);
+CREATE INDEX idx_emergency_access_instance_admin_id ON public.emergency_access (instance_admin_id);
+CREATE INDEX idx_emergency_access_workspace_id ON public.emergency_access (workspace_id);
+CREATE INDEX idx_feedback_response_feedback_id_workspace_id ON public.feedback_response (feedback_id, workspace_id);
+CREATE INDEX idx_first_admin_organization_id_server_id ON public.first_admin (organization_id, server_id);
+CREATE INDEX idx_host_pairing_organization_id ON public.host_pairing (organization_id);
+CREATE INDEX idx_identity_organization_id_account_id ON public.identity (organization_id, account_id);
+CREATE INDEX idx_integration_app_organization_id_server_id ON public.integration_app (organization_id, server_id);
+CREATE INDEX idx_integration_app_organization_id_workspace_id ON public.integration_app (organization_id, workspace_id);
+CREATE INDEX idx_item_server_id ON public.item (server_id);
+CREATE INDEX idx_item_workspace_id_acting_connection_id_id ON public.item (workspace_id, acting_connection_id, id);
+CREATE INDEX idx_item_connection_workspace_id_connection_id_source_tool_serv ON public.item_connection (workspace_id, connection_id, source_tool, server_id);
+CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON public.item_connection (workspace_id, item_id, source_tool, server_id);
+CREATE INDEX idx_login_provider_app_id ON public.login_provider (app_id);
+CREATE INDEX idx_membership_organization_id_account_id ON public.membership (organization_id, account_id);
+CREATE INDEX idx_membership_organization_id_workspace_id ON public.membership (organization_id, workspace_id);
+CREATE INDEX idx_passkey_challenge_organization_id ON public.passkey_challenge (organization_id);
+CREATE INDEX idx_person_data_reply_deletion_organization_id ON public.person_data_reply_deletion (organization_id);
+CREATE INDEX idx_person_data_request_organization_id ON public.person_data_request (organization_id);
+CREATE INDEX idx_person_quiet_workspace_id_moment_id ON public.person_quiet (workspace_id, moment_id);
+CREATE INDEX idx_personal_delivery_place ON public.personal_message_delivery
+    (organization_id,workspace_id,account_id,connection_id,channel,place_id);
+CREATE INDEX idx_privacy_journal_organization_id ON public.privacy_journal (organization_id);
+CREATE INDEX idx_problem_absence_check_id_workspace_id ON public.problem_absence (check_id, workspace_id);
+CREATE INDEX idx_review_check_practice_version_id_practice_id_workspace_id ON public.review_check (practice_version_id, practice_id, workspace_id);
+CREATE INDEX idx_review_schedule_workspace_id_moment_id ON public.review_schedule (workspace_id, moment_id);
+CREATE INDEX idx_workspace_slug_history_organization_id_workspace_id ON public.workspace_slug_history (organization_id, workspace_id);

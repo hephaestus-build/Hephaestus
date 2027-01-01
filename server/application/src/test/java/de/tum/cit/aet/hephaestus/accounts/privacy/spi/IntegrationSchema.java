@@ -91,10 +91,14 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
             assertThat(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT FROM pg_constraint k JOIN pg_class p ON p.oid=k.confrelid
                     JOIN pg_class c ON c.oid=k.conrelid WHERE k.conrelid=to_regclass(?) AND k.contype='f'
-                      AND k.confdeltype='c' AND p.relnamespace=c.relnamespace
+                      AND k.confdeltype='c'
+                      AND (p.relnamespace=c.relnamespace OR
+                        (? AND p.oid='public.connection'::regclass AND cardinality(k.conkey)=2 AND NOT EXISTS (
+                          SELECT FROM pg_constraint n JOIN pg_class native ON native.oid=n.confrelid
+                          WHERE n.conrelid=c.oid AND n.contype='f' AND native.relnamespace=c.relnamespace)))
                       AND (SELECT array_agg(a.attname::text) FROM pg_attribute a
                         WHERE a.attrelid=c.oid AND a.attnum=ANY(k.conkey)) @> ARRAY['workspace_id','connection_id'])
-                """, Boolean.class, name))
+                """, Boolean.class, name, table.owner() == IntegrationTable.Owner.LINK))
                     .as("Parent cascade for " + name)
                     .isTrue();
         if (table.owner() == IntegrationTable.Owner.LINK)
@@ -137,7 +141,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
     }
 
     public void checkPolicies(IntegrationTable table, String tool) {
-        String workspace = "(workspace_id = current_owner_workspace())";
+        String workspace = "(workspace_id = required_workspace())";
         var expected = new ArrayList<Policy>();
         expected.add(new Policy("*", workspace, workspace));
         for (var part : table.parts()) {

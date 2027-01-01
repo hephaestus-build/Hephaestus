@@ -33,15 +33,10 @@ class ConnectionDeletionDatabaseTest {
         var migrated = PostgreSQLTestContainer.asOwner(database);
         PostgreSQLTestContainer.migrateDatabase(migrated, "prod");
         NativeOrganization.seed(migrated);
+        NativeOrganization.workspaces(migrated, 971801, 971802, 971803, 971804);
+        NativeOrganization.gitLabConnections(migrated, 971801, 971802, 971803, 971804);
         var owner = NativeOrganization.bind(migrated);
         PracticeDatabase.execute(owner, """
-            INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
-            SELECT id, 'rules-' || id, 'Rules', 'rules', 'ORG', 'ACTIVE' FROM generate_series(971801, 971804) AS id;
-            INSERT INTO connection(id, workspace_id, kind, credentials_associated_data, state, config, server_url, origin,
-                                   gitlab_group_id)
-            SELECT id, id, 'GITLAB', id::text, 'ACTIVE', '{"mode":"GITLAB"}', 'https://gitlab.com',
-                'https://gitlab.com', id
-            FROM generate_series(971801, 971804) AS id;
             INSERT INTO account(id, display_name) VALUES (971801, 'Member');
             INSERT INTO connection_activity(connection_id, workspace_id, last_event_at)
             VALUES (971801, 971801, now());

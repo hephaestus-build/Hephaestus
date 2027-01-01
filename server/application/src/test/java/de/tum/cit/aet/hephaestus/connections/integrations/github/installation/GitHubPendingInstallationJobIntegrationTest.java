@@ -386,7 +386,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private Workspace workspace(String name) {
         User owner = persistUser("owner-" + name);
         // A state counts only while its account is active, so the owner has signed in.
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, owner);
         return createWorkspace(name, name, name, AccountType.ORG, owner);
     }
 

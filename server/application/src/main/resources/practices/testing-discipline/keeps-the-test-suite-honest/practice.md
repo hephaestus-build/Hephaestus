@@ -85,7 +85,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: Deleting or skipping a failing test to get a passing build hides the breakage instead of fixing it, and removes the alarm that would have caught it next time. The suite only protects you while it tells the truth.
   whatGoodLooksLike: Existing checks retain their regression coverage. A check that no longer applies is removed with a reason tied to the changed behavior; a still-relevant failing check is fixed at the cause rather than disabled.

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
@@ -265,14 +266,21 @@ public class WorkspaceContextFilter implements Filter {
 
             WorkspaceContextHolder.setContext(context);
 
-            var actor = actorSelector.select(
-                    workspace.getId(),
-                    membership.actors().stream().map(ActorProfile::actorId).toList());
-            CurrentScmIdentityHolder.set(actor.orElse(null), membership.actors());
+            OrganizationJobs.workspace(context.id()).call(() -> {
+                var actor = actorSelector.select(
+                        workspace.getId(),
+                        membership.actors().stream().map(ActorProfile::actorId).toList());
+                CurrentScmIdentityHolder.set(actor.orElse(null), membership.actors());
 
-            log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
+                log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
 
-            chain.doFilter(request, response);
+                chain.doFilter(request, response);
+                return null;
+            });
+        } catch (IOException | ServletException | RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ServletException(error);
         } finally {
             WorkspaceContextHolder.clearContext();
             WorkspaceElevationContext.clear();

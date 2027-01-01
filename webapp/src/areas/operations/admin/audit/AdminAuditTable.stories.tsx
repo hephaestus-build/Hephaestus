@@ -300,3 +300,66 @@ export const OrganizationRoleChanged = meta.story({
 		);
 	},
 });
+
+export const FirstAdministrator = meta.story({
+	args: {
+		state: loaded([
+			{
+				id: 21,
+				occurredAt: daysBefore(2),
+				eventType: "FIRST_ADMIN_ASSIGNED",
+				result: "SUCCESS",
+				elevatedViaInstanceAdmin: false,
+				actingAccountId: 42,
+				details: '{"organizationId":17,"created":true}',
+			},
+			{
+				id: 22,
+				occurredAt: daysBefore(2),
+				eventType: "ORGANIZATION_CREATED",
+				result: "SUCCESS",
+				elevatedViaInstanceAdmin: false,
+			},
+		]),
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Organization created");
+		await userEvent.click(
+			canvas.getByRole("button", { name: /View details for First administrator assigned/u }),
+		);
+		const detail = within(
+			await screen.findByRole("dialog", { name: "First administrator assigned" }),
+		);
+		await expectSettledVisible(detail.getByText("Raw data"));
+		const data = detail.getByText("Raw data").nextElementSibling;
+		await expect(data).toHaveTextContent('"organizationId": 17');
+		await expect(data).toHaveTextContent('"created": true');
+	},
+});
+
+export const ReviewsSettingRefused = meta.story({
+	args: {
+		state: loaded([
+			{
+				id: 23,
+				occurredAt: daysBefore(1),
+				eventType: "WORKSPACE_REVIEW_PERMISSION",
+				result: "FAILURE",
+				elevatedViaInstanceAdmin: false,
+				accountId: 7,
+				actingAccountId: 7,
+				workspaceId: 12,
+				failureReason: "step_up_required",
+			},
+		]),
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: /View details for Reviews setting change refused/u }),
+		);
+		const detail = within(
+			await screen.findByRole("dialog", { name: "Reviews setting change refused" }),
+		);
+		await expectSettledVisible(detail.getByText("step_up_required"));
+	},
+});

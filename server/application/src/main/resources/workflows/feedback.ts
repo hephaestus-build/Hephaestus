@@ -10,7 +10,11 @@ const work = z.union([
 		text: z.string().min(1),
 		reviewChecks: ids,
 		notes: z.array(
-			z.strictObject({ reviewCheck: z.string(), evidence: z.int().nonnegative(), text: z.string() }),
+			z.strictObject({
+				reviewCheck: z.string(),
+				evidence: z.int().nonnegative(),
+				text: z.string(),
+			}),
 		),
 	}),
 ]);

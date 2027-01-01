@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInRedirect;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,7 +74,11 @@ public class HephaestusAuthFailureHandler implements AuthenticationFailureHandle
                     registered.request().state()));
             return;
         }
-        response.sendRedirect(appBaseUrl + "/auth/error?code=" + (code == null ? "oauth_failure" : code));
+        response.sendRedirect(
+                (appBaseUrl.isEmpty()
+                                ? ""
+                                : OrganizationContext.publicAddress(URI.create(appBaseUrl))
+                                        .toString()) + "/auth/error?code=" + (code == null ? "oauth_failure" : code));
     }
 
     /** {@code access_denied} when the person cancelled at the identity provider, so the client can stay quiet. */

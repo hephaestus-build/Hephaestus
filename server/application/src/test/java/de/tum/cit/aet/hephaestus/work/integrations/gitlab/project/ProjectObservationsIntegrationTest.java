@@ -134,7 +134,8 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), providerId, read()))
                         .project())
                 .getId();
-        var person = TestUserFactory.ensureUser(userRepository, "observed-member", 501L, ensureGitLabProvider());
+        var person =
+                TestUserFactory.ensureUser(fixtureSql, userRepository, "observed-member", 501L, ensureGitLabProvider());
         transactions.executeWithoutResult(
                 status -> members.store(project, person.getId(), origin.name(), accessLevel, null, null));
 

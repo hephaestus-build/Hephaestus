@@ -46,7 +46,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "Data from a user, a file, or another service will not always arrive in the shape you expected: it can be empty, null, negative, or huge. Checking it where it enters means a clear rejection instead of a confusing crash three layers deep."
   whatGoodLooksLike: Code that reads an external value first asks what happens if it is missing or out of range and handles that on purpose, so an empty list or a malformed payload meets a clean guard instead of a null-pointer surprise.

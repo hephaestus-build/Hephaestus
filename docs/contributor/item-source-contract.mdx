@@ -79,6 +79,7 @@ Declare readable parts and relations in `ItemParts.Kind`.
 List the parts that need a writer in `authoredParts`.
 Supply the writer, time and version in `ItemContent.Byline` for each place in those parts.
 A missing byline makes the read incomplete.
+
 For a relation, supply the places in the source that refer to each target in `Candidates.sourcePlaces`.
 A page with a cursor cannot prove that a relation is absent.
 To prove absence, read all pages in order at the same version without gaps.
@@ -280,7 +281,7 @@ A board quote must fit within one captured element.
 The place identifies that element in the captured version.
 A later rename does not change the stored place.
 
-[Result admission](./practice-review-pipeline.mdx#admit-results) owns the quote, change, author and read rules.
+[Check admission](./practice-review-pipeline.mdx#admit-results) owns the quote, change, author and read rules.
 
 Readiness decisions remain server-side.
 The runtime gets only safe reason codes of a capture.

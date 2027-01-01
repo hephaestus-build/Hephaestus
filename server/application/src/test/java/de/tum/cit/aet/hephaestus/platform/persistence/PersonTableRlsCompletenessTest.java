@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String OWNER_POLICY = "(account_id = current_owner_account())";
+    private static final String REQUIRED_WORKSPACE = "(workspace_id = required_workspace())";
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
@@ -105,7 +106,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 table,
                                 List.of(
                                         new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
-                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
+                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)"),
+                                        new Policy(
+                                                "restrictive a",
+                                                null,
+                                                "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy(
+                                                "restrictive w",
+                                                "true",
+                                                "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy("restrictive d", "(organization_id IS NOT NULL)", null)));
                         assertInvokerViews(table);
                     }
                     default -> throw new AssertionError("Declare the owner policy of " + table);
@@ -118,7 +128,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
     }
 
-    /**
+    /*
      * The people of a review are read by their workspace and by themselves, and only they erase themselves. Without a
      * workspace, an account names people only in the trials that it asked for.
      */
@@ -166,7 +176,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertPolicies(
                     table,
                     List.of(
-                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
                             new Policy("r", SLACK_PERSON_POLICY, null),
                             new Policy("d", SLACK_PERSON_POLICY, null)));
             assertInvokerViews(table);
@@ -201,7 +211,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 return;
             }
         }
-        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
+        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : REQUIRED_WORKSPACE;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
     }
@@ -214,14 +224,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             owner.execute("""
                     ALTER TABLE public.workspace_policy_fixture ENABLE ROW LEVEL SECURITY;
                     CREATE POLICY workspace_owner ON public.workspace_policy_fixture TO hephaestus_app
-                        USING (workspace_id = public.current_owner_workspace()) WITH CHECK (true)
+                        USING (workspace_id = public.required_workspace()) WITH CHECK (true)
                     """);
             assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
                     ALTER POLICY workspace_owner ON public.workspace_policy_fixture
-                        WITH CHECK (workspace_id = public.current_owner_workspace())
+                        WITH CHECK (workspace_id = public.required_workspace())
                     """);
             assertWorkspaceSecurity("workspace_policy_fixture");
             owner.execute("""
@@ -339,7 +349,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    /** The tables of a tool are named with its schema. */
+    // The tables of a tool are named with its schema.
     private static String qualified(String table) {
         return table.contains(".") ? table : "public." + table;
     }

@@ -13,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
@@ -33,7 +34,9 @@ class InstallationSpendDatabaseTest {
     void shouldChargeOnlyTheCallsOfEachPurseWhenTheMonthIncludesCallsWithoutAWorkspace() throws Exception {
         var db = TestDatabaseCleanup.createMigratedDatabase("installation_spend");
         NativeOrganization.seed(db);
-        try (var connection = DriverManager.getConnection(NativeOrganization.jdbcUrl(db), db.username(), db.password())) {
+        NativeOrganization.workspaces(db, LongStream.rangeClosed(980000, 980100).toArray());
+        try (var connection =
+                DriverManager.getConnection(NativeOrganization.jdbcUrl(db), db.username(), db.password())) {
             var jdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
             boolean timed = Boolean.getBoolean("heph.measure.spend");
             int batches = timed ? 5_000 : 200;
@@ -58,12 +61,12 @@ class InstallationSpendDatabaseTest {
             assertCents(people, "account", 6 * batches);
             assertThat(people).containsEntry("unknown", true);
 
-            // Per batch the installation pays three cents for probes and five for drafts.
+            // The installation pays for all instance calls. The workspace's own calls stay out.
             var installation = jdbc.queryForMap(INSTALLATION, PARAMS);
-            assertCents(installation, "confirmed_usd", 2 * batches);
-            assertCents(installation, "upper_bound_usd", 6 * batches);
-            assertCents(installation, "open_usd", 2 * batches);
-            assertThat(installation).containsEntry("unknown", false);
+            assertCents(installation, "confirmed_usd", 92 * batches);
+            assertCents(installation, "upper_bound_usd", 18 * batches);
+            assertCents(installation, "open_usd", 6 * batches);
+            assertThat(installation).containsEntry("unknown", true);
 
             if (timed) {
                 connection.setAutoCommit(false);
@@ -100,9 +103,6 @@ class InstallationSpendDatabaseTest {
     private static void seed(NamedParameterJdbcTemplate jdbc, int batches) {
         jdbc.getJdbcOperations().execute("""
                 INSERT INTO account(id, display_name) VALUES (980001, 'First'), (980002, 'Second');
-                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
-                SELECT w, 'spend-' || w, 'Spend ' || w, 'spend-' || w, 'ORG', 'ACTIVE'
-                FROM generate_series(980000, 980100) w
                 """);
         // Each batch has 100 instance calls. Only closed drafts can have no run.
         int inserted = jdbc.update("""

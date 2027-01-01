@@ -9,7 +9,7 @@ public enum PracticeDefinitionField {
     REVIEWED_BY("reviewedBy"),
     CRITERIA("criteria"),
     SCRIPT("script"),
-    LINE_NOTES("lineNotes"),
+    COMMENT_AT_PLACE("commentAtPlace"),
     GUIDANCE("guidance");
 
     private final String key;

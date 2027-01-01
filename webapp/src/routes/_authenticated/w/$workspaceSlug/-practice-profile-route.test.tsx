@@ -1098,10 +1098,10 @@ describe("a feedback card", () => {
 		const COPY_ONLY = "00000000-0000-4000-8000-000000000403";
 		const item = {
 			id: "pr-42",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			reference: exampleReference({
 				provider: "GITHUB",
-				kind: "scm.pull_request",
+				kind: "github.pull_request",
 				id: "pr-42",
 				nativeLabel: "#42",
 			}),
@@ -1158,10 +1158,10 @@ describe("a feedback card", () => {
 		const ON_WORK = "00000000-0000-4000-8000-000000000404";
 		const item = {
 			id: "pr-42",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			reference: exampleReference({
 				provider: "GITHUB",
-				kind: "scm.pull_request",
+				kind: "github.pull_request",
 				id: "pr-42",
 				nativeLabel: "#42",
 			}),

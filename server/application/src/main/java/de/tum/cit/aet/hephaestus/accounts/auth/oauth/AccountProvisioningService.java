@@ -59,6 +59,7 @@ public class AccountProvisioningService {
     private final Removals removals;
     private final PeopleRegistryService people;
     private final AuthProperties auth;
+    private final FirstAdministrator firstAdministrator;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -75,7 +76,9 @@ public class AccountProvisioningService {
             ApplicationEventPublisher eventPublisher,
             Removals removals,
             PeopleRegistryService people,
-            AuthProperties auth) {
+            AuthProperties auth,
+            FirstAdministrator firstAdministrator) {
+        this.firstAdministrator = firstAdministrator;
         this.auth = auth;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
@@ -140,6 +143,7 @@ public class AccountProvisioningService {
         }
 
         ProvisionResult result = provision(provider, principal, intent, mode, verifiedIdentity, oidc);
+        if (mode == AuthIntentCookie.Intent.Mode.LOGIN) firstAdministrator.claim(providerId, subject, result.account());
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
             Object value =

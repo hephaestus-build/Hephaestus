@@ -24,6 +24,6 @@ export const PRACTICE_DEFINITION_FIELDS = {
 	REVIEWED_BY: { label: "Reviewed by", key: "reviewedBy" },
 	CRITERIA: { label: "Review criteria", key: "criteria" },
 	SCRIPT: { label: "Practice script", key: "script" },
-	LINE_NOTES: { label: "Line notes", key: "lineNotes" },
+	COMMENT_AT_PLACE: { label: "Comment at a place", key: "commentAtPlace" },
 	GUIDANCE: { label: "Guidance", key: "guidance" },
 } satisfies Record<PracticeDefinitionField, { label: string; key: keyof PracticeDefinition }>;

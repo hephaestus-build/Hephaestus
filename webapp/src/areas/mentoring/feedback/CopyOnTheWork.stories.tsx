@@ -15,10 +15,10 @@ import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 
 const ITEM: ItemRef = {
 	id: "pr-42",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	reference: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "42",
 		nativeLabel: "#42",
 		title: "Split the payment service",
@@ -266,7 +266,7 @@ export const TwoReceipts = meta.story({
 						id: "c-2",
 						postedAt: hoursBefore(2),
 						kind: "LINE_NOTE",
-						kindLabel: { code: "LINE_NOTE", text: "Line note" },
+						kindLabel: { code: "LINE_NOTE", text: "Comment at a place" },
 					},
 				],
 			},
@@ -277,7 +277,7 @@ export const TwoReceipts = meta.story({
 			canvas.getByRole("link", { name: /Split the payment service.*#42/u }),
 		).toHaveAttribute("href", "https://github.com/acme/shop/pull/42");
 		await expect(canvas.getByRole("link", { name: /View copy 1 on the work/u })).toBeVisible();
-		await expect(canvas.getByText("Line note")).toBeVisible();
+		await expect(canvas.getByText("Comment at a place")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /View copy 2 on the work/u })).toBeNull();
 	},
 });

@@ -15,9 +15,9 @@ const HOUR = 3_600_000;
 
 const pullRequest = (number: number, title: string): ItemRef => ({
 	id: String(9000 + number),
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	reference: exampleReference({
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
 		id: String(number),
 		nativeLabel: `#${number}`,

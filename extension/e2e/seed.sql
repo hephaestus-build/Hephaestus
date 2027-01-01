@@ -12,6 +12,12 @@
 --     ext-e2e and item 922111 in ext-e2e-alternate.
 -- Run after dev-login has created the `e2e` and `e2e-dev` accounts. Re-running resets both reviews.
 BEGIN;
+-- The instance-switch test discovers the API on a second host without sharing the first host's accounts.
+INSERT INTO organization (host, name)
+SELECT CASE host WHEN 'localhost' THEN '127.0.0.1' ELSE 'localhost' END, 'Extension E2E second host'
+FROM organization WHERE first_organization
+ON CONFLICT (host) DO NOTHING;
+
 SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
 INSERT INTO integration_server (type, server_url)
 VALUES ('GITHUB', 'https://github.com')
@@ -188,7 +194,7 @@ SELECT d.id, 20, d.id, 1, jsonb_build_object(
     'reads', '{"sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
     'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
     'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
-    'script', NULL, 'lineNotes', true,
+    'script', NULL, 'commentAtPlace', true,
     'guidance', '{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}'::jsonb),
   timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),

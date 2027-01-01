@@ -257,7 +257,7 @@ export const MONDAY_PUSHES = [0, 70, 3210];
 
 /** The commits of a change, the oldest first. A change with many commits gives its last thirty. */
 export function commitsOf(world: World, item: WorldItem): WorldCommit[] {
-	if (item.kind !== "scm.pull_request") {
+	if (item.kind !== "github.pull_request") {
 		return [];
 	}
 	const opened = item.createdAt.getTime();

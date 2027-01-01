@@ -18,7 +18,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: An issue that quietly bundles three unrelated asks cannot be assigned, estimated, or closed cleanly. One deliverable lands, the rest linger, and the whole thing stays open forever, tracking nothing.
   whatGoodLooksLike: One issue, one deliverable, such as 'add CSV export to the reports page', rather than 'add CSV export, fix the date picker, and bump the chart library' crammed into one ticket.

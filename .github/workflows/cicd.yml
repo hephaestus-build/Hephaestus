@@ -1014,6 +1014,7 @@ jobs:
               - 'runtime/**'
               - 'docker/**'
               - 'server/application/src/main/java/**/*Properties.java'
+              - 'server/application/src/main/java/**/work/evidence/Retention.java'
               - 'server/application/src/main/java/**/Application.java'
               - '.github/workflows/cicd.yml'
               - '.github/workflows/ci-build.yml'

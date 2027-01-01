@@ -56,6 +56,15 @@ class PlanEntry {
     @Column(name = "receipt", columnDefinition = "TEXT")
     private @Nullable String receipt;
 
+    /** The Finding the personal session read when it took this point. */
+    @Column(name = "finding_id")
+    private @Nullable UUID findingId;
+
+    boolean pin(UUID finding) {
+        if (findingId == null) findingId = finding;
+        return finding.equals(findingId);
+    }
+
     /** The result changed after it was told here: the writer of this place owes the correction in words. */
     @Column(name = "owes", nullable = false)
     private boolean owes;
@@ -131,12 +140,14 @@ class PlanEntry {
     }
 
     void plan() {
+        findingId = null;
         state = Entry.State.PLANNED;
         held = null;
         unsure = false;
     }
 
     void saying(String holder) {
+        if (receipt == null) findingId = null;
         state = Entry.State.SAYING;
         held = holder;
         elsewhere = false;

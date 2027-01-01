@@ -27,7 +27,7 @@ export const FIELD_ORDER = [
 	"REVIEWED_BY",
 	"CRITERIA",
 	"SCRIPT",
-	"LINE_NOTES",
+	"COMMENT_AT_PLACE",
 	"GUIDANCE",
 ] as const satisfies readonly PracticeDefinitionField[];
 
@@ -139,8 +139,8 @@ export function definitionFieldText(
 		case "ABOUT": {
 			return aboutLabel(definition.about);
 		}
-		case "LINE_NOTES": {
-			return definition.lineNotes ? "Leaves line notes" : "Summary only";
+		case "COMMENT_AT_PLACE": {
+			return definition.commentAtPlace ? "At the relevant place" : "On the whole item";
 		}
 		case "REVIEWED_BY": {
 			return reviewedByLines(definition.reviewedBy).join("\n");

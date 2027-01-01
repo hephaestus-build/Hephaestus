@@ -631,7 +631,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 nativeId(),
                 "late-assignee-" + UUID.randomUUID(),
                 providers.findById(providerId(author)).orElseThrow()));
-        TestUserFactory.ensureAccountForUser(accounts, identities, assignee);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, assignee);
         long requester = account(assignee);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'MEMBER','PERSON',now())",
@@ -685,7 +685,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         original.reviewedBy(),
                         original.criteria(),
                         original.script(),
-                        original.lineNotes(),
+                        original.commentAtPlace(),
                         original.guidance()),
                 null,
                 0,
@@ -2725,7 +2725,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 prepared.item().workspaceId(),
@@ -2812,7 +2812,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 nativeId(),
                 "admin-" + UUID.randomUUID(),
                 providers.findById(holder.providerId()).orElseThrow()));
-        TestUserFactory.ensureAccountForUser(accounts, identities, admin);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, admin);
         long account = account(admin);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'ADMIN','PERSON',now())",
@@ -3467,7 +3467,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspaces.findById(workspace).orElseThrow().getId(),
@@ -3497,7 +3497,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace,
@@ -5921,7 +5921,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .orElseThrow();
         var colleague =
                 users.saveAndFlush(TestUserFactory.createUser(nativeId(), "colleague-" + UUID.randomUUID(), provider));
-        TestUserFactory.ensureAccountForUser(accounts, identities, colleague);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, colleague);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role,joined_at) VALUES (?,?,'MEMBER',now())",
                 prepared.item().workspaceId(),
@@ -6145,7 +6145,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var workspace = fixture.workspace();
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
-        TestUserFactory.ensureAccountForUser(accounts, identities, fixture.author());
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, fixture.author());
         long account = Objects.requireNonNull(identities
                 .findActiveByProviderSubject(
                         Objects.requireNonNull(fixture.provider().getId()),
@@ -6159,7 +6159,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 workspace.getId(),
                 account);
         if (reviewed) {
-            TestUserFactory.ensureAccountForUser(accounts, identities, fixture.reviewer());
+            TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, fixture.reviewer());
             jdbc.update(
                     "INSERT INTO membership(workspace_id,account_id,role,joined_at) VALUES (?,?,'MEMBER',now())",
                     workspace.getId(),
@@ -6186,7 +6186,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", PracticeKind.of(kind), definition, null, 0, account));
@@ -6231,8 +6231,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 TestUserFactory.createUser(nativeId(), author.getLogin() + "-merger", fixture.provider()));
         var approver = users.saveAndFlush(
                 TestUserFactory.createUser(nativeId(), author.getLogin() + "-approver", fixture.provider()));
-        TestUserFactory.ensureAccountForUser(accounts, identities, author);
-        TestUserFactory.ensureAccountForUser(accounts, identities, merger);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, author);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, merger);
         long authorAccount = account(author);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'OWNER','PERSON',now())",
@@ -6253,7 +6253,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),

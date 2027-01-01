@@ -172,6 +172,7 @@ class WorkCallbacks implements SessionCallbacks {
         for (var offer : work.offers(workspace, item(session))) {
             var one = offers.addObject().put("name", offer.name()).put("words", offer.words());
             var inputs = one.putArray("inputs");
+            offer.operation().ifPresent(operation -> one.put("operation", operation.name()));
             offer.inputs()
                     .forEach(input -> inputs.addObject()
                             .put("name", input.name())

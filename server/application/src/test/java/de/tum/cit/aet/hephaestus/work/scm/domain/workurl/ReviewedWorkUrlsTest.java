@@ -234,7 +234,7 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
                     "https://gitlab.example.test/group/project/-/merge_requests/5?tab=diffs#note_9",
                 })
         void shouldReadAMergeRequestWhenThePageIsOneOfItsTabs(String url) {
-            assertThat(gitLab(url)).contains(new WorkAddress("group/project", ScmItemEvents.PULL_REQUEST, 5));
+            assertThat(gitLab(url)).contains(new WorkAddress("group/project", ScmItemEvents.MERGE_REQUEST, 5));
         }
 
         @ParameterizedTest
@@ -245,13 +245,13 @@ class ReviewedWorkUrlsTest extends BaseUnitTest {
                     "https://gitlab.example.test/group/project/-/work_items/5/",
                 })
         void shouldReadAnIssueWhenThePageIsAnIssueOrAProjectWorkItem(String url) {
-            assertThat(gitLab(url)).contains(new WorkAddress("group/project", ScmItemEvents.ISSUE, 5));
+            assertThat(gitLab(url)).contains(new WorkAddress("group/project", ScmItemEvents.WORK_ITEM, 5));
         }
 
         @Test
         void shouldKeepEveryNestedSubgroupWhenReadingAGitLabPage() {
             assertThat(gitLab("https://gitlab.example.test/top/sub/deeper/my.project-x/-/merge_requests/7"))
-                    .contains(new WorkAddress("top/sub/deeper/my.project-x", ScmItemEvents.PULL_REQUEST, 7));
+                    .contains(new WorkAddress("top/sub/deeper/my.project-x", ScmItemEvents.MERGE_REQUEST, 7));
         }
 
         @ParameterizedTest

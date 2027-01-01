@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCa
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -131,6 +132,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
     private static final String GITLAB = "https://identity.gitlab.example.test";
+
+    @Autowired
+    private OrganizationJobs organizations;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -304,6 +308,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     sourceConnections,
                     connectionStatus,
                     stored,
+                    organizations,
                     meters);
             Instant before = Instant.now();
 
@@ -810,6 +815,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
 
         run(50);
@@ -1023,6 +1029,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
 
         run(50);
@@ -1073,6 +1080,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
 
         run(50);
@@ -1125,6 +1133,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
 
         run(50);
@@ -1157,6 +1166,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
 
         run(50);
@@ -1192,6 +1202,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 meters);
         Instant reset = Instant.now().plus(Duration.ofHours(1));
         provider = question -> throttle(reset);
@@ -1906,6 +1917,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 sourceConnections,
                 connectionStatus,
                 stored,
+                organizations,
                 registry);
     }
 

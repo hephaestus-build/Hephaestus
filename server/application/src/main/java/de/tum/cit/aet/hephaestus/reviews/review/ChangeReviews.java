@@ -20,12 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "review", propagate = false)
 public class ChangeReviews {
     private final LastChangeReviewRepository changes;
+    private final ReviewRequestTransactions transactions;
     private final ProductReferenceQuery references;
     private final OpenableItems access;
 
     @Transactional(propagation = Propagation.NEVER)
     public LastChangeReviewDTO last(long workspaceId, long connectionId, long accountId) {
-        var row = changes.last(workspaceId, connectionId).orElse(null);
+        var row = transactions
+                .readOfWorkspace(workspaceId, () -> changes.last(workspaceId, connectionId))
+                .orElse(null);
         if (row == null) return new LastChangeReviewDTO(null);
         var ids = List.of(row.itemId());
         var opening = access.open(workspaceId, accountId, ids);

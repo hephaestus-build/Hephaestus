@@ -1778,7 +1778,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {
         var kind = new ItemKind("github.pull_request");
-        var definition = DefinitionTestFixtures.withLineNotes(
+        var definition = DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(kind, slug, "Check the authored practice.", null),
                         new ReviewOn(List.of(), Map.of())),
@@ -2548,6 +2548,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         jdbc.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
         jdbc.update(installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
         jdbc.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
+        var figma = providers
+                .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
+        String figmaSubject = "figma-42";
+        long figmaIdentity = link(targetAccount, figma, figmaSubject, null);
+        allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaIdentity, figmaSubject);
         var outline = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
@@ -2710,6 +2717,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "gitlab.reviewer",
                         "gitlab.note");
         var outlineStores = export.path("stores");
+        var authorRecord = outlineStores.path("figma_file_author").get(0);
+        assertThat(authorRecord.path("version_author_subject").asString()).isEqualTo(figmaSubject);
+        assertThat(authorRecord.path("version").asString()).isEqualTo("native-version");
+        assertThat(outlineStores.path("figma.member_grant").get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id");
+        assertThat(outlineStores.path("figma.file_access").get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
         assertThat(outlineStores
                         .path("outline_collection")
                         .get(0)
@@ -2978,7 +2992,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "github.reviewer_requester",
                 "gitlab.reviewer_requester",
                 "review_item_copied_identity",
-                "feedback_copied_identity",
                 "identity_restriction",
                 "privacy_journal",
                 "git_repository_history",
@@ -3270,13 +3283,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {
+    private long link(Account account, IdentityProvider provider, String subject, @Nullable String team) {
         Identity link = new Identity();
         link.setAccount(account);
         link.setProviderId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
         link.setProviderTeamId(Objects.requireNonNullElse(team, ""));
-        links.saveAndFlush(link);
+        return Objects.requireNonNull(links.saveAndFlush(link).getId());
     }
 
     private Account accountFor(User user) {

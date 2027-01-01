@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -34,6 +36,7 @@ import {
 	serversUseSlackFake,
 	slackTurnChecks,
 	loggedSlackRefusal,
+	signInApi,
 	signInPod,
 	statefulPods,
 	anchorChecks,
@@ -651,6 +654,22 @@ await test("replacement-storage drill refuses local execution before invoking cl
 		assert.match(result.stderr, /requires the disposable CI cluster/u);
 	} finally {
 		rmSync(emptyPath, { recursive: true, force: true });
+	}
+});
+
+await test("the port-forward sends the organization host to the loopback sign-in Pod", async () => {
+	const server = createServer((request, response) => {
+		response.end(request.headers.host);
+	});
+	try {
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		const address = server.address();
+		assert.ok(address !== null && typeof address !== "string");
+		const response = await fetch(`${signInApi(address.port)}/auth/dev-login`);
+		assert.equal(await response.text(), `${DEV_HOST}:${address.port}`);
+	} finally {
+		await server[Symbol.asyncDispose]();
 	}
 });
 

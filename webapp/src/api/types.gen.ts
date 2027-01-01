@@ -503,6 +503,7 @@ export type AuthEventEventType =
 	| "APP_ROLE_CHANGED"
 	| "ORGANIZATION_ROLE_CHANGED"
 	| "ORGANIZATION_CREATED"
+	| "FIRST_ADMIN_ASSIGNED"
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
 	| "WORKSPACE_ELEVATION"
@@ -1039,6 +1040,7 @@ export type ChangeReviewReason =
 	| "ALREADY_CURRENT"
 	| "WAITING"
 	| "UNAVAILABLE"
+	| "START_UNCONFIRMED"
 	| "WITHHELD";
 
 /**
@@ -1888,7 +1890,7 @@ export type ConnectionRepositoryList = {
 
 export type ConnectionReviews = {
 	/**
-	 * Allow Hephaestus to use the comment, reply, reaction and editing actions that this connection supports.
+	 * Allow Hephaestus to comment, reply, react, edit its comments, and resolve or reopen its own threads where supported.
 	 */
 	enabled: boolean;
 };
@@ -2753,8 +2755,10 @@ export type CreateMentoringPlanRequest = {
 };
 
 export type CreateOrganizationRequest = {
+	firstAdminSubject: string;
 	host: string;
 	name: string;
+	signIn: CreateLoginProviderRequest;
 };
 
 export type CreatePracticeGroupRequest = {
@@ -4546,6 +4550,17 @@ export type FilingRepositoryCheck =
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
+
+export type FirstAdminCandidate = {
+	avatarUrl?: string;
+	name?: string;
+	subject: string;
+	username: string;
+};
+
+export type FirstAdminRequest = {
+	subject: string;
+};
 
 export type FirstLoginConsent = {
 	noticeVersion: string;
@@ -7865,6 +7880,11 @@ export type PasskeyStatus = {
 	workspaceAdminRequired: boolean;
 };
 
+export type PendingFirstAdmin = {
+	baseUrl: string;
+	type: LoginProviderProviderType;
+};
+
 /**
  * A workspace member with the accounts they linked, or an account in a tool that no member linked
  */
@@ -8268,9 +8288,9 @@ export type PracticeConflict = {
 export type PracticeDefinition = {
 	about: AboutRole | null;
 	appliesWhen: AppliesWhen | null;
+	commentAtPlace: boolean;
 	criteria: string;
 	guidance: PracticeGuidance;
-	lineNotes: boolean;
 	name: string;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
@@ -8287,15 +8307,15 @@ export type PracticeDefinitionField =
 	| "REVIEWED_BY"
 	| "CRITERIA"
 	| "SCRIPT"
-	| "LINE_NOTES"
+	| "COMMENT_AT_PLACE"
 	| "GUIDANCE";
 
 export type PracticeDefinitionInput = {
 	about: AboutRole | null;
 	appliesWhen: AppliesWhen | null;
+	commentAtPlace: boolean;
 	criteria: string;
 	guidance: PracticeGuidance;
-	lineNotes: boolean;
 	name: string;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
@@ -16924,6 +16944,100 @@ export type CreateOrganizationResponses = {
 
 export type CreateOrganizationResponse =
 	CreateOrganizationResponses[keyof CreateOrganizationResponses];
+
+export type LookupFirstAdminData = {
+	body?: never;
+	path?: never;
+	query: {
+		type: LoginProviderProviderType;
+		baseUrl: string;
+		username: string;
+	};
+	url: "/admin/organizations/first-admin/lookup";
+};
+
+export type LookupFirstAdminErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type LookupFirstAdminError = LookupFirstAdminErrors[keyof LookupFirstAdminErrors];
+
+export type LookupFirstAdminResponses = {
+	/**
+	 * OK
+	 */
+	200: FirstAdminCandidate;
+};
+
+export type LookupFirstAdminResponse = LookupFirstAdminResponses[keyof LookupFirstAdminResponses];
+
+export type PendingFirstAdminData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{id}/first-admin";
+};
+
+export type PendingFirstAdminErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PendingFirstAdminError = PendingFirstAdminErrors[keyof PendingFirstAdminErrors];
+
+export type PendingFirstAdminResponses = {
+	/**
+	 * OK
+	 */
+	200: PendingFirstAdmin;
+};
+
+export type PendingFirstAdminResponse =
+	PendingFirstAdminResponses[keyof PendingFirstAdminResponses];
+
+export type AssignFirstAdminData = {
+	body: FirstAdminRequest;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{id}/first-admin";
+};
+
+export type AssignFirstAdminErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AssignFirstAdminError = AssignFirstAdminErrors[keyof AssignFirstAdminErrors];
+
+export type AssignFirstAdminResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
 
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;

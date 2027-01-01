@@ -2214,6 +2214,116 @@ paths:
       summary: Create an organization on its own host
       tags:
       - Organizations
+  /admin/organizations/first-admin/lookup:
+    get:
+      operationId: lookupFirstAdmin
+      parameters:
+      - in: query
+        name: type
+        required: true
+        schema:
+          $ref: "#/components/schemas/LoginProviderProviderType"
+      - in: query
+        name: baseUrl
+        required: true
+        schema:
+          type: string
+          maxLength: 512
+          minLength: 0
+      - in: query
+        name: username
+        required: true
+        schema:
+          type: string
+          maxLength: 255
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstAdminCandidate"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check a username on the organization's GitHub or GitLab server
+      tags:
+      - Organizations
+  /admin/organizations/{id}/first-admin:
+    get:
+      operationId: pendingFirstAdmin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingFirstAdmin"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the sign-in server for a pending first administrator
+      tags:
+      - Organizations
+    put:
+      operationId: assignFirstAdmin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FirstAdminRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change the first administrator before they sign in
+      tags:
+      - Organizations
   /admin/person-data/erased-namespaces:
     post:
       operationId: adminEraseNamespace
@@ -20207,8 +20317,8 @@ paths:
       - practice-page-feedback
   /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card:
     get:
-      description: Reads the state of the copy from stored rows. Reading it does not
-        mark the feedback read.
+      description: Shows the confirmed comment while you can still read it on the
+        work.
       operationId: getFeedbackCard
       parameters:
       - description: Workspace slug
@@ -29875,6 +29985,7 @@ components:
       - APP_ROLE_CHANGED
       - ORGANIZATION_ROLE_CHANGED
       - ORGANIZATION_CREATED
+      - FIRST_ADMIN_ASSIGNED
       - ACCOUNT_STATUS_CHANGED
       - RESEARCH_CONSENT_REVOKED
       - WORKSPACE_ELEVATION
@@ -30645,7 +30756,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
         useStandard:
           type: boolean
@@ -30849,6 +30960,7 @@ components:
       - ALREADY_CURRENT
       - WAITING
       - UNAVAILABLE
+      - START_UNCONFIRMED
       - WITHHELD
     ChannelEnding:
       type: object
@@ -32285,8 +32397,8 @@ components:
       properties:
         enabled:
           type: boolean
-          description: "Allow Hephaestus to use the comment, reply, reaction and editing\
-            \ actions that this connection supports."
+          description: "Allow Hephaestus to comment, reply, react, edit its comments,\
+            \ and resolve or reopen its own threads where supported."
       required:
       - enabled
     ConnectionState:
@@ -33404,6 +33516,10 @@ components:
     CreateOrganizationRequest:
       type: object
       properties:
+        firstAdminSubject:
+          type: string
+          maxLength: 255
+          minLength: 0
         host:
           type: string
           maxLength: 253
@@ -33412,9 +33528,13 @@ components:
           type: string
           maxLength: 255
           minLength: 0
+        signIn:
+          $ref: "#/components/schemas/CreateLoginProviderRequest"
       required:
+      - firstAdminSubject
       - host
       - name
+      - signIn
     CreatePracticeGroupRequest:
       type: object
       properties:
@@ -33482,7 +33602,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
       required:
       - definition
@@ -36537,6 +36657,29 @@ components:
       - NOT_PRIVATE
       - NOT_PUBLIC
       - DIFFERENT_OWNER
+    FirstAdminCandidate:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        name:
+          type: string
+        subject:
+          type: string
+        username:
+          type: string
+      required:
+      - subject
+      - username
+    FirstAdminRequest:
+      type: object
+      properties:
+        subject:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - subject
     FirstLoginConsent:
       type: object
       properties:
@@ -41636,6 +41779,16 @@ components:
       - recoveryRequired
       - verified
       - workspaceAdminRequired
+    PendingFirstAdmin:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+        type:
+          $ref: "#/components/schemas/LoginProviderProviderType"
+      required:
+      - baseUrl
+      - type
     Person:
       type: object
       description: "A workspace member with the accounts they linked, or an account\
@@ -42321,12 +42474,12 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AppliesWhen"
           - type: "null"
+        commentAtPlace:
+          type: boolean
         criteria:
           type: string
         guidance:
           $ref: "#/components/schemas/PracticeGuidance"
-        lineNotes:
-          type: boolean
         name:
           type: string
         reads:
@@ -42342,9 +42495,9 @@ components:
       required:
       - about
       - appliesWhen
+      - commentAtPlace
       - criteria
       - guidance
-      - lineNotes
       - name
       - reads
       - reviewOn
@@ -42361,7 +42514,7 @@ components:
       - REVIEWED_BY
       - CRITERIA
       - SCRIPT
-      - LINE_NOTES
+      - COMMENT_AT_PLACE
       - GUIDANCE
     PracticeDefinitionInput:
       type: object
@@ -42375,13 +42528,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AppliesWhen"
           - type: "null"
+        commentAtPlace:
+          type: boolean
         criteria:
           type: string
           minLength: 1
         guidance:
           $ref: "#/components/schemas/PracticeGuidance"
-        lineNotes:
-          type: boolean
         name:
           type: string
           minLength: 1
@@ -42398,9 +42551,9 @@ components:
       required:
       - about
       - appliesWhen
+      - commentAtPlace
       - criteria
       - guidance
-      - lineNotes
       - name
       - reads
       - reviewOn
@@ -43326,7 +43479,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
         reason:
           type: string
@@ -43536,7 +43689,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
         versionId:
           type: string
@@ -44857,7 +45010,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
         reason:
           type: string
@@ -49757,7 +49910,7 @@ components:
           type: string
           maxLength: 64
           minLength: 0
-          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+          pattern: "^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
       required:
       - expectedVersionId

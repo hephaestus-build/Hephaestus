@@ -10,7 +10,7 @@ export const tool = {
 	publicHost: "github.com",
 	nouns: new Map([
 		["scm.team", team],
-		["scm.pull_request", pullRequest],
-		["scm.repository", repository],
+		["github.pull_request", pullRequest],
+		["github.repository", repository],
 	]),
 } satisfies Tool;

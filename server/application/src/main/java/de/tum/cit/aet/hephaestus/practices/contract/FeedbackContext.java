@@ -10,6 +10,6 @@ public record FeedbackContext(
         @Nullable String reason,
         @Nullable String example,
         List<String> limits,
-        boolean lineNotes,
+        boolean commentAtPlace,
         long meaningKey,
         @Nullable Map<String, List<String>> requiredState) {}
