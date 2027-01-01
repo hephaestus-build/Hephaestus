@@ -150,6 +150,7 @@ public class FixtureSql {
         proxy.setProxyTargetClass(true);
         proxy.addAdvice((MethodInterceptor) call -> {
             if (call.getMethod().getDeclaringClass() == Object.class
+                    || call.getArguments().length == 0 // It names no workspace, such as getOrder().
                     || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
             long workspace = switch (Objects.requireNonNull(call.getArguments()[0])) {
                 case Long id -> id;
