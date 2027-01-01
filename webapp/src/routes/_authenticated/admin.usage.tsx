@@ -183,7 +183,9 @@ function AdminInstanceUsagePage() {
 					onClear={() => clearInstallation.mutate({})}
 					onEdit={(open) => {
 						setEditingInstallation(open);
-						if (!open) setInstallation.reset();
+						if (!open) {
+							setInstallation.reset();
+						}
 					}}
 					onSubmit={(monthlyBudgetUsd) =>
 						setInstallation.mutate({

@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +70,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .distinct())
                 // Restricted identity repair re-reads actors by the keys of its own Work store.
                 .containsExactlyInAnyOrder(
-                        OwnedStores.class.getName(),
+                        PersonDataRows.class.getName(),
                         ArchitectureTestConstants.BASE_PACKAGE + ".work.scm.privacy.ScmRestrictedIdentitySweep");
     }
 

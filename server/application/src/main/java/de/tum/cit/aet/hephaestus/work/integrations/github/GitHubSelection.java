@@ -296,18 +296,29 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind())
                 ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
-                FROM github.comment c WHERE c.pull_request_id=? AND NOT c.authored_text_erased
+                FROM github.comment c
+                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
+                  AND a.state='ACTIVE'
+                WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 UNION ALL
                 SELECT 'review:' || c.native_id,c.created_at,t.resolved_at
                 FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
                   AND t.pull_request_id=c.pull_request_id
-                WHERE c.pull_request_id=? AND NOT c.authored_text_erased
-                """).params(work.row(), work.row())
+                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
+                  AND a.state='ACTIVE'
+                WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
+                """)
                 : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
-                FROM github.comment c WHERE c.issue_id=? AND NOT c.authored_text_erased
-                """).param(work.row());
+                FROM github.comment c
+                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
+                  AND a.state='ACTIVE'
+                WHERE c.issue_id=:row AND NOT c.authored_text_erased
+                """);
         return query
+                .param("workspace", work.receiver().workspaceId())
+                .param("connection", work.receiver().connectionId())
+                .param("row", work.row())
                 .query((row, index) -> Map.entry(
                         row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
                 .list()

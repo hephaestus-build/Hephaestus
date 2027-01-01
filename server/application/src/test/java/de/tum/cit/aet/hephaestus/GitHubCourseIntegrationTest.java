@@ -62,6 +62,6 @@ class GitHubCourseIntegrationTest {
     @Test
     void followsAnObjectionFromInstallationToTheAuthorsPrivatePage(@TempDir Path directory)
             throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET));
+        COURSE.assertCourseCompletes(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET));
     }
 }

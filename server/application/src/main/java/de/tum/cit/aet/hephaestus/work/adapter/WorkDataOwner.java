@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
@@ -21,11 +22,12 @@ final class WorkDataOwner implements DataOwner {
     private final CapturedVersions work;
 
     WorkDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
             PersonDataCatalog.WorkStores[] catalogs,
             List<SourcePeople> people,
             CapturedVersions work) {
-        local = OwnedStores.of(catalogs);
+        local = OwnedStores.of(operations, catalogs);
         this.mapper = mapper;
         this.people = List.copyOf(people);
         this.work = work;

@@ -264,7 +264,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
                         IntegrationTable.internal("author_subject", "body", "version", "resolver_subject"))))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("author_subject");
-        assertThatThrownBy(() -> OwnedStores.of((IntegrationTables) () -> List.of(table, table)))
+        assertThatThrownBy(() -> OwnedStores.of(new PersonDataRows(), (IntegrationTables) () -> List.of(table, table)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate tool table");
         schema.checkColumns(table);
@@ -336,7 +336,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     void shouldDiscloseOnlyEachRolesFieldsAndSkipAReassignedAuthor() {
         owner.update("UPDATE privacy_fixture.comment SET resolver_subject=? WHERE id=5", subject);
         IntegrationTables catalog = () -> List.of(commentTable());
-        var stores = OwnedStores.of(catalog).stores();
+        var stores = OwnedStores.of(new PersonDataRows(), catalog).stores();
         var author = Objects.requireNonNull(stores.get("comment"));
         var resolver = Objects.requireNonNull(stores.get("resolver"));
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, subject, team)), List.of());

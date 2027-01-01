@@ -33,9 +33,12 @@ function spending(
 	>,
 ) {
 	const cost = formatCostUsd(usage.confirmedCostUsd);
-	if (usage.unknown) return `${cost} confirmed. Some costs are unknown.`;
-	if (usage.unmeasured.calls > 0)
+	if (usage.unknown === true) {
+		return `${cost} confirmed. Some costs are unknown.`;
+	}
+	if (usage.unmeasured.calls > 0) {
 		return `${cost} confirmed, up to ${formatCostUsd(usage.unmeasured.upperBoundUsd)} more`;
+	}
 	return `${cost} confirmed`;
 }
 
@@ -54,9 +57,11 @@ export function InstallationBudget({
 }: InstallationBudgetProps) {
 	const amount = installation.monthlyBudgetUsd;
 	const unset = installation.choice === "NOT_CHOSEN";
+	const noAmount = unset ? "NOT_CHOSEN" : "NO_LIMIT";
 	let limit = unset ? "No budget set" : "No limit";
-	if (amount != null)
+	if (amount != null) {
 		limit = amount === 0 ? "Shared models paused" : `${formatCapUsd(amount)} per month`;
+	}
 	return (
 		<Card>
 			<CardHeader>
@@ -114,7 +119,7 @@ export function InstallationBudget({
 				fieldLabel="Monthly budget (USD)"
 				submitLabel="Save budget"
 				currentValueUsd={amount}
-				currentChoice={amount != null ? "LIMIT" : unset ? "NOT_CHOSEN" : "NO_LIMIT"}
+				currentChoice={amount == null ? noAmount : "LIMIT"}
 				isCurrentMonth={current}
 				pending={pending}
 				serverError={serverError}

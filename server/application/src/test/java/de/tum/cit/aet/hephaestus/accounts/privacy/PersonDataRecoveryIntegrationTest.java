@@ -1830,7 +1830,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             }
         };
         var shipping =
-                new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), beans.getBean(MeterRegistry.class));
+                new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), beans.getBean(MeterRegistry.class), beans.getBean(TransactionTemplate.class));
         var journal = new DatabasePrivacyJournal(jdbc, mapper, Optional.of(resolver), shipping);
         var recoveryService = advisedService(beans.getBean(PersonDataRegistry.class), journal, shipping);
         Path manifest = manifest(personFacts(

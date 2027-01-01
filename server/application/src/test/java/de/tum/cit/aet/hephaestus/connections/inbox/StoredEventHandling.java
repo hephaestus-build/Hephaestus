@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -227,6 +228,17 @@ public final class StoredEventHandling {
             }
         }
         throw new IllegalStateException("The event was not handled");
+    }
+
+    /** Check the scopes of the real claimers in order, and stop after one delivery. The handler selects its workspace. */
+    public static boolean claimOne(ProviderEventConsumer consumer, OrganizationJobs organizations) {
+        if (OrganizationJobs.currentWorkspace().isPresent())
+            throw new IllegalStateException("Start the inbox without a workspace");
+        if (InstallationWork.bind().call(consumer::claimAndHandle)) return true;
+        for (var organization : organizations.active()) {
+            if (organization.bind().call(consumer::claimAndHandle)) return true;
+        }
+        return false;
     }
 
     /** Starts two claimer threads, as a server runs them, for a test that receives over HTTP. The caller stops them. */
