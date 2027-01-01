@@ -75,8 +75,9 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                     .forEach(row -> activity.put(row.getThreadId(), row)));
             var current = whole(workspaceId, items);
             var finalCheck = live.recheck();
+            var threadIds = threads.threadIds(workspaceId, items);
             for (var item : items) {
-                var id = threads.threadId(item);
+                var id = threadIds.get(item);
                 var connection = item.connectionId();
                 if (id == null
                         || connection == null
@@ -156,8 +157,9 @@ public class ThreadReferences implements ItemReferenceSource.Live {
 
     private Map<Long, ProviderReference> read(long workspaceId, Collection<ItemRef> items, Rows rows) {
         var grouped = new HashMap<Long, Map<Long, Long>>();
+        var threadIds = threads.threadIds(workspaceId, items);
         for (var item : items) {
-            Long source = threads.threadId(item);
+            Long source = threadIds.get(item);
             Long connection = item.connectionId();
             if (source != null
                     && connection != null

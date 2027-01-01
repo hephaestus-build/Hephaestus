@@ -5,10 +5,14 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -37,6 +41,39 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
         return connection == null || !ThreadEvents.THREAD.equals(item.kind())
                 ? null
                 : threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
+    }
+
+    interface ThreadOfItem {
+        long getItemId();
+
+        long getConnectionId();
+
+        long getThreadId();
+    }
+
+    @Query("SELECT t.itemId AS itemId, t.connectionId AS connectionId, t.id AS threadId FROM SlackThread t"
+            + " WHERE t.workspaceId=:workspaceId AND t.connectionId IN :connectionIds AND t.itemId IN :itemIds")
+    List<ThreadOfItem> threadsOfItems(long workspaceId, Collection<Long> connectionIds, Collection<Long> itemIds);
+
+    /** {@link #threadId(ItemRef)} for the items of one page. An item without a thread is absent. */
+    default Map<ItemRef, Long> threadIds(long workspaceId, Collection<ItemRef> items) {
+        var selected = items.stream()
+                .filter(item -> item.workspaceId() == workspaceId
+                        && item.connectionId() != null
+                        && ThreadEvents.THREAD.equals(item.kind()))
+                .collect(Collectors.toSet());
+        if (selected.isEmpty()) return Map.of();
+        var stored = threadsOfItems(
+                workspaceId,
+                selected.stream().map(ItemRef::connectionId).collect(Collectors.toSet()),
+                selected.stream().map(ItemRef::itemId).collect(Collectors.toSet()));
+        var ids = new HashMap<ItemRef, Long>();
+        for (var item : selected)
+            for (var thread : stored)
+                if (thread.getItemId() == item.itemId()
+                        && Objects.equals(item.connectionId(), thread.getConnectionId()))
+                    ids.put(item, thread.getThreadId());
+        return ids;
     }
 
     /** Collect the threads for erasure before removing their selected items. */

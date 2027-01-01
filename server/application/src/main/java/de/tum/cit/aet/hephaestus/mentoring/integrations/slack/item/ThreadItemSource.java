@@ -129,9 +129,10 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
         var ids = new HashMap<Long, ItemRef>();
+        var threadIds = threads.threadIds(workspaceId, items);
         for (var item : items) {
             if (item.workspaceId() != workspaceId || !supports(item)) continue;
-            var threadId = threads.threadId(item);
+            var threadId = threadIds.get(item);
             if (threadId != null) ids.put(threadId, item);
         }
         if (ids.isEmpty()) return Map.of();

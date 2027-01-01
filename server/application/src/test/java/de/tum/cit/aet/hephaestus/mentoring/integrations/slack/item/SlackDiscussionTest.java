@@ -90,7 +90,7 @@ class SlackDiscussionTest extends BaseUnitTest {
 
     @Test
     void shouldDateTheLastPermittedTurnOnlyAfterCheckingLiveAccess() {
-        when(threads.threadId(item)).thenReturn(19L);
+        when(threads.threadIds(7, List.of(item))).thenReturn(Map.of(item, 19L));
         var words = mock(ItemOrigins.References.class);
         var references = new ThreadReferences(
                 threads,
