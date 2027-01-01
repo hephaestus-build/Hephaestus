@@ -240,6 +240,26 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		],
 		confirmNotTested: true,
 	});
+	// A practice that people read, with a draft, and a competency.
+	const learningEntry = `learning-${workspace.id}`;
+	const competency = `competency-${workspace.id}`;
+	for (const [key, kind] of [
+		[learningEntry, "PRACTICE"],
+		[competency, "COMPETENCY"],
+	] as const) {
+		const content = { name: key, summary: "A sentence.", page: "A page.", pictures: [] };
+		const entry = `${place}/learning/entries/${key}`;
+		await owner.json("POST", `${place}/learning/entries`, {
+			key,
+			kind,
+			icon: null,
+			color: null,
+			competencies: [],
+			content,
+		});
+		await owner.json("POST", `${entry}/draft/publish`, { expectedRevision: 1 });
+		await owner.json("PUT", `${entry}/draft`, { expectedRevision: null, content });
+	}
 	const values: Values = {
 		account: ids.accountId,
 		accountKey: asString(asRecord(linked, "account").key, "account key"),
@@ -249,6 +269,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardReview: board.review,
 		boardResult: board.resultId,
 		boardVersion: board.version,
+		competency,
 		connection: workspace.connectionId,
 		conversation: idOf(room),
 		workRun: operational.run,
@@ -267,6 +288,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		groupAtProvider: atProvider.id,
 		item: ids.itemId,
 		job: idOf(job),
+		learningEntry,
 		login: ids.login,
 		milestone,
 		model: idOf(model),

@@ -137,6 +137,8 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
 		piece: "PROBLEM",
 	},
+	// Only material explains a competency.
+	"POST /workspaces/{workspaceSlug}/learning/entries": { kind: "PRACTICE" },
 	// Without one type of work, an answer has no total.
 	...Object.fromEntries(
 		["group", "person", "project"].map((filter) => [

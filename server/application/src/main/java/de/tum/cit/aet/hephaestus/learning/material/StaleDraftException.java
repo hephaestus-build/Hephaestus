@@ -31,6 +31,11 @@ public class StaleDraftException extends RuntimeException {
         this.updatedAt = updatedAt;
     }
 
+    /** The same refusal for a reader that learns no names. */
+    public StaleDraftException withoutPerson() {
+        return new StaleDraftException(reason, null, updatedAt);
+    }
+
     public Reason reason() {
         return reason;
     }

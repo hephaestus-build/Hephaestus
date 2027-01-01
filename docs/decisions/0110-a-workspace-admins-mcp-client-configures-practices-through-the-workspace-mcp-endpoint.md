@@ -931,3 +931,37 @@ The comparison grants no access. Each approval creates a separate grant for the 
 
 `get_review_result` returns no `citationCalls`. The links came from the stored calls of the earlier review engine, which runs no more reviews.
 `list_review_calls` and `get_review_call` read the run of a review.
+
+## Update — 2027-01-01: competencies and practices have one set of tools
+
+Learning now keeps competencies and practices as entries with the same life: a draft, published versions, a state, and a text of the catalog.
+One set of tools serves both kinds. Each tool takes the `key` of the entry.
+
+| Tool | Maps to | Scope | Reverse |
+|---|---|---|---|
+| `list_learning_entries` | `LearningEntryController.list` | read | |
+| `get_learning_entry` | `LearningController.entry` | read | |
+| `get_learning_draft` | `LearningEntryController.draft` | read | |
+| `list_learning_versions` | `LearningEntryController.versions` | read | |
+| `list_offered_learning` | `LearningAdoptionController.offered` | read | |
+| `get_offered_learning` | `LearningAdoptionController.offeredEntry` | read | |
+| `list_learning_releases`, `get_learning_release` | `LearningAdoptionController.releases` | read | |
+| `create_learning_entry` | `LearningEntryController.create` | write | `delete_learning_entry` |
+| `save_learning_draft` | `LearningEntryController.saveDraft` | write | `save_learning_draft` with the earlier words, or `discard_learning_draft` |
+| `discard_learning_draft` | `LearningEntryController.discardDraft` | write | none: save the words again |
+| `set_learning_entry_state` | `LearningEntryController.state` | write | the same tool with the other state |
+| `delete_learning_entry` | `LearningEntryController.delete` | write | none: the versions are gone |
+| `set_material_competencies` | `LearningEntryController.competencies` | write | the same tool with `from` and `to` exchanged |
+| `set_competency_material`, `set_competency_order` | `CompetencyController.material`, `.order` | write | the same tool with `from` and `to` exchanged |
+| `set_competency_look` | `CompetencyController.look` | write | the same tool with the earlier icon and color |
+| `publish_learning_draft` | `LearningEntryController.publish` | publish | `use_learning_version` with the earlier version |
+| `use_learning_version` | `LearningEntryController.use` | publish | the same tool with the earlier version |
+| `take_from_learning_catalog` | `LearningAdoptionController.take` | publish | `set_learning_entry_state` or `delete_learning_entry` |
+| `take_learning_release` | `LearningAdoptionController.takeRelease` | publish | `use_learning_version` with the earlier version |
+| `keep_own_learning_text` | `LearningAdoptionController.keepOwn` | publish | `use_learning_version` with the text of the catalog |
+
+- **A change of the words that people read needs `practices:publish`.** A draft needs only `practices:write`.
+- **No tool names a person.** A draft and its conflict leave out who saved it, which the web API says.
+- **A picture travels alone.** An entry lists the names of its pictures. `picture` asks for the SVG of one of them.
+  A save with `svg: null` keeps the stored picture of that name, so a client does not send every drawing again.
+- The name, the summary, the page and the pictures are workspace configuration in the data contract.
