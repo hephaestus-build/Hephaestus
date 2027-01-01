@@ -40,7 +40,7 @@ class PracticeV1ConstraintDatabaseTest {
                 .hasMessageContaining("result does not match pinned practice version");
         PracticeDatabase.execute(database, """
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'scm.pull_request','TRIAL','native-v1',
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978006,'github.pull_request','TRIAL','native-v1',
                    'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
             """);
         assertThatThrownBy(() -> PracticeDatabase.execute(
@@ -114,13 +114,16 @@ class PracticeV1ConstraintDatabaseTest {
     @ValueSource(strings = {"prod", "dev"})
     void shouldRejectCrossTenantParentsAndAnotherVersion(String context) throws Exception {
         var database = NativePracticeFixture.checkParent(context);
-        assertThatThrownBy(() -> PracticeDatabase.execute(
-                        database,
-                        "INSERT INTO item(workspace_id,kind,parent_id,source_id) SELECT 978002,'scm.pull_request_review',item_id,42"
-                                + " FROM review WHERE id='"
-                                + REVIEW + "'"))
+        PracticeDatabase.execute(database, """
+            INSERT INTO item(id,workspace_id,kind,server_id,source_tool,native_id)
+            VALUES(978009,978002,'github.repository',978007,'GITHUB','43')
+            """);
+        assertThatThrownBy(
+                        () -> PracticeDatabase.execute(
+                                database,
+                                "UPDATE item_connection SET parent_item_id=978009 WHERE workspace_id=978001 AND connection_id=978008 AND item_id=978006"))
                 .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("parent must already exist");
+                .hasMessageContaining("fk_item_connection_parent");
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database,
                         NativePracticeFixture.insertResult("MET", "'{}'")
