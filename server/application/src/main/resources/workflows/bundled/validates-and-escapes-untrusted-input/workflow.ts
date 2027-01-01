@@ -52,8 +52,8 @@ async function check(practice: Practice, person: Person | null): Promise<ReviewC
 	);
 	const checked = passes.flatMap((pass) => pass ?? []);
 	const incomplete = passes.some((pass) => pass === null);
-	const holds = checked.filter((finding) => finding.verdict.says === "HOLDS");
-	const open = checked.filter((finding) => finding.verdict.says === "UNSURE");
+	const holds = checked.filter((trace) => trace.verdict.says === "HOLDS");
+	const open = checked.filter((trace) => trace.verdict.says === "UNSURE");
 	if (holds.length > 0) {
 		const stillOpen =
 			open.length > 0 ? ` Another ${open.length.toString()} could not be settled.` : "";

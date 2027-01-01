@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class FeedbackExportAdapter implements MentorContent {
+public class FeedbackExportAdapter implements ConversationContent {
     private final FeedbackExportRepository feedback;
     private final Removals removals;
 

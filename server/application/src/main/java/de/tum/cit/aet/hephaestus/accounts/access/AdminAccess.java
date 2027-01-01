@@ -15,6 +15,7 @@ public @interface AdminAccess {
 
     enum Scope {
         INSTANCE,
+        ORGANIZATION,
         WORKSPACE
     }
 }

@@ -20,7 +20,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +56,41 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Test
+    void shouldHideTheDirectoryFromAnInstanceAdminWithoutAnOrganizationRole() {
+        Account reader = persistAdmin("Instance only");
+        reader.setOrganizationAdmin(false);
+        accountRepository.saveAndFlush(reader);
+        webTestClient
+                .get()
+                .uri("/admin/users")
+                .headers(h -> h.setBearerAuth(tokenFor(reader)))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+    }
+
+    @Test
+    void shouldKeepAnOrganizationAdminWhenTwoAreRemovedTogether() {
+        long a = persistedId(persistAdmin("Admin A").getId());
+        long b = persistedId(persistAdmin("Admin B").getId());
+        var result = meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            accountService.setOrganizationAdmin(b, false, a);
+                            return true;
+                        },
+                        "ORDER BY id FOR NO KEY UPDATE"),
+                Tx.running(() -> assertThrows(
+                        ResponseStatusException.class, () -> accountService.setOrganizationAdmin(a, false, b))));
+        assertThat(result.secondWaited()).isTrue();
+        assertThat(result.second().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(accountRepository.findById(a).orElseThrow().isOrganizationAdmin())
+                .isTrue();
+        assertThat(accountRepository.findById(b).orElseThrow().isOrganizationAdmin())
+                .isFalse();
+    }
 
     @Test
     void listsAccountsAsANumberedPageInAStableOrder() {
@@ -129,15 +163,14 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(Account.AppRole.APP_ADMIN);
     }
 
-    @ParameterizedTest
-    @CsvSource({"BLOCK, BLOCK", "DEMOTE, DEMOTE", "BLOCK, DEMOTE", "DEMOTE, BLOCK"})
-    void shouldKeepTheLastActiveAdminWhenTwoAdminsActOnEachOther(Change first, Change second) {
+    @Test
+    void shouldKeepTheLastActiveAdminWhenTwoAdminsDemoteEachOther() {
         long a = persistedId(persistAdmin("Admin A").getId());
         long b = persistedId(persistAdmin("Admin B").getId());
 
         var result = meetings.meet(
-                Tx.stopping(() -> change(first, b, a), "ORDER BY id FOR NO KEY UPDATE"),
-                Tx.running(() -> assertThrows(ResponseStatusException.class, () -> change(second, a, b))));
+                Tx.stopping(() -> change(Change.DEMOTE, b, a), "ORDER BY id FOR NO KEY UPDATE"),
+                Tx.running(() -> assertThrows(ResponseStatusException.class, () -> change(Change.DEMOTE, a, b))));
 
         assertThat(result.secondWaited()).isTrue();
         assertThat(result.second().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -393,6 +426,7 @@ class AccountAdminRoleIntegrationTest extends RealAuthIntegrationTest {
     private Account persistAdmin(String displayName) {
         Account account = new Account(displayName);
         account.setAppRole(Account.AppRole.APP_ADMIN);
+        account.setOrganizationAdmin(true);
         return accountRepository.save(account);
     }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { OwnFeedbackRef, ResultList } from "@/api/types.gen";
+import type { OwnFeedbackRef, CheckList } from "@/api/types.gen";
 import { ItemScope } from "@/integrations/items/ItemReference";
 
 import { Timeline } from "@/components/ui/timeline";
@@ -9,23 +9,23 @@ import type { ReviewEntry } from "./reviews";
 import { TimelineItemSkeleton } from "./TimelineItem";
 
 export interface ReviewTimelineProps {
-	/** Only the signed-in reader's own results may offer native context. */
+	/** Only the signed-in reader's own checks may offer native context. */
 	ownEvidence?: boolean;
 	reviews: ReviewEntry[];
-	/** The reader's feedback under each review's observations; see `ReviewCard`. */
+	/** The reader's feedback under each review's checks; see `ReviewCard`. */
 	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
-	/** Route-owned, lazy detail for one observation. */
-	renderObservation?: (result: ResultList) => ReactNode;
+	/** Route-owned, lazy detail for one check. */
+	renderCheck?: (result: CheckList) => ReactNode;
 	/** Off on a practice's own level, where every row is that practice and no row repeats it. */
 	showPracticeName?: boolean;
 	/**
 	 * Whether a result arrives open; without it every one does, a feed the reader skims for what it
-	 * found. A practice's own level opens one row by its rule (`practice-profile/observation-filter.ts`).
+	 * found. A practice's own level opens one row by its rule (`practice-profile/check-filter.ts`).
 	 */
-	openOnArrival?: (result: ResultList) => boolean;
-	/** The observation a link asked for, which its row marks as selected. */
-	selectedResultId?: string;
-	/** True while the search narrows the history: every observation shown matched it and wears the bar. */
+	openOnArrival?: (result: CheckList) => boolean;
+	/** The check a link asked for, which its row marks as selected. */
+	selectedCheckId?: string;
+	/** True while the search narrows the history: every check shown matched it and wears the bar. */
 	marksSearchMatches?: boolean;
 	/** True while earlier reviews exist below the fold: the rail then ends in a dashed tail. */
 	continues?: boolean;
@@ -43,10 +43,10 @@ export function ReviewTimeline({
 	reviews,
 	ownEvidence,
 	renderFeedback,
-	renderObservation,
+	renderCheck,
 	showPracticeName = true,
 	openOnArrival,
-	selectedResultId,
+	selectedCheckId,
 	marksSearchMatches = false,
 	continues = false,
 	loadingMore = 0,
@@ -65,10 +65,10 @@ export function ReviewTimeline({
 						review={review}
 						ownEvidence={ownEvidence}
 						renderFeedback={renderFeedback}
-						renderObservation={renderObservation}
+						renderCheck={renderCheck}
 						showPracticeName={showPracticeName}
 						openOnArrival={openOnArrival}
-						selectedResultId={selectedResultId}
+						selectedCheckId={selectedCheckId}
 						marksSearchMatches={marksSearchMatches}
 						tailContinues={continues && index === reviews.length - 1}
 					/>

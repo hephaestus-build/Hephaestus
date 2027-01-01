@@ -85,7 +85,7 @@ export const NoReadableResults = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no feedback on this work")).toBeVisible();
 		canvas.getByText(/Only the author can respond to feedback here/u);
-		canvas.getByText(/hides observations when it cannot verify access/u);
+		canvas.getByText(/hides checks when it cannot verify access/u);
 		// Nothing is here to mark or disagree with, so the page does not say how.
 		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 		await expect(canvas.queryByText(/written for somebody else/u)).toBeNull();

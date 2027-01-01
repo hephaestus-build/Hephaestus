@@ -289,13 +289,8 @@ it("offers only explicit sign-in registrations and keeps the development form se
 	});
 });
 
-it.each([
-	{ version: "1.0.0-rc.31", options: [{ registrationId: "school" }], devSignIn: true },
-	{ version: "1.0.0-rc.27", options: [], devSignIn: false },
-	{ version: "1.0.0", options: [], devSignIn: false },
-])("handles discovery without a use on $version", async ({ version, options, devSignIn }) => {
+it("does not offer sign-in when every registration omits its use", async () => {
 	const h = await harness();
-	h.release.mockImplementation(async () => Response.json({ version }));
 	h.discovery.mockResolvedValueOnce(
 		Response.json([
 			{ registrationId: "school", providerType: "OIDC" },
@@ -306,7 +301,7 @@ it.each([
 	);
 	await expect(h.ask({ type: "list-sign-in-options" })).resolves.toMatchObject({
 		ok: true,
-		data: { options, devSignIn },
+		data: { options: [], devSignIn: false },
 	});
 });
 
@@ -386,7 +381,7 @@ describe("worker instance transitions", () => {
 			frameId: 2,
 			tab: { id: 42 },
 		};
-		for (const type of ["list-results", "get-work-feedback"]) {
+		for (const type of ["list-checks", "get-work-feedback"]) {
 			await expect(
 				fresh.handleMessage({ type, workspaceSlug: "team" }, inline),
 			).resolves.toMatchObject({

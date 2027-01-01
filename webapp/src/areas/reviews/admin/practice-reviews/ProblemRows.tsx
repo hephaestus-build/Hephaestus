@@ -25,15 +25,15 @@ import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/citation-place";
-import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
+import { ResultExceptions } from "./CheckRows";
+import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
-import { ResultExceptions } from "./ResultRows";
 import { problemLevel } from "./review-levels";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
 
 export type ProblemRowsState =
-	| Exclude<RecordResultsStatus, { status: "ready" }>
+	| Exclude<RecordChecksStatus, { status: "ready" }>
 	| { status: "ready"; problems: ReviewProblem[] };
 
 const LIST_LABEL = "Problems";
@@ -46,7 +46,7 @@ export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 	ROW_OPEN_COLUMN,
 ];
 
-const PROBLEM_WORDS: RecordResultsWords = {
+const PROBLEM_WORDS: RecordChecksWords = {
 	errorTitle: "We could not load problems",
 	icon: CircleAlertIcon,
 	emptyTitle: "No problems listed",
@@ -70,7 +70,7 @@ export function ProblemRows({ state, loadingMore }: ProblemRowsProps) {
 	const scope = referenceScope(references);
 	return (
 		<ItemScope items={references}>
-			<RecordResults
+			<RecordChecks
 				state={state}
 				aria-label={LIST_LABEL}
 				columns={PROBLEM_COLUMNS}
@@ -88,7 +88,7 @@ export function ProblemRows({ state, loadingMore }: ProblemRowsProps) {
 						loadingMore={loadingMore}
 					/>
 				)}
-			</RecordResults>
+			</RecordChecks>
 		</ItemScope>
 	);
 }
@@ -113,7 +113,7 @@ export interface ProblemRowProps {
 
 export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 	const today = new Date(useNow());
-	const tracked = useTracked({ kind: "result", id: problem.resultId });
+	const tracked = useTracked({ kind: "check", id: problem.checkId });
 	const summary = problem.evidenceHidden ? HIDDEN_SUMMARY : problem.summary;
 	const place = placeOf(problem);
 	const work = describeText(problem.item.reference, "placed", undefined, scope);
@@ -128,9 +128,9 @@ export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
-					record={{ kind: "result", id: problem.resultId }}
+					record={{ kind: "check", id: problem.checkId }}
 					reviewId={problem.reviewId}
-					name={`observation ${name}`}
+					name={`check ${name}`}
 				/>
 			}
 		>
@@ -159,7 +159,7 @@ export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 						)}
 						{place?.before !== undefined && <span>{place.before}</span>}
 					</span>
-					<ResultExceptions result={problem} />
+					<ResultExceptions check={problem} />
 				</span>
 			</TableCell>
 			<ReviewItemCell item={problem.item} linked={false} />

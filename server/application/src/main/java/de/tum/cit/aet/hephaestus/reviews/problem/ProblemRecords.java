@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.problem;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;

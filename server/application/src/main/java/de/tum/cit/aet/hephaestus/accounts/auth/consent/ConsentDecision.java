@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.consent;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
 @Table(name = "consent_decision")
 @Getter
 @NoArgsConstructor
-public class ConsentDecision {
+public class ConsentDecision extends OrganizationOwned {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

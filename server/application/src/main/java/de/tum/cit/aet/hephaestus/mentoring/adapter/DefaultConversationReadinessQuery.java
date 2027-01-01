@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -16,11 +16,11 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultConversationReadinessQuery.class);
 
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final RunModelRoutes routes;
     private final WorkspaceQueries workspaceQueries;
 
-    DefaultConversationReadinessQuery(MentorRuntime runtime, RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
+    DefaultConversationReadinessQuery(PersonalSessionRuntime runtime, RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
         this.runtime = runtime;
         this.routes = routes;
         this.workspaceQueries = workspaceQueries;

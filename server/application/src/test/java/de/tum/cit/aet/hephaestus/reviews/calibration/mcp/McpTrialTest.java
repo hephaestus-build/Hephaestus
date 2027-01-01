@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialCitationDTO
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialProblemDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

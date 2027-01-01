@@ -44,9 +44,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReviewItem {
-    /** History only: several migrated results for one assignment, and none chosen. No code writes it. */
-    public static final String LEGACY_AMBIGUOUS_CHECKS = "LEGACY_AMBIGUOUS_CHECKS";
-
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 

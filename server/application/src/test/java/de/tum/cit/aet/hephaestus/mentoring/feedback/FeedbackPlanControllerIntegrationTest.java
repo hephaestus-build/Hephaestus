@@ -69,7 +69,8 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
                 item,
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(entry.problem(), List.of(author), true, false, false, null, List.of("nightly"))));
+                List.of(new ProblemUpdate(
+                        entry.problem(), List.of(author), true, false, false, null, List.of("nightly"))));
         sends.send(
                 ws,
                 item,

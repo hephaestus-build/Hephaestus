@@ -57,7 +57,7 @@ public class BoardReviewReads {
     private final ItemOrigins.References references;
 
     /**
-     * @param open whether something can still come: the review runs, or the Mentor still writes
+     * @param open whether something can still come: the review runs, or Hephaestus still writes
      * @param feedback null while there is none
      */
     public record BoardReview(

@@ -24,11 +24,11 @@ class SessionTurns {
     }
 
     void ended(long workspace, String session, String end) {
-        boolean mentor = session.startsWith("personal:");
+        boolean personal = session.startsWith("personal:");
         var event = switch (end) {
-            case "decided" -> mentor ? MentoringLogEvent.PERSONAL_TURN_DECIDED : MentoringLogEvent.SHARED_TURN_DECIDED;
-            case "failed" -> mentor ? MentoringLogEvent.PERSONAL_TURN_FAILED : MentoringLogEvent.SHARED_TURN_FAILED;
-            case "limited" -> mentor ? MentoringLogEvent.PERSONAL_TURN_LIMITED : MentoringLogEvent.SHARED_TURN_LIMITED;
+            case "decided" -> personal ? MentoringLogEvent.PERSONAL_TURN_DECIDED : MentoringLogEvent.SHARED_TURN_DECIDED;
+            case "failed" -> personal ? MentoringLogEvent.PERSONAL_TURN_FAILED : MentoringLogEvent.SHARED_TURN_FAILED;
+            case "limited" -> personal ? MentoringLogEvent.PERSONAL_TURN_LIMITED : MentoringLogEvent.SHARED_TURN_LIMITED;
             default -> throw new IllegalArgumentException("invalid");
         };
         counts.count(event);

@@ -118,7 +118,7 @@ export function memberEntries({
 					tab: "Yours",
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
-					keywords: ["practice profile", "feedback", "observations", "standing"],
+					keywords: ["practice profile", "feedback", "checks", "standing"],
 					// Loading feedback records the first read.
 					loadWrites: true,
 				},
@@ -127,7 +127,7 @@ export function memberEntries({
 					tab: "Workspace",
 					view: "workspace",
 					link: linkOptions({ ...practices, search: { view: "workspace" } }),
-					keywords: ["workspace practices", "practices across the workspace", "observations"],
+					keywords: ["workspace practices", "practices across the workspace", "checks"],
 				},
 				...(isAdmin ? admin.practiceSetup : []),
 			],

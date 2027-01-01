@@ -23,7 +23,7 @@ const providers: LoginProviderView[] = [
 		baseUrl: "https://github.com",
 		scopes: "read:user user:email",
 		enabled: true,
-		seededFromEnv: true,
+		seededFromEnv: false,
 		redirectUri: "https://hephaestus.example.com/api/login/oauth2/code/github",
 		createdAt: new Date("2026-05-01T00:00:00Z"),
 		updatedAt: new Date("2026-05-01T00:00:00Z"),
@@ -114,8 +114,6 @@ export const Default = meta.story({
 		).toBeNull();
 		await expect(canvas.queryByText("OUTLINE")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("GITLAB")).not.toBeInTheDocument();
-		// The env-seeded row carries the "Seeded" badge; the admin-created ones do not.
-		canvas.getByText("Seeded");
 		const copy = canvas.getByRole("button", { name: "Copy redirect URI for GitHub" });
 		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 		try {
@@ -230,14 +228,21 @@ export const ConfirmDelete = meta.story({
 	},
 });
 
-/** The server configuration can bring any provider back, so the dialog does not call the deletion final. */
-export const ConfirmDeleteNamesTheConfiguration = meta.story({
-	args: { dependentAccounts: { status: "ready", count: 0 } },
+/** The organization can copy the callback address, but only the installation controls this method. */
+export const DeploymentSignIn = meta.story({
+	args: {
+		providers: providers.map((provider) =>
+			provider.registrationId === "github" ? { ...provider, seededFromEnv: true } : provider,
+		),
+	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Delete GitHub" }));
-		const dialog = await screen.findByRole("alertdialog");
-		await expect(dialog).toHaveTextContent("restarting the server can add and enable it again");
-		await expect(dialog).not.toHaveTextContent("You cannot undo this");
+		const row = within(canvas.getByRole("row", { name: /GitHub/u }));
+		await expect(row.getByText("Managed by the installation")).toBeVisible();
+		await expect(row.getByText("Yes")).toBeVisible();
+		await expect(row.getByRole("button", { name: "Copy redirect URI for GitHub" })).toBeVisible();
+		await expect(row.queryByRole("switch")).not.toBeInTheDocument();
+		await expect(row.queryByRole("button", { name: /Edit|Delete/u })).not.toBeInTheDocument();
+		await expect(canvas.getByRole("switch", { name: "ACME GitLab" })).toBeEnabled();
 	},
 });
 

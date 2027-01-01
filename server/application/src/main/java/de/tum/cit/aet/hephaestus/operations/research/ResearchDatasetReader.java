@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -47,7 +47,7 @@ class ResearchDatasetReader {
     private final MembershipPageQuery members;
     private final ResearchParticipationQuery consent;
     private final ResearchChecks checks;
-    private final MentorFigures mentor;
+    private final FeedbackFigures mentor;
     private final Reviews reviews;
     private final FeedbackPractices practices;
     private final WorkItems workItems;

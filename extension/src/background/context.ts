@@ -2,8 +2,7 @@ import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
 import type {
 	DeliveredWorkFeedback,
 	ItemRef,
-	OffsetPageDtoResultList,
-	ResultList,
+	OffsetPageDtoCheckList,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 	WorkInWorkspace,
@@ -12,15 +11,13 @@ import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
 import {
 	couldNotAsk,
-	type ResultPage,
-	type ResultRow,
+	type CheckPage,
 	type ReadyContext,
 	type ReviewContext,
 	type WorkComment,
 	type WorkFeedback,
 	type WorkspaceChoice,
 } from "~/shared/review-context";
-import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
 import { workLinks } from "~/shared/web-app-links";
 import { parseWorkPage, type WorkPage } from "~/shared/work-url";
 
@@ -32,16 +29,16 @@ export interface SessionApi {
 
 /**
  * One call answers for every workspace of the account: the server decides which of them know the
- * work. `undefined` on a server that has no such operation.
+ * work.
  */
 export interface ContextApi extends SessionApi {
-	work: (url: string) => Promise<WorkAcrossWorkspaces | undefined>;
+	work: (url: string) => Promise<WorkAcrossWorkspaces>;
 }
 
 /** What a section of the report asks of the one workspace it is about. */
 export interface DetailsApi extends SessionApi {
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-	ownResults: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoResultList>;
+	ownChecks: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoCheckList>;
 	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
 }
 
@@ -51,9 +48,9 @@ export interface DetailsApi extends SessionApi {
  * action never joins one: it is checked against a read of its own.
  */
 export class SharedWorkReads {
-	readonly #pending = new Map<string, Promise<WorkAcrossWorkspaces | undefined>>();
+	readonly #pending = new Map<string, Promise<WorkAcrossWorkspaces>>();
 
-	async work(api: ContextApi, url: string): Promise<WorkAcrossWorkspaces | undefined> {
+	async work(api: ContextApi, url: string): Promise<WorkAcrossWorkspaces> {
 		const key = `${api.generation} ${url}`;
 		const pending = this.#pending.get(key) ?? api.work(url);
 		this.#pending.set(key, pending);
@@ -154,11 +151,6 @@ async function resolveLocated(
 	const instanceHost = new URL(env.instance.origin).host;
 	const answer = await read(page.canonicalUrl);
 	await located.stillThere();
-	if (answer === undefined) {
-		return {
-			context: { status: "server-too-old", instanceHost, oldestServer: OLDEST_SERVER_VERSION },
-		};
-	}
 	const unavailable = answer.unavailable.map(({ slug, displayName }) => ({ slug, displayName }));
 	const matches = answer.workspaces.flatMap((entry) =>
 		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
@@ -238,9 +230,6 @@ export async function requireReady(
 	if (context.status === "consent-required") {
 		throw consentRequired();
 	}
-	if (context.status === "server-too-old") {
-		throw new WorkerError("server", serverTooOldText(context));
-	}
 	if (context.status === "choose-workspace") {
 		// An action whose workspace could not be asked says so, and keeps its intent for another try.
 		const chosen = context.unavailable.filter((workspace) => workspace.slug === workspaceSlug);
@@ -280,7 +269,7 @@ async function requireWork(
 	return { item: dto.item, pageUrl, stillShowing: located.stillThere };
 }
 
-export const RESULT_PAGE_SIZE = 25;
+export const CHECK_PAGE_SIZE = 25;
 
 // Invalid totals cannot prove that the downloaded page is complete.
 function requiredTotal(total: number, returned: number): number {
@@ -329,33 +318,16 @@ function requireOnlyThisItem(items: readonly (ItemRef | undefined)[], expected: 
 }
 
 /**
- * Why a result cannot be checked against the work and when its capture read it. A server older than this
- * release sends neither, so the row says no reason rather than a wrong one.
- */
-function unverifiable(
-	row: Partial<Pick<ResultList, "unverifiableReason" | "capturedAt">>,
-): Pick<ResultRow, "unverifiableReason" | "capturedAt"> {
-	return { unverifiableReason: row.unverifiableReason, capturedAt: row.capturedAt };
-}
-
-/** The server's words for the outcome and severity. A server older than this release sends none. */
-function labels(
-	row: Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">>,
-): Pick<ResultRow, "outcomeLabel" | "severityLabel"> {
-	return { outcomeLabel: row.outcomeLabel, severityLabel: row.severityLabel };
-}
-
-/**
- * The reader's own results on the work, most severe first, projected field by field. Everyone,
+ * The reader's own checks on the work, most severe first, projected field by field. Everyone,
  * admins included, reads only their own here; every developer's are the web app's.
  */
-export async function resultPage(
+export async function checkPage(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
-): Promise<ResultPage> {
+): Promise<CheckPage> {
 	const { item, stillShowing } = await requireWork(env, tabId, workspaceSlug);
-	const answer = await env.api.ownResults(workspaceSlug, item.id, RESULT_PAGE_SIZE);
+	const answer = await env.api.ownChecks(workspaceSlug, item.id, CHECK_PAGE_SIZE);
 	const { content } = answer;
 	requireOnlyThisItem(
 		content.map((row) => row.item),
@@ -364,8 +336,10 @@ export async function resultPage(
 	await stillShowing();
 	return {
 		rows: content.map((row) => ({
-			...unverifiable(row),
-			...labels(row),
+			unverifiableReason: row.unverifiableReason,
+			capturedAt: row.capturedAt,
+			outcomeLabel: row.outcomeLabel,
+			severityLabel: row.severityLabel,
 			id: row.id,
 			practiceName: row.practiceName,
 			practiceSlug: row.practiceSlug,

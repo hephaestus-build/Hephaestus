@@ -82,7 +82,8 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
         rows.gitLabMember(subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
-        rows.gitLabMember(subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
+        rows.gitLabMember(
+                subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
         var unsaid = onGitLab("unsaid");
         rows.gitLabMember(subgroup, unsaid, "REPORTER", "UNKNOWN", null);
         var admin = TestAuthUtils.withCurrentUser();

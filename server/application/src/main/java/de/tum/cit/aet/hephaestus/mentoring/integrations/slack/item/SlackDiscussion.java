@@ -75,8 +75,8 @@ class SlackDiscussion implements ThreadDiscussion {
                 || access.workspaceId() != item.workspaceId()
                 || (revision != null && revision.isBlank())) return Optional.empty();
         var purpose = switch (access.ownerKind()) {
-            case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
-            case "calibration" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+            case "personal" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
+            case "case" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
             default -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         };
         return admitted(access.accountId(), item, purpose, revision, true, read);

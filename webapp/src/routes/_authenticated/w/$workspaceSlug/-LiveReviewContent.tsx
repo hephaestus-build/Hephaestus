@@ -180,7 +180,7 @@ export function LiveReviewContent({
 								selected={selected}
 								current={current}
 								check={check}
-								resultId={target?.resultId}
+								checkId={target?.checkId}
 							/>
 						</Suspense>
 					)

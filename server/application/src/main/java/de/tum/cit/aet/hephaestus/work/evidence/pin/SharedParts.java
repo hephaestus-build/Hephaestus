@@ -38,7 +38,8 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!reserved || pin.has("ciphertext")) {
             var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
             var prior = require(row, identity);
-            if (!prior.requestDigest().equals(digest) || !prior.dependencies().equals(dependencies)
+            if (!prior.requestDigest().equals(digest)
+                    || !prior.dependencies().equals(dependencies)
                     || !prior.accounts().equals(accounts)) throw new SecurityException();
             if (row.state().equals("ready")) return row;
             if (!row.state().equals("pending")) throw new SecurityException();
@@ -58,16 +59,26 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!permitted.getAsBoolean()) throw new SecurityException();
         index.publish(workspace, id, version);
         var published = index.find(workspace, request).orElseThrow(SecurityException::new);
-        if (!id.equals(published.id()) || !version.equals(published.version()) || !published.state().equals("ready"))
-            throw new SecurityException();
+        if (!id.equals(published.id())
+                || !version.equals(published.version())
+                || !published.state().equals("ready")) throw new SecurityException();
         return published;
     }
 
     String open(long workspace, String identity, UUID id) {
         var request = index.requestFor(workspace, id).orElseThrow(SecurityException::new);
         var row = index.find(workspace, request).orElseThrow(SecurityException::new);
+        if (!id.equals(row.id())) throw new SecurityException();
+        var text = decrypt(workspace, identity, row);
+        if (!index.hold(workspace, id)) throw new SecurityException();
+        return text;
+    }
+
+    /** The erasure scan already holds the exclusive fence and reads the entire row in its page. */
+    String decrypt(long workspace, String identity, ArtifactIndex.Stored row) {
+        var id = row.id();
         var metadata = require(row, identity);
-        if (!id.equals(row.id()) || !row.state().equals("ready")) throw new SecurityException();
+        if (!row.state().equals("ready")) throw new SecurityException();
         outsideTransaction();
         var bytes = metadata.pin().has("ciphertext")
                 ? metadata.key().decrypt(workspace, id,
@@ -75,7 +86,6 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
                 : metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
         var text = new String(bytes, StandardCharsets.UTF_8);
         if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
-        if (!index.hold(workspace, id)) throw new SecurityException();
         return text;
     }
 

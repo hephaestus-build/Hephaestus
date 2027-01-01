@@ -14,7 +14,7 @@ const meta = preview.meta({
 	args: {
 		back: <PageBack parent={{ path: "/w/acme", name: "workspace home" }} />,
 		workspaceName: "Orbit Labs",
-		activityLink: <Link to="/w/$workspaceSlug/mentor" params={{ workspaceSlug: "acme" }} />,
+		activityLink: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug: "acme" }} />,
 		menu: <ConversationMenu status="idle" onDelete={fn()} />,
 	},
 });

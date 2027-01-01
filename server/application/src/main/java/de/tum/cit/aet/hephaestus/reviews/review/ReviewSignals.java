@@ -169,10 +169,8 @@ public class ReviewSignals {
     }
 
     private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {
-        var ids = attempts.stream()
-                .map(Attempt::checkId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        var ids =
+                attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
         var links = answers.matching(ws, account, ids, signal.name(), MAX_ROWS + 1);
         return links.stream()
@@ -182,10 +180,8 @@ public class ReviewSignals {
     }
 
     private static Day count(LocalDate day, List<Attempt> attempts, Map<UUID, List<UUID>> links) {
-        var checks = attempts.stream()
-                .map(Attempt::checkId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        var checks =
+                attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         var feedback = new HashSet<UUID>();
         checks.forEach(id -> feedback.addAll(links.getOrDefault(id, List.of())));
         return new Day(

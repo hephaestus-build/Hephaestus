@@ -70,7 +70,9 @@ class S3PrivacyJournalStoreIntegrationTest extends BaseIntegrationTest {
                 when(bucket.store(any(), any()))
                         .thenAnswer(request -> writer.store(request.getArgument(0), request.getArgument(1)));
                 transactions.executeWithoutResult(status -> journal.record(
-                        id, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 7L, "accountId", 1L)));
+                        id,
+                        PrivacyJournalKind.MEMBERSHIP_ENDED,
+                        Map.of("workspaceId", 7L, "accountId", 1L, "endedBy", "ADMIN")));
                 shipping.confirm(id);
                 assertThat(jdbc.queryForList(
                                 "SELECT shipped_at IS NOT NULL FROM privacy_journal WHERE entry_id = ?",
@@ -106,7 +108,9 @@ class S3PrivacyJournalStoreIntegrationTest extends BaseIntegrationTest {
                     .thenAnswer(request -> writer.store(request.getArgument(0), request.getArgument(1)));
             var id = UUID.randomUUID();
             transactions.executeWithoutResult(status -> journal.record(
-                    id, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 7L, "accountId", 1L)));
+                    id,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 7L, "accountId", 1L, "endedBy", "ADMIN")));
             // The backup holds the fact as it committed, before it shipped.
             var backup = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT to_jsonb(j)::text FROM privacy_journal j WHERE entry_id = ?", String.class, id));

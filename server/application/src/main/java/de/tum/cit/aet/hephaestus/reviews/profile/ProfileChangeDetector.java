@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeDirection;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;

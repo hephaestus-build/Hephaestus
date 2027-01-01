@@ -134,8 +134,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(left, "origin/thread")));
             assertThat(records.hold(left, id)).isFalse();
             assertThat(records.find(left, key).orElseThrow().metadata()).isNull();
-            assertThat(records.inWorkspace(left, () -> jdbc.queryForObject(
-                    "SELECT object_key IS NULL FROM artifact WHERE workspace_id=? AND id=?", Boolean.class, left, id)))
+            assertThat(records.inWorkspace(
+                            left,
+                            () -> jdbc.queryForObject(
+                                    "SELECT object_key IS NULL FROM artifact WHERE workspace_id=? AND id=?",
+                                    Boolean.class,
+                                    left,
+                                    id)))
                     .isTrue();
             assertThat(records.publish(right, id, "version2")).isTrue();
             transactions.executeWithoutResult(_ -> {
@@ -271,7 +276,9 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         String slug = "proof-" + workspace;
         UUID object = UUID.randomUUID();
         UUID owner = UUID.randomUUID();
-        var address = JsonNodeFactory.instance.objectNode().put("item", "a");
+        var address = JsonNodeFactory.instance.objectNode().put("connectionId", 2);
+        address.putObject("address").put("item", "3");
+        address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
             jdbc.update("""
@@ -280,11 +287,19 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                     """, workspace, slug, slug, slug);
             assertThat(records.begin(workspace, "request", object, null, metadata)).isTrue();
             assertThat(records.publish(workspace, object, "version")).isTrue();
+            var after = new UUID(0, 0);
+            assertThat(records.page(workspace, after, new String[]{"source"}, true))
+                    .singleElement().satisfies(copy -> assertThat(copy.row().id()).isEqualTo(object));
+            assertThat(records.page(workspace, after, new String[]{"source"}, false)).isEmpty();
+            assertThat(records.page(workspace, after, new String[]{"someone-else"}, true)).isEmpty();
+            assertThat(records.page(workspace, after, new String[]{"someone-else"}, false)).hasSize(1);
             for (String kind : List.of("TRACE", "CASE")) {
                 records.recordRead(workspace, object, kind, owner, kind, address, null);
                 assertThat(records.reads(workspace, kind)).singleElement().satisfies(row ->
                         assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            assertThat(records.referring(workspace, "4/7")).hasSize(1);
+            assertThat(records.referring(workspace, "2/7")).isEmpty();
             records.release(workspace, "TRACE", owner);
             assertThat(records.reads(workspace, "TRACE")).isEmpty();
             assertThat(records.reads(workspace, "CASE")).hasSize(1);

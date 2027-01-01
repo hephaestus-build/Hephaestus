@@ -64,8 +64,8 @@ export interface TraceSpan {
  * why, in one line next to the verdict.
  *
  * - `failed`: the review failed or was canceled before it finished.
- * - `lost`: a result or feedback did not arrive or no longer stands. A partial review is placed
- *   here, at its results, because it may have run to the end; its recorded reason says why.
+ * - `lost`: a check or feedback did not arrive or no longer stands. A partial review is placed
+ *   here, at its checks, because it may have run to the end; its recorded reason says why.
  * - `slow`: everything arrived, but one wait took half an hour or more.
  * - `waiting`: the path is still on its way and waits on something named.
  * - `none`: nothing was lost and no wait stands out.
@@ -128,7 +128,7 @@ function reviewFeedback(records: LineageRecords, review: ReviewRef | undefined):
 		return records.feedback;
 	}
 	const own = new Set(
-		records.results.filter((result) => result.reviewId === review.id).map((result) => result.id),
+		records.checks.filter((check) => check.reviewId === review.id).map((check) => check.id),
 	);
 	return records.feedback.filter((entry) => entry.basis.some((id) => own.has(id)));
 }
@@ -141,7 +141,7 @@ function feedbackOnPath(
 	if (here?.kind === "feedback") {
 		return records.feedback.filter((entry) => entry.id === here.id);
 	}
-	if (here?.kind === "result") {
+	if (here?.kind === "check") {
 		return feedbackOf(records.feedback, here.id);
 	}
 	return reviewFeedback(records, review);

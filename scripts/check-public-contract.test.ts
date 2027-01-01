@@ -94,7 +94,10 @@ const RELEASE = new Map([
 export type ReviewCheck = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
 `,
 	],
-	[ENTRY, 'export function agent() {}\nexport { type ReviewCheck, SEVERITIES } from "./review-check.ts";\n'],
+	[
+		ENTRY,
+		'export function agent() {}\nexport { type ReviewCheck, SEVERITIES } from "./review-check.ts";\n',
+	],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 ]);

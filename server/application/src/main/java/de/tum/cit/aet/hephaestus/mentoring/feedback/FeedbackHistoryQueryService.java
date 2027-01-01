@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -196,8 +196,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .map(FeedbackBasisRepository.ReadRow::checkId)
                     .distinct()
                     .toList();
-            for (var chunk : chunks(wholeChecks))
-                problemsOfWholeChecks.putAll(checks.problemIds(workspaceId, chunk));
+            for (var chunk : chunks(wholeChecks)) problemsOfWholeChecks.putAll(checks.problemIds(workspaceId, chunk));
             // The basis of a piece on the work is the support of its copies, so it names every problem a note cites.
             identities.putAll(publicHistoryReader.identities(
                     workspaceId,

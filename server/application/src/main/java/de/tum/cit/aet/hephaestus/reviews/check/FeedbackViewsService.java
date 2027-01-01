@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -43,9 +43,7 @@ class FeedbackViewsService implements FeedbackViews {
 
     @Override
     public List<Currentness> currentness(long workspaceId, Collection<CheckFacts> facts) {
-        return views.views(workspaceId, facts).stream()
-                .map(checks::currentness)
-                .toList();
+        return views.views(workspaceId, facts).stream().map(checks::currentness).toList();
     }
 
     @Override

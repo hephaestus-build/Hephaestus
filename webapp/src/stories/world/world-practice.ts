@@ -1,4 +1,4 @@
-import type { ActivityOutcome, ResultOutcome, WorkResult } from "@/api/types.gen";
+import type { ActivityOutcome, CheckOutcome, WorkCheck } from "@/api/types.gen";
 
 import { commitsOf, type WorldCommit } from "./world-code";
 import { createRandom, type Random } from "./world-random";
@@ -58,7 +58,7 @@ interface WorldVersion {
 
 /** Where a result that was not met points to, and since when. The API has no read for this place yet. */
 interface WorldPoint {
-	resultId: string;
+	checkId: string;
 	practiceName: string;
 	path: string;
 	side: "LEFT" | "RIGHT";
@@ -77,9 +77,9 @@ interface WorldPoint {
 
 interface WorldPracticeReview {
 	outcome: ActivityOutcome;
-	results: WorkResult[];
+	checks: WorkCheck[];
 	points: WorldPoint[];
-	/** The commits of the change, the oldest first. The results are those of the last one. */
+	/** The commits of the change, the oldest first. The checks are those of the last one. */
 	commits: WorldCommit[];
 	/** Only in GitLab: one version for each commit here. */
 	versions?: WorldVersion[];
@@ -129,12 +129,12 @@ function isReviewed(world: World, item: WorldItem, random: Random): boolean {
 	return author?.kind === "PERSON" && random.chance(item.tool === "GITLAB" ? 0.7 : 0.35);
 }
 
-function outcomeOf(random: Random, fixed: boolean, index: number): ResultOutcome {
+function outcomeOf(random: Random, fixed: boolean, index: number): CheckOutcome {
 	// The developer's own pull request has exactly one open point.
 	if (fixed) {
 		return index === 0 ? "NOT_MET" : "MET";
 	}
-	return random.byRoll<ResultOutcome>(
+	return random.byRoll<CheckOutcome>(
 		[
 			[0.6, "MET"],
 			[0.82, "NOT_MET"],
@@ -145,7 +145,7 @@ function outcomeOf(random: Random, fixed: boolean, index: number): ResultOutcome
 }
 
 const EXPLANATIONS: Record<
-	ResultOutcome,
+	CheckOutcome,
 	(practice: (typeof PRACTICES)[number]) => string | undefined
 > = {
 	MET: (practice) => practice.met,
@@ -156,7 +156,7 @@ const EXPLANATIONS: Record<
 
 /**
  * The practice review of a change, or nothing: most work was never reviewed by Hephaestus. Every
- * reader who may open the work reads the same results about it. A result about how somebody
+ * reader who may open the work reads the same checks about it. A result about how somebody
  * worked is not on the work.
  */
 export function practiceReview(world: World, item: WorldItem): WorldPracticeReview | undefined {
@@ -171,16 +171,16 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 	const last = need(commits.at(-1), "commit");
 	const found = need(commits[(fixed?.firstSeenCommit ?? commits.length) - 1], "commit");
 	const gitLab = item.tool === "GITLAB";
-	const results: WorkResult[] = [];
+	const checks: WorkCheck[] = [];
 	const points: WorldPoint[] = [];
 	const counts: Record<string, number> = {};
 	for (let index = 0; index < count; index += 1) {
 		const practice = PRACTICES[(first + index) % PRACTICES.length] ?? PRACTICES[0];
 		const outcome = outcomeOf(random, fixed !== undefined, index);
-		const resultId = uuid(random);
+		const checkId = uuid(random);
 		const explanation = EXPLANATIONS[outcome](practice);
-		results.push({
-			resultId,
+		checks.push({
+			checkId,
 			practiceName: practice.name,
 			outcome,
 			explanation: outcome === "NOT_MET" ? (fixed?.explanation ?? explanation) : explanation,
@@ -188,7 +188,7 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 		counts[outcome] = (counts[outcome] ?? 0) + 1;
 		if (outcome === "NOT_MET") {
 			points.push({
-				resultId,
+				checkId,
 				practiceName: practice.name,
 				path: fixed?.path ?? random.pick(PATHS),
 				side: "RIGHT",
@@ -204,7 +204,7 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 	}
 	const author = world.people.find((person) => person.id === item.authorId);
 	return {
-		results,
+		checks,
 		points,
 		commits,
 		versions: gitLab
@@ -213,7 +213,7 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 		outcome: {
 			reviewId: uuid(random),
 			aboutYou: [],
-			resultIds: results.map((result) => result.resultId),
+			checkIds: checks.map((result) => result.checkId),
 			counts,
 			recordedAt: new Date(
 				Math.min(world.now.getTime(), last.at.getTime() + random.int(6, 50) * 60_000),

@@ -42,7 +42,7 @@ import tools.jackson.databind.node.ObjectNode;
  * ({@code deleted_at IS NULL}). A turn whose author chose No AI keeps its place as {@link LeftOutWords#MARKER}, without
  * its author or its time.
  *
- * <p>Lives in {@code mentor.integrations.slack} because it reads Slack's own private tables; the agent consumes the
+ * <p>Lives in {@code personal.integrations.slack} because it reads Slack's own private tables; the agent consumes the
  * projected payload through the SPI, never the schema. Every query carries an explicit {@code workspace_id}
  * predicate — on both the thread scan and the per-thread message fetch — so no path reads a Slack row without
  * pinning the workspace.

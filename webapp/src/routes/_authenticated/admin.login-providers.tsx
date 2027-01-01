@@ -29,7 +29,7 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { instanceAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/lib/page-title";
 import {
 	problemIsRetryable,
 	isProblemType,
@@ -40,7 +40,7 @@ import {
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/login-providers")({
-	head: instanceAdminHead(PAGE_LABELS["login-providers"]),
+	head: organizationAdminHead(PAGE_LABELS["login-providers"]),
 	component: AdminLoginProvidersPage,
 });
 

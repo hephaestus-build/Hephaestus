@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 /** The registration that holds the credentials. An instance offer has no server in any customer organization. */
 @Entity
-@Table(name = "integration_app", check = @CheckConstraint(name = "ck_integration_app", constraint = """
+@Table(name = "integration_app", check = @CheckConstraint(name = "ck_app_owner", constraint = """
     (organization_id IS NULL AND workspace_id IS NULL AND server_id IS NULL AND type IS NOT NULL AND server_url IS NOT NULL)
     OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL)
     """))

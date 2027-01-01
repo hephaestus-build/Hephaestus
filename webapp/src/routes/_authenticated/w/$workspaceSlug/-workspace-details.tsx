@@ -45,7 +45,8 @@ export function reviewDetail(
 	}
 	if (
 		address.hash !== "" &&
-		(!address.hash.startsWith("result-") || !z.guid().safeParse(address.hash.slice(7)).success)
+		(!address.hash.startsWith("check-") ||
+			!z.guid().safeParse(address.hash.slice("check-".length)).success)
 	) {
 		return;
 	}

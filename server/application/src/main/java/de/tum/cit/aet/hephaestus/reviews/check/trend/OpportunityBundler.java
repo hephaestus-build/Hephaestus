@@ -42,12 +42,11 @@ final class OpportunityBundler {
 
     /**
      * The opportunities of checks that no newer check replaced. Nothing on a view says whether one did, so the caller
-     * leaves a replaced check out. A check of migrated history is no opportunity.
+     * leaves a replaced check out.
      */
     static List<EvidenceOpportunity> opportunities(List<CheckView> checks, Instant cutoff, boolean selfSelected) {
         return byItem(
                 checks.stream()
-                        .filter(v -> !v.check().migratedHistory())
                         .filter(v -> (v.review().getOrigin() == ReviewOrigin.REQUEST
                                         || v.review().getOrigin() == ReviewOrigin.BACKFILL)
                                 == selfSelected)

@@ -116,7 +116,7 @@ export function PracticeReviewOverviewPage({
 						previous={previous}
 						previousName={rangeDef.previous}
 						scope={scope}
-						stages={["reviews", "results"]}
+						stages={["reviews", "checks"]}
 					/>
 				)}
 			</Section>

@@ -55,7 +55,7 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   The worker reports an unanswered request as unknown.
   It never retries that request.
   A review request is the only change.
-  Review cancellation, result marks, and feedback decisions stay in the web app.
+  Review cancellation, check marks, and feedback decisions stay in the web app.
 - **Nothing private enters the provider page.** The page gets a generic host whose collapsed height is
   the same in every state. Everything the report says lives in the extension-origin frame. The page and
   frame exchange readiness, size and theme messages, correlated to one mounting. Nothing from the page can open or configure the report.
@@ -64,8 +64,8 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   Everyone, including admins, sees the comments Hephaestus recorded posting on the work for them (`getOwnDeliveredWorkFeedback`).
   The extension counts each provider comment once.
   It links only to an anchor on this work's own pages.
-  When the report opens, readers also see their own results and named own-review trace.
-  A result that is not met shows the one-line summary of each problem under it.
+  When the report opens, readers also see their own checks and named own-review trace.
+  A check that is not met shows the one-line summary of each problem under it.
   No feedback body is ever read or rendered. The comment is read on
   the provider. The provider's comment handles stay in the worker. Every developer's records, the review's delivery, and its jobs stay in the web app.
   An admin reaches them through one **Review details** link.
@@ -80,17 +80,19 @@ the type check on its own. Lint holds tests to the web app's Vitest policy: narr
   work page's canonical address is sent to the instance when it opens. No other page, and never page content. The
   onboarding, options, privacy docs and store listing say so.
 
-## An older server
+## Supported servers
 
 Chrome updates the extension on its own, ahead of a self-hosted server, so a newer extension on an older server is the common case.
 `OLDEST_SERVER_VERSION` (`src/shared/server-version.ts`) is the oldest release the extension supports.
 Raise it only in a major release.
 
-Each call in `src/background/api.ts` must exist in that release, or handle the 404.
+Each call in `src/background/api.ts` must exist in that release.
 A field that is new since that release must be optional to the extension.
-`src/background/older-server.test.ts` runs the extension against an older release's API.
-After 1.0.0 exists, run `node scripts/extension-oldest-server-spec.ts v1.0.0`, and again when the release moves.
-A server that names no version is 1.0.0-rc.1 or older, so it counts as older too.
+`src/background/older-server.test.ts` tests the API of the oldest supported server.
+Before the 1.0.0 tag, run `node scripts/extension-oldest-server-spec.ts HEAD` after you commit the specification.
+At release, run `node scripts/extension-oldest-server-spec.ts v1.0.0`. Use the next minimum version when it changes.
+
+The extension refuses a server that omits its version.
 On an older server, the report and settings say why and who can fix it, and their views ask that server for nothing else.
 
 ## Vocabulary and shared components

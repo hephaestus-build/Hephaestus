@@ -103,7 +103,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     String SESSIONS = """
         FROM llm_usage_event u WHERE u.workspace_id=:workspaceId AND cast(:review as uuid) IS NULL
         AND u.job_type='RUNTIME_SESSION' AND u.source_type='CONVERSATION_TURN'
-        AND u.runtime_attempt->>'role' IN ('mentor','calibration') AND u.source_id IS NOT NULL
+        AND u.runtime_attempt->>'role' IN ('personal','calibration') AND u.source_id IS NOT NULL
         GROUP BY u.source_id,u.runtime_attempt->>'role'
         """;
 

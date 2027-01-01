@@ -38,7 +38,6 @@ public record CheckHistoryEntry(
         @Nullable JsonNode example,
         @Nullable JsonNode facts,
         @Nullable JsonNode criteria,
-        short evidenceVersion,
         List<UUID> sourceJobIds,
         List<PersonCopyIdentity> copiedIdentities,
         List<Long> repositoryIds,

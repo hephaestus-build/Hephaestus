@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 class OpenQuestions {
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
@@ -44,10 +44,10 @@ class OpenQuestions {
 
     /** A session that ended a turn does not wait for its calls. */
     private boolean waits(long workspace, String session, String call) {
-        var body = MentorOperations.body(session);
+        var body = PersonalSessionOperations.body(session);
         body.putObject("query").put("op", "waits").put("call", call);
         try {
-            return MentorOperations.value(runtime.requireClient()
+            return PersonalSessionOperations.value(runtime.requireClient()
                             .post(
                                     "inspect",
                                     workspace,
@@ -59,7 +59,7 @@ class OpenQuestions {
                     .required("value")
                     .booleanValue();
         } catch (ResponseStatusException failure) {
-            if (MentorOperations.erased(failure)) return false;
+            if (PersonalSessionOperations.erased(failure)) return false;
             throw failure;
         }
     }

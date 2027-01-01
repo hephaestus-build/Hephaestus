@@ -34,7 +34,7 @@ it("takes the practice status from its recorded result even when a read finished
 	expect(practiceState("open", read)).toBe("running");
 	expect(practiceState("open", { ...read, state: "failed" })).toBe("running");
 	expect(practiceState("unchecked", read)).toBe("failed");
-	expect(practiceState("result")).toBe("finished");
+	expect(practiceState("check")).toBe("finished");
 	expect(practiceState("unchecked")).toBe("failed");
 	expect(practiceState("open")).toBeUndefined();
 });
@@ -121,7 +121,7 @@ it("does not explain a result with the failure of one part or name steps by thei
 	];
 	const settled = runHistory(
 		run,
-		{ outcomes: [{ ...target, state: "result", verdict: "NOT_MET" }] },
+		{ outcomes: [{ ...target, state: "check", verdict: "NOT_MET" }] },
 		events,
 		[],
 	);
@@ -204,7 +204,7 @@ it("gives a quote the file of the page that holds it, and a search the count tha
 			],
 		},
 		output: {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				summary: "One case is missing.",
 				outcome: "NOT_MET",
@@ -252,12 +252,12 @@ it("says what stopped a step from its failure, or from its last read", () => {
 	expect(blockedBy(failed({ answer: JSON.stringify({ judgment: "met" }) }), false)).toBe(
 		"The answer gave the judgment as text instead of an object.",
 	);
-	const answer = JSON.stringify({ outcome: "NOT_MET", observations: [{ severity: "MAJOR" }, {}] });
-	expect(blockedBy(failed({ answer, field: "observations.1.severity" }), false)).toBe(
+	const answer = JSON.stringify({ outcome: "NOT_MET", checks: [{ severity: "MAJOR" }, {}] });
+	expect(blockedBy(failed({ answer, field: "checks.1.severity" }), false)).toBe(
 		"The answer had no severity.",
 	);
-	// The first observation has a severity, so the answer explains nothing.
-	expect(blockedBy(failed({ answer, field: "observations.0.severity" }), false)).toBeUndefined();
+	// The first check has a severity, so the answer explains nothing.
+	expect(blockedBy(failed({ answer, field: "checks.0.severity" }), false)).toBeUndefined();
 	expect(blockedBy(failed({ answer: "not JSON" }), false)).toBeUndefined();
 	expect(blockedBy(sourceRead("issues", "unsupported"), true)).toBe(
 		"Closing issues can’t be read yet.",

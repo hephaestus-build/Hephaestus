@@ -210,7 +210,8 @@ public record NotebookProvider(Map<String, Note> stored)
                 .map(note -> new ItemContent(
                         id,
                         note.revision(),
-                        List.of(new ItemContent.Part("paragraph", ItemContent.Kind.TEXT, note.text(), List.of()))));
+                        List.of(new ItemContent.Part("paragraph", ItemContent.Kind.TEXT, note.text(),
+                                note.text().startsWith("https://") ? List.of(URI.create(note.text())) : List.of()))));
     }
 
     @Override
@@ -237,17 +238,17 @@ public record NotebookProvider(Map<String, Note> stored)
 
     @Override
     public Optional<Target> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
-        if (!uri.getPath().matches("/[a-z0-9]+")) return Optional.empty();
+        if (!uri.getPath().matches("/[1-9][0-9]{0,17}")) return Optional.empty();
         return Optional.of(new Target(
-                uri.getPath().substring(1),
-                Optional.ofNullable(uri.getQuery()),
+                new Address("note", uri.getPath().substring(1), "body", Optional.empty(),
+                        Optional.ofNullable(uri.getQuery())),
                 Optional.ofNullable(uri.getFragment())));
     }
 
     @Override
     public URI link(ItemAccess<Visibility> access, URI origin, Target target) {
         return origin.resolve(
-                "/" + target.item() + target.version().map(v -> "?" + v).orElse("")
+                "/" + target.address().item() + target.address().version().map(v -> "?" + v).orElse("")
                         + target.place().map(p -> "#" + p).orElse(""));
     }
 
@@ -276,8 +277,12 @@ public record NotebookProvider(Map<String, Note> stored)
     public Optional<String> visibility(ItemAccess<Visibility> access, Address address) {
         return get(access, address.item())
                 .filter(item -> address.member().isEmpty())
-                .filter(item -> address.version().map(item.version()::equals).orElse(true))
                 .map(item -> "published");
+    }
+
+    @Override
+    public boolean workspaceVisible(ItemAccess<Visibility> access, Address address) {
+        return visibility(access, address).isPresent();
     }
 
     @Override

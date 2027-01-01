@@ -28,9 +28,11 @@ interface CheckReaderRepository extends Repository<ReviewCheck, UUID> {
     String CANDIDATE = "(" + BoardAudience.CHECK + " AND (r.about_account_id = :reader OR " + ABOUT_WORK + "))";
 
     @Query(
-            value = "SELECT r.* FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id = :id AND " + CANDIDATE,
+            value = "SELECT r.* FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id = :id AND "
+                    + CANDIDATE,
             nativeQuery = true)
-    Optional<ReviewCheck> find(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("reader") long reader);
+    Optional<ReviewCheck> find(
+            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("reader") long reader);
 
     /** Of each item, the candidates of the newest complete review that has one, oldest first. */
     @Query(

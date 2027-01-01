@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.spi;
 
 /**
- * The immutable scope of one admission. {@code MentorAuthorization} captures it and rechecks it live. For a shared Slack
+ * The immutable scope of one admission. {@code ConversationAuthorization} captures it and rechecks it live. For a shared Slack
  * request, {@code accountId} is the verified asker.
  *
  * <p>No local reader policy narrows an audience yet, so every {@code readerEpoch} is {@link #NO_READER_POLICY}: in the

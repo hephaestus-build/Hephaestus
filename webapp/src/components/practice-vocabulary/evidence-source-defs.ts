@@ -142,8 +142,8 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		description: "Team documentation the reviewed work links to, such as a guideline.",
 		locator: "object",
 	},
-	"hephaestus.result-history": {
-		label: "Earlier observations",
+	"hephaestus.check-history": {
+		label: "Earlier checks",
 		icon: HistoryIcon,
 		badgeVariant: "outline",
 		description: "What past reviews of this developer’s work already recorded.",

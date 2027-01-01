@@ -45,7 +45,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "item_person",
             "practice_version_use",
             "problem",
-            "finding", "problem_absence",
+            "finding",
+            "problem_absence",
             "thread_message",
             "tool_action");
     private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"

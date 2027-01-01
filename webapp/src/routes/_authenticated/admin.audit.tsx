@@ -14,11 +14,11 @@ import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-aud
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { instanceAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
-	head: instanceAdminHead(PAGE_LABELS["instance-audit-log"]),
+	head: organizationAdminHead(PAGE_LABELS["instance-audit-log"]),
 	component: AdminAuditPage,
 	validateSearch: auditSearchSchema,
 });

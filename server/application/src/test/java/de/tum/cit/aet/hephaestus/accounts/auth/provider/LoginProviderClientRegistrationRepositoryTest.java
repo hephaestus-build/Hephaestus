@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
@@ -316,6 +317,33 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
             LoginProviderRepository repo, AuthProperties auth) {
         return new LoginProviderClientRegistrationRepository(
                 repo, "https://hephaestus.build", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP, auth);
+    }
+
+    @Test
+    void shouldKeepTheSameRegistrationIdAndItsEvictionLocalToTheHost() {
+        var repo = mock(LoginProviderRepository.class);
+        var a = new OrganizationContext(1, "one.example.test", true);
+        var b = new OrganizationContext(2, "two.example.test", false);
+        var first = provider("github", LoginProvider.ProviderType.GITHUB, "https://github.com", "read:user");
+        var second = provider("github", LoginProvider.ProviderType.GITHUB, "https://github.com", "read:user");
+        second.setClientId("client-two");
+        when(repo.findByRegistrationId("github"))
+                .thenAnswer(call ->
+                        Optional.of(OrganizationContext.current().orElseThrow().equals(a) ? first : second));
+        var registrations = registrations(repo, AUTH);
+        var one = a.bind().call(() -> registrations.findByRegistrationId("github"));
+        var two = b.bind().call(() -> registrations.findByRegistrationId("github"));
+        assertNotNull(one);
+        assertNotNull(two);
+        assertThat(one.getClientId()).isEqualTo("client-id");
+        assertThat(two.getClientId()).isEqualTo("client-two");
+        assertThat(one.getRedirectUri()).startsWith("https://one.example.test/");
+        assertThat(two.getRedirectUri()).startsWith("https://two.example.test/");
+        b.bind().run(() -> registrations.evict("github"));
+        assertThat(a.bind().call(() -> registrations.findByRegistrationId("github")))
+                .isSameAs(one);
+        assertThat(b.bind().call(() -> registrations.findByRegistrationId("github")))
+                .isNotSameAs(two);
     }
 
     @Test

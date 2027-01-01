@@ -47,7 +47,6 @@ class CheckRepositoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(saved.getReviewId()).isEqualTo(r.getReviewId());
         assertThat(saved.getAboutAccountId()).isEqualTo(scenarioAccountId);
-        assertThat(saved.getEvidenceVersion()).isEqualTo((short) 1);
         assertThat(findings.findSeen(saved.getWorkspaceId(), List.of(r.getId())))
                 .hasSize(1);
     }

@@ -23,7 +23,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"One Hephaestus review, while it runs and after it. The summary says what was reviewed and what was found. Review results has one row for each practice and one column for each workflow. Workflow runs puts every step on one time axis. Comments on the work says what Hephaestus posted there. A result or a step opens beside them with its evidence.",
+					"One Hephaestus review, while it runs and after it. The summary says what was reviewed and what was found. Review checks has one row for each practice and one column for each workflow. Workflow runs puts every step on one time axis. Comments on the work says what Hephaestus posted there. A result or a step opens beside them with its evidence.",
 			},
 		},
 	},
@@ -53,15 +53,15 @@ const meta = preview.meta({
 /** Two workflows run at the same time. One problem is already recorded. */
 export const Running = meta.story({
 	play: async ({ args, canvas, userEvent, step }) => {
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await expect(
-			results.getByRole("button", { name: "Handle missing values · Default · Not met" }),
+			checks.getByRole("button", { name: "Handle missing values · Default · Not met" }),
 		).toBeVisible();
 		await expect(canvas.getByText("Running for")).toBeVisible();
 
 		await step("A check that still runs opens with its step", async () => {
 			await userEvent.click(
-				results.getByRole("button", { name: "Protect personal data · Default · Running" }),
+				checks.getByRole("button", { name: "Protect personal data · Default · Running" }),
 			);
 			await expect(args.onSelect).toHaveBeenLastCalledWith({
 				kind: "check",
@@ -144,7 +144,7 @@ export const Queued = meta.story({
 	args: { state: ready(exampleReview({ at: 0, state: "queued" })) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("2 reviews are ahead of this one.")).toBeVisible();
-		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByRole("table", { name: "Review checks" })).toBeNull();
 	},
 });
 
@@ -160,7 +160,7 @@ export const FinishedWithProblems = meta.story({
 					prompt: "Check that the change handles missing values.",
 					input: { evidence: [] },
 					output: {
-						kind: "result",
+						kind: "check",
 						judgment: {
 							summary: "A trip with no arrival time counts as an overnight trip.",
 							outcome: "NOT_MET",
@@ -204,7 +204,7 @@ export const Failed = meta.story({
 	play: async ({ canvas }) => {
 		const summary = within(canvas.getByRole("region", { name: "Summary" }));
 		await expect(summary.getByText("Failed")).toBeVisible();
-		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByRole("table", { name: "Review checks" })).toBeNull();
 		await expect(canvas.queryByText(/Not met/u)).toBeNull();
 	},
 });
@@ -234,13 +234,13 @@ export const RunsNotLoaded = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("region", { name: "Summary" })).toBeVisible();
 		await expect(canvas.getByText("Couldn’t load the workflow runs")).toBeVisible();
-		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByRole("table", { name: "Review checks" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
 		await expect(retryRuns).toHaveBeenCalledOnce();
 	},
 });
 
-/** The history of the run expired: the results stay, and the page says that the steps are not available. */
+/** The history of the run expired: the checks stay, and the page says that the steps are not available. */
 export const StepsNotAvailable = meta.story({
 	args: {
 		state: {
@@ -251,7 +251,7 @@ export const StepsNotAvailable = meta.story({
 		cancel: undefined,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("table", { name: "Review results" })).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Review checks" })).toBeVisible();
 		await expect(canvas.getByText("The steps of one run are not available.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Retry/u })).toBeNull();
 	},
@@ -261,15 +261,15 @@ export const StepsNotAvailable = meta.story({
 export const AllMet = meta.story({
 	args: { state: ready(exampleReview({ allMet: true })) },
 	play: async ({ canvas }) => {
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
-		await expect(results.queryByRole("button", { name: /Not met/u })).toBeNull();
-		await expect(results.getAllByRole("button", { name: /· Met$/u })).toHaveLength(10);
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
+		await expect(checks.queryByRole("button", { name: /Not met/u })).toBeNull();
+		await expect(checks.getAllByRole("button", { name: /· Met$/u })).toHaveLength(10);
 	},
 });
 
 /**
  * One check reached its time limit. Its practice is not reviewed. The workflow run goes on, and the
- * other results and their feedback stay.
+ * other checks and their feedback stay.
  */
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
@@ -282,9 +282,9 @@ export const StepFailed = meta.story({
 		// One workflow has a price, the other has none. The known price is not hidden.
 		await expect(summary.getByText("Price of 1 workflow unavailable")).toBeVisible();
 		await expect(summary.queryByText("Price unavailable")).toBeNull();
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await expect(
-			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
+			checks.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
 		).toBeVisible();
 		// The workflow run did not fail: each practice closes on its own.
 		const runs = within(canvas.getByRole("table", { name: "Workflow runs" }));
@@ -301,7 +301,7 @@ export const StepFailed = meta.story({
 		).not.toHaveTextContent("Skipped");
 
 		await userEvent.click(
-			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
+			checks.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
 		);
 		const details = within(canvas.getByRole("region", { name: "Details" }));
 		await expect(details.getByText("The time limit was reached.")).toBeVisible();
@@ -330,9 +330,9 @@ export const Canceled = meta.story({
 	args: { state: ready(exampleReview({ at: 128, state: "stopped" })) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Run again" })).toBeVisible();
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await expect(
-			results.getByRole("button", { name: "Handle missing values · Default · Not met" }),
+			checks.getByRole("button", { name: "Handle missing values · Default · Not met" }),
 		).toBeVisible();
 	},
 });
@@ -369,9 +369,9 @@ export const Canceling = meta.story({
 export const PartialEvidence = meta.story({
 	args: { state: ready(exampleReview({ partial: true })) },
 	play: async ({ canvas }) => {
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await expect(
-			results.getByRole("button", {
+			checks.getByRole("button", {
 				name: "Protect personal data · Default · Could not determine",
 			}),
 		).toBeVisible();
@@ -450,12 +450,12 @@ export const Phone = meta.story({
 	parameters: { chromatic: { viewports: [390] } },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoOverflowingElement();
-		const results = within(canvas.getByRole("table", { name: "Review results" }));
+		const checks = within(canvas.getByRole("table", { name: "Review checks" }));
 		await userEvent.click(
-			results.getByRole("button", { name: "Handle missing values · Default · Not met" }),
+			checks.getByRole("button", { name: "Handle missing values · Default · Not met" }),
 		);
 		await expect(canvas.getByRole("region", { name: "Details" })).toBeVisible();
-		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByRole("table", { name: "Review checks" })).toBeNull();
 		await expectNoOverflowingElement();
 	},
 });

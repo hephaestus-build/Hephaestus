@@ -29,7 +29,7 @@ class SessionEvaluationWorkTest {
 
     private final JsonMapper json = new JsonMapper();
     private final RuntimeClient client = mock(RuntimeClient.class);
-    private final MentorRuntime runtime = mock(MentorRuntime.class);
+    private final PersonalSessionRuntime runtime = mock(PersonalSessionRuntime.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final SessionEvaluationWork work = new SessionEvaluationWork(

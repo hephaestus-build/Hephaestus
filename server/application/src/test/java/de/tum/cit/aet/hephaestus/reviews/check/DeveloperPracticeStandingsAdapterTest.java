@@ -11,14 +11,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.TrendProperties;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Standing;
-import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -130,8 +130,7 @@ class DeveloperPracticeStandingsAdapterTest {
 
     private CheckView view(long item, ReviewOrigin origin) {
         Instant at = now.minus(Duration.ofDays(10 - item));
-        var view =
-                ReviewTestData.view(item, UUID.randomUUID(), at, new ItemKind("scm.pull_request"), CheckOutcome.MET);
+        var view = ReviewTestData.view(item, UUID.randomUUID(), at, new ItemKind("scm.pull_request"), CheckOutcome.MET);
         var review = Review.builder()
                 .id(view.review().getId())
                 .workspaceId(1)

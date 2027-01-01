@@ -58,7 +58,7 @@ export const Default = meta.story({
 				.map((header) => header.textContent.trim()),
 		).toEqual([
 			"Practice",
-			"Observations",
+			"Checks",
 			"Not met",
 			"Does not apply",
 			"Could not determine",
@@ -118,9 +118,9 @@ export const Default = meta.story({
 			"1 of 33",
 			"7 of 10",
 		]);
-		await userEvent.click(canvas.getByRole("button", { name: "How Observations is counted" }));
+		await userEvent.click(canvas.getByRole("button", { name: "How Checks is counted" }));
 		await expect(
-			await screen.findByRole("dialog", { name: "How Observations is counted" }),
+			await screen.findByRole("dialog", { name: "How Checks is counted" }),
 		).not.toHaveTextContent("percentage");
 		await userEvent.keyboard("{Escape}");
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
@@ -168,7 +168,7 @@ const MARKED_PRACTICES: ReviewOverview = {
 			group: null,
 			practiceSlug: "wiki-docs",
 			practiceName: "Wiki pages are kept up to date",
-			results: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
+			checks: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
 			resultsMarkedIncorrect: 0,
 		},
 		{
@@ -176,7 +176,7 @@ const MARKED_PRACTICES: ReviewOverview = {
 			group: null,
 			practiceSlug: "resolve-open-threads",
 			practiceName: "Open threads are resolved",
-			results: { met: 8, notMet: 4, doesNotApply: 1, couldNotDetermine: 9 },
+			checks: { met: 8, notMet: 4, doesNotApply: 1, couldNotDetermine: 9 },
 			resultsMarkedIncorrect: 0,
 		},
 	],
@@ -212,14 +212,14 @@ export const NeedsALookFirst = meta.story({
 			within(wiki).getByText("Mostly does not apply").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
-			"Does not apply in 29 of 30 observations. Consider turning it off for this workspace.",
+			"Does not apply in 29 of 30 checks. Consider turning it off for this workspace.",
 		);
 		const threads = canvas.getByRole("row", { name: /Open threads/u });
 		await expect(
 			within(threads).getByText("Often could not determine").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
-			"Could not determine in 9 of 22 observations. The review may lack the evidence to decide.",
+			"Could not determine in 9 of 22 checks. The review may lack the evidence to decide.",
 		);
 
 		const sort = canvas.getByRole("combobox", { name: "Sort" });
@@ -360,9 +360,7 @@ export const FilteredByGroup = meta.story({
 		]);
 		// The totals stay those of every practice, and the line under the table says what is hidden.
 		await expect(
-			canvas.getByText(
-				"The totals include 3 practices that the filters hide, with 24 observations.",
-			),
+			canvas.getByText("The totals include 3 practices that the filters hide, with 24 checks."),
 		).toBeVisible();
 	},
 });

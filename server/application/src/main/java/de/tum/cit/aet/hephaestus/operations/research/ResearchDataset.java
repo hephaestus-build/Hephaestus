@@ -61,8 +61,6 @@ record ResearchDataset(
             // reads as ROLE_UNAVAILABLE.
             "DISAGREEMENTS_EXCLUDED",
             "REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED",
-            // evidenceVersion 0 was migrated: the capture contract was not established for it.
-            "LEGACY_CHECKS_CAPTURE_CONTRACT_NOT_ESTABLISHED",
             // checkCoverageRecord marks a per-check capture record, not a population denominator.
             "CHECK_COVERAGE_IS_PER_CHECK_MARKER",
             // Standard content appears only where a version's review digest equals the exporting bundle's.
@@ -146,12 +144,11 @@ record ResearchDataset(
     /**
      * {@code proof} is one of:
      * <ul>
-     *   <li>{@code LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED}: evidenceVersion 0.</li>
      *   <li>{@code VERSION_IDENTITIES_RECORDED}: both the practice version and the item version are
      *       recorded.</li>
      *   <li>{@code VERSION_IDENTITIES_INCOMPLETE}: either one is missing.</li>
      * </ul>
-     * Retained version and end markers are kept on legacy rows too. {@code currentness} {@code OPEN}
+     * {@code currentness} {@code OPEN}
      * only means no end was recorded.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -165,7 +162,6 @@ record ResearchDataset(
             boolean itemVersionRecorded,
             String outcome,
             @Nullable String severity,
-            int evidenceVersion,
             String proof,
             String checkCoverageRecord,
             String currentness,

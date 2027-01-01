@@ -13,7 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
-/** Why the Mentor wants to change a thread, and the decision that stops a change. */
+/** Why Hephaestus wants to change a thread, and the decision that stops a change. */
 @Entity
 @Table(
         name = "feedback_thread_resolution",

@@ -56,7 +56,7 @@ export interface ReviewPipelineProps {
 	workspaceSlug?: string;
 }
 
-export type StageKey = "reviews" | "results" | "feedback";
+export type StageKey = "reviews" | "checks" | "feedback";
 
 /**
  * Volume is information, not a state, and a practice surface has no tone for that: its accent is
@@ -101,22 +101,22 @@ const STAGES: readonly StageDef[] = [
 		}),
 	},
 	{
-		key: "results",
-		title: "Observations",
+		key: "checks",
+		title: "Checks",
 		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "observation" : "observations"),
-		perBucket: (bucket) => bucket.results,
-		note: "Observations from personal reviews stay private and are not counted.",
-		total: ({ results }) => results && slotsTotal(resultSlots(results)),
-		slots: ({ results }, scope) =>
-			results
-				? resultSlots(results, scope).map((slot) => ({
+		noun: (count) => (count === 1 ? "check" : "checks"),
+		perBucket: (bucket) => bucket.checks,
+		note: "Checks from personal reviews stay private and are not counted.",
+		total: ({ checks }) => checks && slotsTotal(resultSlots(checks)),
+		slots: ({ checks }, scope) =>
+			checks
+				? resultSlots(checks, scope).map((slot) => ({
 						...slot,
 						label: slot.def.label.toLowerCase(),
 					}))
 				: [],
-		flags: ({ results, resultsMarkedIncorrect }, scope) =>
-			results
+		flags: ({ checks, resultsMarkedIncorrect }, scope) =>
+			checks
 				? {
 						label: OUTCOME_LEGEND_LABELS.checkedResults,
 						slots: [markedIncorrectSlot(resultsMarkedIncorrect, scope)],

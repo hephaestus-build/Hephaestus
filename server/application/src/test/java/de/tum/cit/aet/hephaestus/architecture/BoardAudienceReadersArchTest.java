@@ -83,10 +83,18 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     // fragment.
     private static final Set<String> ALL_ROWS_REASONS =
             Set.of("NEVER_SERVED", "NEVER_BOARD", "AGGREGATE_NO_TEXT", "OWN_EXPORT_E2");
-    private static final Set<String> ENTITIES =
-            Set.of("ReviewCheck", "Problem", "Finding", "Evidence", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
+    private static final Set<String> ENTITIES = Set.of(
+            "ReviewCheck", "Problem", "Finding", "Evidence", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
     private static final Set<String> TABLES = Set.of(
-            "review_check", "problem", "finding", "problem_absence", "evidence", "review_item", "feedback", "text_source", "feedback_copy");
+            "review_check",
+            "problem",
+            "finding",
+            "problem_absence",
+            "evidence",
+            "review_item",
+            "feedback",
+            "text_source",
+            "feedback_copy");
     private static final Pattern FROM = Pattern.compile("(?i)\\bfrom\\b");
     private static final Pattern JOINED = Pattern.compile("(?i)\\bjoin\\s+(?:lateral\\s+)?(?:public\\.)?(\\w+)");
     // A keyword that ends a FROM list when it stands outside parentheses.

@@ -43,7 +43,7 @@ function reasonText(reason: string) {
 		case "REPORT_REMOVED": {
 			return "The result was removed.";
 		}
-		case "RESULT_WITHHELD": {
+		case "CHECK_WITHHELD": {
 			return "You can see this answer only while you belong to the team and its mentor is on.";
 		}
 		case "NO_RESULT": {

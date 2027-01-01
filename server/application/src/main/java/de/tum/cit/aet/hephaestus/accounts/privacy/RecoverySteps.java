@@ -81,14 +81,12 @@ class RecoverySteps {
                     (Boolean) fact.refs().get("collected"));
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONVERSATION_DELETED))
-            // A fact of an earlier release names no conversation of a session.
-            if (fact.refs().get("conversation") instanceof String conversation)
-                sessions.deleteAgain(
-                        RecoveryOrder.id(fact, "workspaceId"),
-                        RecoveryOrder.id(fact, "accountId"),
-                        conversation,
-                        (String) fact.refs().get("message"),
-                        RecoveryOrder.instant(fact, "through"));
+            sessions.deleteAgain(
+                    RecoveryOrder.id(fact, "workspaceId"),
+                    RecoveryOrder.id(fact, "accountId"),
+                    RecoveryOrder.text(fact, "conversation"),
+                    (String) fact.refs().get("message"),
+                    RecoveryOrder.instant(fact, "through"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
             if (fact.refs().containsKey("messageId")) {

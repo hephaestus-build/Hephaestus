@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
@@ -150,8 +150,7 @@ class CheckFreshnessTest {
         assertThat(freshness.freshness(1, facts(List.of(check)), Map.of(7L, item)))
                 .containsEntry(
                         check.getId(),
-                        new Freshness(
-                                new CheckValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
+                        new Freshness(new CheckValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
         assertThat(freshness.states(1, List.of(check))).containsEntry(check.getId(), Currentness.UNVERIFIABLE);
 
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
@@ -286,8 +285,8 @@ class CheckFreshnessTest {
         assertThat(freshness
                         .freshness(1, facts(List.of(check)), Map.of(7L, item))
                         .get(check.getId()))
-                .isEqualTo(new Freshness(
-                        new CheckValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
+                .isEqualTo(
+                        new Freshness(new CheckValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
     }
 
     @Test

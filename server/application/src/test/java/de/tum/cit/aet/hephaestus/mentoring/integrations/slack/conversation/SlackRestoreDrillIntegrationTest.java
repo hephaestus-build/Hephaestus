@@ -66,7 +66,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The restore barrier over an answer of a Mentor in Slack. The session is outside the database: after a restore it asks
+ * The restore barrier over an answer of a personal session in Slack. The session is outside the database: after a restore it asks
  * for the answer again with the same key, or answers the question anew when its own store was restored too.
  */
 class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -82,7 +82,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ApplicationContext context;
 
     @Autowired
-    private MentorSlack mentor;
+    private SlackConversation personal;
 
     @Autowired
     private SlackMessageService slack;
@@ -133,7 +133,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var admin = persistUser("slack-restore-admin");
         var space = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, admin);
         // This login gets an account that can sign in. An answer goes to no other account.
-        var person = persistUser("mentor");
+        var person = persistUser("personal");
         ensureMembership(space, person, Membership.WorkspaceRole.MEMBER);
         workspace = space.getId();
         account = accountId(person);
@@ -306,13 +306,13 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /** The session answers the question, as its call does in the transaction that holds the person. */
     private UUID answer(String key) {
-        transactions.executeWithoutResult(status -> mentor.reply(
+        transactions.executeWithoutResult(status -> personal.reply(
                 workspace, account, new Reply("reply:4", key, TEAM, DM, question, null, "Start with the rename.")));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM agent_action WHERE workspace_id = ? AND idempotency_key LIKE ?",
                 UUID.class,
                 workspace,
-                "slack_notice:%:mentor:" + account + ":" + key + ":" + account + "/4"));
+                "slack_notice:%:personal:" + account + ":" + key + ":" + account + "/4"));
     }
 
     private SlackMessageService.History place() {
@@ -328,7 +328,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         posted.setMetadata(SlackConversationPosts.noticeMetadata(DeliveryKeys.key(
                 Kind.NOTIFY,
                 workspace,
-                "slack:" + TEAM + ":" + DM + ":" + question + ":mentor:" + account + ":" + key + ":" + account + "/4",
+                "slack:" + TEAM + ":" + DM + ":" + question + ":personal:" + account + ":" + key + ":" + account + "/4",
                 DM)));
         history().thenAnswer(call -> {
             Predicate<Message> match = call.getArgument(2);

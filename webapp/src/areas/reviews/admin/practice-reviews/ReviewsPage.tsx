@@ -18,8 +18,8 @@ import { ITEM_KIND } from "@/lib/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import type { PracticeFacetOption } from "./CheckFilters";
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
-import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch } from "./review-search";
 import {
@@ -112,9 +112,9 @@ export function ReviewsPage({
 	const hasFilter = hasReviewFilter(search);
 	const reset = () => onSearchChange(clearedReviewFilters());
 	const label = listLabel(search.order);
-	let results: ReactNode;
+	let checks: ReactNode;
 	if (reviews.status === "error") {
-		results = (
+		checks = (
 			<QueryErrorAlert
 				error={reviews.error}
 				title="We could not load reviews"
@@ -123,7 +123,7 @@ export function ReviewsPage({
 			/>
 		);
 	} else if (reviews.status === "loading") {
-		results = (
+		checks = (
 			<ReviewDayTableSkeleton
 				aria-label={label}
 				timeLabel={TIME_LABEL}
@@ -132,7 +132,7 @@ export function ReviewsPage({
 			/>
 		);
 	} else {
-		results = (
+		checks = (
 			<>
 				<ReviewListRefresh failure={reviews.refreshFailure} noun="reviews" />
 				<ItemScope items={references}>
@@ -198,7 +198,7 @@ export function ReviewsPage({
 				total={reviews.status === "ready" ? reviews.total : undefined}
 			/>
 			{requestOutcome}
-			{results}
+			{checks}
 		</section>
 	);
 }

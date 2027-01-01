@@ -4,8 +4,8 @@ import preview from "#.storybook/preview";
 import { NotReadNote } from "./NotReadNote";
 
 /**
- * The one line beside an observation that says what Hephaestus did not read. It is shown where the
- * observation is shown in full: on the developer's practice page, in practice reviews, in a practice
+ * The one line beside a check that says what Hephaestus did not read. It is shown where the
+ * check is shown in full: on the developer's practice page, in practice reviews, in a practice
  * trial and on a team's review.
  */
 const meta = preview.meta({

@@ -6,6 +6,7 @@ import { afterEach, beforeAll, expect, it } from "vitest";
 
 import type { EvidenceThread } from "@/api/types.gen";
 import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
+import { CheckEvidence } from "@/integrations/citations/CheckEvidence";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import {
 	board,
@@ -15,7 +16,6 @@ import {
 	messages,
 	passage,
 } from "@/integrations/citations/fixtures";
-import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { articleRef, unavailable } from "@/integrations/items/token-fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -27,10 +27,10 @@ beforeAll(async () => {
 });
 afterEach(cleanup);
 
-const resultId = "e62ccf79-d064-4ad0-9c2a-a3683f8fc904";
+const checkId = "e62ccf79-d064-4ad0-9c2a-a3683f8fc904";
 const workspaceSlug = "harbor";
 const own = { workspaceSlug, reader: "lane", Reader: OwnEvidenceReader };
-const endpoint = `*/workspaces/harbor/practices/results/${resultId}/evidence`;
+const endpoint = `*/workspaces/harbor/practices/checks/${checkId}/evidence`;
 
 it("reads the exact problem occurrence and requests its discussion separately", async () => {
 	const user = userEvent.setup();
@@ -40,7 +40,7 @@ it("reads the exact problem occurrence and requests its discussion separately", 
 	render(
 		<QueryClientProvider client={client}>
 			<EvidenceReaderContext value={own}>
-				<ResultEvidence resultId={resultId} locator={{ piece: "PROBLEM", problemId, index: 4 }} />
+				<CheckEvidence checkId={checkId} locator={{ piece: "PROBLEM", problemId, index: 4 }} />
 			</EvidenceReaderContext>
 		</QueryClientProvider>,
 	);
@@ -66,10 +66,10 @@ it("rechecks a fresh-looking cached quote on each open and drops it on refusal",
 		<QueryClientProvider client={client}>
 			<EvidenceReaderContext value={own}>
 				<section aria-label="First copy">
-					<ResultEvidence resultId={resultId} locator={{ piece: "CITATION", index: 0 }} />
+					<CheckEvidence checkId={checkId} locator={{ piece: "CITATION", index: 0 }} />
 				</section>
 				<section aria-label="Second copy">
-					<ResultEvidence resultId={resultId} locator={{ piece: "CITATION", index: 0 }} />
+					<CheckEvidence checkId={checkId} locator={{ piece: "CITATION", index: 0 }} />
 				</section>
 			</EvidenceReaderContext>
 		</QueryClientProvider>,
@@ -94,7 +94,7 @@ it("closes the old evidence when its reader, workspace or locator changes", asyn
 	const reads: unknown[] = [];
 	server.use(
 		http.get(
-			"*/workspaces/:slug/practices/results/:id/evidence/QUESTION",
+			"*/workspaces/:slug/practices/checks/:id/evidence/QUESTION",
 			({ params, request: incoming }) => {
 				reads.push([params.slug, new URL(incoming.url).searchParams.get("index")]);
 				return HttpResponse.json({ kind: "QUOTE", quote: "For this person", omissions: [] });
@@ -105,7 +105,7 @@ it("closes the old evidence when its reader, workspace or locator changes", asyn
 		return (
 			<QueryClientProvider client={client}>
 				<EvidenceReaderContext value={{ reader, workspaceSlug: slug, Reader: OwnEvidenceReader }}>
-					<ResultEvidence resultId={resultId} locator={{ piece: "QUESTION", index }} />
+					<CheckEvidence checkId={checkId} locator={{ piece: "QUESTION", index }} />
 				</EvidenceReaderContext>
 			</QueryClientProvider>
 		);
@@ -137,7 +137,7 @@ it("never shares a pending request between readers of the same URL", async () =>
 			{["lane", "robin"].map((reader) => (
 				<EvidenceReaderContext key={reader} value={{ ...own, reader }}>
 					<section aria-label={reader}>
-						<ResultEvidence resultId={resultId} locator={{ piece: "COMMENT" }} />
+						<CheckEvidence checkId={checkId} locator={{ piece: "COMMENT" }} />
 					</section>
 				</EvidenceReaderContext>
 			))}
@@ -163,7 +163,7 @@ it("keeps board content out of the personal view even if the request returns a s
 	render(
 		<QueryClientProvider client={new QueryClient()}>
 			<EvidenceReaderContext value={own}>
-				<ResultEvidence resultId={resultId} locator={{ piece: "EXAMPLE" }} />
+				<CheckEvidence checkId={checkId} locator={{ piece: "EXAMPLE" }} />
 			</EvidenceReaderContext>
 		</QueryClientProvider>,
 	);

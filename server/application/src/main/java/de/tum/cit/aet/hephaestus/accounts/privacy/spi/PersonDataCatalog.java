@@ -12,7 +12,7 @@ public interface PersonDataCatalog {
 
     interface WorkStores extends PersonDataCatalog {}
 
-    interface MentorStores extends PersonDataCatalog {}
+    interface ConversationStores extends PersonDataCatalog {}
 
     /** A local store projects only the selected keys, using the original scope for redaction.
      * The removal registry only needs the contributor. */

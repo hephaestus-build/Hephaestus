@@ -92,7 +92,7 @@ export default (async (kit) => {
 				label: meta.name,
 				tools: { allow: ["range", "search", "source"] },
 				check: (answer) => {
-					if (answer.kind !== "result") {
+					if (answer.kind !== "check") {
 						return "Give a judgment for this practice.";
 					}
 					const j = answer.judgment;
@@ -100,7 +100,7 @@ export default (async (kit) => {
 					if (j.outcome === "MET" && !j.evidence.some((claim) => claim.quotes.some(body))) {
 						return "Quote the alternative and its reason or constraint in the document body.";
 					}
-					if (j.outcome === "NOT_MET" && j.problems.some((problem) => !problem.quotes.some(body))) {
+					if (j.outcome === "NOT_MET" && j.findings.some((problem) => !problem.quotes.some(body))) {
 						return "Quote the decision in the document body for each problem.";
 					}
 				},

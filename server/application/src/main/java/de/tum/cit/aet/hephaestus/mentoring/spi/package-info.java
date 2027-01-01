@@ -1,4 +1,4 @@
-/** Interfaces for mentor reviews, feedback, and conversations. */
+/** Interfaces for personal reviews, feedback, and conversations. */
 @NullMarked
 @NamedInterface("spi")
 package de.tum.cit.aet.hephaestus.mentoring.spi;

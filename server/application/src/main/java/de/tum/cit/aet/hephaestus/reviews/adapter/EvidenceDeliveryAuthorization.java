@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckProofAccess;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -44,7 +42,7 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
 
     @Override
     public Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> checks, SourceUsePurpose purpose) {
-        return permitted(workspaceId, checks, purpose, false, Set::copyOf);
+        return permitted(workspaceId, checks, purpose, Set::copyOf);
     }
 
     /**
@@ -56,7 +54,7 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
         Map<UUID, ReviewCheck> byId = checks.stream()
                 .filter(check -> check.getId() != null)
                 .collect(Collectors.toMap(ReviewCheck::getId, Function.identity(), (first, second) -> first));
-        return permitted(workspaceId, byId.values().stream().map(ReviewCheck::facts).toList(), purpose, true, proven -> {
+        return permitted(workspaceId, byId.values().stream().map(ReviewCheck::facts).toList(), purpose, proven -> {
             var citations = evidence.citations(
                     workspaceId,
                     proven.stream()
@@ -78,24 +76,13 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
             long workspaceId,
             Collection<CheckFacts> checks,
             SourceUsePurpose purpose,
-            boolean newDelivery,
             Function<List<UUID>, Set<UUID>> verified) {
-        var owned = checks.stream()
+        Set<UUID> permitted = new HashSet<>();
+        var current = checks.stream()
                 .filter(check -> check.workspaceId() == workspaceId)
-                .filter(check -> !newDelivery || !check.migratedHistory())
-                .toList();
-        Set<UUID> permitted = new HashSet<>(access.permitsAllHistory(
-                workspaceId,
-                owned.stream()
-                        .filter(check -> CheckProofAccess.readsAsHistory(check, purpose))
-                        .toList(),
-                purpose));
-        var current = owned.stream()
-                .filter(check -> !CheckProofAccess.readsAsHistory(check, purpose))
                 .toList();
         var live = access.permitsAll(workspaceId, current, purpose);
-        var proven =
-                current.stream().map(CheckFacts::id).filter(live::contains).toList();
+        var proven = current.stream().map(CheckFacts::id).filter(live::contains).toList();
         if (proven.isEmpty()) return Set.copyOf(permitted);
         var problemCitations = evidence.problemCitations(workspaceId, proven);
         var deliverable = verified.apply(proven);

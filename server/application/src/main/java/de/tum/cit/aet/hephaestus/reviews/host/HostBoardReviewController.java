@@ -165,8 +165,7 @@ public class HostBoardReviewController {
     @Operation(
             operationId = "getHostBoardReview",
             summary = "Read a review of a board",
-            description =
-                    "The review with its feedback and its checks. A review of another board is unknown here.")
+            description = "The review with its feedback and its checks. A review of another board is unknown here.")
     @ApiResponse(responseCode = "200", description = "The review", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "401",

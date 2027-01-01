@@ -19,7 +19,7 @@ export const PRACTICE_STATE_DEFS: StatusDefs<PracticeState> = {
 		icon: CircleStop,
 		badgeVariant: "warning",
 		description:
-			"Hephaestus starts no new review of this practice and sends no feedback from it. Its version, results, feedback mode and group stay. After you resume it, new work is reviewed again.",
+			"Hephaestus starts no new review of this practice and sends no feedback from it. Its version, checks, feedback mode and group stay. After you resume it, new work is reviewed again.",
 	},
 	DRAFT: {
 		label: "Draft",

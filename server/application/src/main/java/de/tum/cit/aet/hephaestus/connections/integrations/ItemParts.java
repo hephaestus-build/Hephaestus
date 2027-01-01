@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,13 @@ import org.springframework.modulith.NamedInterface;
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
 @NamedInterface(name = "spi", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
+    /** Fixed destination of a shared answer. Connections rechecks the audience on every read. */
+    @NamedInterface(name = "integrations", propagate = false)
+    @FunctionalInterface
+    interface Shared {
+        boolean covers(long connection, Address address, String projection, boolean workspace, boolean members);
+    }
+
     /** Bound by Connections. No request can choose a reader, provider or workspace. */
     @NamedInterface(name = "integrations", propagate = false)
     sealed interface Authorized permits PartReads {
@@ -22,6 +30,21 @@ public interface ItemParts<A extends AccessParameters> {
         long accountId();
 
         String provider();
+
+        String purpose();
+
+        Optional<Shared> shared();
+
+        /** Index a link without fetching its destination. Following it verifies the exact place. */
+        Optional<ItemContent.Target> match(URI link);
+
+        Optional<ItemContent.Target> resolve(URI link);
+
+        Optional<URI> link(ItemContent.Target target);
+
+        boolean covers(Address address);
+
+        Optional<Kind> describe(Address address);
 
         Map<String, Kind> kinds();
 
@@ -164,6 +187,21 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /** A system or shared read must not follow a link to a narrower audience. */
+    default boolean workspaceVisible(ItemAccess<A> access, Address address) {
+        return false;
+    }
+
+    /** All readers of the destination as linked account IDs. Empty means the full audience is unknown. */
+    default Optional<Set<Long>> audience(ItemAccess<A> access, Address destination) {
+        return Optional.empty();
+    }
+
+    /** Only opt in when the same projection can be checked for each member independently. */
+    default boolean shareWithMembers() {
+        return false;
+    }
 
     Answer open(ItemAccess<A> access, Address address);
 }

@@ -3,7 +3,7 @@ import type {
 	ReviewPractice,
 	ReviewTraceContent,
 	ReviewTraceFeedbackOnWork,
-	ReviewTraceResult,
+	ReviewTraceCheck,
 } from "@/api/types.gen";
 import type { PlannedPractice } from "@/areas/reviews/practice-trace/PlannedPracticeList";
 import { outcomeCounts } from "@/areas/reviews/practice-trace/review-saw";
@@ -26,7 +26,7 @@ export function plannedPractice(
 		practiceSlug: practice.practiceSlug,
 		practiceName: practice.practiceName,
 		status: practice.status,
-		results: practice.results,
+		checks: practice.checks,
 		reason: practiceReason(practice, isActiveReview(review.status)),
 	};
 }
@@ -53,35 +53,35 @@ export function neverStarted(
 	);
 }
 
-/** One observation, and the feedback that rests on it. */
-export interface TracedObservation {
-	result: ReviewTraceResult;
+/** One check, and the feedback that rests on it. */
+export interface TracedCheck {
+	check: ReviewTraceCheck;
 	onWork: ReviewTraceFeedbackOnWork[];
 	onPracticePage: boolean;
 }
 
-export function hasOneObservation({ results }: Pick<ReviewPractice, "results">): boolean {
-	const counts = results === null ? [] : outcomeCounts({ results });
+export function hasOneCheck({ checks }: Pick<ReviewPractice, "checks">): boolean {
+	const counts = checks === null ? [] : outcomeCounts({ checks });
 	return counts.length === 1 && counts[0]?.n === 1;
 }
 
 /**
- * The only observation of a practice, or undefined where it has none or several. Several stand as
+ * The only check of a practice, or undefined where it has none or several. Several stand as
  * counts, and the counts open them.
  */
-export function onlyObservation(
+export function onlyCheck(
 	content: ReviewTraceContent,
-	{ practiceSlug, results }: Pick<ReviewPractice, "practiceSlug" | "results">,
-): TracedObservation | undefined {
-	const result = content.results.shown.find((shown) => shown.practiceSlug === practiceSlug);
-	if (result === undefined || !hasOneObservation({ results })) {
+	{ practiceSlug, checks }: Pick<ReviewPractice, "practiceSlug" | "checks">,
+): TracedCheck | undefined {
+	const check = content.checks.shown.find((shown) => shown.practiceSlug === practiceSlug);
+	if (check === undefined || !hasOneCheck({ checks })) {
 		return undefined;
 	}
 	return {
-		result,
-		onWork: content.feedback.onWork.filter(({ resultIds }) => resultIds.includes(result.id)),
-		onPracticePage: content.feedback.onPracticePage.some(({ resultIds }) =>
-			resultIds.includes(result.id),
+		check,
+		onWork: content.feedback.onWork.filter(({ checkIds }) => checkIds.includes(check.id)),
+		onPracticePage: content.feedback.onPracticePage.some(({ checkIds }) =>
+			checkIds.includes(check.id),
 		),
 	};
 }

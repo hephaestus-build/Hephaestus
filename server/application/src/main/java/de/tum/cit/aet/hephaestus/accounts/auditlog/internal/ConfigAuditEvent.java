@@ -17,6 +17,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +39,11 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor
 public class ConfigAuditEvent {
+    /** An event of the installation itself has no customer. */
+    @Generated
+    @ColumnDefault("nullif(current_setting('hephaestus.organization_id', true), '')::bigint")
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private @Nullable Long organizationId;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

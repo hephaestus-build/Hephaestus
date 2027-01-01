@@ -518,7 +518,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     private long administrator() {
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         return Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
     }
 

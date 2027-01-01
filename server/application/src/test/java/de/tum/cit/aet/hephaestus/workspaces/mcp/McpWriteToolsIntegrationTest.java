@@ -36,11 +36,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
@@ -1729,8 +1729,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 structured(call(writeToken, "get_practice_release", Map.of("slug", slug, "includeDeclined", true)));
         assertThat(reopened.path("etag").asString()).isNotEqualTo(tag);
         var selected = releaseSelection(slug, id);
-        var check =
-                structured(call(readOnly, "preview_practice_release", Map.of("slug", slug, "selection", selected)));
+        var check = structured(call(readOnly, "preview_practice_release", Map.of("slug", slug, "selection", selected)));
         assertThat(check.at("/release/needsExpectation").asBoolean()).isTrue();
         assertThat(check.at("/release/mixed").asBoolean()).isFalse();
         assertThat(check.at("/release/offeredWorkflow/workflowPackage/key").asString())

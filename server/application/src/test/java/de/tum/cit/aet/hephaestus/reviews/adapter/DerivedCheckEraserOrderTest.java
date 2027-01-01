@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
-import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Reviews locks the checks in id order, then the mentor erases the feedback that cites them, then Reviews deletes the
+ * Reviews locks the checks in id order, then the personal erases the feedback that cites them, then Reviews deletes the
  * checks: the order that composition takes them in.
  */
 @Tag("unit")
@@ -151,7 +151,7 @@ class DerivedCheckEraserOrderTest {
         };
     }
 
-    /** A Mentor and the session of the item can repeat what they read, and no row shows that. */
+    /** A personal session and the session of the item can repeat what they read, and no row shows that. */
     @Test
     void shouldTellTheSessionsOfTheErasedResultsUnlessRetentionErases() {
         var ids = List.of(UUID.randomUUID());

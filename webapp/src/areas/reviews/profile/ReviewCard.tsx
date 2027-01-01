@@ -2,7 +2,7 @@ import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
-import type { ItemRef, OwnFeedbackRef, ResultList } from "@/api/types.gen";
+import type { ItemRef, OwnFeedbackRef, CheckList } from "@/api/types.gen";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
@@ -11,31 +11,31 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { formatShortDay, formatTime } from "@/lib/dates";
 
-import { ReviewResultRow } from "./ReviewResultRow";
+import { ReviewCheckRow } from "./ReviewCheckRow";
 import type { ReviewEntry } from "./reviews";
 import { TimelineItem } from "./TimelineItem";
 
 export interface ReviewCardProps {
-	/** Only the signed-in reader's own results may offer native context. */
+	/** Only the signed-in reader's own checks may offer native context. */
 	ownEvidence?: boolean;
 	review: ReviewEntry;
 	/**
-	 * The reader's feedback from the review, under its observations, as the caller draws it with any
+	 * The reader's feedback from the review, under its checks, as the caller draws it with any
 	 * response controls. It gets only the feedback that reached the reader. Without it, or where an
-	 * observation's own detail shows, the card lists no feedback.
+	 * check's own detail shows, the card lists no feedback.
 	 */
 	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
-	/** Route-owned, lazy detail for one observation. */
-	renderObservation?: (result: ResultList) => ReactNode;
+	/** Route-owned, lazy detail for one check. */
+	renderCheck?: (result: CheckList) => ReactNode;
 	/** Off on a practice's own level, where every row is that practice and no row repeats it. */
 	showPracticeName?: boolean;
 	/**
 	 * Whether a result arrives open; without it every one does. Whoever places the card decides: a
-	 * practice's own level opens one row by its rule (`practice-profile/observation-filter.ts`).
+	 * practice's own level opens one row by its rule (`practice-profile/check-filter.ts`).
 	 */
-	openOnArrival?: (result: ResultList) => boolean;
-	/** The observation a link asked for, which its row marks as selected. */
-	selectedResultId?: string;
+	openOnArrival?: (result: CheckList) => boolean;
+	/** The check a link asked for, which its row marks as selected. */
+	selectedCheckId?: string;
 	/** Every row is a match of the search, and wears the accent's bar. */
 	marksSearchMatches?: boolean;
 	/** Set on the last card while earlier reviews exist below the fold. */
@@ -44,7 +44,7 @@ export interface ReviewCardProps {
 
 const COLLAPSED_RESULT_COUNT = 3;
 
-function resultPriority({ outcome }: ResultList): number {
+function resultPriority({ outcome }: CheckList): number {
 	return outcome === "NOT_MET" ? 0 : 1;
 }
 
@@ -52,21 +52,21 @@ export function ReviewCard({
 	review,
 	ownEvidence,
 	renderFeedback,
-	renderObservation,
+	renderCheck,
 	showPracticeName = true,
 	openOnArrival,
-	selectedResultId,
+	selectedCheckId,
 	marksSearchMatches = false,
 	tailContinues = false,
 }: ReviewCardProps) {
 	const [showAllResults, setShowAllResults] = useState(false);
-	const { results, feedback } = review;
+	const { checks, feedback } = review;
 	// Only feedback that reached the reader is listed; the band goes when none did.
 	const delivered = exposedFeedback(feedback);
 	const at = review.review.createdAt;
-	const merged = results.length === 1;
-	const hiddenCount = Math.max(0, results.length - COLLAPSED_RESULT_COUNT);
-	const orderedResults = [...results].sort((a, b) => resultPriority(a) - resultPriority(b));
+	const merged = checks.length === 1;
+	const hiddenCount = Math.max(0, checks.length - COLLAPSED_RESULT_COUNT);
+	const orderedResults = [...checks].sort((a, b) => resultPriority(a) - resultPriority(b));
 	const visibleResults = showAllResults
 		? orderedResults
 		: orderedResults.slice(0, COLLAPSED_RESULT_COUNT);
@@ -84,7 +84,7 @@ export function ReviewCard({
 		>
 			<div className="min-w-0 overflow-hidden rounded-xl border bg-background">
 				{!merged && <ReviewedItem item={review.review.item} tone="head" />}
-				<CurrentList currentId={selectedResultId} render={<ul className="divide-y" />}>
+				<CurrentList currentId={selectedCheckId} render={<ul className="divide-y" />}>
 					{visibleResults.map((result) => (
 						<CurrentListItem
 							itemId={result.id}
@@ -100,10 +100,10 @@ export function ReviewCard({
 									className="absolute inset-y-0 start-0 z-10 w-0.5 bg-brand"
 								/>
 							)}
-							<ReviewResultRow
-								result={result}
+							<ReviewCheckRow
+								check={result}
 								ownEvidence={ownEvidence}
-								details={renderObservation?.(result)}
+								details={renderCheck?.(result)}
 								defaultOpen={openOnArrival?.(result) ?? true}
 								showPracticeName={showPracticeName}
 								work={merged ? <ReviewedItem item={review.review.item} tone="line" /> : undefined}
@@ -122,7 +122,7 @@ export function ReviewCard({
 						>
 							{showAllResults
 								? "Show less"
-								: `Show ${hiddenCount} more ${hiddenCount === 1 ? "observation" : "observations"}`}
+								: `Show ${hiddenCount} more ${hiddenCount === 1 ? "check" : "checks"}`}
 							{showAllResults ? (
 								<ChevronUpIcon data-icon="inline-end" />
 							) : (
@@ -131,11 +131,9 @@ export function ReviewCard({
 						</Button>
 					</div>
 				)}
-				{renderObservation === undefined &&
-					renderFeedback !== undefined &&
-					delivered.length > 0 && (
-						<div className="border-t bg-sidebar px-4 py-3">{renderFeedback(delivered)}</div>
-					)}
+				{renderCheck === undefined && renderFeedback !== undefined && delivered.length > 0 && (
+					<div className="border-t bg-sidebar px-4 py-3">{renderFeedback(delivered)}</div>
+				)}
 			</div>
 		</TimelineItem>
 	);

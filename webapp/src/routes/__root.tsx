@@ -61,6 +61,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
+import { organizationPage } from "@/lib/commands/admin-pages";
 import { pageOf } from "@/lib/commands/page-view";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { type SettingsView, settingsIn, settingsViewOf } from "@/lib/commands/settings-pages";
@@ -743,7 +744,7 @@ function AppSidebarContainer({
 	waitingReports: number;
 	conversationUnread: boolean;
 }) {
-	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin } = useAuth();
+	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin, hasRole } = useAuth();
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
@@ -764,10 +765,15 @@ function AppSidebarContainer({
 	});
 	const isMember = chromeWorkspaceSlug !== undefined && role !== undefined;
 
+	const organization = organizationPage(pathname);
 	let areaNavigation: ReactNode;
 	if (/^\/admin(?:\/|$)/u.test(pathname)) {
 		areaNavigation = (
-			<InstanceNavigation workspaceSlug={chromeWorkspaceSlug} waitingReports={waitingReports} />
+			<InstanceNavigation
+				organization={organization}
+				workspaceSlug={chromeWorkspaceSlug}
+				waitingReports={waitingReports}
+			/>
 		);
 	}
 
@@ -786,8 +792,10 @@ function AppSidebarContainer({
 				search,
 			}}
 			area={areaNavigation}
+			areaTitle={organization ? "Organization administration" : undefined}
 			account={
 				<AccountMenu
+					isOrganizationAdmin={hasRole("organization_admin")}
 					ref={accountRef}
 					name={
 						workspaceUserName ??

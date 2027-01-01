@@ -159,9 +159,10 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 "support_resources = E'\\n' | ck_operator_statement_not_blank",
             })
     void shouldKeepAnUnsetStatementNull(String assignment, String constraint) {
-        jdbc.update("INSERT INTO operator_statement (id) VALUES (1)");
+        jdbc.update("INSERT INTO operator_statement (organization_id) VALUES (current_organization())");
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE operator_statement SET " + assignment + " WHERE id = 1"))
+        assertThatThrownBy(() -> jdbc.update("UPDATE operator_statement SET " + assignment
+                        + " WHERE organization_id = current_organization()"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining(constraint);
     }
@@ -175,8 +176,8 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void setInstanceStatement() {
         jdbc.update(
-                "INSERT INTO operator_statement (id, name, statement_url, support_resources)"
-                        + " VALUES (1, 'Example University', 'https://example.org/operator', ?)",
+                "INSERT INTO operator_statement (organization_id, name, statement_url, support_resources)"
+                        + " VALUES (current_organization(), 'Example University', 'https://example.org/operator', ?)",
                 INSTANCE_TEXT);
     }
 
