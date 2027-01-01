@@ -93,8 +93,26 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    /** A stable link key within this origin. Keep a member and place separate from the item's identity. */
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Destination(
+            String key, String part, Optional<String> member, Optional<String> place, Optional<String> version) {
+        public Destination(String key, String part) {
+            this(key, part, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+
+        public Destination {
+            if (key.isBlank() || part.isBlank()) throw new IllegalArgumentException("Invalid destination");
+        }
+    }
+
     @NamedInterface(name = "spi", propagate = false)
     public interface Links<A extends AccessParameters> {
+        /** Parse only stable native identifiers. The item need not have arrived yet. */
+        default Optional<Destination> destination(URI origin, URI link) {
+            return Optional.empty();
+        }
+
         /** The framework has matched the configured origin. Never fetch the URL. */
         Optional<Target> parse(ItemAccess<A> access, URI origin, URI link);
 

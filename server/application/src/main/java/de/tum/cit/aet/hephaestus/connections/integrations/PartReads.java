@@ -171,6 +171,11 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public Optional<ItemContent.Destination> destination(URI uri) {
+        return links.destination(uri);
+    }
+
+    @Override
     public Optional<ItemContent.Target> match(URI uri) {
         return links.match(uri);
     }

@@ -13,7 +13,11 @@ import org.jspecify.annotations.Nullable;
 /** A link belongs to the source copy. A reader can reach the target through a different connection. */
 @Entity
 @Table(
-        check = @CheckConstraint(name = "ck_item_relation_endpoints", constraint = "from_item_id <> to_item_id"),
+        check =
+                @CheckConstraint(
+                        name = "ck_item_relation_endpoints",
+                        constraint =
+                                "(to_item_id IS NOT NULL AND from_item_id <> to_item_id AND to_link IS NULL) OR (to_item_id IS NULL AND kind = 'mentions' AND to_link IS NOT NULL AND length(to_link) = 64)"),
         name = "item_relation",
         indexes = {
             @Index(name = "idx_item_relation_source", columnList = "workspace_id,connection_id,from_item_id,kind"),
@@ -36,8 +40,11 @@ public class ItemRelation {
     @Column(nullable = false, length = 64)
     private String kind;
 
-    @Column(name = "to_item_id", nullable = false)
-    private long toItemId;
+    @Column(name = "to_item_id")
+    private @Nullable Long toItemId;
+
+    @Column(name = "to_link", length = 64)
+    private @Nullable String toLink;
 
     @Column(name = "from_part", nullable = false, columnDefinition = "text")
     private String fromPart;

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParam
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -18,6 +19,21 @@ record ItemLinks<A extends AccessParameters>(
                 && url.getHost().equalsIgnoreCase(origin.getHost())
                 && url.getPort() == origin.getPort()
                 && url.normalize().equals(url);
+    }
+
+    Optional<ItemContent.Destination> destination(URI url) {
+        if (!url.isAbsolute() || !matches(url)) return Optional.empty();
+        return links.destination(origin, url)
+                .map(to -> new ItemContent.Destination(
+                        new CanonicalDigest()
+                                .add(reader.provider())
+                                .add(origin.toString())
+                                .add(to.key())
+                                .hex(),
+                        to.part(),
+                        to.member(),
+                        to.place(),
+                        to.version()));
     }
 
     Optional<Target> match(URI url) {

@@ -37,7 +37,9 @@ public interface ItemParts<A extends AccessParameters> {
 
         Optional<Shared> shared();
 
-        /** Index a link without fetching its destination. Following it verifies the exact place. */
+        Optional<ItemContent.Destination> destination(URI link);
+
+        /** Match a link without fetching its destination. */
         Optional<ItemContent.Target> match(URI link);
 
         Optional<ItemContent.Target> resolve(URI link);
