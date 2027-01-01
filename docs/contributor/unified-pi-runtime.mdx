@@ -189,22 +189,47 @@ The code decides, not the instructions (`addressed` in `place.ts`):
 
 **When a person changes or deletes a message.** The old words can be in a transcript, also in a thought or in the result of a tool.
 So the session keeps the item, the ID and a digest of each message that it was told (`Conversations.tell`).
-Before each turn, the server compares them with the messages that it can read now (`WorkTools.gone`).
+Before each turn, the server compares them with the messages that it can read now (`WorkTools.compare`).
 If a message is gone or has other words, the session drops its transcripts, and the notes that it wrote after it was told.
 It then builds the transcripts again from the news.
 
 - A turn that runs keeps its transcript to its end. An edit never starts a turn again.
 - An edit of a message that the session was not told drops nothing. The next turn hears the new words as news.
-- If the server cannot read all messages of an item, a missing message does not count as deleted.
+- The server keeps only the newest messages of a long Slack thread. A message that is missing there does not count as deleted.
+- A comment of a submitted GitHub review belongs to its pull request. So the server finds it also after the head moved.
 - The session compares 50 items. If it was told about more, it drops the transcripts when the next turn starts.
 
 What Hephaestus said stays. The model is told that the source can be gone.
 
-GitHub, Outline and Slack can send an event for a deletion. The session then drops its transcripts at once, also those of a turn that runs.
+**When the comparison takes too long.** The session must not wait for a slow tool, and it must not answer from old words.
+
+- A turn compares only what it uses (`Conversations.uncompared`). The items that its own conversation was told come first. A turn that reads notes also compares the items under these notes.
+- Work that the server knows to be removed needs no question to the tool. A missing comment in the stored copy proves nothing, because the sync can be late.
+- One call reads eight items at the same time and ends after six seconds. The session makes two calls at most. The second call asks only for what the first one did not finish.
+- What is compared stays so for this turn for one minute. So another try does not start again from the beginning.
+- If an item of this conversation is still not compared, the session drops the transcripts and hears the news again. A note is only left out of this turn.
+- If the tool of this conversation gives no answer, no turn starts. The question stays stored.
+- The session then asks again after one second, and waits twice as long each time, up to five minutes. If the tool names a later time, the session waits for that time.
+
+**People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.
+The session gives such a person a number, such as "Person 2" (`Conversations.named`).
+It stores the number, and each conversation of the place uses it. Nobody else gets the same number later.
+
+The server names the person by their account (`PlacePeople`) and records that the account appears in the session.
+So the erasure of the person deletes the number too.
+If the server knows no account, the number goes with the last message of this person that the session was told.
+
+**Events.** GitHub, Outline and Slack can send an event for a deletion. The session then drops its transcripts at once, also those of a turn that runs.
 A question that still waits is asked again, after the session checks that its answer was not sent.
 
-This event only makes the deletion faster. It can be lost. GitLab and Figma send none.
-Without it, the comparison finds the change. The time depends on what the server reads:
+This event only makes the deletion faster. It can be lost, and GitLab and Figma send none.
+It also does not reach the session if the tool does not show the thread any more:
+
+- GitHub: a comment on the pull request or issue itself, and the first comment of a review thread.
+- Outline: the first comment of a thread.
+- Slack: the last message that was left in a thread.
+
+Without an event, the comparison finds the change. The time depends on what the server reads:
 
 | Tool | What the server reads | When it finds a change without an event |
 | --- | --- | --- |
@@ -212,7 +237,7 @@ Without it, the comparison finds the change. The time depends on what the server
 | Outline | The stored comments | Before the next turn after the sync reads the comments of the document again. The sync runs every six hours. Each run reads the comments of 16 documents, and the document that waited longest is first |
 | Slack | The stored messages | Before the next turn after the nightly sync compares the message. [The limits of this sync](/admin/data-retention#messages-deleted-or-edited-in-slack) apply |
 
-Until the next turn, a transcript keeps the old words of an edit, and of a deletion without an event.
+Until the time in the table, a transcript keeps the old words of an edit, and of a deletion without an event. A turn that runs then can still use them in its answer.
 
 ### A question about work [#a-question-about-work]
 
