@@ -193,6 +193,12 @@ public class ItemPlans {
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
+    @Transactional(readOnly = true)
+    public List<String> present(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
+        return entryRows.present(workspaceId, itemId, Place.WORK);
+    }
+
     /** The provider confirmed deletion. Keep the receipt as history without offering a second post. */
     @Transactional
     public void removed(long workspaceId, long itemId, List<String> references) {
