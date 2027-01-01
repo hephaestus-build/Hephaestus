@@ -4795,11 +4795,6 @@ CREATE TABLE github.organization_member (
     CONSTRAINT ck_organization_member_role CHECK (((role)::text = ANY (ARRAY[('ADMIN'::character varying)::text, ('MEMBER'::character varying)::text])))
 );
 
-CREATE TABLE github.pull_request_closing_issue (
-    pull_request_id bigint NOT NULL,
-    issue_id bigint NOT NULL
-);
-
 CREATE TABLE github.pull_request_commit (
     commit_id bigint CONSTRAINT commit_pull_request_commit_id_not_null NOT NULL,
     pull_request_id bigint CONSTRAINT commit_pull_request_pull_request_id_not_null NOT NULL
@@ -5295,11 +5290,6 @@ CREATE TABLE gitlab.label (
     updated_at timestamp with time zone,
     last_sync_at timestamp with time zone,
     CONSTRAINT ck_label_owner CHECK ((num_nonnulls(project_id, group_id) <= 1))
-);
-
-CREATE TABLE gitlab.merge_request_closing_issue (
-    merge_request_id bigint NOT NULL,
-    issue_id bigint NOT NULL
 );
 
 CREATE TABLE gitlab.merge_request_commit (
@@ -8729,9 +8719,6 @@ ALTER TABLE ONLY github.organization
 ALTER TABLE ONLY github.pull_request_assignee
     ADD CONSTRAINT pull_request_assignee_pkey PRIMARY KEY (pull_request_id, user_id);
 
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT pull_request_closing_issue_pkey PRIMARY KEY (pull_request_id, issue_id);
-
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT pull_request_commit_pkey PRIMARY KEY (commit_id, pull_request_id);
 
@@ -8881,9 +8868,6 @@ ALTER TABLE ONLY gitlab.label
 
 ALTER TABLE ONLY gitlab.merge_request_assignee
     ADD CONSTRAINT merge_request_assignee_pkey PRIMARY KEY (merge_request_id, user_id);
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT merge_request_closing_issue_pkey PRIMARY KEY (merge_request_id, issue_id);
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT merge_request_commit_pkey PRIMARY KEY (merge_request_id, commit_id);
@@ -9913,8 +9897,6 @@ CREATE INDEX idx_pull_request_author ON github.pull_request USING btree (author_
 
 CREATE INDEX idx_pull_request_closed_by ON github.pull_request USING btree (closed_by_id);
 
-CREATE INDEX idx_pull_request_closing_issue_issue_id ON github.pull_request_closing_issue USING btree (issue_id);
-
 CREATE INDEX idx_pull_request_commit_pull_request ON github.pull_request_commit USING btree (pull_request_id);
 
 CREATE INDEX idx_pull_request_label_label ON github.pull_request_label USING btree (label_id);
@@ -10018,8 +10000,6 @@ CREATE INDEX idx_merge_request_assignee_user ON gitlab.merge_request_assignee US
 CREATE INDEX idx_merge_request_author ON gitlab.merge_request USING btree (author_id);
 
 CREATE INDEX idx_merge_request_closed_by ON gitlab.merge_request USING btree (closed_by_id);
-
-CREATE INDEX idx_merge_request_closing_issue_issue ON gitlab.merge_request_closing_issue USING btree (issue_id);
 
 CREATE INDEX idx_merge_request_commit_commit ON gitlab.merge_request_commit USING btree (commit_id);
 
@@ -11197,12 +11177,6 @@ ALTER TABLE ONLY github.pull_request
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
 
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT fk_pull_request_closing_issue_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.pull_request_closing_issue
-    ADD CONSTRAINT fk_pull_request_closing_issue_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT fk_pull_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
 
@@ -11457,12 +11431,6 @@ ALTER TABLE ONLY gitlab.merge_request
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT fk_merge_request_closing_issue_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY gitlab.merge_request_closing_issue
-    ADD CONSTRAINT fk_merge_request_closing_issue_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT fk_merge_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -13106,8 +13074,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.organization TO hephaestus_app
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.organization_member TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_closing_issue TO hephaestus_app;
-
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_commit TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_label TO hephaestus_app;
@@ -13169,8 +13135,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_assignee TO heph
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.item_retry TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.label TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_closing_issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_commit TO hephaestus_app;
 
