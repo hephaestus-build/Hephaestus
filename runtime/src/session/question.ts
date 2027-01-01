@@ -589,7 +589,10 @@ export function questions(java: Java, conversations: Conversations) {
 			}),
 		],
 		tools: [
-			practiceTool(java),
+			practiceTool(async (api) => {
+				const { item } = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
+				return java.on(item);
+			}),
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return conversations.questionRead(

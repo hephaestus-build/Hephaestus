@@ -316,7 +316,7 @@ function untold(turn: Turn) {
 	});
 }
 
-export function practiceTool(java: Java) {
+export function practiceTool(javaOf: (api: ToolExecutionApi) => Promise<Java>) {
 	return defineTool({
 		name: "practices",
 		description:
@@ -324,7 +324,8 @@ export function practiceTool(java: Java) {
 		parameters: obj({ id: opt(str()) }),
 		replay: "safe",
 		callers: ["model"],
-		execute: async (a) => {
+		execute: async (a, api) => {
+			const java = await javaOf(api);
 			const { workspace, practices } = await java.call("practices", {}, catalog);
 			if (a.id === undefined) {
 				return report(
@@ -445,7 +446,7 @@ export function shared(desk: Desk) {
 				);
 			},
 		}),
-		practiceTool(java),
+		practiceTool(async () => java),
 		defineTool({
 			name: "history",
 			description:
