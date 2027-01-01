@@ -1543,16 +1543,12 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The last time of a removal passes, and the outbox ends it. */
     private void expire(Asked asked, UUID request) {
-        String key = removalKey(asked);
-        fixtureRows.update(
-                "UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE workspace_id=? AND idempotency_key=?",
-                workspace.getId(),
-                key);
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            makeRemovalDue(key);
-            executor.runDue();
-            return openLanes(request).isEmpty();
-        });
+        var id = fixtureRows.queryForObject("""
+                UPDATE agent_action SET expires_at=now()-interval '1 second',next_attempt_at=now()-interval '1 second'
+                WHERE workspace_id=? AND kind='SLACK_REMOVE' AND idempotency_key=? RETURNING id
+                """, UUID.class, workspace.getId(), removalKey(asked));
+        ActionTestSupport.endStale(context, Objects.requireNonNull(id));
+        assertThat(openLanes(request)).isEmpty();
     }
 
     /** The request's lanes whose delete may still run, in a stable order. */
