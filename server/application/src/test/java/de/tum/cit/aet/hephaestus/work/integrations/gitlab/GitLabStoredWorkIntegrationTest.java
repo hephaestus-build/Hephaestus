@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -138,7 +139,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.issue SET confidential = TRUE WHERE id = ?", issue.getId());
 
         assertRefused(pinned, Set.of(IssueContentSource.CORE), ItemCaptureCode.ITEM_REMOVED);
-        assertThat(stored.closedBy(change.getId())).isEmpty();
+        assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, change.getId()))).isEmpty();
         assertThat(stored.issues(project.getId(), List.of(9))).isEmpty();
     }
 
@@ -154,7 +155,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         closes(change, elsewhere);
         closes(change, closed);
 
-        assertThat(stored.closedBy(change.getId()))
+        assertThat(stored.closedBy(StoredWorkFixtures.selected(workspaceId, change.getId())))
                 .as("also of another project, in the order of the projects")
                 .extracting(found -> found.work().id())
                 .containsExactly(closed.getId(), elsewhere.getId());
@@ -256,9 +257,6 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void closes(MergeRequest change, GitLabIssue issue) {
-        jdbc.update(
-                "INSERT INTO gitlab.merge_request_closing_issue (merge_request_id, issue_id) VALUES (?, ?)",
-                change.getId(),
-                issue.getId());
+        StoredWorkFixtures.closes(workspaceId, change.getId(), issue.getId());
     }
 }

@@ -127,7 +127,6 @@ class WorkCallbacks implements SessionCallbacks {
         if (op.equals("together") && body.path("op").asString("").equals("say")) {
             // The tool can answer slowly, so no transaction stays open meanwhile.
             transactions.executeWithoutResult(status -> hold(workspace, session));
-            work.refresh(workspace, item(session));
             var thread = body.path("request").path("action").path("input").path("thread");
             var snapshot = work.current(
                     workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());

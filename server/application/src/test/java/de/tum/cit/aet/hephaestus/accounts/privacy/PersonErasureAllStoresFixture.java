@@ -48,7 +48,6 @@ final class PersonErasureAllStoresFixture {
             "gitlab.project_access",
             "calibration_capture",
             "calibration_session",
-            "calibration_file",
             "captured_work",
             "captured_version",
             "slack.channel_member",
@@ -931,8 +930,6 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 later,
-                "digest",
-                "a".repeat(64),
                 "dependencies",
                 new ObjectMapper()
                         .writeValueAsString(Map.of(
@@ -970,24 +967,6 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "stopped",
                 false);
-        row(
-                "calibration_file",
-                "id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "account_id",
-                person.account(),
-                "capture_id",
-                capture,
-                "path",
-                "INDEX.json",
-                "sha256",
-                "b".repeat(64),
-                "permissions",
-                "r--------",
-                "content",
-                CANARY.getBytes(StandardCharsets.UTF_8));
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
@@ -1919,7 +1898,6 @@ final class PersonErasureAllStoresFixture {
                 """, session, workspace, account, workflow, saved);
         seeded.add(new SeededRow("workflow_decision", Map.of("workflow_key", workflow)));
         seeded.add(new SeededRow("calibration_capture", Map.of("id", saved)));
-        seeded.add(new SeededRow("calibration_file", Map.of("capture_id", saved)));
         seeded.add(new SeededRow("calibration_session", Map.of("id", session)));
     }
 
@@ -1994,21 +1972,16 @@ final class PersonErasureAllStoresFixture {
                 none);
         UUID saved = UUID.randomUUID();
         owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
-                VALUES(?,?,?,?,'version',now(),repeat('a',64),CAST(? AS jsonb),'kept note',now())
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),CAST(? AS jsonb),'kept note',now())
                 """, saved, workspace, account, item, mapper.writeValueAsString(dependencies));
-        owner.update("""
-                INSERT INTO calibration_file(id,workspace_id,account_id,capture_id,path,sha256,permissions,content)
-                VALUES(gen_random_uuid(),?,?,?,'INDEX.json',repeat('b',64),'r--------','kept')
-                """, workspace, account, saved);
         return saved;
     }
 
-    /** The saved cases of the account that still have their note and their file. */
+    /** The saved cases of the account that still have their note. */
     List<@Nullable UUID> completeCasesOf(long account) {
         return owner.queryForList("""
                 SELECT c.id FROM calibration_capture c
-                JOIN calibration_file f ON f.capture_id=c.id AND f.workspace_id=c.workspace_id
                 WHERE c.account_id=? AND c.note='kept note'
                 """, UUID.class, account);
     }

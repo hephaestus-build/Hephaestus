@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +70,9 @@ public class GitHubDiscussion {
                 }
                 String author = Long.toString(message.user().id());
                 if (removals.isRemoved(server, author, null)) continue;
+                CapturedReferences.include(
+                        review ? DiscussionEntries.Kind.INLINE_COMMENT : DiscussionEntries.Kind.ISSUE_COMMENT,
+                        message.id());
                 result.add(member(work, server, at, message, author, member, times.get(member)));
             }
         }

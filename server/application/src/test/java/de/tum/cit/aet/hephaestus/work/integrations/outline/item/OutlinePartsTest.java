@@ -89,7 +89,7 @@ class OutlinePartsTest {
         when(viewers.viewer(7, 42, server)).thenReturn(Optional.of(viewer));
         when(grants.check(any()))
                 .thenReturn(new Reader(7, 21, 42, ORIGIN, new ConnectionVersion(3, 4), Set.of("reader")));
-        when(documents.entries(eq(7L), eq(server), eq(viewer), anyLong(), any(), nullable(String.class), isNull()))
+        when(documents.entries(eq(7L), eq(server), eq(viewer), anyLong(), any(), nullable(String.class)))
                 .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", null)));
         when(documents.occurrences(eq(7L), eq(server), eq(viewer), eq(41L), any(), any()))
                 .thenReturn(List.of(first));
@@ -116,7 +116,7 @@ class OutlinePartsTest {
         when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
         when(viewers.shared(7, server, 41)).thenReturn(Optional.of(selected));
         when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("writer"));
-        when(documents.entries(eq(7L), eq(server), eq(selected), eq(41L), any(), isNull(), isNull()))
+        when(documents.entries(eq(7L), eq(server), eq(selected), eq(41L), any(), isNull()))
                 .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", "Private plans")));
         when(documents.occurrences(eq(7L), eq(server), eq(selected), eq(41L), any(), any()))
                 .thenReturn(List.of(first));
@@ -177,7 +177,7 @@ class OutlinePartsTest {
         assertThat(result.items()).singleElement().extracting(Address::member).isEqualTo(Optional.of("text"));
         assertThat(reads.follow(new Follow(BODY, "links", false, new Page(0, 5)))
                         .items())
-                .containsExactly(BODY);
+                .isEmpty();
         var url = URI.create(ORIGIN + "/doc/plan");
         var target = reads.resolve(url).orElseThrow();
         assertThat(target.address()).isEqualTo(BODY.at("2"));

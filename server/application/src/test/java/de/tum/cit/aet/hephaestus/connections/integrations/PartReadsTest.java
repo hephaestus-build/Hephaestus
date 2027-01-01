@@ -82,16 +82,13 @@ class PartReadsTest implements ItemReads.Grants {
     }
 
     @Test
-    void checksBothEndsInBothDirections() {
-        var outgoing = new Follow(A, "mentions", false, PAGE);
-        var incoming = new Follow(B, "mentions", true, PAGE);
-        assertEquals(List.of(B), reads.follow(outgoing).items());
-        assertEquals(List.of(A), reads.follow(incoming).items());
-        for (String visible : List.of("1", "2")) {
-            allowed = Set.of(visible);
-            assertTrue(reads.follow(outgoing).items().isEmpty());
-            assertTrue(reads.follow(incoming).items().isEmpty());
-        }
+    void cannotAskAnIntegrationForRelationsBetweenItems() {
+        assertEquals(
+                Optional.of(Gap.UNSUPPORTED),
+                reads.follow(new Follow(A, "mentions", false, PAGE)).gap());
+        assertEquals(
+                Optional.of(Gap.UNSUPPORTED),
+                reads.follow(new Follow(B, "mentions", true, PAGE)).gap());
     }
 
     @Test

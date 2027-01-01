@@ -120,7 +120,7 @@ public class ScmWorkLookup {
     }
 
     /** The issues that the tool closes with the change. */
-    List<StoredIssue> closedBy(long changeId) {
-        return stored.closedBy(changeId);
+    List<StoredIssue> closedBy(ItemRef change) {
+        return stored.closedBy(change);
     }
 }

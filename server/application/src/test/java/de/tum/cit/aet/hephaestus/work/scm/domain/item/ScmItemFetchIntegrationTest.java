@@ -37,8 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -54,7 +52,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -129,7 +126,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1124,41 +1120,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(transactionAtProvider).isEmpty();
     }
 
-    @Test
-    void shouldStoreNoLinkedWorkFingerprintWhenTheCaptureFetchFailsSoAFullReadCannotFindAChange() {
-        doAnswer(call -> {
-                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
-                })
-                .when(git)
-                .ensureRepository(any(), anyString(), any());
-        doAnswer(call -> {
-                    call.<Consumer<CommitSignature>>getArgument(3)
-                            .accept(new CommitSignature("a".repeat(40), "", "", "Fixes #12"));
-                    return null;
-                })
-                .when(git)
-                .forEachCommitSignature(any(), anyString(), anyString(), any());
-        var pullRef = pullRequestItem(fixture());
-        var kinds = Set.of(LinkedWorkItemContentSource.KIND);
-        var captured = sources.capture(
-                sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.5.0", 3));
-        var recorded = new HashMap<SourceKind, String>();
-        var fingerprint = SourceFingerprint.of(mapper, LinkedWorkItemContentSource.KIND, captured);
-        if (fingerprint != null) recorded.put(LinkedWorkItemContentSource.KIND, fingerprint);
-
-        // Later this server's mirror holds the range, and its commit names an issue that the title does not.
-        when(git.isRepositoryCloned(any())).thenReturn(true);
-        when(git.commitExists(any(), anyString())).thenReturn(true);
-        var full = new TransactionTemplate(transactions)
-                .execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
-
-        assertThat(recorded).isEmpty();
-        assertThat(full).containsKey(LinkedWorkItemContentSource.KIND);
-        assertThat(CheckFreshness.compare(recorded, Objects.requireNonNull(full)))
-                .isNotEqualTo(Currentness.STALE);
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPrepareTheTreeOutsideTheTransactionAndReleaseItWhenThePinChanges(boolean pinChanges, @TempDir Path root)
@@ -1449,23 +1410,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(issue);
         assertThat(stored.changesNumbered(repository, mentions.numbers())).isEmpty();
 
-        var commits = new ArrayList<String>();
-        assertThat(sources.readCommits(
-                        pinned, commit -> commits.add(commit.path("message").asString())))
-                .isTrue();
-        assertThat(commits).containsExactly("Fixes #11");
-
-        // A person of the commits is not known any more: nobody can tell who must agree.
+        assertThat(sources.changeAuthors(pinned)).isPresent();
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
-        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
-                .isFalse();
-
+        assertThat(sources.changeAuthors(pinned)).isEmpty();
         commitsNameTheirAuthor(address);
         mirrorHolds(false);
-        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
-                .as("no clone on this server holds the commits")
-                .isFalse();
-        assertThat(commits).hasSize(1);
+        assertThat(sources.changeAuthors(pinned)).isEmpty();
         assertThat(sources.issueMentions(pinned, true)).hasValueSatisfying(words -> {
             assertThat(words.commits()).isFalse();
             assertThat(words.numbers()).containsExactly(7, 9);

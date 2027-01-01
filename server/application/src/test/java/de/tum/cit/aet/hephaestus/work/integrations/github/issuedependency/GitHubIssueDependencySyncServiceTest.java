@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -55,6 +56,7 @@ class GitHubIssueDependencySyncServiceTest {
                 mock(SyncSchedulerProperties.class),
                 mock(GitHubIssueProcessor.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
+                mock(ScmWorkItemIndex.class),
                 GitHubRepositoryPagesFixture.reads(content));
 
         assertThatIllegalStateException()

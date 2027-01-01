@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
 import java.net.URI;
@@ -123,6 +123,32 @@ public class WorkTools {
         }
     }
 
+    public void saveCase(PinnedSources.Access access, UUID cause, long item, ItemVersion revision) {
+        var root = bind(access, cause, item, revision);
+        work.saveCase(
+                root.read(), root.kind(), Long.toString(item), root.revision().value());
+        root.check().run();
+    }
+
+    /** Compare a live version without looking up an earlier read or recording a new one. */
+    public JsonNode current(
+            PinnedSources.Access access,
+            UUID check,
+            long item,
+            ItemVersion revision,
+            String operation,
+            JsonNode input) {
+        if (access.savedCase() != null || access.ownerKind().equals("case")) return gap(Gap.REFUSED);
+        try {
+            var root = bind(access, check, item, revision);
+            var result = atRoot(root.read(), root.kind(), Long.toString(item), root.revision(), operation, input, true);
+            root.check().run();
+            return result.result();
+        } catch (SecurityException denied) {
+            return gap(Gap.REFUSED);
+        }
+    }
+
     /** Rebind the original destination. A link can have lost access since the root was admitted. */
     public void requireVisible(
             PinnedSources.Access access, UUID cause, long item, ItemVersion revision, long viewer, Set<UUID> inputs) {
@@ -209,6 +235,17 @@ public class WorkTools {
 
     private Answer atRoot(
             Read read, String name, String item, ProviderVersion revision, String operation, JsonNode input) {
+        return atRoot(read, name, item, revision, operation, input, false);
+    }
+
+    private Answer atRoot(
+            Read read,
+            String name,
+            String item,
+            ProviderVersion revision,
+            String operation,
+            JsonNode input,
+            boolean compare) {
         var kind = read.reader().kinds().get(name);
         if (kind == null) return new Answer(gap(Gap.REFUSED), List.of());
         var fixed = kind.parts().keySet().stream()
@@ -228,7 +265,7 @@ public class WorkTools {
                         input.path("part").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
         var opened = new ArrayList<Opened>();
-        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add);
+        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add, compare);
         var part = opened.stream().findFirst();
         var writers = part.map(Opened::writers).orElse(List.of());
         var object = part.map(value -> value.reference().object());
@@ -241,12 +278,22 @@ public class WorkTools {
         return new Answer(answer, writers, new SourceKind("work.part"), object);
     }
 
-    /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
-    public JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input) {
-        return invoke(read, fixed, operation, input, _ -> {});
+    private static JsonNode versionOf(String version) {
+        return JSON.createObjectNode().put("state", "opened").put("version", version);
     }
 
-    private JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input, Consumer<Opened> onOpen) {
+    /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
+    public JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input) {
+        return invoke(read, fixed, operation, input, _ -> {}, false);
+    }
+
+    private JsonNode invoke(
+            Read read,
+            List<Address> fixed,
+            String operation,
+            JsonNode input,
+            Consumer<Opened> onOpen,
+            boolean compare) {
         if (!valid(inputs.path(operation), input)) return gap(Gap.UNSUPPORTED);
         try {
             var root = read.reader();
@@ -257,6 +304,30 @@ public class WorkTools {
             var parsed = Page.from(cursor);
             if (parsed.isEmpty()) return gap(Gap.UNSUPPORTED);
             var page = parsed.get();
+            if (operation.equals("find") && read.saved()) {
+                var wanted = input.required("kind").asString();
+                if (!input.required("filter").asString().isEmpty()) return gap(Gap.UNAVAILABLE);
+                var held = new ArrayList<ItemParts.Located>();
+                for (var reader : connections.values()) {
+                    var bound = new Read(reader, read.cause(), read.owner());
+                    for (var ref : work.references(bound)) {
+                        var address = ref.address();
+                        if (address.kind().equals(wanted) && address.member().isEmpty())
+                            held.add(new ItemParts.Located(reader.connectionId(), address, Optional.empty()));
+                    }
+                }
+                int end = page.offset() + page.limit();
+                return list(
+                        connections,
+                        new Matches(
+                                held.stream()
+                                        .skip(page.offset())
+                                        .limit(page.limit())
+                                        .toList(),
+                                Optional.of(Gap.INCOMPLETE),
+                                held.size() > end ? Optional.of(new Page(end, page.limit())) : Optional.empty(),
+                                Optional.empty()));
+            }
             if (operation.equals("find")) return find(connections, input, page);
 
             String token = input.required("item").asString();
@@ -277,7 +348,7 @@ public class WorkTools {
             if (!declaration.parts().containsKey(part))
                 return unknown("part", declaration.parts().keySet());
             var member = optional(input, "member");
-            var version = optional(input, "version");
+            var version = compare ? Optional.<String>empty() : optional(input, "version");
             for (var bound : fixed) {
                 if (!bound.kind().equals(kind)
                         || !bound.item().equals(id)
@@ -293,18 +364,38 @@ public class WorkTools {
             }
             var bound = new Read(source, read.cause(), read.owner());
             var requested = new Address(kind, id, part, member, version);
-            var prior = work.previous(bound, requested);
+            var prior = compare ? Optional.<WorkReads.Reference>empty() : work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
+            // The grant and the pinned revision also fix a search of its immutable parts, including an empty page.
+            if (compare && operation.equals("search") && address.version().isPresent())
+                return JSON.createObjectNode()
+                        .put("state", "fixed")
+                        .put("version", address.version().orElseThrow());
             return switch (operation) {
                 case "open" -> {
+                    if (compare) {
+                        var before = source.visibility(address);
+                        if (before.isEmpty()) yield gap(Gap.REFUSED);
+                        if (address.version().isPresent())
+                            yield versionOf(address.version().orElseThrow());
+                        var now = source.open(address);
+                        if (!before.equals(source.visibility(address))) yield gap(Gap.REFUSED);
+                        yield switch (now) {
+                            case Content content ->
+                                content.gap().isPresent()
+                                        ? gap(content.gap().orElseThrow())
+                                        : versionOf(content.value().version());
+                            case Gap reason -> gap(reason);
+                        };
+                    }
                     var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
                     yield open(source, opened, page.offset(), token, onOpen);
                 }
                 case "search" ->
                     list(
                             connections,
-                            local(
+                            Matches.local(
                                     source,
                                     work.search(
                                             bound,
@@ -314,15 +405,19 @@ public class WorkTools {
                                                     page))));
                 case "follow" -> {
                     var relation = input.required("relation").asString();
-                    var query =
-                            new Follow(address, relation, input.path("incoming").asBoolean(false), page);
-                    if (relation.equals("links")) yield list(connections, work.followLinks(bound, query));
-                    if (!declaration.relations().containsKey(relation)) {
-                        var names = new TreeSet<>(declaration.relations().keySet());
-                        names.add("links");
-                        yield unknown("relation", names);
-                    }
-                    yield list(connections, local(source, work.follow(bound, query)));
+                    var names = relations(declaration);
+                    if (!names.containsKey(relation)) yield unknown("relation", new TreeSet<>(names.keySet()));
+                    if (compare && (relation.equals("links") || relation.equals("mentions")))
+                        yield gap(Gap.INCOMPLETE);
+                    yield list(
+                            connections,
+                            work.follow(
+                                    bound,
+                                    new Follow(
+                                            address,
+                                            relation,
+                                            input.path("incoming").asBoolean(false),
+                                            page)));
                 }
                 default -> gap(Gap.UNSUPPORTED);
             };
@@ -346,7 +441,7 @@ public class WorkTools {
                             .flatMap(reader -> reader.kinds().keySet().stream())
                             .collect(Collectors.toSet()));
         var first = candidates.getFirst();
-        if (candidates.size() == 1) return list(connections, local(first, first.find(query)));
+        if (candidates.size() == 1) return list(connections, Matches.local(first, first.find(query)));
         if (candidates.stream().anyMatch(reader -> !reader.provider().equals(first.provider())))
             return gap(Gap.UNSUPPORTED);
         return list(
@@ -437,20 +532,6 @@ public class WorkTools {
         accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
     }
 
-    private static Matches local(Authorized reader, Candidates candidates) {
-        return new Matches(
-                candidates.items().stream()
-                        .map(item -> new Located(
-                                reader.connectionId(),
-                                item,
-                                Optional.empty(),
-                                candidates.sourcePlaces().getOrDefault(item, List.of())))
-                        .toList(),
-                candidates.gap(),
-                candidates.next(),
-                candidates.completeAt());
-    }
-
     private JsonNode list(Map<Long, Authorized> connections, Matches matches) {
         if (matches.items().isEmpty()
                 && matches.gap().isPresent()
@@ -482,6 +563,7 @@ public class WorkTools {
 
     /** Look up model-safe labels in batches scoped to the connection whose reader admitted the address. */
     private void names(Authorized source, Map<Address, List<ObjectNode>> batch) {
+        if (source.purpose().equals("CASE")) return;
         var refs = new HashMap<Address, ItemRef>();
         for (var address : batch.keySet()) {
             descriptors.all().stream()
@@ -528,6 +610,13 @@ public class WorkTools {
         }
     }
 
+    private static Map<String, String> relations(ItemParts.Kind type) {
+        var names = new TreeMap<>(type.relations());
+        names.putIfAbsent("mentions", "Follow references from this part, or find work that refers to it.");
+        names.putIfAbsent("links", names.get("mentions"));
+        return names;
+    }
+
     private static ObjectNode describe(Authorized reader, Address address) {
         var type = reader.describe(address).orElseThrow(SecurityException::new);
         var result = JSON.createObjectNode()
@@ -538,7 +627,7 @@ public class WorkTools {
                 .put("instructions", type.instructions())
                 .put("filterHelp", type.filterHelp());
         result.set("parts", JSON.valueToTree(new TreeMap<>(type.parts())));
-        result.set("relations", JSON.valueToTree(new TreeMap<>(type.relations())));
+        result.set("relations", JSON.valueToTree(relations(type)));
         address.version().ifPresent(v -> result.put("version", v));
         address.member().ifPresent(v -> result.put("member", v));
         return result;

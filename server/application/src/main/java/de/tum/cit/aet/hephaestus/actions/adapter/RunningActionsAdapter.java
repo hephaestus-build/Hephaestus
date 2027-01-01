@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -20,6 +21,7 @@ class RunningActionsAdapter implements RunningActions {
     private final JdbcTemplate jdbc;
 
     @Override
+    @WorkspaceAgnostic("Erasure waits for the selected delivery keys in all of the person's workspaces")
     public boolean anyRunningByKey(Collection<String> idempotencyKeys) {
         return !idempotencyKeys.isEmpty()
                 && Boolean.TRUE.equals(jdbc.queryForObject(
@@ -29,6 +31,7 @@ class RunningActionsAdapter implements RunningActions {
     }
 
     @Override
+    @WorkspaceAgnostic("Erasure waits for sends to this account in every workspace")
     public boolean sendingSlackMessage(long accountId, Duration limit) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM agent_action WHERE subject_account_id=? AND wanted='PRESENT'

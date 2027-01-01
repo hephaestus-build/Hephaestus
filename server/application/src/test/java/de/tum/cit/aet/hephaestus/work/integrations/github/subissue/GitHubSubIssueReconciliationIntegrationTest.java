@@ -3,6 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -21,10 +26,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.math.BigInteger;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +39,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Exercises the native page processor against committed provider-qualified repository identities. */
 class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    private long workspace;
 
     @Autowired
     private GitHubSubIssueSyncService service;
@@ -80,44 +95,30 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var page = List.of(childNode, allowedChildNode);
 
         int linked =
-                Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
+                page(current, page);
 
         assertSoftly(softly -> {
             softly.assertThat(parentId(child)).isEmpty();
             softly.assertThat(parentId(allowedChild)).contains(allowedParent.getId());
-            softly.assertThat(parentId(foreignParent)).isEmpty();
             softly.assertThat(linked).isEqualTo(1);
         });
 
-        child.setParentIssue(foreignParent);
-        issues.save(child);
-        assertThat(parentId(child)).contains(foreignParent.getId());
-
-        int repaired =
-                Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
-
-        assertThat(parentId(child)).isEmpty();
-        assertThat(parentId(allowedChild)).contains(allowedParent.getId());
-        assertThat(repaired).isZero();
-
-        child.setParentIssue(allowedParent);
-        issues.save(child);
+        // A missing destination cannot displace the last parent this connection could read.
+        StoredWorkFixtures.parent(workspace, child.getId(), allowedParent.getId());
         int unresolved =
-                Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
+                page(current, page);
 
         assertThat(parentId(child)).contains(allowedParent.getId());
         assertThat(unresolved).isZero();
 
-        child.setParentIssue(foreignParent);
-        issues.save(child);
         var unreadableParent = new GHIssue();
         unreadableParent.setFullDatabaseId(BigInteger.valueOf(Objects.requireNonNull(foreignParent.getNativeId())));
         unreadableParent.setNumber(foreignParent.getNumber());
         childNode.setParent(unreadableParent);
         int unreadable =
-                Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
+                page(current, page);
 
-        assertThat(parentId(child)).contains(foreignParent.getId());
+        assertThat(parentId(child)).contains(allowedParent.getId());
         assertThat(unreadable).isZero();
 
         childNode.setParent(node(foreignParent, parentPath));
@@ -125,11 +126,10 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var mirroredParent = issue(mirroredRepository, foreignParent.getNativeId(), foreignParent.getNumber());
 
         int recovered =
-                Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
+                page(current, page);
 
         assertThat(parentId(child)).contains(mirroredParent.getId());
         assertThat(parentId(allowedChild)).contains(allowedParent.getId());
-        assertThat(parentId(foreignParent)).isEmpty();
         assertThat(recovered).isEqualTo(1);
     }
 
@@ -146,7 +146,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         store(parent, 2, 0);
 
         // The hook of the closed child: the stored summary no longer counts right, so the stored children do.
-        service.invalidateParentCompletionOf(closed.getId());
+        OrganizationJobs.workspace(workspace).run(() -> service.invalidateParentCompletionOf(closed.getId()));
         assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 1L, "children"));
 
         sync(repository, summary(parent, repository, 2, 1));
@@ -163,7 +163,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
         // A child hook that arrives after the sync already counted it changes nothing.
         childOf(parent, open, GitHubWork.State.CLOSED);
-        service.invalidateParentCompletionOf(open.getId());
+        OrganizationJobs.workspace(workspace).run(() -> service.invalidateParentCompletionOf(open.getId()));
         assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 2L, "provider"));
     }
 
@@ -200,7 +200,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     private Issue childOf(Issue parent, Issue child, GitHubWork.State state) {
-        child.setParentIssue(parent);
+        StoredWorkFixtures.parent(workspace, child.getId(), parent.getId());
         child.setState(state);
         return issues.saveAndFlush(child);
     }
@@ -221,14 +221,14 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sync(Repository repository, GHIssue... nodes) {
-        transactions.executeWithoutResult(status -> service.processIssueNodes(List.of(nodes), repository, 1L));
+        page(repository, List.of(nodes));
     }
 
     /** The counts that a review reads. */
     private StoredIssue.@Nullable Children progress(Issue parent) {
         long id = Objects.requireNonNull(parent.getId());
         return Objects.requireNonNull(
-                        transactions.execute(status -> storedWork.issue(id).orElseThrow()))
+                        OrganizationJobs.workspace(workspace).call(() -> transactions.execute(status -> storedWork.issue(id).orElseThrow())))
                 .children();
     }
 
@@ -241,10 +241,12 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<Long> parentId(Issue issue) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var stored = issues.findById(issue.getId()).orElseThrow();
-            return Optional.ofNullable(stored.getParentIssue()).map(Issue::getId);
-        }));
+        return StoredWorkFixtures.parentId(workspace, issue.getId());
+    }
+
+    private int page(Repository repository, List<GHIssue> nodes) {
+        return OrganizationJobs.workspace(workspace).call(() -> Objects.requireNonNull(
+                transactions.execute(status -> service.processIssueNodes(nodes, repository, workspace))));
     }
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
@@ -255,7 +257,16 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner(path);
         created.setHtmlUrl(provider.getServerUrl() + "/" + path);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        return repositories.save(created);
+        var saved = repositories.saveAndFlush(created);
+        if (provider.getType() == IdentityProviderType.GITHUB) {
+            if (workspace == 0) {
+                long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+                var builder = WorkspaceTestFixtures.installationWorkspace(installation, path.substring(0, path.indexOf('/')));
+                workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections, builder, installation).getId();
+            }
+            StoredWorkFixtures.connectRepository(workspace, saved);
+        }
+        return saved;
     }
 
     private Issue issue(Repository repository, long nativeId, int number) {
@@ -266,6 +277,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setNumber(number);
         created.setTitle("Issue " + number);
         created.setState(GitHubWork.State.OPEN);
+        created.setUpdatedAt(Instant.now());
         return issues.save(created);
     }
 

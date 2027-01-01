@@ -18,6 +18,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Not
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Revision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -101,7 +104,7 @@ class GitLabReadTest extends BaseUnitTest {
                 .thenReturn(revision(55, false), revision(44, true), revision(44, false));
         assertThat(current(Optional.empty())).isEmpty();
         assertThat(current(Optional.empty())).isEmpty();
-        assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("head");
+        assertThat(current(Optional.empty()).orElseThrow().version().value()).isEqualTo("head");
     }
 
     @Test
@@ -145,7 +148,10 @@ class GitLabReadTest extends BaseUnitTest {
                 .thenReturn(
                         List.of(new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
         var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
-        var whole = (ItemParts.Content) provider.open(access, root);
+        var references = new CapturedReferences();
+        var whole = (ItemParts.Content) references.during(() -> provider.open(access, root));
+        assertThat(references.entries())
+                .containsExactlyInAnyOrder(new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, 6));
         assertThat(whole.value().parts())
                 .extracting(part -> part.place())
                 .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
@@ -158,10 +164,10 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(member.member()).contains("note:6");
         var thread = new Discussion("thread", List.of(reply));
         when(selection.times(WORK))
-                .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null)));
+                .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null, false)));
         assertThat(discussions.pin(WORK, 3, thread, reply)).contains(member);
         var undated = new Note(6, author, reply.body(), false, false, 44, null);
-        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
+        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null, false)));
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(undated)), undated))
                 .contains(member);
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(reply, hidden)), reply))
@@ -189,42 +195,12 @@ class GitLabReadTest extends BaseUnitTest {
     }
 
     @Test
-    void followsTheRightNamespaceAndDistinguishesMergeRequestsFromIssues() {
-        var provider = read;
-        ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
-        var source = new GitLabSelection.Work(
-                OWNER,
-                "5",
-                "gitlab.work_item",
-                45,
-                33,
-                "org/repo",
-                13,
-                89,
-                77,
-                "now",
-                "now",
-                "Fix !12",
-                "Related group/sub/project#12 and #12",
-                Set.of(),
-                "OPENED",
-                Instant.EPOCH,
-                null,
-                null,
-                null,
-                null);
-        var target = WORK;
-        when(selection.one(access, source.id(), false)).thenReturn(Optional.of(source));
-        when(selection.mentions(access, source, Set.of("org/repo!12", "group/sub/project#12", "org/repo#12"), 0, 11))
-                .thenReturn(List.of(target));
-        var page = new ItemParts.Page(0, 10);
-        var result = provider.query(access, new ItemParts.Follow(source.address(), "mentions", false, page));
-        assertThat(result.items()).containsExactly(target.address());
-        assertThat(result.sourcePlaces()).containsOnlyKeys(target.address());
-        assertThat(result.sourcePlaces().get(target.address())).containsExactly("title");
-        assertThat(result.gap()).contains(ItemParts.Gap.INCOMPLETE);
-        var stale =
-                provider.query(access, new ItemParts.Follow(source.address().at("before"), "mentions", false, page));
-        assertThat(stale.gap()).contains(ItemParts.Gap.UNAVAILABLE);
+    void extractsLocalAndQualifiedReferencesBeforeTheTargetArrives() {
+        var origin = URI.create("https://work.example");
+        var source = origin.resolve("/org/repo/-/issues/13");
+        assertThat(read.references(origin, source, "Fix !12, related group/sub/project#12 and #12"))
+                .extracting(uri -> read.destination(origin, uri).orElseThrow().key())
+                .containsExactly("org/repo!12", "group/sub/project#12", "org/repo#12");
+        assertThat(read.destination(origin, origin.resolve("/unrelated"))).isEmpty();
     }
 }

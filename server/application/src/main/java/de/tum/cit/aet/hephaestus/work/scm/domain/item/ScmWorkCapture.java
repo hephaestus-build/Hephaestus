@@ -39,14 +39,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Prepares the evidence of SCM work: the capture of the current work or of what an occasion retained. The caller has
@@ -128,20 +126,6 @@ public class ScmWorkCapture {
         return linked.mentions(
                 remote.work(), commits ? preparer.inMirror(remote).orElse(null) : null);
     }
-
-    /** The range of {@code pinned}, or empty if the mirror lacks it or one of its people may not be read. */
-    Optional<CommitRange> commitRange(ItemSnapshot pinned) {
-        var remote = reviewedRepository(pinned, null);
-        return preparer.inMirror(remote)
-                .filter(range -> contributors.changeAuthors(range).isPresent())
-                .map(range -> new CommitRange(range, remote.work()));
-    }
-
-    void readCommits(CommitRange commits, Consumer<ObjectNode> consumer) {
-        pullContent.readCommits(commits.range(), commits.work(), consumer);
-    }
-
-    record CommitRange(ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work) {}
 
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {

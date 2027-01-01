@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -44,7 +43,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -205,9 +203,7 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null
-                        ? null
-                        : outcome(candidate, assignment.captureDecision(), !opens || review.detailWithheld()),
+                candidate == null ? null : outcome(candidate, assignment.notRead(), !opens || review.detailWithheld()),
                 outcomeRemoved);
     }
 
@@ -237,8 +233,7 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(
-            CheckCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
+    private static TrialOutcomeDTO outcome(CheckCandidate candidate, @Nullable String notRead, boolean detailWithheld) {
         // The web contract requires strings and lists. Only the outcome code can leave the report.
         if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
         return new TrialOutcomeDTO(
@@ -254,7 +249,7 @@ public class PracticeTrialService {
                                 problem.nextStep()))
                         .toList(),
                 citations(candidate.evidence().citations()),
-                ReviewCaptureDecision.notRead(captured, candidate.sourceKinds()));
+                notRead);
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {

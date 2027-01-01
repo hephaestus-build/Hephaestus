@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -161,6 +163,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ItemIndexService itemWriter;
+
+    @Autowired
+    private ScmWorkItemIndex issueIndex;
 
     @Autowired
     private ItemRepository itemRows;
@@ -1304,10 +1309,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         GitLabIssue ownSix = numberedIssue(ownRepository, 6, 810_106L);
         GitLabIssue linkedFive = numberedIssue(linkedRepository, 5, 810_205L);
         GitLabIssue linkedSix = numberedIssue(linkedRepository, 6, 810_206L);
-        linkedSix.getBlockedBy().add(linkedFive);
-        issues.saveAndFlush(linkedSix);
+        StoredWorkFixtures.blocks(holder.getId(), linkedFive.getId(), linkedSix.getId());
         GitLabProjectAdmission.ProjectRead read =
-                projectAdmission.capture(own.getId(), ownRepository).orElseThrow();
+                OrganizationJobs.workspace(own.getId()).call(() -> projectAdmission.capture(own.getId(), ownRepository).orElseThrow());
         String links = """
                 [{"iid":5,"project_id":8102,"link_type":"is_blocked_by"},
                  {"iid":6,"project_id":8102,"link_type":"blocks"}]
@@ -1328,19 +1332,17 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                                 .build()
                                         : ClientResponse.create(HttpStatus.NOT_FOUND)
                                                 .build())),
-                projectAdmission);
+                issueIndex, projectAdmission);
 
-        dependencies.syncDependenciesForRepository(own.getId(), ownRepository, read);
+        OrganizationJobs.workspace(own.getId()).run(() -> dependencies.syncDependenciesForRepository(own.getId(), ownRepository, read));
 
-        boolean related = selection == RepositorySelection.ALL || monitorsLinkedProject;
         assertSoftly(softly -> {
-            softly.assertThat(blockerIds(linking))
-                    .containsExactlyInAnyOrderElementsOf(related ? List.of(linkedFive.getId()) : List.of());
-            softly.assertThat(blockerIds(linkedSix))
-                    .containsExactlyInAnyOrderElementsOf(
-                            related ? List.of(linkedFive.getId(), linking.getId()) : List.of(linkedFive.getId()));
-            softly.assertThat(blockerIds(ownFive)).isEmpty();
-            softly.assertThat(blockerIds(ownSix)).isEmpty();
+            softly.assertThat(blockerIds(own, linking))
+                    .containsExactlyInAnyOrderElementsOf(monitorsLinkedProject ? List.of(linkedFive.getId()) : List.of());
+            softly.assertThat(blockerIds(holder, linkedSix)).containsExactly(linkedFive.getId());
+            if (monitorsLinkedProject) softly.assertThat(blockerIds(own, linkedSix)).containsExactly(linking.getId());
+            softly.assertThat(blockerIds(own, ownFive)).isEmpty();
+            softly.assertThat(blockerIds(own, ownSix)).isEmpty();
             softly.assertThat(issues.findLive(linkedRepository.getId()))
                     .extracting(GitLabIssue::getId)
                     .containsExactlyInAnyOrder(linkedFive.getId(), linkedSix.getId());
@@ -1375,7 +1377,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         GitLabIssue sharedBlocked = numberedIssue(sourceB, 6, 820_206L);
 
         // The workspace that follows both projects stores the edges GitLab reports for A#1.
-        dependencyLinks(holder, source, 8201L, """
+        OrganizationJobs.workspace(holder.getId()).run(() -> dependencyLinks(holder, source, 8201L, """
                         [{"iid":5,"project_id":8202,"link_type":"is_blocked_by"},
                          {"iid":5,"project_id":8201,"link_type":"is_blocked_by"},
                          {"iid":6,"project_id":8202,"link_type":"blocks"}]
@@ -1383,9 +1385,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .syncDependenciesForRepository(
                         holder.getId(),
                         sourceA,
-                        projectAdmission.capture(holder.getId(), sourceA).orElseThrow());
-        assertThat(blockerIds(blocked)).containsExactlyInAnyOrder(sharedBlocker.getId(), ownBlocker.getId());
-        assertThat(blockerIds(sharedBlocked)).containsExactly(blocked.getId());
+                        projectAdmission.capture(holder.getId(), sourceA).orElseThrow()));
+        assertThat(blockerIds(holder, blocked)).containsExactlyInAnyOrder(sharedBlocker.getId(), ownBlocker.getId());
+        assertThat(blockerIds(holder, sharedBlocked)).containsExactly(blocked.getId());
+        StoredWorkFixtures.blocks(own.getId(), ownBlocker.getId(), blocked.getId());
 
         // GitLab later drops A#1's link to A#5 and still reports B#5, or reports no links, or answers without a body.
         String links = switch (answer) {
@@ -1394,22 +1397,18 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             case "NO_BODY" -> null;
             default -> throw new IllegalArgumentException(answer);
         };
-        dependencyLinks(own, source, 8201L, links)
+        OrganizationJobs.workspace(own.getId()).run(() -> dependencyLinks(own, source, 8201L, links)
                 .syncDependenciesForRepository(
                         own.getId(),
                         sourceA,
-                        projectAdmission.capture(own.getId(), sourceA).orElseThrow());
+                        projectAdmission.capture(own.getId(), sourceA).orElseThrow()));
 
-        // No body says nothing, so both edges stay. A workspace that may not refer to B cannot tell whether B's edge
-        // is gone, so it stays; one that may, and every stale in-scope edge, follow GitLab.
-        List<Long> expected = switch (answer) {
-            case "NO_BODY" -> List.of(sharedBlocker.getId(), ownBlocker.getId());
-            case "EMPTY" -> selection == RepositorySelection.SELECTED ? List.of(sharedBlocker.getId()) : List.of();
-            default -> List.of(sharedBlocker.getId());
-        };
+        // A missing response cannot withdraw the local edge. The other workspace has its own observations.
         assertSoftly(softly -> {
-            softly.assertThat(blockerIds(blocked)).containsExactlyInAnyOrderElementsOf(expected);
-            softly.assertThat(blockerIds(sharedBlocked)).containsExactly(blocked.getId());
+            softly.assertThat(blockerIds(own, blocked))
+                    .containsExactlyInAnyOrderElementsOf(answer.equals("NO_BODY") ? List.of(ownBlocker.getId()) : List.of());
+            softly.assertThat(blockerIds(holder, blocked)).containsExactlyInAnyOrder(sharedBlocker.getId(), ownBlocker.getId());
+            softly.assertThat(blockerIds(holder, sharedBlocked)).containsExactly(blocked.getId());
             softly.assertThat(issues.findLive(sourceB.getId()))
                     .extracting(GitLabIssue::getId)
                     .containsExactlyInAnyOrder(sharedBlocker.getId(), sharedBlocked.getId());
@@ -1452,14 +1451,11 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                                                 MediaType.APPLICATION_JSON_VALUE)
                                                         .body(links)
                                                         .build())),
-                projectAdmission);
+                issueIndex, projectAdmission);
     }
 
-    private List<Long> blockerIds(GitLabIssue issue) {
-        return Objects.requireNonNull(
-                transactions.execute(status -> issues.findById(issue.getId()).orElseThrow().getBlockedBy().stream()
-                        .map(GitLabIssue::getId)
-                        .toList()));
+    private List<Long> blockerIds(Workspace workspace, GitLabIssue issue) {
+        return StoredWorkFixtures.blockers(workspace.getId(), issue.getId());
     }
 
     private ConnectedProject monitorOf(Workspace workspace, Project project) {
@@ -1501,6 +1497,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         issue.setNativeId(nativeId);
         issue.setIid(number);
         issue.setTitle("Issue " + number);
+        issue.setUpdatedAt(Instant.now());
         issue.setState(GitLabIssue.State.OPENED);
         issue.setWebUrl(repository.getWebUrl() + "/issues/" + number);
         return issues.saveAndFlush(issue);

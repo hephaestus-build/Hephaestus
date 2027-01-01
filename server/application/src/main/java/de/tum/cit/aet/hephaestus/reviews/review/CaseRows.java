@@ -9,13 +9,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,12 +47,11 @@ class CaseRows {
                         c.version(),
                         c.capturedAt(),
                         c.capturedAt(),
-                        c.digest(),
                         json.writeValueAsString(c.dependencies())),
                 text(note));
     }
 
-    record Material(ItemSnapshot snapshot, Set<SourceKind> sources, JsonNode pin) {}
+    record Material(ItemSnapshot snapshot, JsonNode pin) {}
 
     void attach(Capture c, Material data) {
         if (store.attach(c.workspace(), c.account(), c.id(), json.writeValueAsString(data)) != 1)
@@ -113,7 +110,6 @@ class CaseRows {
                 row.itemVersion(),
                 row.capturedAt(),
                 retention.historyEnd(row.lastActivity()),
-                row.digest(),
                 json.readValue(row.dependencies(), Dependencies.class));
     }
 

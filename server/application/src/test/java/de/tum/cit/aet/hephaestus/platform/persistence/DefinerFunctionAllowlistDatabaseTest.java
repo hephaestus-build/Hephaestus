@@ -43,6 +43,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.github_installation_organization(p_installation bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",
+            "public.matching_items(ws bigint, source bigint, terms text)",
             "public.calibration_owners()",
             "public.calibration_reviews(captures uuid[])",
             "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",

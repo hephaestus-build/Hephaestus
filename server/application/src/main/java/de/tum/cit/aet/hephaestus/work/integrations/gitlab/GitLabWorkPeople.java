@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class GitLabWorkPeople implements ToolWorkPeople {
-    private static final String ON_CHANGES = "(n.new_path IS NOT NULL OR n.old_path IS NOT NULL)";
+    private static final String ON_CHANGES = "COALESCE(n.new_path,n.old_path) IS NOT NULL";
 
     private static final Map<Part, String> ROLES = Map.of(
             Part.AUTHOR,
@@ -73,22 +73,26 @@ class GitLabWorkPeople implements ToolWorkPeople {
 
     private final JdbcTemplate jdbc;
 
-    // The condition is on the key of the union: a condition on a joined row does not reach every branch of it.
     @Override
     public List<Role> roles(Collection<Long> itemIds, Set<Part> parts) {
         if (parts.isEmpty()) return List.of();
+        String roles = union(parts);
         return jdbc.query(
-                "SELECT DISTINCT roles.item_id,u.id,u.provider_id,u.native_id::text FROM (" + union(parts)
-                        + ") roles JOIN \"user\" u ON u.id=roles.user_id WHERE roles.item_id=ANY(?)",
+                "SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM gitlab.issue w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)"
+                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM gitlab.merge_request w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)",
                 (rs, row) -> new Role(
                         rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
+                bigints(itemIds),
                 bigints(itemIds));
     }
 
     @Override
     public List<Long> itemsNaming(Collection<Long> userIds) {
         return ids(
-                "SELECT DISTINCT item_id FROM (" + union(EnumSet.allOf(Part.class)) + ") roles WHERE user_id=ANY(?)",
+                "SELECT DISTINCT r.item_id FROM \"user\" u JOIN (" + union(EnumSet.allOf(Part.class))
+                        + ") r ON r.user_id=u.id WHERE u.id=ANY(?)",
                 userIds);
     }
 
@@ -96,9 +100,13 @@ class GitLabWorkPeople implements ToolWorkPeople {
     public List<StoredWork> stored(Collection<Long> itemIds) {
         return jdbc.query(
                 """
-                SELECT w.id,w.change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
-                FROM (SELECT id,false AS change,authored_text_erased,project_id FROM gitlab.issue
-                    UNION ALL SELECT id,true,authored_text_erased,project_id FROM gitlab.merge_request) w
+                SELECT w.id,false AS change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
+                FROM gitlab.issue w
+                JOIN gitlab.project p ON p.id=w.project_id JOIN integration_server_view s ON s.id=p.provider_id
+                WHERE w.id=ANY(?)
+                UNION ALL
+                SELECT w.id,true AS change,w.authored_text_erased,p.id,p.provider_id,p.native_id,s.type,s.server_url
+                FROM gitlab.merge_request w
                 JOIN gitlab.project p ON p.id=w.project_id JOIN integration_server_view s ON s.id=p.provider_id
                 WHERE w.id=ANY(?)
                 """,
@@ -112,6 +120,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
                                 rs.getLong(6),
                                 Objects.requireNonNull(rs.getString(7)),
                                 Objects.requireNonNull(rs.getString(8)))),
+                bigints(itemIds),
                 bigints(itemIds));
     }
 
@@ -141,16 +150,18 @@ class GitLabWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> changesWithErasedCommitAuthor(Collection<Long> changeIds) {
         return ids("""
-                SELECT DISTINCT mc.merge_request_id FROM gitlab.merge_request_commit mc
-                JOIN git_commit c ON c.id=mc.commit_id WHERE mc.merge_request_id=ANY(?) AND c.authored_text_erased
+                SELECT DISTINCT w.id FROM gitlab.merge_request w
+                JOIN gitlab.merge_request_commit mc ON mc.merge_request_id=w.id
+                JOIN git_commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
                 """, changeIds);
     }
 
     @Override
     public List<Long> changesWithUnlinkedCommitAuthor(Collection<Long> changeIds) {
         return ids("""
-                SELECT DISTINCT mc.merge_request_id FROM gitlab.merge_request_commit mc
-                JOIN git_commit c ON c.id=mc.commit_id WHERE mc.merge_request_id=ANY(?) AND
+                SELECT DISTINCT w.id FROM gitlab.merge_request w
+                JOIN gitlab.merge_request_commit mc ON mc.merge_request_id=w.id
+                JOIN git_commit c ON c.id=mc.commit_id WHERE w.id=ANY(?) AND
                 """ + UNLINKED_COMMIT, changeIds);
     }
 

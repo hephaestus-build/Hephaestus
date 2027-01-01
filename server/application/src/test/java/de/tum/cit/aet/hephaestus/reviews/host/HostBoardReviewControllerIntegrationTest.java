@@ -1134,15 +1134,14 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     /** The same, with {@code words} as its quote and its feedback. */
     private UUID observed(HostCapturedVersionDTO version, String words) {
-        UUID result = rows.check(
+        var result = rows.check(
                 scenario,
                 asker.account(),
                 rows.item(course, boardOf(version)),
                 version.versionId(),
                 words,
                 Instant.now());
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT review_id FROM review_check WHERE id = ?", UUID.class, result));
+        return result.getReviewId();
     }
 
     private static long boardOf(HostCapturedVersionDTO version) {

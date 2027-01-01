@@ -193,7 +193,7 @@ public class GitLabActions {
             if (work == null) return Failure.REFUSED;
             var position = target.line()
                     .flatMap(place ->
-                            GitLabDiffs.position(client, work, target.revision().value(), place));
+                            GitLabDiffs.position(client, work.subject(), work.nativeId(), target.revision().value(), place));
             if (target.line().isPresent() && (operation != GitLabNotes.COMMENT || position.isEmpty()))
                 return Failure.REFUSED;
             var thread = target.thread();

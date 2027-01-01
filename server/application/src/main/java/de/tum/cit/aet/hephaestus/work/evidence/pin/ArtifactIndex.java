@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +63,8 @@ interface ArtifactIndex {
 
     boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
 
+    void commitCase(long workspaceId, UUID owner);
+
     /** After publication, retain every part of this manifest in one transaction. */
     void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority);
 
@@ -73,6 +76,12 @@ interface ArtifactIndex {
             String authority,
             JsonNode address,
             @Nullable Long connectionId);
+
+    void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts);
+
+    List<UUID> receipts(long workspaceId, UUID check);
+
+    Map<UUID, Instant> times(long workspaceId, Collection<UUID> checks);
 
     void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
 
@@ -87,8 +96,6 @@ interface ArtifactIndex {
     List<UUID> opened(long workspaceId, String kind, UUID owner);
 
     List<JsonNode> projections(long workspaceId, Collection<UUID> parts);
-
-    List<JsonNode> referring(long workspaceId, String target);
 
     /** Includes the sources of opened parts and the {@link EvidenceWriters writers} of earlier steps. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);

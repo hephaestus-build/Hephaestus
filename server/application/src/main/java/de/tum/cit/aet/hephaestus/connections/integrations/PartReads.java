@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -172,6 +173,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public List<URI> references(URI source, String text) {
+        if (!source.isAbsolute() || !links.matches(source)) return List.of();
+        return links.links().references(links.origin(), source, text);
+    }
+
+    @Override
+    public Optional<ItemContent.Destination> destination(URI uri) {
+        return links.destination(uri);
+    }
+
+    @Override
     public Optional<ItemContent.Target> match(URI uri) {
         return links.match(uri);
     }
@@ -217,7 +229,14 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var authored = new HashSet<>(kind.authoredParts());
         authored.retainAll(parts.keySet());
         return Optional.of(new Kind(
-                kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent, authored));
+                kind.common(),
+                kind.instructions(),
+                kind.filterHelp(),
+                parts,
+                kind.relations(),
+                independent,
+                authored,
+                kind.localRelations()));
     }
 
     private boolean declared(Address address) {
@@ -301,7 +320,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     @Override
     public Candidates follow(Follow follow) {
         var kind = kinds.get(follow.root().kind());
-        if (kind == null || !kind.relations().containsKey(follow.relation())) return gap(Gap.UNSUPPORTED);
+        if (kind == null || !kind.localRelations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
         return from(follow.root(), follow);
     }
 
@@ -317,6 +336,9 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var page = reads.read(request, access -> source.query(access, query));
         checkPage(query, page.items().size(), page.next(), page.completeAt());
         for (var item : page.items()) {
+            if (query instanceof Follow follow
+                    && (!follow.root().item().equals(item.item())
+                            || !follow.root().kind().equals(item.kind()))) return gap(Gap.UNAVAILABLE);
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
             if (query instanceof Search search
                     && (!search.root().item().equals(item.item())
@@ -389,6 +411,21 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                     && url.getHost().equalsIgnoreCase(origin.getHost())
                     && url.getPort() == origin.getPort()
                     && url.normalize().equals(url);
+        }
+
+        Optional<ItemContent.Destination> destination(URI url) {
+            if (!url.isAbsolute() || !matches(url)) return Optional.empty();
+            return links.destination(origin, url)
+                    .map(to -> new ItemContent.Destination(
+                            new CanonicalDigest()
+                                    .add(reader.provider())
+                                    .add(origin.toString())
+                                    .add(to.key())
+                                    .hex(),
+                            to.part(),
+                            to.member(),
+                            to.place(),
+                            to.version()));
         }
 
         Optional<Target> match(URI url) {

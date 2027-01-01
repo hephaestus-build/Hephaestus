@@ -191,7 +191,7 @@ class AdmittedSourceOperationsTest {
 
         var snapshot = operations.capture(access, "9", version.toString()).orElseThrow();
         assertThat(snapshot.accounts()).containsExactly(7L);
-        assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond\n");
+        assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond");
         assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
                 .isTrue();
         var run = new Access(1, 7, "run", "run-id", 1, "BOARD");
@@ -238,7 +238,8 @@ class AdmittedSourceOperationsTest {
                         Optional.of(new Proof(PROOF.expiresAt(), List.of("new-epoch", "selection"), PROOF.accounts())));
         assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
         verify(source).pin(ITEM, null);
-        verify(reader).read(REVIEW, pinned(31));
+        verify(reader, never()).read(any(), any());
+        assertThat(snapshot.sections()).isEmpty();
     }
 
     @Test
@@ -376,18 +377,21 @@ class AdmittedSourceOperationsTest {
 
     @Test
     void shouldWithholdAllMetadataForAnUnavailableSourceAndPreservePartialText() {
-        var operations = documents();
+        documents();
+        var operation = SourceOperation.declare(manifest, DOCUMENT, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
+                .orElseThrow();
         var stale = new Section("record", "stale", List.of(PAGE), List.of("private title"));
         var partial = new Section("document", "partial", List.of(PAGE), List.of("INCOMPLETE"));
-        when(reader.read(REVIEW, pinned(31))).thenReturn(List.of(stale)).thenReturn(List.of(stale, partial));
-        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        assertThat(operations.capture(REVIEW, "9", null).orElseThrow().sections())
+        assertThat(operation.admit(1, List.of(stale))).isEmpty();
+        assertThat(operation.admit(1, List.of(stale, partial)).orElseThrow())
                 .containsExactly(new Section("record", "unavailable", List.of(), List.of()), partial);
     }
 
     @Test
     void shouldRefuseDuplicateOccurrencesAndUndeclaredFields() {
-        var operations = documents();
+        documents();
+        var operation = SourceOperation.declare(manifest, DOCUMENT, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
+                .orElseThrow();
         var foreign = new Entry(
                 "other",
                 "v2",
@@ -400,14 +404,13 @@ class AdmittedSourceOperationsTest {
                 CapturedWorkSource.ELEMENTS,
                 null,
                 List.of());
-        when(reader.read(REVIEW, pinned(31)))
-                .thenReturn(List.of(TEXT, TEXT))
-                .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
-                .thenReturn(List.of(new Section("document", "complete", List.of(foreign), List.of())))
-                .thenReturn(List.of(new Section("document", "complete", List.of(PAGE), List.of("INCOMPLETE"))));
         try (var logged = new LogCapture(SourceOperation.class)) {
-            for (int attempt = 0; attempt < 4; attempt++)
-                assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+            for (var sections : List.of(
+                    List.of(TEXT, TEXT),
+                    List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())),
+                    List.of(new Section("document", "complete", List.of(foreign), List.of())),
+                    List.of(new Section("document", "complete", List.of(PAGE), List.of("INCOMPLETE")))))
+                assertThat(operation.admit(1, sections)).isEmpty();
             // Whoever runs the server learns the rule and the source, and nothing of the work.
             assertThat(logged.events("source.copy.refused"))
                     .extracting(event -> event.get("source.rule"))
@@ -479,12 +482,14 @@ class AdmittedSourceOperationsTest {
         var operations = documents();
         var admin = new Access(1, 7, "case", "case-id", 1, "OPERATIONAL");
         var accounts = List.of(7L, 8L);
-        when(reader.read(admin, pinned(31))).thenReturn(List.of(TEXT));
         when(source.pin(ITEM, new ItemVersion("v2", null))).thenReturn(pinned(31));
         when(reader.standing(admin, ITEM)).thenReturn(standing("connected"));
         when(people.findAll(Set.of(7L, 8L))).thenReturn(chose(AiChoice.CLOUD, Account.Status.ACTIVE));
         var session = operations.capture(admin, "9", "v2").orElseThrow().dependencies();
-        var copy = operations.captureCase(admin, "9", "v2").orElseThrow().dependencies();
+        var saved = operations.captureCase(admin, "9", "v2").orElseThrow();
+        assertThat(saved.sections()).isEmpty();
+        verify(reader, never()).read(any(), any());
+        var copy = saved.dependencies();
         // An erasure finds the copy by the same keys as any other copy.
         assertThat(copy).contains("epoch", "selection", SourceDependencies.item(1, 9));
 

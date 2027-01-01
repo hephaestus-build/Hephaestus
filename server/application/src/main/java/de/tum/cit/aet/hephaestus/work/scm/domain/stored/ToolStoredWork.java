@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +21,7 @@ public interface ToolStoredWork {
     Optional<StoredChange> change(long id);
 
     /** The issues that the tool closes when it merges the change, by repository and number. */
-    List<StoredIssue> closedBy(long changeId);
+    List<StoredIssue> closedBy(ItemRef change);
 
     /** The issues with these numbers in one repository. A number without a stored issue has no answer. */
     List<StoredIssue> issues(long repositoryId, Collection<Integer> numbers);

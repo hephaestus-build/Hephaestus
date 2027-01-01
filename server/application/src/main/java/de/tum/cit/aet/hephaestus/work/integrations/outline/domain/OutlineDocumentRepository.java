@@ -25,6 +25,22 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
+    record Parent(long child, long revision, @Nullable Long parent) {}
+
+    /** A parent can arrive after the children. A missing or deleted parent removes an earlier edge. */
+    @NativeQuery("""
+            SELECT d.item_id,d.outline_revision,p.item_id
+            FROM outline.document d
+            LEFT JOIN outline.document p ON p.workspace_id=d.workspace_id AND p.connection_id=d.connection_id
+              AND p.document_id=d.parent_document_id AND p.collection_id=d.collection_id
+              AND p.deleted_at IS NULL AND d.deleted_at IS NULL
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
+              AND (d.document_id=:document OR d.parent_document_id=:document)
+              AND d.item_id IS NOT NULL AND d.outline_revision IS NOT NULL
+            ORDER BY d.item_id
+            """)
+    List<Parent> parents(long workspaceId, long connectionId, String document);
+
     record Binding(long id, long itemId, long connectionId) {}
 
     @NativeQuery("""

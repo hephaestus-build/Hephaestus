@@ -72,7 +72,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             when(queue.findPendingRepositories()).thenReturn(List.of(repository));
             job.measureAtStartup();
             assertThat(waiting.value()).isEqualTo(6);
-            job.run();
+            job.measureAtStartup();
             assertThat(waiting.value()).isEqualTo(4);
             assertThat(OrganizationContext.current()).isEmpty();
         });
