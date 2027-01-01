@@ -182,7 +182,7 @@ export const Failed = meta.story({
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByText(/^The review stopped before it finished\./u)).toBeVisible();
 		await expect(panel.getByText("There is no check to show.")).toBeVisible();
-		await expect(panel.queryByText(/no comment on the work|no personal feedback/u)).toBeNull();
+		await expect(panel.queryByText(/no comment on the work|no private feedback/u)).toBeNull();
 		await expect(panel.queryByText(/recorded no checks/u)).toBeNull();
 	},
 });
@@ -385,7 +385,7 @@ export const PersonalFeedbackNotWritten = meta.story({
 		const panel = await settledReviewPanel();
 		await expect(panel).toHaveTextContent("Complete, feedback not written");
 		await expect(panel).toHaveTextContent("Hephaestus posted feedback on the work.");
-		await expect(panel).toHaveTextContent("Hephaestus could not write your personal feedback.");
+		await expect(panel).toHaveTextContent("Hephaestus could not write your private feedback.");
 		await expectNoPanelOverflow(panel);
 	},
 });

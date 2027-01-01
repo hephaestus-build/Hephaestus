@@ -230,11 +230,11 @@ const FEEDBACK_WORDS = {
 	},
 	NO_FEEDBACK: {
 		work: "Hephaestus has no comment on the work to show here.",
-		personal: "Hephaestus has no personal feedback from this review to show here.",
+		personal: "Hephaestus has no private feedback from this review to show here.",
 	},
 	NOT_WRITTEN: {
 		work: "Hephaestus could not write its comment on the work.",
-		personal: "Hephaestus could not write your personal feedback.",
+		personal: "Hephaestus could not write your private feedback.",
 	},
 	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
 	NEWER_REVIEW: "A newer review took its place.",
@@ -242,11 +242,11 @@ const FEEDBACK_WORDS = {
 	CHECKS_ONLY: "This review records checks only.",
 	MODEL_UNAVAILABLE: "No model was available to write your feedback.",
 	WORK_ONLY: "This review gives feedback only on the work.",
-	PERSON_ONLY: "This review gives personal feedback only.",
-	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",
-	NOT_ENABLED: "Personal feedback was turned off for this work.",
+	PERSON_ONLY: "This review gives private feedback only.",
+	NOTHING_TO_SAY: "Hephaestus has no private feedback to show for this review.",
+	NOT_ENABLED: "Private feedback was turned off for this work.",
 	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
-	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
+	PERSON_NOT_ELIGIBLE: "You could not receive private feedback at the time of this review.",
 } satisfies Record<
 	(typeof ReviewFeedbackOutcomeSchema.examples)[number],
 	string | Record<"work" | "personal", string>

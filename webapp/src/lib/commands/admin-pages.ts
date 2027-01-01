@@ -271,7 +271,7 @@ export function organizationEntries(chromeWorkspace?: string): NavigationEntry[]
 					id: "organization-personal-ai",
 					tab: "Personal AI",
 					link: linkOptions({ to: "/admin/personal-ai", search }),
-					keywords: ["models", "monthly budget", "personal conversations"],
+					keywords: ["models", "monthly budget", "private conversations"],
 				},
 				auditLogPage(chromeWorkspace),
 			],

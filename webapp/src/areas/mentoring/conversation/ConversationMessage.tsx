@@ -207,7 +207,7 @@ export interface ConversationMessageProps {
 	workspaceSlug?: string;
 }
 
-/** A personal conversation entry with its feedback links, source disclosure and actions. */
+/** An entry of a private conversation with its feedback links, source disclosure and actions. */
 export function ConversationMessage({
 	message,
 	developer = YOU,

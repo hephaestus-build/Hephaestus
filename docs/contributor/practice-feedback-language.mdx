@@ -376,14 +376,14 @@ Hephaestus never sends an open question as feedback.
 | --- | --- | --- |
 | ON_WORK | On the work | Guidance about the current work, at the provider that holds it. |
 | PRACTICE_PAGE | On the practice page | Private guidance about a pattern in the developer's work. |
-| CONVERSATION | In conversation | Feedback that Hephaestus offers in a personal answer. |
+| CONVERSATION | In conversation | Feedback that Hephaestus offers in a private conversation. |
 
 A provider is a separate fact from a destination.
 A Slack conversation and an app conversation have the same destination.
 A destination does not establish a scientific level of feedback.
 The [standard terms](./practice-review-glossary.mdx#standard-terms) explain the limits of that comparison.
 
-The practice page shows feedback that Hephaestus delivered in a personal answer or on the work.
+The practice page shows feedback that Hephaestus delivered in a private conversation or on the work.
 The page checks the receipt and the current access to the work.
 A plan alone cannot supply the words.
 A private answer leaves the decision to comment on the work open.
@@ -493,6 +493,8 @@ A destination matches a delivery strategy only by the place where feedback appea
 | **Personal session** | A session for one person in one workspace. |  |
 | **Shared session** | A session about one item of work. Its audience follows access to the work. |  |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
+| **Shared conversation** | A conversation that everybody who can read the work or the channel can read. The comments on a pull request and a Slack thread are examples. | public conversation, team conversation |
+| **Private conversation** | A conversation that only one person can read: in the app or in a Slack direct message. | personal conversation, personal feedback, personal answer |
 | **Thread** | A conversation that starts at one top-level message of the conversation. It is one level deep. Each message has at most one. A thread started in Slack also appears in Slack. UI and user docs say thread. | fork, branch, sub-chat |
 | **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |

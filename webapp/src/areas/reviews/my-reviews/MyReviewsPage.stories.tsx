@@ -173,7 +173,7 @@ export const FeedbackHeldBack = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/The work changed during the review/u)).toBeVisible();
-		await expect(canvas.getByText("Personal feedback was turned off for this work.")).toBeVisible();
+		await expect(canvas.getByText("Private feedback was turned off for this work.")).toBeVisible();
 	},
 });
 
@@ -226,7 +226,7 @@ export const PersonalFeedbackFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus posted feedback on the work.")).toBeVisible();
 		await expect(
-			canvas.getByText("Hephaestus could not write your personal feedback."),
+			canvas.getByText("Hephaestus could not write your private feedback."),
 		).toBeVisible();
 	},
 });

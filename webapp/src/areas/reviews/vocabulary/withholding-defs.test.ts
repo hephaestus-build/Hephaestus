@@ -83,10 +83,10 @@ describe("feedback after a review", () => {
 		);
 		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "personal")).toBeUndefined();
 		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" }, "personal")).toBe(
-			"Hephaestus has no personal feedback to show for this review.",
+			"Hephaestus has no private feedback to show for this review.",
 		);
 		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_FEEDBACK" }, "personal")).toBe(
-			"Hephaestus has no personal feedback from this review to show here.",
+			"Hephaestus has no private feedback from this review to show here.",
 		);
 	});
 
@@ -117,6 +117,6 @@ it("says a shared reason once and keeps two distinct failures", () => {
 	);
 	expect(feedbackSentence(changed, "personal")).toBeUndefined();
 	expect(feedbackSentence({ work: "NOT_WRITTEN", personal: "NOT_WRITTEN" }, "personal")).toBe(
-		"Hephaestus could not write your personal feedback.",
+		"Hephaestus could not write your private feedback.",
 	);
 });
