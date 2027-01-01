@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -176,8 +177,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
     private void eraseTheReviewedWork() {
         var item = scenario.item();
         var ids = List.of(Objects.requireNonNull(item.getId()));
-        transactions.executeWithoutResult(
-                status -> modules.forEach(module -> module.erase(workspace, item.getKind(), ids, Reason.REMOVED_HERE)));
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(status ->
+                        modules.forEach(module -> module.erase(workspace, item.getKind(), ids, Reason.REMOVED_HERE))));
     }
 
     /** The colleague is not the person whom the check is about. Their session read it as well. */
@@ -226,7 +228,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         // The erasure of a person names no item, so it also ends an answer that names one.
         stores.alsoSaidOf(workspace, colleague, OF_OTHER_WORK, OTHER_ITEM);
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
 
@@ -375,7 +377,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         everybodyRepeatsThem();
         var started = new ArrayList<CompletableFuture<Void>>();
         stores.betweenPages(() -> {
-            var running = CompletableFuture.runAsync(erasure);
+            var running = CompletableFuture.runAsync(OrganizationJobs.capture(erasure));
             started.add(running);
             // An export can also hold the erasure back until it ends.
             running.copy().completeOnTimeout(null, 3, TimeUnit.SECONDS).join();
@@ -403,7 +405,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         document.setItemId(WorkFixtures.supply(
                         workspace, document.getConnectionId(), DocumentEvents.DOCUMENT, document.getDocumentId(), null)
                 .itemId());
-        return mirror.saveAndFlush(document);
+        return OrganizationJobs.workspace(workspace).call(() -> mirror.saveAndFlush(document));
     }
 
     private void removeCollection(Connection outline, OutlineDocument document) {

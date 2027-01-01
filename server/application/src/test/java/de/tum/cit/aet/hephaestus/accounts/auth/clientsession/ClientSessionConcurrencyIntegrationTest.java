@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -208,20 +209,20 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            Future<Boolean> blocker = pool.submit(() -> tx.execute(status -> {
+            Future<Boolean> blocker = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
                 jdbc.queryForList("SELECT flag FROM account_feature WHERE account_id = ? FOR UPDATE", accountId);
                 featureHeld.countDown();
                 await(release);
                 return true;
-            }));
+            })));
             assertThat(featureHeld.await(20, TimeUnit.SECONDS)).isTrue();
-            Future<Boolean> purge = pool.submit(() -> {
+            Future<Boolean> purge = pool.submit(OrganizationJobs.captureCall(() -> {
                 accountPurger.purge(accountId);
                 return true;
-            });
+            }));
             awaitLockWaiters(1, purge);
-            Future<Optional<ClientSessionService.ClientTokens>> refresh =
-                    pool.submit(() -> clientSessions.refresh(tokens.refreshToken(), null, null));
+            Future<Optional<ClientSessionService.ClientTokens>> refresh = pool.submit(
+                    OrganizationJobs.captureCall(() -> clientSessions.refresh(tokens.refreshToken(), null, null)));
             awaitLockWaiters(2, refresh);
             release.countDown();
 
@@ -252,12 +253,12 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<Boolean> writer = pool.submit(() -> tx.execute(status -> {
+            Future<Boolean> writer = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
                 jdbc.queryForList("SELECT flag FROM account_feature WHERE account_id = ? FOR UPDATE", accountId);
                 featureHeld.countDown();
                 await(release);
                 return true;
-            }));
+            })));
             assertThat(featureHeld.await(20, TimeUnit.SECONDS)).isTrue();
 
             accountPurger.purge(accountId);
@@ -511,14 +512,15 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<Optional<ClientSessionService.ClientTokens>> refresh = pool.submit(() -> tx.execute(status -> {
-                try {
-                    return clientSessions.refresh(tokens.refreshToken(), null, null);
-                } finally {
-                    held.countDown();
-                    await(release);
-                }
-            }));
+            Future<Optional<ClientSessionService.ClientTokens>> refresh =
+                    pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
+                        try {
+                            return clientSessions.refresh(tokens.refreshToken(), null, null);
+                        } finally {
+                            held.countDown();
+                            await(release);
+                        }
+                    })));
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 
             pruner.prune();
@@ -564,21 +566,21 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<A> a = pool.submit(() -> tx.execute(status -> {
+            Future<A> a = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
                 try {
                     return first.get();
                 } finally {
                     firstDone.countDown();
                     await(release);
                 }
-            }));
+            })));
             assertThat(firstDone.await(20, TimeUnit.SECONDS))
                     .as("first operation completed")
                     .isTrue();
             if (a.isDone()) {
                 a.get(); // surfaces the first operation's failure
             }
-            Future<B> b = pool.submit(() -> tx.execute(status -> second.get()));
+            Future<B> b = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> second.get())));
             awaitLockWaiters(1, b);
             release.countDown();
             A firstResult = Objects.requireNonNull(a.get(20, TimeUnit.SECONDS));

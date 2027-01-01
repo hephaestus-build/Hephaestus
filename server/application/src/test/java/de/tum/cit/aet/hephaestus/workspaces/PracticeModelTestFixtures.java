@@ -281,6 +281,7 @@ public class PracticeModelTestFixtures {
     /**
      * A person whose words the check's capture copied, as admission records them.
      */
+    @Transactional
     public void copied(ReviewCheck check, PersonCopyIdentity person) {
         jdbc.update(
                 """

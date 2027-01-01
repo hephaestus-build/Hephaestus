@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -282,7 +281,6 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         return result == null || result.isGranted();
     }
 
-    @UnboundEntryPoint
     @Test
     void csrfFilterGuardsOnlyTheCookieAppChain() throws Exception {
         assertThat(filterChains).isNotEmpty();
