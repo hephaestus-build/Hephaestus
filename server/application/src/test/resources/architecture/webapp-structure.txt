@@ -12,7 +12,6 @@ areas/ai/vocabulary/model-purpose-defs.test.ts has no area part | Move this file
 areas/ai/vocabulary/model-purpose-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/context/connections/admin/integrations/outline/AddCollectionDialog.tsx imports integrations/outline/items/document/CollectionIcon.tsx | Keep tool details behind the integration lookup or connection controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:251 tool name | Remove this copy with the installation stop controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:252 tool name | Remove this copy with the installation stop controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:303 tool name | Remove this copy with the installation stop controls.
