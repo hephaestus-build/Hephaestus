@@ -96,7 +96,7 @@ class MessageEvidenceTest {
         rows.addObject().put("text", "outside").put("ts", "6").put("author", "F");
         when(projection.threadPayload(1, "T", "C", "1")).thenReturn(payload);
         var version = ThreadEvents.version(json.writeValueAsBytes(payload), "6");
-        request = new EvidenceReader.Request(item, 7, version.value(), Instant.EPOCH, Map.of(), citation, false);
+        request = new EvidenceReader.Request(item, 7, version.value(), Instant.EPOCH, Set.of(), citation, false);
     }
 
     @BeforeEach

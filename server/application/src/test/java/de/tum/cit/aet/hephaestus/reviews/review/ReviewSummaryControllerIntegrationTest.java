@@ -180,7 +180,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .practiceId(Objects.requireNonNull(practice.getId()))
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .status(first.getStatus())
-                .captureDecision(first.getCaptureDecision())
                 .method(first.getMethod())
                 .build()));
     }

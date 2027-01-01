@@ -22,6 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "check", propagate = false)
 @Transactional(readOnly = true)
 public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, CheckQueries {
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.reviews.check.CheckPin(
+              c.id,c.reviewId,c.itemId,c.revision,r.baseVersion,r.requestedById,r.audience)
+            FROM ReviewCheck c JOIN Review r ON r.id=c.reviewId AND r.workspaceId=c.workspaceId
+            WHERE c.workspaceId=:workspaceId AND c.id IN :ids
+            """)
+    List<CheckPin> pins(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     @Query(
             value =
                     "SELECT * FROM review_check WHERE workspace_id=:workspaceId AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",

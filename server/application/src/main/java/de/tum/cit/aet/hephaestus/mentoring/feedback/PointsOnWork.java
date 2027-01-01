@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -46,7 +45,6 @@ class PointsOnWork {
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
     private final CheckRepository checks;
-    private final CheckFreshness freshness;
     private final Checks stored;
     private final FeedbackGate gate;
     private final Removals removals;
@@ -90,15 +88,6 @@ class PointsOnWork {
                         workspaceId,
                         said.values().stream().map(Said::checkId).distinct().toList());
         return decide(workspaceId, keys, said, held);
-    }
-
-    /** Runs in no transaction, because it can ask the tool. */
-    void refresh(long workspaceId, Collection<EntryKey> keys) {
-        var ids = findings.newest(workspaceId, problems(keys)).values().stream()
-                .map(Said::checkId)
-                .distinct()
-                .toList();
-        if (!ids.isEmpty()) freshness.sync(workspaceId, checks.findByWorkspaceIdAndIdIn(workspaceId, ids));
     }
 
     private Points decide(

@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
@@ -14,9 +16,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -31,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
-class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
+class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, UnreadEvidence {
     static final JsonMapper JSON = StrictJson.configure(JsonMapper.builder()).build();
     private final @Nullable SourceOperations sources;
     private final ArtifactIndex index;
@@ -284,11 +289,49 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
-            var coverage = new EvidenceCoverage(work, new StoredReceipts(access, work, index, storage(), clock));
+            var receipts = new HashSet<UUID>();
+            var stored = new StoredReceipts(access, work, index, storage(), clock);
+            var coverage = new EvidenceCoverage(work, (query, id) -> stored.get(query, id, receipts));
             return coverage.verifies(closure)
-                    ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
+                    ? Optional.of(
+                            new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings(), receipts))
                     : Optional.empty();
         });
+    }
+
+    @Override
+    public void keepCheck(long workspaceId, UUID review, UUID check, Set<UUID> receipts) {
+        index.keepCheck(workspaceId, review, check, receipts);
+    }
+
+    @Override
+    public Map<UUID, Instant> times(long workspaceId, Collection<UUID> checks) {
+        return index.times(workspaceId, checks);
+    }
+
+    @Override
+    public State compare(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
+        if (access.savedCase() != null || access.audience().equals("BOARD")) return State.SAME;
+        try {
+            return StoredReceipts.current(
+                    access, check, item, revision, tools, index, storage(), clock, new HashSet<>());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
+            return State.UNAVAILABLE;
+        }
+    }
+
+    @Override
+    public Set<SourceKind> currentSources(PinnedSources.Access access, UUID check, long item, ItemVersion revision) {
+        if (access.savedCase() != null || access.audience().equals("BOARD")) return Set.of();
+        var sources = new HashSet<SourceKind>();
+        try {
+            return StoredReceipts.current(access, check, item, revision, tools, index, storage(), clock, sources)
+                            == State.SAME
+                    ? Set.copyOf(sources)
+                    : Set.of();
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
+            return Set.of();
+        }
     }
 
     @Override

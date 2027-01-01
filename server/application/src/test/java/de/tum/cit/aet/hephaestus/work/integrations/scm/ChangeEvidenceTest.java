@@ -14,11 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -28,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -41,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -81,7 +74,7 @@ class ChangeEvidenceTest {
             stored);
     private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 7L);
     private final EvidenceReader.Request header =
-            new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
+            new EvidenceReader.Request(item, 8, "earlier", null, Set.of(), null, false);
     private final ProviderReference.Origin origin = new ProviderReference.Origin("7", "GITHUB", "Tool", null);
     private final ProviderReference.Visible place = origin.tool("repo", false);
     private final ProviderReference.Visible source = new ProviderReference.Visible(
@@ -201,20 +194,7 @@ class ChangeEvidenceTest {
     @Test
     void shouldShowOnlyACheckWhoseCapturedRecordAndOccurrenceStillMatch() {
         work("NONE", HEAD);
-        var runs = new HeadCheckRuns(
-                HEAD,
-                List.of(new HeadCheckRuns.Run("Build", "CI", "failed", true, "https://ci.example.org/job", null, null)),
-                true,
-                Instant.EPOCH,
-                null);
-        var checks = PullRequestChecksRecord.current(HEAD, null, null, null, runs);
         var kind = PullRequestContentSource.CHECKS;
-        var state = new SourceCaptureState.Available(
-                SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
-                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
-        String digest = Objects.requireNonNull(SourceFingerprint.of(
-                json, kind, state, Map.of(PullRequestContentSource.CHECKS_FILE, json.writeValueAsBytes(checks))));
         var location = new EvidenceReader.Citation(
                 kind,
                 "context/checks.json#/head_check_runs/runs/0/name",
@@ -226,8 +206,7 @@ class ChangeEvidenceTest {
                 CanonicalDigest.sha256Hex("Build"));
         var version =
                 ScmVersion.pullRequest("b".repeat(40), HEAD, "Title", null).value();
-        var request =
-                new EvidenceReader.Request(item, 8, version, Instant.EPOCH, Map.of(kind, digest), location, false);
+        var request = new EvidenceReader.Request(item, 8, version, Instant.EPOCH, Set.of(kind), location, false);
         assertThat(evidence.read(request))
                 .isInstanceOfSatisfying(
                         EvidencePiece.Header.class,
@@ -236,8 +215,8 @@ class ChangeEvidenceTest {
                                 .isInstanceOfSatisfying(
                                         ProviderReference.Visible.class,
                                         c -> assertThat(c.title()).isEqualTo("Build")));
-        assertThat(evidence.read(new EvidenceReader.Request(
-                        item, 8, version, Instant.EPOCH, Map.of(kind, "different"), location, false)))
+        assertThat(evidence.read(
+                        new EvidenceReader.Request(item, 8, version, Instant.EPOCH, Set.of(), location, false)))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
         when(access.proof(1L, 7L, 5L, 8L, Set.of(Feature.CHANGES, Feature.FILES)))
                 .thenReturn(Optional.empty())
@@ -259,7 +238,7 @@ class ChangeEvidenceTest {
                 1,
                 "line",
                 CanonicalDigest.sha256Hex("line"));
-        var request = new EvidenceReader.Request(item, 8, "reviewed", null, Map.of(), citation, false);
+        var request = new EvidenceReader.Request(item, 8, "reviewed", null, Set.of(), citation, false);
         when(authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING))
                 .thenReturn(Set.of(item))
                 .thenReturn(Set.of());
@@ -313,15 +292,6 @@ class ChangeEvidenceTest {
                 .put("author", "writer")
                 .put("author_id", 42)
                 .put("body", "Another reply");
-        var state = new SourceCaptureState.Available(
-                SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
-                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
-        var fingerprint = Objects.requireNonNull(SourceFingerprint.of(
-                json,
-                PullRequestContentSource.COMMENTS,
-                state,
-                Map.of("context/comments.json", json.writeValueAsBytes(rows))));
         var citation = new EvidenceReader.Citation(
                 PullRequestContentSource.COMMENTS,
                 "context/comments.json#/0/body",
@@ -332,7 +302,7 @@ class ChangeEvidenceTest {
                 "Reply",
                 CanonicalDigest.sha256Hex("Reply"));
         var request = new EvidenceReader.Request(
-                item, 8, "reviewed", null, Map.of(PullRequestContentSource.COMMENTS, fingerprint), citation, true);
+                item, 8, "reviewed", null, Set.of(PullRequestContentSource.COMMENTS), citation, true);
         work("INTERNAL", HEAD, kind.name());
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments);
@@ -366,11 +336,6 @@ class ChangeEvidenceTest {
                 .put("line", 5)
                 .put("side", "RIGHT")
                 .put("path", "a");
-        String pinned = Objects.requireNonNull(SourceFingerprint.of(
-                json,
-                PullRequestContentSource.COMMENTS,
-                state,
-                Map.of("context/comments.json", json.writeValueAsBytes(rows))));
         var inline = new EvidenceReader.Citation(
                 PullRequestContentSource.COMMENTS,
                 citation.path(),
@@ -385,7 +350,7 @@ class ChangeEvidenceTest {
                 8,
                 ScmVersion.pullRequest("b".repeat(40), HEAD, "Title", null).value(),
                 null,
-                Map.of(PullRequestContentSource.COMMENTS, pinned),
+                Set.of(PullRequestContentSource.COMMENTS),
                 inline,
                 false);
         when(diffs.open(any(), eq(source), any(), any(), any())).thenAnswer(call -> {
@@ -423,13 +388,16 @@ class ChangeEvidenceTest {
                 5,
                 "return 2;",
                 CanonicalDigest.sha256Hex("file"));
-        var location = new EvidenceReader.Request(item, 8, onLine.version(), null, onLine.fingerprints(), file, false);
+        var location =
+                new EvidenceReader.Request(item, 8, onLine.version(), null, onLine.currentSources(), file, false);
         assertThat(evidence.read(location))
                 .isInstanceOfSatisfying(
                         EvidencePiece.Diff.class,
                         d -> assertThat(Objects.requireNonNull(d.thread()).line())
                                 .isEqualTo(5));
         row.put("body", "Later edit");
+        location = new EvidenceReader.Request(
+                item, 8, onLine.version(), null, Set.of(PullRequestContentSource.DIFF), file, false);
         assertThat(evidence.read(location))
                 .isInstanceOfSatisfying(
                         EvidencePiece.Diff.class, d -> assertThat(d.thread()).isNull());

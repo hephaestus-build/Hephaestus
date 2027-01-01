@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -19,15 +20,15 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -108,13 +109,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @BeforeEach
     void admitPolicyRevision() {
         // A workspace that stored no default has no copy on the work, so the checks of a work copy store one.
-        jdbc.update("""
+        fixtureRows.update("""
             UPDATE workspace SET practices_enabled=true WHERE id=?
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
-        jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
         var selected = Mockito.mock(WorkDeclarations.Declaration.class);
@@ -132,7 +133,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         SilentModeRows.turnOff(fixtureSql);
         supportedFeedback = onWork(check);
         supportedPracticeId = check.getPracticeId();
-        jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
+        fixtureRows.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         when(source.supports(supportedItem)).thenReturn(true);
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v1"));
         when(authorization.permitsForNewDelivery(
@@ -155,7 +156,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldRecordWorkCopyOffWhenAPracticeOverrideTurnedTheCopyOnTheWorkOff() {
         supportOnWorkFeedback();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=false WHERE id=?",
                 supportedPracticeId);
 
@@ -166,7 +167,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldNotLetAnOverrideTurnOnACopyOnTheWorkThatTheWorkspaceTurnedOff() {
         supportOnWorkFeedback();
         PracticeSettingsFixtures.workCopyOff(workspace.getId());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE practice SET feedback_mode='AUTOMATIC',work_copy_enabled=true WHERE id=?", supportedPracticeId);
 
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
@@ -190,12 +191,12 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(gateDecision().allowed()).isTrue();
         assertThat(reasonOf(page)).isNull();
 
-        jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
+        fixtureRows.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
 
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
         assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
 
-        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
+        fixtureRows.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
 
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
         assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
@@ -205,7 +206,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldSendTheFeedbackOfAReviewThatWasAskedForAfterTheResume() {
         supportOnWorkFeedback();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE practice SET stopped_at=? WHERE id=?",
                 Timestamp.from(AT.minusSeconds(60)),
                 supportedPracticeId);
@@ -263,9 +264,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldReadTheReviewWithTheWorkspaceInTheQuery() {
         var piece = onWork(checkWithStateFilter("state", "open"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         var byIdOnly = Pattern.compile("from review \\w+ where \\w+\\.id in");
         var inWorkspace = Pattern.compile("from review \\w+ where \\w+\\.workspace_id=\\? and \\w+\\.id in");
 
@@ -295,7 +294,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /** Stores the same answer again on the same work, one second later, so {@code check} no longer holds. */
     private void replace(ReviewCheck check) {
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
                 INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r) || jsonb_build_object(
                   'id', gen_random_uuid(), 'recorded_at', r.recorded_at + interval '1 second'))).*
                 FROM review_check r WHERE r.workspace_id=? AND r.id=?
@@ -303,36 +302,26 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void changeWork() {
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.STALE).when(productItems).compareRevision(eq(supportedItem), any());
     }
 
-    /** Only the capture of this check differs from the work, so the other checks about the work stay current. */
     private void changeWorkSince(ReviewCheck check) {
-        assertThat(jdbc.update(
-                        "UPDATE review_practice SET capture_decision=?::jsonb"
-                                + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                        mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "b".repeat(64)))),
-                        workspace.getId(),
-                        check.getReviewId(),
-                        check.getPracticeId()))
-                .isOne();
+        doReturn(ReadVersions.State.CHANGED).when(versions).compare(any(), eq(check.getId()), anyLong(), any());
     }
 
     private void changePractice() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            Long next = jdbc.queryForObject("""
+            Long next = fixtureRows.queryForObject("""
                 SELECT nextval(pg_get_serial_sequence('practice_version','id'))
                 """, Long.class);
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
                 SELECT ?,workspace_id,practice_id,number+1,
                     jsonb_set(definition,'{criteria}','"A changed standard."'::jsonb)
                 FROM practice_version
                 WHERE id=(SELECT current_version_id FROM practice WHERE id=?)
                 """, next, supportedPracticeId);
-            jdbc.update("UPDATE practice SET current_version_id=? WHERE id=?", next, supportedPracticeId);
+            fixtureRows.update("UPDATE practice SET current_version_id=? WHERE id=?", next, supportedPracticeId);
         });
     }
 
@@ -365,17 +354,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var first = Objects.requireNonNull(supportedFeedback);
         var unavailable = checkWithStateFilter("state", "open");
         var second = onWork(unavailable);
-        var comments = new SourceKind("scm.pull-request.comments");
-        jdbc.update(
-                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                mapper.writeValueAsString(Map.of(
-                        "sourceFingerprints", Map.of(CORE.value(), "a".repeat(64), comments.value(), "b".repeat(64)))),
-                workspace.getId(),
-                reviewId,
-                unavailable.getPracticeId());
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), eq(Set.of(CORE, comments)), any(), isNull());
+        doReturn(ReadVersions.State.UNAVAILABLE)
+                .when(versions)
+                .compare(any(), eq(unavailable.getId()), anyLong(), any());
         when(authorization.permitsForNewDelivery(
                         eq(workspace.getId()), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenAnswer(invocation -> invocation.<Collection<ReviewCheck>>getArgument(1).stream()
@@ -390,9 +371,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldWithholdUnavailableCurrentProofWithoutClaimingTheWorkChanged() {
         var stored = checkWithStateFilter("state", "open");
         supportOnWorkFeedback(stored);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         var check = gateDecision();
         assertThat(check.allowed()).isFalse();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
@@ -405,9 +384,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var stored = checkWithStateFilter("state", "open");
         supportOnWorkFeedback(stored);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE, stored);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "SOURCE_NOT_READY"))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         assertThat(evaluate(piece).reason())
                 .isEqualTo(FeedbackStopReason.UNCORROBORATED);
 
@@ -423,9 +400,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v2"));
         changeWork();
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
-        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.CURRENT).when(productItems).compareRevision(eq(supportedItem), any());
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "closed", "v1"));
         var check = gateDecision();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.ITEM_STATE_INELIGIBLE);
@@ -465,9 +440,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldNameUnreadableWorkInsteadOfItsUnverifiableSources() {
         supportOnWorkFeedback(checkWithStateFilter("state", "open"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "ITEM_NOT_VISIBLE"))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
+        doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
         when(source.pin(supportedItem, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unavailable"));
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
@@ -527,11 +500,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         "42",
                         null)
                 .itemId());
-        jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var issue = Mockito.mock(WorkDeclarations.Declaration.class);
         when(issue.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION));
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, issue));
-        jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
+        fixtureRows.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
         var check = check();
         var page = proposal(FeedbackDestination.PRACTICE_PAGE, check);
         var conversation = proposal(FeedbackDestination.CONVERSATION, check);
@@ -553,7 +526,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var onWork = Objects.requireNonNull(supportedFeedback);
         var page = proposal(FeedbackDestination.PRACTICE_PAGE, check);
         var conversation = proposal(FeedbackDestination.CONVERSATION, check);
-        jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
+        fixtureRows.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
 
         assertThat(reasonOf(onWork)).isEqualTo(FeedbackStopReason.DELIVERY_OFF);
         assertThat(evaluate(onWork).facts().deliveryEnabled()).isFalse();
@@ -601,7 +574,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseOptedOutDeveloperWhenTheNativeAccountChoiceChanges() {
-        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
+        fixtureRows.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
         assertThat(evaluate(piece).reason()).isEqualTo(FeedbackStopReason.NO_AI);
     }
 
@@ -611,7 +584,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .update(
                         "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
                         workspace.getId());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET review_selected=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
@@ -653,16 +626,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var kind = new ItemKind(ItemKind.GITHUB_REPOSITORY);
         long connection = WorkFixtures.active(workspace.getId(), kind);
         var repository = WorkFixtures.supply(workspace.getId(), connection, kind, "4242", null);
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE item_connection SET parent_item_id=?
                 WHERE workspace_id=? AND connection_id=? AND item_id=?
                 """, repository.itemId(), workspace.getId(), connection, itemId);
         // The work now names its repository, so the stubs of the work without one no longer match.
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot(supportedItem, "open", "v1"));
-        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
-                .when(productItems)
-                .read(any(), any(), any(), isNull());
+        doReturn(Currentness.CURRENT).when(productItems).compareRevision(any(), any());
     }
 
     @Test
@@ -671,7 +642,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         leaveAndComeBack();
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
-        jdbc.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         assertThat(gateDecision().allowed())
                 .as("a request from after the return")
                 .isTrue();
@@ -680,7 +651,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldAllowTheFeedbackOfAStartedReviewWhoseDeveloperAnAdminHides() {
         supportOnWorkFeedback();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
@@ -694,8 +665,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback();
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SELECT now()");
-            CompletableFuture.runAsync(() -> jdbc.update(
+            fixtureRows.execute("SELECT now()");
+            CompletableFuture.runAsync(() -> fixtureRows.update(
                             "UPDATE review SET created_at=clock_timestamp() WHERE workspace_id=? AND id=?",
                             workspace.getId(),
                             reviewId))
@@ -708,7 +679,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void followTheWorkspace() {
-        jdbc.update("UPDATE practice SET feedback_mode=NULL WHERE id=?", supportedPracticeId);
+        fixtureRows.update("UPDATE practice SET feedback_mode=NULL WHERE id=?", supportedPracticeId);
     }
 
     @ParameterizedTest
@@ -719,11 +690,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 "UPDATE membership SET left_at=now() WHERE account_id=%1$d AND workspace_id=%2$d"
             })
     void shouldGiveTheReasonOfThePausedWorkspaceForEveryDeveloper(String change) {
-        jdbc.update(change.formatted(developerId, workspace.getId()));
+        fixtureRows.update(change.formatted(developerId, workspace.getId()));
         assertThat(evaluate(piece).reason())
                 .isNotEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
 
-        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace.getId());
+        fixtureRows.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace.getId());
 
         assertThat(evaluate(piece).reason())
                 .isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
@@ -732,12 +703,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** Hiding a member writes only the membership, not the workspace or the account as a leave does. */
     @Test
     void shouldAnswerTheStartOfAReviewOnlyAfterTheChangeOfAnAdminWhoHidesTheDeveloperNow() {
+        var organization = OrganizationContext.current().orElseThrow();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
                     workspace.getId(),
                     developerId);
-            assertThat(CompletableFuture.supplyAsync(this::holdForAReview)
+            assertThat(CompletableFuture.supplyAsync(() -> organization.bind().call(this::holdForAReview))
                             .orTimeout(20, TimeUnit.SECONDS)
                             .join())
                     .isEqualTo(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY));
@@ -755,8 +727,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRecordThatADeveloperLeftAndChoseNoAiAlsoWhenPracticesAreOff() {
-        jdbc.update("UPDATE workspace SET practices_enabled=false WHERE id=?", workspace.getId());
-        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
+        fixtureRows.update("UPDATE workspace SET practices_enabled=false WHERE id=?", workspace.getId());
+        fixtureRows.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
         leave();
 
         var check = evaluate(piece);
@@ -766,7 +738,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void leave() {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
@@ -774,7 +746,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private void leaveAndComeBack() {
         leave();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET left_at=NULL WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
@@ -784,7 +756,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldBlockReviewsAdmittedBeforeTheLatestPause() {
         Set<UUID> permitted = new HashSet<>();
         SilentModeRows.turnOff(fixtureSql);
-        jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
+        fixtureRows.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         when(source.supports(supportedItem)).thenReturn(true);
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v1"));
         when(authorization.permitsForNewDelivery(
@@ -820,7 +792,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A ready on-work piece of its own review, admitted under the given rollout revision. */
     private Proposal readyOnWorkAdmittedAt(long rolloutRevision, Set<UUID> permitted) {
         reviewId = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
                         + "rollout_revision,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,?,"
                         + "'ITEM_REVISION','PERSONAL')",

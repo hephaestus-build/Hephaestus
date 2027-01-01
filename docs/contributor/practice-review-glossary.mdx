@@ -92,7 +92,7 @@ Every table here except `Workspace` carries `workspace_id NOT NULL`, so each row
 | **Readiness edge**      | The moment the server decides which selected practices of an item run. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone measures every practice it selects. Any other occasion measures only those with no current Check. | review_occasion.reason, review_item.reason |
 | **Milestone**           | An occasion that is the first or a renewed moment for feedback: opened, ready, or a request. Its readiness edge measures every practice it selects, also one with a current Check. The item kind decides which of its events are milestones. | ItemEventDefinition.occasion |
 | **File derived for scripts** | A file that a source stages from its own captured files, for workflow programs only. A program reads it as a record. No review session has to read it, and no citation names it: a citation names the captured text that the file was derived from. The [item source contract](./item-source-contract.mdx#files-derived-for-scripts) gives its folder index marker. | FolderSource.derivedForScripts |
-| **Source fingerprint**  | A value for one source kind of an item, computed by its source contract. Equal fingerprints mean equal captured bytes. A Check stays current while the fingerprints of every source its session could read do not change. | capture facts `sourceFingerprints`                  |
+| **Read receipt** | Evidence of one operation on a part of an item. A receipt identifies the question and the version that the provider returned. A receipt for a list also identifies its members and whether the list was complete. | `StoredReceipts` |
 | **What was not read**   | The limitation codes of each source that a capture read only in part. A Check shows them as one line. The line covers the item's own sources that the practice reads, and each source that the Check cites or consulted. The server writes the line, never the model. Words that their author refuses to AI processing read as an ordinary gap of the same source. | capture facts `leftOut` and `ownSources`, `NotReadLine` |
 | **Own source**          | A source of the item itself, such as its record or a file submitted with it. Other sources, such as a linked issue or the repository around a change, are context. | ItemEvidence.itemSources() |
 
@@ -309,34 +309,28 @@ The reason says nothing about the work.
 ## Currentness
 
 Currentness tells whether a Check still describes the work: `CURRENT`, `STALE` or `UNVERIFIABLE`.
-A freshness read compares the source fingerprints that the capture recorded with the work that this server stores now.
-It reads the repository mirror as it is and never calls a provider.
+A freshness read first compares the pinned revision of the item with its current revision.
+If the revision is the same, the server compares the parts and lists that the Check read.
+For example, an edit to a comment can change the result of a Check that read the discussion.
+It has no effect on a Check that read only the change.
 
 ### When a Check cannot be verified [#legacy-history-reasons]
 
 An unverifiable Check has one of these reasons (`unverifiableReason`):
 
-- `RECORD_MISSING`: the record of what the review read is missing, or it comes from an earlier version of the review. No later read can verify the Check. The product shows it as an unverified Check.
+- `RECORD_MISSING`: the record of what the review read is missing. No later read can verify the Check. The product shows it as an unverified Check.
 - `WORK_UNREADABLE`: the record exists, but this server cannot read the current work now. For example, the provider no longer has the reviewed commits, or a source is not readable. A later read can verify the Check. The product shows it as a Check that it cannot verify now.
 
-**Captured at** (`capturedAt`) is the time when the Check's capture read the work.
+**Captured at** (`capturedAt`) is the time of the first read that the Check used.
 The Check describes the work as of that time.
 A later check that found the work unchanged is not recorded.
 A Check without its record has no such time.
 
 These reasons establish nothing about the work.
 
-The server syncs the repository mirror with no transaction at three points: practice start, the publish of a feedback package and a send.
-Thus, a server whose mirror was empty or evicted reads current data.
-If that sync fails at practice start, the practice is withheld as `READINESS_REFUSED`.
-The next readiness edge of the item measures it again.
-If it fails when a package is published, a piece whose sources stay unreadable is withheld as `UNCORROBORATED`.
-A send that cannot sync is retried by the outbox.
+If a part is unavailable, the server cannot verify the Check.
+If the server confirms a change to the revision or to a part that the Check read, the Check is out of date.
 
-While the provider suspends the tool, a practice start whose sync fails withholds nothing. The review waits.
-
-The practice page, a conversation and the pages that show Checks never sync.
-They read the mirror as it is, so an unreadable source shows as "Cannot verify now".
 The practice page or a conversation can then refuse a piece as `UNCORROBORATED`.
 If the tool refuses this server for now, for example because Slack refuses the token, the reason is `ITEM_NOT_VISIBLE`.
 The evidence is not missing then: this server may not read it until the tool accepts it again.

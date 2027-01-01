@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -225,7 +224,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -921,7 +919,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             return canonical;
                         })
                         .when(productItems)
-                        .read(eq(item), any(), any(), isNull());
+                        .compareRevision(eq(item), any());
             }
             Future<?> sourceWrite;
             Future<List<UUID>> admitted;
@@ -1048,11 +1046,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 scenario.account().getId(),
                 prepared.version().value());
         running(pending);
-        recordSources(
-                item,
-                pending.review().getId(),
-                scenario.practice().getId(),
-                Set.of(new SourceKind("scm.pull-request.core")));
         transactions.executeWithoutResult(ignored -> {
             var changed = pulls.findById(pullId).orElseThrow();
             changed.setHeadRefOid("c".repeat(40));
@@ -1100,11 +1093,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var at = Instant.now().minusSeconds(30);
         var current = checkData.check(
                 scenario, CheckOutcome.MET, at, at, prepared.version().value());
-        recordSources(
-                item,
-                current.getReviewId(),
-                current.getPracticeId(),
-                Set.of(new SourceKind("scm.pull-request.core"), ReviewThreadContentSource.KIND));
         transactions.executeWithoutResult(ignored -> {
             long reviewed = StoredWorkFixtures.mirrorId(item);
             pulls.rewriteReview(reviewed, "A revised submitted review.");
@@ -1134,21 +1122,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private @Nullable NoLongerHolds lapsed(UUID checkId) {
         var check = checkRows.findById(checkId).orElseThrow();
         return resultsNow.lapsed(check.getWorkspaceId(), List.of(check)).get(checkId);
-    }
-
-    private void recordSources(ItemRef item, UUID reviewId, long practiceId, Set<SourceKind> kinds) {
-        var captured = productItems.read(item, kinds, null, null).fingerprints();
-        assertThat(captured.keySet()).containsAll(kinds);
-        var facts = new JsonMapper().createObjectNode();
-        var fingerprints = facts.putObject("sourceFingerprints");
-        captured.forEach((kind, value) -> fingerprints.put(kind.value(), value));
-        assertThat(jdbc.update(
-                        "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=? AND practice_id=?",
-                        facts.toString(),
-                        item.workspaceId(),
-                        reviewId,
-                        practiceId))
-                .isEqualTo(1);
     }
 
     private ReviewIntegrationData.Scenario reviewScenario(Prepared prepared) {
@@ -1396,26 +1369,15 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertOccasionUnavailable(prepared, prepared.version(), UUID.randomUUID());
     }
 
-    /**
-     * An automatic review reads its occasion. At each practice start, the server reads the same sources again under that
-     * occasion. A repository workflow that assigns the author right after the pull request opens changes its roles but
-     * not its version, so every source that the occasion retained must keep its fingerprint, or no practice can start.
-     */
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheOccasionRecordFingerprintsAfterTheAuthorIsAssigned(IdentityProviderType type) {
+    void shouldKeepTheOccasionRevisionAfterTheAuthorIsAssigned(IdentityProviderType type) {
         var prepared = prepare(type, false);
         publish(prepared);
         var occasion = event(prepared);
-        Set<SourceKind> kinds =
-                Set.of(PullRequestContentSource.CORE, PullRequestChecksRecord.KIND, ReviewThreadContentSource.KIND);
-        var captured = productItems
-                .read(prepared.item(), kinds, occasion.getId(), null)
-                .fingerprints();
-        assertThat(captured).containsOnlyKeys(kinds);
-
+        var pinned = source.pinOccasion(prepared.item(), prepared.version(), occasion.getId());
         transactions.executeWithoutResult(ignored -> {
             var pull =
                     pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
@@ -1424,10 +1386,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         });
         assertThat(source.pin(prepared.item(), null).version()).isEqualTo(prepared.version());
 
-        assertThat(productItems
-                        .read(prepared.item(), kinds, occasion.getId(), null)
-                        .fingerprints())
-                .isEqualTo(captured);
+        assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
+                        .version())
+                .isEqualTo(pinned.version());
     }
 
     /** GitLab has no review whose decision changes: an approval is given or withdrawn, and a note decides nothing. */
@@ -1840,7 +1801,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldReadAnEventReviewsSourcesWithNoTransactionWhileTheWorkspaceIsUnlocked() {
+    void shouldCheckAnEventReviewHoldOutsideTheWorkspaceLock() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var fetches = observeFetches(prepared.item());
 
@@ -1853,11 +1814,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldWithholdAnOccasionWhenReviewsFromWorkActivityAreTurnedOffWhileItsReviewReadsItsSources()
-            throws Exception {
+    void shouldWithholdAnOccasionWhenReviewsFromWorkActivityAreTurnedOffWhileItsReviewChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
-        var read = blockFirstFingerprintRead(prepared.item());
+        var read = blockHold(prepared.item());
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> publish(prepared));
@@ -1882,10 +1842,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @UnboundEntryPoint
     @Test
-    void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewReadsItsSources() throws Exception {
+    void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> publish(prepared));
@@ -1952,11 +1912,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldRefuseAMembersRequestThatAnotherRequestOvertookWhileItReadItsSources() throws Exception {
+    void shouldRefuseAMembersRequestThatAnotherRequestOvertookWhileItCheckedTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
         long account = Objects.requireNonNull(authorScenario(prepared).account().getId());
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account, null));
@@ -1979,7 +1939,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldQueueAPracticeWhoseCurrentResultIsReplacedWhileTheEventReviewReadsItsSources() throws Exception {
+    void shouldQueueAPracticeWhoseCurrentResultIsReplacedWhileTheEventReviewChecksTheHold() throws Exception {
         var prepared = prepare(
                 IdentityProviderType.GITHUB,
                 false,
@@ -1998,9 +1958,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         // The practice that also reads the checks has a current check at the pushed version.
         var at = Instant.now().minusSeconds(30);
         var current = checkData.check(authorScenario(prepared), CheckOutcome.MET, at, at, version.value());
-        recordSources(
-                item, current.getReviewId(), current.getPracticeId(), Set.of(new SourceKind("scm.pull-request.core")));
-        var read = blockFingerprintRead(item, kinds -> kinds.contains(PullRequestChecksRecord.KIND));
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var published = executor.submit(() -> transactions.executeWithoutResult(ignored ->
@@ -2034,7 +1992,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldStartACommentRequestedReviewWhenTheChecksSettleWhileItReadsItsSources() throws Exception {
+    void shouldStartACommentRequestedReviewWhenTheChecksSettleWhileItChecksTheHold() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
         var item = prepared.item();
         corePractice(prepared, ScmItemEvents.PULL_REQUEST_OPENED);
@@ -2051,7 +2009,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
         var commenter = new PersonIdentity(providerId(author), Long.toString(author.getNativeId()), null);
-        var read = blockFirstFingerprintRead(item);
+        var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var command = new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, nativeId(), null);
@@ -2735,7 +2693,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         static final Fetch FREE = new Fetch(false, false);
     }
 
-    /** Records each source read and the first occasion pin of the item, which can fetch from the provider. */
+    /** Records the hold and the first occasion pin of the item, which can fetch from the provider. */
     private List<Fetch> observeFetches(ItemRef item) {
         var fetches = new CopyOnWriteArrayList<Fetch>();
         var pinned = new AtomicBoolean();
@@ -2744,7 +2702,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
+                .hold(argThat(pin -> pin != null && pin.item().itemId() == item.itemId()), any());
         doAnswer(call -> {
                     // The write pins the item once more under the workspace row. That pin reads only stored rows.
                     if (pinned.compareAndSet(false, true)) fetches.add(fetch(item.workspaceId()));
@@ -2757,18 +2715,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     private record BlockedRead(CountDownLatch reading, CountDownLatch release, AtomicReference<Fetch> seen) {}
 
-    /** The first source read of the item records its fetch and waits for {@code release}; later reads run at once. */
-    private BlockedRead blockFirstFingerprintRead(ItemRef item) {
-        return blockFingerprintRead(item, kinds -> true);
-    }
-
-    /** The first source read of the item for matching sources records its fetch and waits for {@code release}. */
-    private BlockedRead blockFingerprintRead(ItemRef item, Predicate<Set<SourceKind>> sources) {
+    /** Hold the request between the first admission and the workspace lock. */
+    private BlockedRead blockHold(ItemRef item) {
         var read = new BlockedRead(new CountDownLatch(1), new CountDownLatch(1), new AtomicReference<>());
         var calls = new AtomicInteger();
         doAnswer(call -> {
-                    Set<SourceKind> kinds = call.getArgument(1);
-                    if (sources.test(kinds) && calls.getAndIncrement() == 0) {
+                    if (calls.getAndIncrement() == 0) {
                         read.seen().set(fetch(item.workspaceId()));
                         read.reading().countDown();
                         awaitLatch(read.release());
@@ -2776,7 +2728,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
+                .hold(argThat(pin -> pin != null && pin.item().itemId() == item.itemId()), any());
         return read;
     }
 
@@ -6904,7 +6856,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     })
                     .when(productItems)
                     .require(item.workspaceId(), item.itemId());
-            var read = blockFirstFingerprintRead(item);
+            var read = blockHold(item);
             var executor = Executors.newSingleThreadExecutor();
             try {
                 var offered = executor.submit(() -> offerAgain(prepared, older));

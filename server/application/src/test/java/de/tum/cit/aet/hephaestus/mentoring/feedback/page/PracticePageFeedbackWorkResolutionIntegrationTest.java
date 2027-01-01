@@ -135,7 +135,7 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
                 .extracting(WorkResolution.Work::checkId)
                 .containsExactly(cleanA.getId(), cleanB.getId(), cleanC.getId());
         assertThat(resolved.problemWork()).isEmpty();
-        verify(productItems, never()).read(any(ItemRef.class), any(), any(), any());
+        verify(productItems, never()).compareRevision(any(ItemRef.class), any());
     }
 
     private WorkResolution resolve(OpportunityRequest request, Instant to) {
