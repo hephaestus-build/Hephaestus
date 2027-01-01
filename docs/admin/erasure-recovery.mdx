@@ -68,6 +68,7 @@ Cross-check each fact with the restricted incident record.
 
 The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
+For `MEMBERSHIP_ENDED`, that field also has `endedBy`.
 Its `privacy.journal.id.marks` field gives the highest ID of each ID sequence when the journal recorded the fact.
 Use the incident record for provider identities and research subject links.
 
@@ -114,7 +115,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
 | `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, `conversation`, and `message` when the person deleted one message: recovery deletes that message in the session of the person. Without `message`, it deletes everything in the conversation up to `through`. Both withdraw the ready exports of that account. A fact of an earlier release has no `conversation`, and recovery does nothing for it, because the upgrade deleted those conversations | the fact's object in the journal bucket: the event does not carry `conversation` or `message` |
 | `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
-| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
+| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, `endedBy`, and optionally `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. A fact of an earlier release has only `messageId` of the last four. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
@@ -208,11 +209,10 @@ Rules for these kinds:
   A choice that permits more is not a fact. After the restore, the person must make it again.
   A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
-  With it, recovery ends the membership again.
+  Recovery ends the membership again.
   After `PERSON`, provider sync does not add the person again.
   After `ADMIN` or `PROVIDER`, provider sync adds the person again when the provider lists them.
-  A fact from an earlier release has no `endedBy`.
-  It replays as the departure only, and the membership stays. End it by hand if the person must stay out.
+  Recovery refuses a fact without `endedBy`.
 - `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
   `slackUserIds` lists the Slack users of one Slack workspace that one decision withdrew.
   A fact from an earlier release has `slackUserId` instead, with one Slack user.

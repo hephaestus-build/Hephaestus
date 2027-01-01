@@ -184,6 +184,7 @@ The `privacy.journal.recorded` event follows the database commit.
 It carries the kind in `privacy.journal.kind`, the entry ID in `privacy.journal.entry.id` and the recording time in `privacy.journal.recorded.at`.
 Use `privacy.journal.organization.id` to select the organization when you restore a backup.
 The `privacy.journal.target.ids` field contains validated internal target IDs, such as the account, workspace or connection ID.
+For `MEMBERSHIP_ENDED`, it also contains `endedBy`: `PERSON`, `ADMIN` or `PROVIDER`.
 Provider identity fields and links between research subjects and released rows stay in the restricted journal.
 
 Restrict access to the events.

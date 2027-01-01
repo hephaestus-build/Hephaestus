@@ -205,12 +205,16 @@ final class PrivacyJournalReferences {
         return false;
     }
 
-    /** Only top-level internal identifiers belong in the recovery log. */
+    /**
+     * Only top-level internal identifiers belong in the recovery log, and {@code endedBy} with one of its fixed values:
+     * recovery refuses an ended membership without it, and a restore can have only the log.
+     */
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
         validated.forEach((name, value) -> {
             // One deletion names every record that it took, so the log event alone can repeat it.
             if (name.equals("joinedIds")
+                    || (name.equals("endedBy") && valid(name, value))
                     || (LOG_TARGET_IDS.contains(name) && (value instanceof UUID || positiveLong(value)))) {
                 ids.put(name, value);
             }
