@@ -80,6 +80,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         var kind = items.hold(identity, item);
         if (kind.isEmpty() || current.isEmpty() || source.cause().run().isPresent())
             return new Facts(false, false, true, false, false, false, false, Optional.empty(), Set.of(), Set.of());
+        if (fact.messageAddress()
+                .filter(address -> !address.kind().equals(kind.orElseThrow().value()))
+                .isPresent()) throw new SecurityException("The message belongs to another kind of item");
         var findings = fact.parent()
                 .map(message -> actions.findings(workspace, receiver.connectionId(), id, message))
                 .orElse(Set.of());
