@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Binds one owner to the database transaction that will use the rows. */
+/** Binds the workspace and account independently. Board and person operations have exclusive scopes. */
 @Component
 @RequiredArgsConstructor
 public class OwnerScope {
@@ -44,7 +44,7 @@ public class OwnerScope {
             SELECT CASE WHEN public.current_owner_board() IS NULL
                             AND NULLIF(pg_catalog.current_setting('hephaestus.owner_person', true), '') IS NULL
                             AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
-                            AND COALESCE(public.current_owner_workspace(), ?) = ?
+                            AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint, ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
             """, String.class, workspace, workspace, workspace);
         if (scope == null) {
@@ -58,7 +58,9 @@ public class OwnerScope {
      */
     public void keepWorkspaceJob(long workspace) {
         requireTransaction();
-        Long bound = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
+        Long bound = jdbc.queryForObject(
+                "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
+                Long.class);
         if (bound == null || bound != workspace) bindWorkspace(workspace);
     }
 
@@ -66,28 +68,22 @@ public class OwnerScope {
      * Runs one step of a maintenance transaction that spans workspaces, such as the removal of an item that two of them
      * import. The step keeps the locks and the rollback of its transaction: a second transaction would wait for them.
      * Write the pending changes of the entities before the step and at its end, because each write needs its own owner.
-     * A board never changes its workspace.
+     * An account or a board never changes its workspace.
      */
     public void inWorkspaceJob(long workspace, Runnable step) {
         requireTransaction();
-        Long previous = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
-        if (previous != null && previous == workspace) {
+        Long previous = jdbc.queryForObject(
+                "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
+                Long.class);
+        if (previous != null) {
+            if (previous != workspace) throw new IllegalStateException("Cannot switch workspaces in a transaction.");
             step.run();
             return;
         }
-        String scope = jdbc.queryForObject("""
-            SELECT CASE WHEN public.current_owner_board() IS NULL
-                        THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
-            """, String.class, workspace);
-        if (scope == null) {
-            throw new IllegalStateException("Workspace owner scope could not be set.");
-        }
+        bindWorkspace(workspace);
         step.run();
         // A failed step rolls the transaction back, and the setting with it.
-        jdbc.queryForObject(
-                "SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)",
-                String.class,
-                previous == null ? "" : previous.toString());
+        jdbc.queryForObject("SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)", String.class, "");
     }
 
     /**
@@ -100,8 +96,8 @@ public class OwnerScope {
             SELECT CASE WHEN public.current_owner_account() IS NULL
                             AND NULLIF(pg_catalog.current_setting('hephaestus.owner_person', true), '') IS NULL
                             AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
-                            AND COALESCE(public.current_owner_workspace(), ?) = ?
-                            AND (public.current_owner_workspace() IS NULL OR public.current_owner_board() IS NOT NULL)
+                            AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint, ?) = ?
+                            AND (NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint IS NULL OR public.current_owner_board() IS NOT NULL)
                             AND COALESCE(public.current_owner_board(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)
                             || pg_catalog.set_config('hephaestus.owner_board', ?::text, true) END
@@ -121,7 +117,7 @@ public class OwnerScope {
         if (account != null) bind(account);
         String scope = jdbc.queryForObject(
                 """
-                SELECT CASE WHEN public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+                SELECT CASE WHEN NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint IS NULL AND public.current_owner_board() IS NULL
                     AND public.current_owner_account() IS NOT DISTINCT FROM ?::bigint
                     THEN pg_catalog.set_config('hephaestus.owner_person', jsonb_build_object(
                         'account', public.current_owner_account(), 'identities', COALESCE((
