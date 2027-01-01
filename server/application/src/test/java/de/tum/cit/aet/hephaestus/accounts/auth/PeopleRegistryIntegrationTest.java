@@ -312,7 +312,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
             """, Integer.class, workspace.getId(), targetId))
                 .containsExactly(12, 4);
-        assertThat(jdbc.queryForObject("SELECT about_account_id FROM review_check WHERE id=?", Long.class, newer.getId()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT about_account_id FROM review_check WHERE id=?", Long.class, newer.getId()))
                 .isEqualTo(targetId);
         assertThat(checks.findReplacedIds(
                         Objects.requireNonNull(workspace.getId()), new UUID[] {older.getId(), twin, newer.getId()}))

@@ -51,8 +51,7 @@ class CheckCommentQueryTest {
     void shouldUseTheWriterWithoutMarkersAndOnlyDateReceiptedWords() {
         var sent = Instant.ofEpochSecond(2);
         when(feedback.summary(1, 2, review, 3, check))
-                .thenReturn(
-                        Optional.of(new CheckFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, null)))
+                .thenReturn(Optional.of(new CheckFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, null)))
                 .thenReturn(
                         Optional.of(new CheckFeedbackRepository.SummaryCopy(id, copy, "Body", Instant.EPOCH, sent)));
         FeedbackBasisRead.Snapshot snapshot = mock();
@@ -65,7 +64,6 @@ class CheckCommentQueryTest {
         var preview = query.summary(1, 2, review, 3, check).orElseThrow();
         assertThat(preview.text()).isEqualTo("Escaped words");
         assertThat(preview.sentAt()).isNull();
-        assertThat(query.summary(1, 2, review, 3, check).orElseThrow().sentAt())
-                .isEqualTo(sent);
+        assertThat(query.summary(1, 2, review, 3, check).orElseThrow().sentAt()).isEqualTo(sent);
     }
 }

@@ -99,9 +99,9 @@ const review = reviewDetail({
 			...target,
 			target: "mine",
 			practiceName: "Handle missing values",
-			state: "result",
+			state: "check",
 			verdict: "NOT_MET",
-			resultId: "result",
+			checkId: "check",
 		},
 		{
 			...target,
@@ -115,7 +115,8 @@ const review = reviewDetail({
 });
 const problem: Problem = {
 	id: "problem",
-	resultId: "result",
+	findingId: "finding",
+	checkId: "check",
 	position: 0,
 	severity: "MAJOR",
 	summary: "A trip with no arrival time counts as an overnight trip.",
@@ -139,17 +140,17 @@ const problem: Problem = {
 		},
 	],
 };
-const results = new Map([
-	["result", { summary: "No arrival time is handled.", problems: [problem] }],
+const checks = new Map([
+	["check", { summary: "No arrival time is handled.", problems: [problem] }],
 ]);
 const whole: RunFeed = { summary, events, graph, version: 7 };
-const build = (costs = true, feed = whole) => liveReview({ review, feeds: [feed], results, costs });
+const build = (costs = true, feed = whole) => liveReview({ review, feeds: [feed], checks, costs });
 const stepOf = (run: WorkflowRun | undefined, id: string) => findStep(run?.steps ?? [], id);
 const stateOf = (status: string, stopping: boolean) =>
 	liveReview({
 		review: { ...review, live: { status, stopping, practices: [] } },
 		feeds: [{ summary, events, graph }],
-		results,
+		checks,
 		costs: false,
 	}).data.state;
 const recordsOf = ({ data, histories }: ReturnType<typeof build>, selected: Selection) =>
@@ -305,7 +306,7 @@ it.each([
 		const { data } = liveReview({
 			review: { ...reviewDetail(), itemVersion: key },
 			feeds: [],
-			results: new Map(),
+			checks: new Map(),
 			costs: true,
 		});
 		expect(data.version).toBe(shown);
@@ -388,7 +389,7 @@ it.each([
 	const [run] = liveReview({
 		review: { ...review, outcomes: open },
 		feeds: [{ summary: { ...summary, state }, events: events.slice(0, 2), graph }],
-		results,
+		checks,
 		costs: true,
 	}).data.runs;
 	expect(run?.steps.map((step) => [step.id, step.state])).toStrictEqual([
@@ -396,9 +397,9 @@ it.each([
 		["targets", expected],
 		["feedback", expected],
 	]);
-	const checks = stepOf(run, "targets");
-	expect(checks).toMatchObject({ name: "Check practices", note: "0 of 2", span: undefined });
-	expect(checks?.steps?.map((step) => [step.id, step.state])).toStrictEqual([
+	const targets = stepOf(run, "targets");
+	expect(targets).toMatchObject({ name: "Check practices", note: "0 of 2", span: undefined });
+	expect(targets?.steps?.map((step) => [step.id, step.state])).toStrictEqual([
 		["mine", expected],
 		["other", expected],
 	]);
@@ -445,7 +446,7 @@ it.each([
 	const { data } = liveReview({
 		review,
 		feeds: [whole],
-		results: new Map([["result", { summary: null, problems: [{ ...problem, citations }] }]]),
+		checks: new Map([["check", { summary: null, problems: [{ ...problem, citations }] }]]),
 		costs: true,
 	});
 	expect(data.checks[0]?.problems).toHaveLength(1);

@@ -46,7 +46,7 @@ export const Selected = meta.story({
 export const AnotherKindSelected = meta.story({
 	parameters: {
 		router: {
-			initialUrl: `/?reviewId=${REVIEW_ID}&resultId=22222222-2222-2222-2222-222222222222&selected=true`,
+			initialUrl: `/?reviewId=${REVIEW_ID}&checkId=22222222-2222-2222-2222-222222222222&selected=true`,
 		},
 	},
 	play: async ({ canvas }) => {

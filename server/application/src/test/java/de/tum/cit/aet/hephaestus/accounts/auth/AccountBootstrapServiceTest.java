@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -48,34 +50,50 @@ class AccountBootstrapServiceTest extends BaseUnitTest {
                 notices::add);
     }
 
+    private static void promote(AccountBootstrapService service, long account, String token) {
+        new OrganizationContext(1, "first.example", true).bind().run(() -> service.bootstrapFirstAdmin(account, token));
+    }
+
+    @Test
+    void shouldHideBootstrapOnAnotherOrganizationEvenWithTheRightToken() {
+        var service = serviceWithToken(TOKEN);
+        new OrganizationContext(2, "second.example", false)
+                .bind()
+                .run(() -> assertThatThrownBy(() -> service.bootstrapFirstAdmin(7L, TOKEN))
+                        .isInstanceOfSatisfying(
+                                ResponseStatusException.class,
+                                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND)));
+        verifyNoInteractions(accountRepository, auditWriter);
+    }
+
     @Test
     void disabledWhenTokenBlank_returns404() {
         AccountBootstrapService service = serviceWithToken("");
-        assertThatThrownBy(() -> service.bootstrapFirstAdmin(1L, "anything"))
+        assertThatThrownBy(() -> promote(service, 1L, "anything"))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        verify(accountRepository, never()).promoteToFirstAdminIfNoneExists(anyLong());
+        verify(accountRepository, never()).promoteToFirstAdminIfNoneExists(anyLong(), anyBoolean());
         verifyNoInteractions(auditWriter);
     }
 
     @Test
     void wrongToken_returns403_andDoesNotTouchTheDb() {
         AccountBootstrapService service = serviceWithToken(TOKEN);
-        assertThatThrownBy(() -> service.bootstrapFirstAdmin(1L, "wrong"))
+        assertThatThrownBy(() -> promote(service, 1L, "wrong"))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verify(accountRepository, never()).promoteToFirstAdminIfNoneExists(anyLong());
+        verify(accountRepository, never()).promoteToFirstAdminIfNoneExists(anyLong(), anyBoolean());
         verifyNoInteractions(auditWriter);
     }
 
     @Test
     void correctTokenButAdminExists_returns409() {
         AccountBootstrapService service = serviceWithToken(TOKEN);
-        when(accountRepository.promoteToFirstAdminIfNoneExists(1L)).thenReturn(0); // self-disabled
+        when(accountRepository.promoteToFirstAdminIfNoneExists(1L, true)).thenReturn(0); // self-disabled
 
-        assertThatThrownBy(() -> service.bootstrapFirstAdmin(1L, TOKEN))
+        assertThatThrownBy(() -> promote(service, 1L, TOKEN))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -85,9 +103,9 @@ class AccountBootstrapServiceTest extends BaseUnitTest {
     @Test
     void correctTokenAndNoAdmin_promotesAndAudits() {
         AccountBootstrapService service = serviceWithToken(TOKEN);
-        when(accountRepository.promoteToFirstAdminIfNoneExists(7L)).thenReturn(1);
+        when(accountRepository.promoteToFirstAdminIfNoneExists(7L, true)).thenReturn(1);
 
-        service.bootstrapFirstAdmin(7L, TOKEN);
+        promote(service, 7L, TOKEN);
 
         ArgumentCaptor<AuthEventData> event = ArgumentCaptor.forClass(AuthEventData.class);
         verify(auditWriter).write(event.capture());
@@ -99,9 +117,9 @@ class AccountBootstrapServiceTest extends BaseUnitTest {
     @Test
     void shouldNotifyARecoveryBootstrapAfterTheInstanceHasHadAnAdministrator() {
         AccountBootstrapService service = serviceWithToken(TOKEN);
-        when(accountRepository.promoteToFirstAdminIfNoneExists(7L)).thenReturn(1);
+        when(accountRepository.promoteToFirstAdminIfNoneExists(7L, false)).thenReturn(1);
         when(accountRepository.lockBootstrapAndCheckAdministratorHistory()).thenReturn(true);
-        service.bootstrapFirstAdmin(7L, TOKEN);
+        promote(service, 7L, TOKEN);
         assertThat(notices).singleElement().isInstanceOfSatisfying(RoleChangedEvent.class, change -> {
             assertThat(change.accountId()).isEqualTo(7L);
             assertThat(change.actorAccountId()).isEqualTo(7L);

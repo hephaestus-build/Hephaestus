@@ -82,7 +82,9 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                     .expectBody(Void.class);
         }
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement WHERE id = 1", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM operator_statement WHERE organization_id = current_organization()",
+                        Long.class))
                 .isZero();
     }
 
@@ -174,10 +176,13 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldRefuseAFormLoadedFromAChangeThatARestoreTookAway() {
         OperatorStatementSettingsDTO inBackup = save(get().etag(), statement("Example University", null, null));
-        UUID revision = jdbc.queryForObject("SELECT revision FROM operator_statement WHERE id = 1", UUID.class);
+        UUID revision = jdbc.queryForObject(
+                "SELECT revision FROM operator_statement WHERE organization_id = current_organization()", UUID.class);
         OperatorStatementSettingsDTO lost = save(inBackup.etag(), statement("Lost University", null, null));
 
-        jdbc.update("UPDATE operator_statement SET name = 'Example University', revision = ? WHERE id = 1", revision);
+        jdbc.update(
+                "UPDATE operator_statement SET name = 'Example University', revision = ? WHERE organization_id = current_organization()",
+                revision);
         save(inBackup.etag(), statement("New University", null, null));
 
         put(admin(), lost.etag(), statement("Lost University", null, null))

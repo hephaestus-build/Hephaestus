@@ -73,6 +73,16 @@ export const Default = meta.story({
 	},
 });
 
+export const OrganizationAdmin = meta.story({
+	args: { onChangeRole: undefined, currentUserId: 2 },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Actions for Ada Admin" }));
+		await expect(await screen.findByRole("menuitem", { name: "Force sign out" })).toBeVisible();
+		await expect(
+			screen.queryByRole("menuitem", { name: /instance admin|Block account/iu }),
+		).not.toBeInTheDocument();
+	},
+});
 export const BlockAnActiveAccount = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));

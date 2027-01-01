@@ -57,12 +57,12 @@ export default (async (kit) => {
 			const claim = { kind: "observed", statement: summary, quotes: [cite(record)] } as const;
 			if (state === "OPEN") {
 				return {
-					kind: "result",
+					kind: "check",
 					judgment: { outcome: "DOES_NOT_APPLY", summary, evidence: [claim] },
 				};
 			}
 			return {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "COULD_NOT_DETERMINE",
 					summary,
@@ -127,7 +127,7 @@ export default (async (kit) => {
 				label: meta.name,
 				tools: { allow: ["range", "search", "source"] },
 				check: (answer) => {
-					if (answer.kind !== "result") {
+					if (answer.kind !== "check") {
 						return "Give a judgment for this practice.";
 					}
 					const j = answer.judgment;

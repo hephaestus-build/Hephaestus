@@ -62,7 +62,9 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldLetTheInstanceTextApplyAgainAfterABlankSave() {
-        jdbc.update("INSERT INTO operator_statement (id, support_resources) VALUES (1, ?)", INSTANCE_TEXT);
+        jdbc.update(
+                "INSERT INTO operator_statement (organization_id, support_resources) VALUES (current_organization(), ?)",
+                INSTANCE_TEXT);
         save(own, token(adminId), TEXT);
 
         assertThat(save(own, token(adminId), " \n "))

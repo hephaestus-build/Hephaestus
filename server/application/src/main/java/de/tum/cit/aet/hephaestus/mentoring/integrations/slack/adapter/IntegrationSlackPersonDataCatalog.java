@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
     "slack_monitored_channel"
 })
 @ErasesColumns({"slack.message.author_slack_user_id", "slack.participant_consent.slack_user_id"})
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
+public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;

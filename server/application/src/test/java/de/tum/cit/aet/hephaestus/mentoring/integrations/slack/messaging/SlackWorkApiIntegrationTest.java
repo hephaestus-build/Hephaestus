@@ -88,7 +88,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     @Override
     protected Work prepare() {
         var user = persistUser("testuser");
-        var other = persistUser("mentor");
+        var other = persistUser("personal");
         var workspace = createWorkspace("slack-contract", "Contract", "slack-contract", AccountType.ORG, user);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long ws = workspace.getId();

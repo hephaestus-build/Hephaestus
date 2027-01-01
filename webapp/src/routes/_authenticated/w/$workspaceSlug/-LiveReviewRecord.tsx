@@ -3,13 +3,13 @@ import { Link } from "@tanstack/react-router";
 import {
 	getEvidenceOptions,
 	getMyRunStepOptions,
-	getOwnResultOptions,
-	getReviewResultOptions,
+	getOwnCheckOptions,
+	getReviewCheckOptions,
 	getStepOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { RunEvent } from "@/api/types.gen";
+import { resultHistory } from "@/areas/reviews/admin/practice-reviews/CheckLevel";
 import { SheetHistory } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
-import { resultHistory } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { readCoverage } from "@/areas/reviews/admin/workflows/run-evidence";
 import { RunEvidence } from "@/areas/reviews/admin/workflows/RunEvidence";
@@ -18,8 +18,8 @@ import { findStep, stepName, workflowGraph } from "@/areas/reviews/admin/workflo
 import type { LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
 import type { Check, Selection } from "@/areas/reviews/live-review/live-review";
 import type { RunFeed } from "@/areas/reviews/live-review/live-review-data";
+import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -38,7 +38,7 @@ interface LiveReviewRecordProps extends Address {
 	current: { run: string; target?: string; events: RunEvent[] };
 	check?: Check;
 	/** The result that the open check recorded. */
-	resultId?: string;
+	checkId?: string;
 }
 
 /**
@@ -53,17 +53,17 @@ export function LiveReviewRecord({
 	selected,
 	current,
 	check,
-	resultId,
+	checkId,
 }: LiveReviewRecordProps) {
 	return (
 		<>
-			{resultId !== undefined && check && (
+			{checkId !== undefined && check && (
 				<Delivery
-					key={resultId}
+					key={checkId}
 					workspaceSlug={workspaceSlug}
 					reviewId={reviewId}
 					own={own}
-					resultId={resultId}
+					checkId={checkId}
 				/>
 			)}
 			{!own && check && current.target !== undefined && (
@@ -89,11 +89,11 @@ export function LiveReviewRecord({
 }
 
 /** What the page does not hold of a recorded result: its other evidence, and where its feedback went. */
-function Delivery({ workspaceSlug, reviewId, own, resultId }: Address & { resultId: string }) {
-	const path = { workspaceSlug, resultId };
-	const personal = useQuery({ ...getOwnResultOptions({ path }), retry: false, enabled: own });
+function Delivery({ workspaceSlug, reviewId, own, checkId }: Address & { checkId: string }) {
+	const path = { workspaceSlug, checkId };
+	const personal = useQuery({ ...getOwnCheckOptions({ path }), retry: false, enabled: own });
 	const operational = useQuery({
-		...getReviewResultOptions({ path }),
+		...getReviewCheckOptions({ path }),
 		retry: false,
 		enabled: !own,
 	});
@@ -111,14 +111,14 @@ function Delivery({ workspaceSlug, reviewId, own, resultId }: Address & { result
 						search={{
 							view: "yours",
 							...detailSearch(practiceLevel(result.practiceSlug)),
-							practiceTab: "results",
-							observation: result.id,
-							observationWork: result.item.id,
+							practiceTab: "checks",
+							check: result.id,
+							checkWork: result.item.id,
 						}}
 					/>
 				}
 			>
-				Open observation
+				Open check
 			</InlineLink>
 		);
 	}
@@ -130,7 +130,7 @@ function Delivery({ workspaceSlug, reviewId, own, resultId }: Address & { result
 	return (
 		<div className="grid min-w-0 gap-3 text-sm">
 			{(result.evidenceHidden || other.citations.length > 0) && (
-				<ResultEvidence hidden={result.evidenceHidden} citations={other.citations} />
+				<CheckEvidence hidden={result.evidenceHidden} citations={other.citations} />
 			)}
 			{result.feedback.map((entry) => {
 				const facts = { ...entry, stopReason: null };

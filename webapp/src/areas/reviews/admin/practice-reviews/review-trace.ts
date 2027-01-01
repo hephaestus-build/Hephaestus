@@ -1,13 +1,13 @@
 import type { ReviewRef } from "@/api/types.gen";
 
-import { feedbackOf, type LineageRecords, type LineageResult } from "./lineage-chain";
+import { feedbackOf, type LineageRecords, type LineageCheck } from "./lineage-chain";
 
 export type TraceNode =
 	| { kind: "work" }
 	| { kind: "review" }
-	| { kind: "results" }
+	| { kind: "checks" }
 	| { kind: "end" }
-	| { kind: "result"; id: string }
+	| { kind: "check"; id: string }
 	| { kind: "feedback"; id: string };
 
 export function traceStepKey(node: TraceNode): string {
@@ -28,19 +28,19 @@ export function chainReview(records: LineageRecords): ReviewRef | undefined {
 		case "REVIEW": {
 			return root.review ?? undefined;
 		}
-		case "RESULT": {
-			return byId(root.result?.reviewId);
+		case "CHECK": {
+			return byId(root.check?.reviewId);
 		}
 		case "PROBLEM": {
 			const problemId = root.problem?.id;
 			return byId(
-				records.results.find((result) => result.problems.some((entry) => entry.id === problemId))
+				records.checks.find((check) => check.problems.some((entry) => entry.id === problemId))
 					?.reviewId,
 			);
 		}
 		case "FEEDBACK": {
 			const basis = records.feedback.find((entry) => entry.id === root.feedback?.id)?.basis ?? [];
-			return byId(records.results.find((result) => basis.includes(result.id))?.reviewId);
+			return byId(records.checks.find((check) => basis.includes(check.id))?.reviewId);
 		}
 		case "ITEM":
 		case undefined: {
@@ -49,16 +49,16 @@ export function chainReview(records: LineageRecords): ReviewRef | undefined {
 	}
 }
 
-export function ownResults(records: LineageRecords): LineageResult[] {
+export function ownChecks(records: LineageRecords): LineageCheck[] {
 	const review = chainReview(records);
 	return review === undefined
-		? records.results
-		: records.results.filter((result) => result.reviewId === review.id);
+		? records.checks
+		: records.checks.filter((check) => check.reviewId === review.id);
 }
 
 /** What a pinned node draws strong. Undefined draws everything strong. */
 export interface Traced {
-	results: ReadonlySet<string>;
+	checks: ReadonlySet<string>;
 	feedback: ReadonlySet<string>;
 }
 
@@ -70,27 +70,27 @@ export function tracedBy(records: LineageRecords, node: TraceNode | undefined): 
 			return undefined;
 		}
 		case "review":
-		case "results": {
-			const results = new Set(ownResults(records).map((entry) => entry.id));
+		case "checks": {
+			const checks = new Set(ownChecks(records).map((entry) => entry.id));
 			return {
-				results,
+				checks,
 				feedback: new Set(
 					records.feedback
-						.filter((entry) => entry.basis.some((id) => results.has(id)))
+						.filter((entry) => entry.basis.some((id) => checks.has(id)))
 						.map((entry) => entry.id),
 				),
 			};
 		}
-		case "result": {
+		case "check": {
 			return {
-				results: new Set([node.id]),
+				checks: new Set([node.id]),
 				feedback: new Set(feedbackOf(records.feedback, node.id).map((entry) => entry.id)),
 			};
 		}
 		case "feedback": {
 			const feedback = records.feedback.find((entry) => entry.id === node.id);
 			return {
-				results: new Set(feedback?.basis),
+				checks: new Set(feedback?.basis),
 				feedback: new Set([node.id]),
 			};
 		}

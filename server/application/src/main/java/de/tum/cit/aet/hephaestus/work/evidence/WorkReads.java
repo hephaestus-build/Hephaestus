@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import java.util.List;
 import java.util.Optional;
@@ -36,9 +36,11 @@ public interface WorkReads {
 
     record Opened(Reference reference, ItemContent content, Optional<Gap> gap) implements Result {
         public boolean verifies(String place, String quote) {
-            return !quote.isBlank() && content.parts().stream().anyMatch(part ->
-                    part.place().equals(place) && part.kind() != ItemContent.Kind.UNREADABLE
-                            && part.content().contains(quote));
+            return !quote.isBlank()
+                    && content.parts().stream()
+                            .anyMatch(part -> part.place().equals(place)
+                                    && part.kind() != ItemContent.Kind.UNREADABLE
+                                    && part.content().contains(quote));
         }
     }
 
@@ -53,6 +55,8 @@ public interface WorkReads {
     default Candidates follow(Read read, Follow query) {
         return read.reader().follow(query);
     }
+
+    Matches followLinks(Read read, Follow query);
 
     Result open(Read read, Address address);
 

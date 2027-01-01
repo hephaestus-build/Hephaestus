@@ -27,8 +27,8 @@ class AccountAuditExportTest extends BaseUnitTest {
     }
 
     private static AuthEvent event(AuthEvent.EventType type) {
-        var data = new AuthEventData(
-                type, AuthEvent.Result.SUCCESS, 47L, null, null, 73L, null, null, null, null, "private", false);
+        var data =
+                new AuthEventData(type, AuthEvent.Result.SUCCESS, 47L, 73L, null, null, null, null, "private", false);
         return AuthEvent.create(data, 1L, Instant.EPOCH, null, "client");
     }
 }

@@ -187,7 +187,12 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					<Select
 						items={providerTypes}
 						value={type}
-						onValueChange={requireSelection(setType)}
+						onValueChange={requireSelection((next) => {
+							setType(next);
+							setBaseUrl(loginProvider(next).initialUrl ?? "");
+							setClientId("");
+							setClientSecret("");
+						})}
 						disabled={isEdit}
 					>
 						<SelectTrigger>
@@ -195,6 +200,13 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						</SelectTrigger>
 						<SelectContent aria-labelledby="lp-type-label" />
 					</Select>
+					{hasText(registration.initialUrl) && (
+						<FieldDescription>
+							For GitHub Enterprise Server, replace {registration.initialUrl} with the server
+							address. Register this callback URL in your app:{" "}
+							<code className="break-all">{redirectUri}</code>
+						</FieldDescription>
+					)}
 					{isSlack && (
 						<FieldDescription>
 							Use the same Slack app client ID and secret. Add the redirect URI to the app’s
@@ -291,6 +303,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 				<Field>
 					<FieldLabel>Scopes</FieldLabel>
 					<Input
+						key={type}
 						name="scopes"
 						disabled={managed}
 						defaultValue={editing?.scopes ?? undefined}

@@ -21,15 +21,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -550,8 +550,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private long anotherAccount() {
-        return Objects.requireNonNull(data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now())
-                .getAboutAccountId());
+        return Objects.requireNonNull(
+                data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now()).getAboutAccountId());
     }
 
     private List<ExternalDelivery> listed(PersonScope person) {

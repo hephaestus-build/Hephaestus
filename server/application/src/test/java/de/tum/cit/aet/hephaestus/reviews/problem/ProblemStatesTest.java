@@ -85,8 +85,8 @@ class ProblemStatesTest {
 
     @Test
     void shouldBeOpenWhenAResultWithoutWorkflowSeesItAfterAWorkflowDidNot() {
-        var findings = List.of(
-                finding(1, true, "a", "style"), finding(2, false, "b", "style"), finding(3, true, "c", null));
+        var findings =
+                List.of(finding(1, true, "a", "style"), finding(2, false, "b", "style"), finding(3, true, "c", null));
 
         assertThat(ProblemStates.of(findings)).contains(ProblemState.OPEN);
     }

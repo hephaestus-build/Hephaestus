@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckExampleDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
@@ -88,7 +88,6 @@ public record ReviewCheckDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         WorkflowFacts facts,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int evidenceVersion,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean evidenceHidden,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<CheckMarkDTO> marks,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewBoundFeedbackDTO> feedback) {

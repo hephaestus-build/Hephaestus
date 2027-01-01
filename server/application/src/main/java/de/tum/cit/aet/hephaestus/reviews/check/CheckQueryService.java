@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;

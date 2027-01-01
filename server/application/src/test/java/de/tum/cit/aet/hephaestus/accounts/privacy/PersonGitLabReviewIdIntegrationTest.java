@@ -68,7 +68,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         var gitHubReviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", gitHub));
         long gitHubId = Objects.requireNonNull(gitHub.getId());
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         transactions.executeWithoutResult(status -> {

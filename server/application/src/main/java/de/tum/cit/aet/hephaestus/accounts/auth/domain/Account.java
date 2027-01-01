@@ -62,6 +62,10 @@ public class Account extends OrganizationOwned {
     @ColumnDefault("'USER'")
     private AppRole appRole = AppRole.USER;
 
+    @Column(name = "organization_admin", nullable = false)
+    @ColumnDefault("false")
+    private boolean organizationAdmin;
+
     /** Changes only through the transition methods below. */
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)

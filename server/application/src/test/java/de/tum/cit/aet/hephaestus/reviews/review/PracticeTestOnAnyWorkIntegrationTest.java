@@ -30,12 +30,12 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.platform.logging.RequestCorrelationFilter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -280,10 +280,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private ChosenCase caseForAdoption(Tried tried) {
         var id = save(tried).caseRef();
         var key = new Expectations.Key(id, tried.practice().getId(), null, null);
-        long version = Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
-        var saved = expectations.write(tried.workspace(), tried.admin(), key,
+        long version =
+                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var saved = expectations.write(
+                tried.workspace(),
+                tried.admin(),
+                key,
                 new Expectations.Answer(version, CheckOutcome.MET, "The decision is clear.", 0));
-        return new ChosenCase(id, Objects.requireNonNull(saved.current()).changedAt().toString());
+        return new ChosenCase(
+                id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
     private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
@@ -344,7 +349,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person)).singleElement().satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
+            assertThat(store.export(selection, person))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();

@@ -28,11 +28,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
-    private final SessionCallbacks mentor = mock(SessionCallbacks.class);
+    private final SessionCallbacks personal = mock(SessionCallbacks.class);
     private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeController controller = new RuntimeController(
             operations,
-            new SessionOperations(List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
+            new SessionOperations(List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
             new TextOperations(texts));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -110,7 +110,7 @@ class RuntimeControllerTest {
 
     @Test
     void shouldServeAMentorOnlyInItsOwnWorkspaceAndForItsOwnPerson() throws IOException {
-        when(mentor.kind()).thenReturn("personal");
+        when(personal.kind()).thenReturn("personal");
         for (var request : List.of(
                 session("personal:7/4", "PERSONAL", "account:3"),
                 session("personal:7/4", "PERSONAL", "system"),
@@ -123,11 +123,11 @@ class RuntimeControllerTest {
             assertThat(controller.invoke("profile", request).path("reason").asString(""))
                     .isEqualTo("denied");
         }
-        verify(mentor, never()).invoke(any(), any(), any());
+        verify(personal, never()).invoke(any(), any(), any());
         verifyNoInteractions(operations);
 
         var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
-        when(mentor.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
+        when(personal.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
         assertThat(controller
                         .invoke("profile", session("personal:7/4", "PERSONAL", "account:4"))
                         .path("ok")
@@ -169,7 +169,7 @@ class RuntimeControllerTest {
                             .path("ok")
                             .asBoolean())
                     .isFalse();
-        verifyNoInteractions(texts, operations, mentor);
+        verifyNoInteractions(texts, operations, personal);
 
         var accepted =
                 controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END));

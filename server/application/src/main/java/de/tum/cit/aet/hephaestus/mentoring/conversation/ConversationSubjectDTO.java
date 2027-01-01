@@ -17,9 +17,8 @@ public record ConversationSubjectDTO(
         @Pattern(regexp = "^[a-z]{1,20}:[\\s\\S]+$")
         @Storable
         @Schema(
-                description =
-                        "The part of the item, as the page addresses it, for example"
-                                + " \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"check:<id>\". Absent for the whole item.")
+                description = "The part of the item, as the page addresses it, for example"
+                        + " \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"check:<id>\". Absent for the whole item.")
         @Nullable
         String part,
 

@@ -25,10 +25,12 @@ class ObjectKeyTest {
         assertThatThrownBy(() -> ObjectKey.generate().get(store, 7, id, version, bytes.length))
                 .isInstanceOf(IllegalStateException.class);
         store.put(8, id, sealed);
-        assertThatThrownBy(() -> key.get(store, 8, id, version, bytes.length)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> key.get(store, 8, id, version, bytes.length))
+                .isInstanceOf(IllegalStateException.class);
         sealed[10] ^= 1;
         store.put(7, id, sealed);
-        assertThatThrownBy(() -> key.get(store, 7, id, version, bytes.length)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> key.get(store, 7, id, version, bytes.length))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

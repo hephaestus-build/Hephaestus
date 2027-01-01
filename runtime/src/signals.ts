@@ -59,7 +59,9 @@ export async function wait(
 			}),
 		),
 	);
-	if (existing) return existing;
+	if (existing) {
+		return existing;
+	}
 	await record(new Date(until).toISOString());
 	// Java owns the deadline. Engine timeouts renew the listener after an outage.
 	for (let attempt = 0; ; attempt++) {
@@ -73,7 +75,9 @@ export async function wait(
 				.union([event.shape.event, z.strictObject({ kind: z.literal("timeout") })])
 				.parse(wake.payload);
 		} catch (error) {
-			if (!(error instanceof Error && error.name === "WorkflowTimeoutError")) throw error;
+			if (!(error instanceof Error && error.name === "WorkflowTimeoutError")) {
+				throw error;
+			}
 			await host.active();
 		}
 	}

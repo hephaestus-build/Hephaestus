@@ -26,7 +26,7 @@ const { review } = detail;
 
 const loaded = { status: "ready", detail } satisfies ProfileReviewDetailState;
 
-const [, focused] = detail.results;
+const [, focused] = detail.checks;
 if (!focused) {
 	throw new Error("The review carries a second result");
 }
@@ -73,18 +73,18 @@ const meta = preview.meta({
 		totalOnWork: 2,
 		groupOf: () => groups[0],
 		onOpenPractice: fn(),
-		observationLink: (result) => (
+		checkLink: (result) => (
 			<InlineLink
 				className={ROW_LINK_CLASS}
-				aria-label={`Open observation for ${result.practiceName}`}
+				aria-label={`Open check for ${result.practiceName}`}
 				render={
 					<DetailStackLink
 						entry={{ kind: "practice", id: result.practiceSlug }}
-						levelSearch={{ practiceTab: "results", observation: result.id }}
+						levelSearch={{ practiceTab: "checks", check: result.id }}
 					/>
 				}
 			>
-				Open observation
+				Open check
 				<RowLinkArrow />
 			</InlineLink>
 		),
@@ -132,12 +132,12 @@ export const Default = meta.story({
 		// The review lists its practices and nothing else: no tabs.
 		await expect(screen.queryByRole("tablist")).toBeNull();
 
-		// The feedback this review gave sits with its observations in their practices, not here.
+		// The feedback this review gave sits with its checks in their practices, not here.
 		await expect(screen.queryByText("Feedback from this review")).toBeNull();
 		await expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
 
 		const table = within(practiceTable());
-		for (const result of detail.results) {
+		for (const result of detail.checks) {
 			await expect(table.getByRole("button", { name: result.practiceName })).toBeVisible();
 		}
 		await userEvent.click(table.getByRole("button", { name: "Thin controllers" }));
@@ -146,23 +146,21 @@ export const Default = meta.story({
 	},
 });
 
-export const ExactObservationLinks = meta.story({
+export const ExactCheckLinks = meta.story({
 	play: async () => {
 		await settledReviewPanel();
 		const table = within(practiceTable());
-		const link = table.getByRole("link", { name: `Open observation for ${focused.practiceName}` });
+		const link = table.getByRole("link", { name: `Open check for ${focused.practiceName}` });
 		await expect(link).toHaveAttribute("href", expect.stringContaining(focused.id));
 		await expect(table.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
 });
 
 export const NothingRecorded = meta.story({
-	args: { state: readyWith({ results: [], feedback: [] }) },
+	args: { state: readyWith({ checks: [], feedback: [] }) },
 	play: async () => {
 		await settledReviewPanel();
-		await expect(
-			screen.getByText("This review recorded no observations about your work."),
-		).toBeVisible();
+		await expect(screen.getByText("This review recorded no checks about your work.")).toBeVisible();
 		await expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
 });
@@ -176,16 +174,16 @@ export const Failed = meta.story({
 				status: "FAILED",
 				feedbackAfterReview: { work: "NO_FEEDBACK", personal: "NO_FEEDBACK" },
 			},
-			results: [],
+			checks: [],
 			feedback: [],
 		}),
 	},
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByText(/^The review stopped before it finished\./u)).toBeVisible();
-		await expect(panel.getByText("There is no observation to show.")).toBeVisible();
+		await expect(panel.getByText("There is no check to show.")).toBeVisible();
 		await expect(panel.queryByText(/no comment on the work|no personal feedback/u)).toBeNull();
-		await expect(panel.queryByText(/recorded no observations/u)).toBeNull();
+		await expect(panel.queryByText(/recorded no checks/u)).toBeNull();
 	},
 });
 
@@ -193,7 +191,7 @@ export const RunningWithNothingRecorded = meta.story({
 	args: {
 		state: readyWith({
 			review: { ...review, status: "RUNNING", completedAt: undefined },
-			results: [],
+			checks: [],
 			feedback: [],
 		}),
 	},
@@ -203,22 +201,22 @@ export const RunningWithNothingRecorded = meta.story({
 		await expect(panel.queryByText("Reviewed")).toBeNull();
 		await expect(screen.getByText("Running")).toBeVisible();
 		await expect(
-			screen.getByText("Observations appear here as the review reaches each practice."),
+			screen.getByText("Checks appear here as the review reaches each practice."),
 		).toBeVisible();
-		await expect(screen.queryByText(/recorded no observation/u)).toBeNull();
+		await expect(screen.queryByText(/recorded no check/u)).toBeNull();
 	},
 });
 
 /**
  * A partial review may have run to the end with a practice failed or withheld, and this view has no
- * stop reason to say which, so its status claims neither. The results it recorded still list.
+ * stop reason to say which, so its status claims neither. The checks it recorded still list.
  */
 export const PartialReview = meta.story({
 	args: { state: readyWith({ review: { ...review, status: "PARTIAL" } }) },
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByRole("button", { name: "Partial" })).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s checks cover only the work it reached.",
 		);
 		await expect(panel.queryByText(/did not finish|stopped before/iu)).toBeNull();
 		await expect(
@@ -420,8 +418,8 @@ export const WorkChanged = meta.story({
 	args: withFeedback({ work: "WORK_CHANGED", personal: "WORK_CHANGED" }),
 });
 
-export const ObservationsOnly = meta.story({
-	args: withFeedback({ work: "OBSERVATIONS_ONLY", personal: "OBSERVATIONS_ONLY" }),
+export const ChecksOnly = meta.story({
+	args: withFeedback({ work: "CHECKS_ONLY", personal: "CHECKS_ONLY" }),
 });
 
 export const OnlyOnWork = meta.story({
@@ -451,7 +449,7 @@ export const PersonNotEligible = meta.story({
 export const Standalone = meta.story({
 	render: (args) => (
 		<div className="mx-auto max-w-3xl">
-			<ProfileReviewLevel {...args} path={undefined} observationLink={undefined} />
+			<ProfileReviewLevel {...args} path={undefined} checkLink={undefined} />
 		</div>
 	),
 	play: async ({ canvas }) => {

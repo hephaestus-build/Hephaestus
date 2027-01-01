@@ -226,7 +226,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotLetAMemberPostTheReadersNotice() {
-        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
 
         postReadersNotice(List.of("C1")).expectStatus().isForbidden();
     }
@@ -423,7 +423,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotTellAMemberWhoOptedOut() {
-        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
 
         optOuts().expectStatus().isForbidden();
     }
@@ -673,8 +673,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     @DisplayName("non-admin cannot activate a channel → 403, state unchanged")
     void activate_asNonAdmin_forbidden() {
-        User mentor = persistUser("mentor");
-        ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
+        User personal = persistUser("personal");
+        ensureMembership(workspace, personal, WorkspaceRole.MEMBER);
         seedChannel(workspace.getId(), "C1", ConsentState.PENDING, null);
 
         patchConsent("C1", ConsentState.ACTIVE, null)

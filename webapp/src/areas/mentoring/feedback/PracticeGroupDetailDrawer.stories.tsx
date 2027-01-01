@@ -9,7 +9,7 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
-import { NO_PRACTICE_OBSERVATIONS } from "@/stories/practice-level-parts";
+import { NO_PRACTICE_CHECKS } from "@/stories/practice-level-parts";
 import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practice-profile-levels";
 import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 
@@ -56,7 +56,7 @@ const meta = preview.meta({
 		groupStandings,
 		state: { status: "ready" },
 		practiceTab: "feedback",
-		practiceParts: NO_PRACTICE_OBSERVATIONS,
+		practiceParts: NO_PRACTICE_CHECKS,
 		reviewsLevel: () => null,
 		reviewLevel: () => null,
 		onSelectionChange: fn(),

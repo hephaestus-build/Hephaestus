@@ -2,10 +2,10 @@ import { type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 
-import type { GroupRef, ResultList } from "@/api/types.gen";
+import type { GroupRef, CheckList } from "@/api/types.gen";
 import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
-import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
@@ -52,52 +52,52 @@ export interface ReviewPracticeFilters {
 }
 
 export interface ReviewPracticeTableProps {
-	results: ResultList[];
+	checks: CheckList[];
 	groupOf: (practiceSlug: string) => GroupRef | undefined;
 	filters: ReviewPracticeFilters;
 	onFiltersChange: (filters: ReviewPracticeFilters) => void;
 	onOpenPractice?: (practiceSlug: string) => void;
 	emptyMessage: string;
 	/**
-	 * Link to this exact observation in its practice. With it, the Observation column holds only
+	 * Link to this exact check in its practice. With it, the Check column holds only
 	 * the link (and an admin's mark): the practice level shows the rest.
 	 */
-	observationLink?: (result: ResultList) => ReactNode;
+	checkLink?: (result: CheckList) => ReactNode;
 	/**
 	 * Each row's outcome as words, with a badge kept for an outcome that went wrong, and no tooltip
 	 * stop: for a level that keeps its focus stops for what the reader acts on.
 	 */
 	plainState?: boolean;
 	/**
-	 * The observation open over this table's level, from the address, so its row is marked after a
+	 * The check open over this table's level, from the address, so its row is marked after a
 	 * reload too; a press on a row's link marks that row as well.
 	 */
-	openedObservationId?: string;
+	openedCheckId?: string;
 }
 
 const UNGROUPED = "Unassigned";
 
-/** The outcomes as the admin Observations tab offers them, with their icons. */
+/** The outcomes as the admin Checks tab offers them, with their icons. */
 const OUTCOME_OPTIONS = statusFacetOptions(OUTCOME_DEFS);
 
 export function ReviewPracticeTable({
-	results,
+	checks,
 	groupOf,
 	filters,
 	onFiltersChange,
 	onOpenPractice,
 	emptyMessage,
-	observationLink,
+	checkLink,
 	plainState = false,
-	openedObservationId,
+	openedCheckId,
 }: ReviewPracticeTableProps) {
-	const groupNameOf = (result: ResultList) => groupOf(result.practiceSlug)?.name ?? UNGROUPED;
-	const groupNames = [...new Set(results.map(groupNameOf))].sort((left, right) =>
+	const groupNameOf = (result: CheckList) => groupOf(result.practiceSlug)?.name ?? UNGROUPED;
+	const groupNames = [...new Set(checks.map(groupNameOf))].sort((left, right) =>
 		left.localeCompare(right),
 	);
 
 	const needle = filters.practice?.trim().toLowerCase() ?? "";
-	const rows = results.filter(
+	const rows = checks.filter(
 		(result) =>
 			(!hasText(filters.group) || groupNameOf(result) === filters.group) &&
 			(needle === "" || result.practiceName.toLowerCase().includes(needle)) &&
@@ -106,18 +106,18 @@ export function ReviewPracticeTable({
 	const hasFilter = hasText(filters.group) || needle !== "" || filters.outcome !== undefined;
 	const groupFilterId = useId();
 	const practiceFilterId = useId();
-	// The observation the reader opened last: the level stays under the practice it opened, so its
+	// The check the reader opened last: the level stays under the practice it opened, so its
 	// row is still marked when the reader comes back.
-	const [openedId, setOpenedId] = useState(openedObservationId);
-	// An observation the address opens over the level, such as after a reload, takes the mark.
-	const [addressed, setAddressed] = useState(openedObservationId);
-	if (openedObservationId !== addressed) {
-		setAddressed(openedObservationId);
-		if (openedObservationId !== undefined) {
-			setOpenedId(openedObservationId);
+	const [openedId, setOpenedId] = useState(openedCheckId);
+	// A check the address opens over the level, such as after a reload, takes the mark.
+	const [addressed, setAddressed] = useState(openedCheckId);
+	if (openedCheckId !== addressed) {
+		setAddressed(openedCheckId);
+		if (openedCheckId !== undefined) {
+			setOpenedId(openedCheckId);
 		}
 	}
-	// The admin Observations tab's Outcome facet, as a chip: the control and its pills on a phone.
+	// The admin Checks tab's Outcome facet, as a chip: the control and its pills on a phone.
 	const outcomeFacet = listFacet("Outcome", OUTCOME_OPTIONS, filters.outcome, (values) =>
 		onFiltersChange({ ...filters, outcome: nonEmpty(values) }),
 	);
@@ -174,8 +174,8 @@ export function ReviewPracticeTable({
 				{outcomeFacet.control}
 			</FilterToolbar>
 			<AppliedFacetPills pills={outcomeFacet.pills} />
-			{hasFilter && rows.length !== results.length && (
-				<ResultCount total={rows.length} noun={["observation", "observations"]} hasFilter />
+			{hasFilter && rows.length !== checks.length && (
+				<ResultCount total={rows.length} noun={["check", "checks"]} hasFilter />
 			)}
 			<PracticesFrame>
 				{rows.length === 0 && (
@@ -183,7 +183,7 @@ export function ReviewPracticeTable({
 						<TableRow variant="static">
 							<TableCell colSpan={COLUMN_COUNT} className="p-4 whitespace-normal">
 								<p className="text-sm text-muted-foreground">
-									{results.length > 0 ? "No observations match your filters." : emptyMessage}
+									{checks.length > 0 ? "No checks match your filters." : emptyMessage}
 								</p>
 							</TableCell>
 						</TableRow>
@@ -215,12 +215,12 @@ export function ReviewPracticeTable({
 								</th>
 							</TableRow>
 							{groupRows.map((result) => (
-								<ResultRow
+								<CheckRow
 									key={result.id}
 									result={result}
 									practiceGroup={group === undefined ? undefined : groupMark(visual)}
 									onOpenPractice={onOpenPractice}
-									observationLink={observationLink}
+									checkLink={checkLink}
 									plainState={plainState}
 
 									onOpened={() => setOpenedId(result.id)}
@@ -240,7 +240,7 @@ const COLUMN_COUNT = 3;
 interface ResultGroup {
 	name: string;
 	group: GroupRef | undefined;
-	rows: ResultList[];
+	rows: CheckList[];
 }
 
 /**
@@ -248,7 +248,7 @@ interface ResultGroup {
  * keeps the rows in the order given.
  */
 function byGroup(
-	rows: readonly ResultList[],
+	rows: readonly CheckList[],
 	groupOf: (practiceSlug: string) => GroupRef | undefined,
 ): ResultGroup[] {
 	const groups = new Map<string, ResultGroup>();
@@ -269,28 +269,28 @@ function byGroup(
 	);
 }
 
-interface ResultRowProps {
-	result: ResultList;
+interface CheckRowProps {
+	result: CheckList;
 	/** The group's icon and color inside the practice's pill; without it the pill holds the name alone. */
 	practiceGroup: GroupMark | undefined;
 	onOpenPractice?: (practiceSlug: string) => void;
-	observationLink?: (result: ResultList) => ReactNode;
+	checkLink?: (result: CheckList) => ReactNode;
 	plainState: boolean;
 
-	/** Called when the row's observation is opened, from the link or the row. */
+	/** Called when the row's check is opened, from the link or the row. */
 	onOpened: () => void;
 }
 
-function ResultRow({
+function CheckRow({
 	result,
 	practiceGroup,
 	onOpenPractice,
-	observationLink,
+	checkLink,
 	plainState,
 	onOpened,
-}: ResultRowProps) {
+}: CheckRowProps) {
 	return (
-		// The row's hover lights its "Open observation" link, as a record row lights its own.
+		// The row's hover lights its "Open check" link, as a record row lights its own.
 		<CurrentListItem
 			itemId={result.id}
 			render={
@@ -298,21 +298,21 @@ function ResultRow({
 					// In a stacked row the accent bar runs along the row, not along its heading alone.
 					className={cn(
 						"group/row @max-2xl/table:relative",
-						observationLink !== undefined && "cursor-pointer",
+						checkLink !== undefined && "cursor-pointer",
 					)}
-					// Every way to the observation passes through its link, the row's forwarded press too.
+					// Every way to the check passes through its link, the row's forwarded press too.
 					onClickCapture={(event) => {
 						if (
 							event.target instanceof Element &&
-							event.target.closest("[data-observation-link] a") !== null
+							event.target.closest("[data-check-link] a") !== null
 						) {
 							onOpened();
 						}
 					}}
-					// A press anywhere on the row opens its observation, as its link does. The link stays the
+					// A press anywhere on the row opens its check, as its link does. The link stays the
 					// keyboard's way; a press on another control is that control's.
 					onClick={
-						observationLink === undefined
+						checkLink === undefined
 							? undefined
 							: (event) => {
 									if (
@@ -321,9 +321,7 @@ function ResultRow({
 									) {
 										return;
 									}
-									event.currentTarget
-										.querySelector<HTMLElement>("[data-observation-link] a")
-										?.click();
+									event.currentTarget.querySelector<HTMLElement>("[data-check-link] a")?.click();
 								}
 					}
 				/>
@@ -348,23 +346,23 @@ function ResultRow({
 							onOpenPractice === undefined ? undefined : () => onOpenPractice(result.practiceSlug)
 						}
 					/>
-					{/* Where the observation came from: a review before this one recorded it. */}
+					{/* Where the check came from: a review before this one recorded it. */}
 				</span>
 			</TableHead>
 			<TableCell label="Outcome" className="align-middle whitespace-normal">
 				{/* An admin's mark belongs with the outcome it qualifies. */}
 				<span className="flex flex-col items-start gap-1">
-					<ResultOutcome outcome={result.outcome} plain={plainState} />
+					<CheckOutcome outcome={result.outcome} plain={plainState} />
 					{result.markedIncorrectAt !== undefined && (
-						<StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />
+						<StatusBadge def={CHECK_MARK_DEFS.INCORRECT} />
 					)}
 				</span>
 			</TableCell>
 			<TableCell className="text-right align-middle whitespace-normal">
 				<span className="ml-auto flex max-w-lg min-w-0 flex-col items-end gap-1 text-sm text-pretty @max-2xl/table:ml-0 @max-2xl/table:items-start">
-					{/* Where the observation opens in its practice, the link is the cell: the practice level
+					{/* Where the check opens in its practice, the link is the cell: the practice level
 					    shows its words, problems and next steps. */}
-					{observationLink === undefined && (
+					{checkLink === undefined && (
 						<>
 							{hasText(result.summary) && (
 								<span className="font-medium">{result.summary.trim()}</span>
@@ -376,16 +374,14 @@ function ResultRow({
 							)}
 						</>
 					)}
-					{observationLink !== undefined && (
-						<span data-observation-link>{observationLink(result)}</span>
-					)}
+					{checkLink !== undefined && <span data-check-link>{checkLink(result)}</span>}
 				</span>
 			</TableCell>
 		</CurrentListItem>
 	);
 }
 
-function ResultOutcome({ outcome, plain }: { outcome: Outcome; plain: boolean }) {
+function CheckOutcome({ outcome, plain }: { outcome: Outcome; plain: boolean }) {
 	const def = definitionFor(OUTCOME_DEFS, outcome);
 	if (plain) {
 		return def.badgeVariant === "destructive" || def.badgeVariant === "warning" ? (
@@ -431,7 +427,7 @@ function PracticesFrame({
 						</TableHead>
 						{/* The row's own link stands here, so the head names it for a screen reader only. */}
 						<TableHead scope="col" className="text-right">
-							<span className="sr-only">Observation</span>
+							<span className="sr-only">Check</span>
 						</TableHead>
 					</TableRow>
 				</TableHeader>

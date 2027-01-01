@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.profile.dto.OverviewWindowDTO;
-import de.tum.cit.aet.hephaestus.reviews.profile.dto.PracticeProfileOverviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.OverviewWindowDTO;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.PracticeProfileOverviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.MemberReviewReadinessService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;

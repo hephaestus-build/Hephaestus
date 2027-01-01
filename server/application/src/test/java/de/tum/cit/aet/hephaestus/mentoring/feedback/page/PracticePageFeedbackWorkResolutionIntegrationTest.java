@@ -8,13 +8,13 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews.OpportunityRequest;
 import de.tum.cit.aet.hephaestus.reviews.check.PageChecks;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -25,7 +25,6 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedbackIntegrationTest {
 
@@ -74,14 +73,6 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
         occasionedByTheWork();
         assertThat(later(AT.minusSeconds(1), AT.plusSeconds(1), check.getPracticeId() + 1))
                 .as("another practice's check")
-                .isEmpty();
-        // Result facts are immutable to the application; only a test fixture rewrites one into migrated history.
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE review_check SET evidence_version=0 WHERE id=?", check.getId());
-        });
-        assertThat(later(AT.minusSeconds(1), AT.plusSeconds(1), check.getPracticeId()))
-                .as("migrated history")
                 .isEmpty();
     }
 

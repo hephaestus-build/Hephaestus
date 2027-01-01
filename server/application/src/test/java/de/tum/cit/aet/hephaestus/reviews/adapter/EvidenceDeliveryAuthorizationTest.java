@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.resultBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -9,17 +8,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -52,18 +51,13 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .recordedSourceKinds(new String[] {"docs.document.core"})
                 .build();
         stubQuotes(
-                quotes,
-                check.getId(),
-                row(check.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
+                quotes, check.getId(), row(check.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
         when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(any(), eq(SourceUsePurpose.CONVERSATIONAL_MENTORING)))
                 .thenReturn(true);
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .containsExactly(check.getId());
-        check = resultBuilder(check).evidenceVersion((short) 0).build();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isEmpty();
         when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of());
         assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -72,29 +66,6 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-    @Test
-    void shouldReadMigratedWordsWithoutCertifyingThemForNewUse() {
-        var access = mock(CitedSourceAccess.class);
-        var authorization = new EvidenceDeliveryAuthorization(
-                mock(ClasspathSourceCatalogRegistry.class), access, evidence(mock(EvidenceRepository.class)));
-        var check = ReviewCheck.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .evidenceVersion((short) 0)
-                .build();
-        when(access.permitsAllHistory(1, List.of(check.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(Set.of(check.getId()));
-        assertThat(authorization.permits(1, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isTrue();
-        assertThat(authorization.permitsForNewDelivery(1, List.of(check), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isEmpty();
-        assertThat(authorization.permits(1, check, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
-        assertThat(authorization.permits(1, check, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
-        assertThat(authorization.permits(2, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .isFalse();
-    }
 
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
@@ -251,8 +222,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         when(sources.isSourceUsePermitted(new SourceKind("docs.document.core"), purpose))
                 .thenReturn(true);
 
-        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
-                .containsExactly(check.getId());
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose)).containsExactly(check.getId());
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
@@ -274,8 +244,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
         // Every source it rests on is usable, so it is shown and may be reused; a new delivery needs citations.
-        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
-                .containsExactly(check.getId());
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose)).containsExactly(check.getId());
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }

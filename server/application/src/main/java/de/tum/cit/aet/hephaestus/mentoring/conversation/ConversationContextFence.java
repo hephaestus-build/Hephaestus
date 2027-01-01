@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversation;
 
-import de.tum.cit.aet.hephaestus.mentoring.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
@@ -37,7 +37,7 @@ public class ConversationContextFence {
 
     ConversationContextFence(ConversationContextLockRepository locks, MeterRegistry registry) {
         this.locks = locks;
-        this.holds = Timer.builder(MentorMetrics.CONTEXT_FENCE_HOLD)
+        this.holds = Timer.builder(ConversationMetrics.CONTEXT_FENCE_HOLD)
                 .description("Time a transaction held a workspace's conversation context fence exclusively")
                 .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(10), HOLD_TARGET, HOLD_ALERT)
                 .register(registry);

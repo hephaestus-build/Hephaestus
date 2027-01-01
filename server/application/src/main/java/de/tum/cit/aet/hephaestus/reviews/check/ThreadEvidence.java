@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * What the Mentor reads before it carries out a stored request to resolve a thread on the work: the checks that a note
+ * What Hephaestus reads before it carries out a stored request to resolve a thread on the work: the checks that a note
  * rests on, and where each problem stands after the later checks. It decides neither the audience nor the use of their
  * sources.
  */

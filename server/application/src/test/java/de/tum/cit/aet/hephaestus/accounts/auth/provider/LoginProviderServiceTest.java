@@ -223,21 +223,33 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void seedsMultipleProvidersInOneBoot() {
-        when(repository.existsByRegistrationId(any())).thenReturn(false);
+    void refusesSeveralDeploymentSignInMethodsBeforeSavingAny() {
+        var providers = service(Map.of(
+                "github",
+                githubSeed("gh-id", "gh-secret"),
+                "gitlab-lrz",
+                gitlabSeed("gl-id", "gl-secret", "https://gitlab.lrz.de", "GitLab LRZ")));
+        assertThatThrownBy(providers::seedFromEnvOnStartup).isInstanceOf(IllegalStateException.class);
+        verify(repository, never()).save(any());
+    }
 
-        service(Map.of(
-                        "github",
-                        githubSeed("gh-id", "gh-secret"),
-                        "gitlab-lrz",
-                        gitlabSeed("gl-id", "gl-secret", "https://gitlab.lrz.de", "GitLab LRZ")))
-                .seedFromEnvOnStartup();
-
-        ArgumentCaptor<LoginProvider> captor = ArgumentCaptor.forClass(LoginProvider.class);
-        verify(repository, times(2)).save(captor.capture());
-        assertThat(captor.getAllValues())
-                .extracting(LoginProvider::getRegistrationId)
-                .containsExactlyInAnyOrder("github", "gitlab-lrz");
+    @Test
+    void shouldProtectTheDeploymentSignInMethodFromOrganizationChanges() {
+        var method = gitlabProvider("gitlab", "sealed");
+        method.setSeededFromEnv(true);
+        when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(method));
+        var providers = adminService();
+        var disable = new LoginProviderService.Patch(null, null, null, null, null, false, null);
+        assertThatThrownBy(() -> providers.update("gitlab", disable))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
+        assertThatThrownBy(() -> providers.delete("gitlab"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
+        verify(repository, never()).delete(any());
+        assertThat(method.isEnabled()).isTrue();
     }
 
     @Test

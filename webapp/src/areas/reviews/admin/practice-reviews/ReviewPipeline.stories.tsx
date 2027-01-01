@@ -19,7 +19,7 @@ import { ReviewPipeline } from "./ReviewPipeline";
 const PREVIOUS: ReviewOverview = {
 	...quietPracticeReviewOverview,
 	reviews: { complete: 30, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
-	results: { met: 40, notMet: 30, doesNotApply: 5, couldNotDetermine: 3 },
+	checks: { met: 40, notMet: 30, doesNotApply: 5, couldNotDetermine: 3 },
 	feedback: { ...feedbackCounts([]), delivered: 30 },
 };
 
@@ -86,10 +86,8 @@ export const Default = meta.story({
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
 		within(stages).getByText("Reviews");
-		// The tile counts fewer observations than the reviews beside it recorded, so it says which.
-		within(stages).getByText(
-			"Observations from personal reviews stay private and are not counted.",
-		);
+		// The tile counts fewer checks than the reviews beside it recorded, so it says which.
+		within(stages).getByText("Checks from personal reviews stay private and are not counted.");
 		await expect(
 			within(canvas.getByRole("list", { name: "Reviews not finished yet" })).getByRole("listitem"),
 		).toHaveTextContent("3 not finished yet");
@@ -120,7 +118,7 @@ export const Default = meta.story({
 			"1 replaced by newer",
 		]);
 		await expect(
-			within(canvas.getByRole("list", { name: "Observations checked by an admin" })).getByRole(
+			within(canvas.getByRole("list", { name: "Checks checked by an admin" })).getByRole(
 				"listitem",
 			),
 		).toHaveTextContent("3 marked incorrect");
@@ -136,7 +134,7 @@ export const TitlesOpenTheirTabs = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		for (const [title, path] of [
 			["Reviews", "/w/demo/admin/practices/reviews"],
-			["Observations", "/w/demo/admin/practices/reviews/results"],
+			["Checks", "/w/demo/admin/practices/reviews/checks"],
 			["Feedback", "/w/demo/admin/practices/reviews/feedback"],
 		] as const) {
 			// The link's name is the title alone, not the title twice or with its icon.
@@ -147,9 +145,9 @@ export const TitlesOpenTheirTabs = meta.story({
 			await expect(target.searchParams.get("to")).toBe(reviewOverviewScope.to);
 		}
 		// At rest it reads as a title, not as an underlined count.
-		const results = canvas.getByRole("link", { name: "Observations" });
-		const restColor = getComputedStyle(results).color;
-		await expect(getComputedStyle(results).textDecorationLine).toBe("none");
+		const checks = canvas.getByRole("link", { name: "Checks" });
+		const restColor = getComputedStyle(checks).color;
+		await expect(getComputedStyle(checks).textDecorationLine).toBe("none");
 		// Reached by Tab like any link, and drawn as every link on the page is when focused (and
 		// hovered): in the accent and underlined.
 		await userEvent.tab();

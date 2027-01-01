@@ -123,7 +123,7 @@ export const Default = meta.story({
 		await expect(table.queryByText("Thin controllers")).toBeNull();
 		await expect(screen.queryByText("Nothing to improve")).toBeNull();
 
-		// The feedback is read from its observation, not from the list.
+		// The feedback is read from its check, not from the list.
 		await expect(screen.queryByRole("link", { name: /^Read the feedback on the/u })).toBeNull();
 		await expect(screen.queryByText("one piece of feedback")).toBeNull();
 
@@ -628,7 +628,7 @@ export const RunningAndUndetermined = meta.story({
 			{
 				...openProfileReview,
 				review: { ...openProfileReview.review, id: "00000000-0000-0000-0000-0000000002b1" },
-				results: openProfileReview.results.filter((result) => result.outcome !== "NOT_MET"),
+				checks: openProfileReview.checks.filter((result) => result.outcome !== "NOT_MET"),
 			},
 			{
 				...openProfileReview,
@@ -638,7 +638,7 @@ export const RunningAndUndetermined = meta.story({
 					createdAt: daysBefore(3),
 					completedAt: daysBefore(3),
 				},
-				results: openProfileReview.results.filter(
+				checks: openProfileReview.checks.filter(
 					(result) => result.outcome === "COULD_NOT_DETERMINE",
 				),
 			},
@@ -662,7 +662,7 @@ export const PartialReview = meta.story({
 			{
 				...openProfileReview,
 				review: { ...openProfileReview.review, status: "PARTIAL" },
-				results: openProfileReview.results.filter(
+				checks: openProfileReview.checks.filter(
 					(result) => result.outcome === "MET" || result.outcome === "DOES_NOT_APPLY",
 				),
 			},
@@ -674,12 +674,12 @@ export const PartialReview = meta.story({
 		// The status is the label the workspace admin's list of reviews shows, with its sentence.
 		const badge = screen.getByRole("button", { name: "Partial" });
 		await expect(badge).toHaveAccessibleDescription(
-			"The review’s observations cover only the work it reached.",
+			"The review’s checks cover only the work it reached.",
 		);
 		// A tap on it opens the sentence, not the review.
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
 		await expect(await settledPopup()).toHaveTextContent(
-			"The review’s observations cover only the work it reached.",
+			"The review’s checks cover only the work it reached.",
 		);
 		await expect(badge.closest("a")).toBeNull();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();

@@ -9,16 +9,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
@@ -82,26 +82,6 @@ class CheckVisibilityPolicyTest {
                 .containsExactly(current.getId());
     }
 
-    @Test
-    void archivedProofIsUnverifiableForNewClaims() {
-        var r = check();
-        r = resultBuilder(r).evidenceVersion((short) 0).build();
-        assertThat(CheckVisibilityPolicy.freshness(
-                        r.facts(),
-                        practice.current(),
-                        practice.current(),
-                        Freshness.current(Instant.parse("2026-11-01T10:00:00Z"))))
-                .isEqualTo(new Freshness(new CheckValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null));
-        assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isEmpty();
-        assertThat(CheckVisibilityPolicy.freshness(
-                                r.facts(),
-                                practice.current(),
-                                practice.current(),
-                                Freshness.lapsed(NoLongerHolds.NEWER_CHECK, null))
-                        .currentness())
-                .isEqualTo(Currentness.UNVERIFIABLE);
-    }
 
     @Test
     void shouldKeepWhyTheSourcesAreUnverifiableAndWhenTheyWereLastVerified() {
@@ -144,8 +124,7 @@ class CheckVisibilityPolicyTest {
         if (expected == Currentness.STALE)
             assertThat(checked.validity()).isEqualTo(new CheckValidity.Old(reason, changed));
         assertThat(checked.capturedAt()).isEqualTo(capturedAt);
-        assertThat(CheckVisibilityPolicy.freshness(r.facts(), pin, pin, source))
-                .isEqualTo(source);
+        assertThat(CheckVisibilityPolicy.freshness(r.facts(), pin, pin, source)).isEqualTo(source);
     }
 
     @ParameterizedTest
@@ -293,19 +272,6 @@ class CheckVisibilityPolicyTest {
                 .isEmpty();
     }
 
-    @Test
-    void shouldShowAuthorizedMigratedFeedbackWithoutACertifiedPracticeVersion() {
-        var archived = resultBuilder(check())
-                .evidenceVersion((short) 0)
-                .practiceVersionId(null)
-                .build();
-        when(authorization.permitsAll(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Set.of(archived.getId()));
-        assertThat(policy.permitsShown(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .containsExactly(archived.getId());
-        assertThat(policy.permitsAll(1L, facts(List.of(archived)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isEmpty();
-    }
 
     /**
      * A freshness read that knows the currentness of each check's sources. A check's sources are current unless the

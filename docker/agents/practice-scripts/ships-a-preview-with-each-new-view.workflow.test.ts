@@ -99,6 +99,9 @@ void test("a failed discovery leaves coverage open but preserves confirmed findi
 				return options.phase === "Find new views" ? { views } : verdicts(options, verdict);
 			},
 		});
-		assert.equal(reviewCheck.outcome, verdict.outcome === "MET" ? "COULD_NOT_DETERMINE" : "NOT_MET");
+		assert.equal(
+			reviewCheck.outcome,
+			verdict.outcome === "MET" ? "COULD_NOT_DETERMINE" : "NOT_MET",
+		);
 	}
 });

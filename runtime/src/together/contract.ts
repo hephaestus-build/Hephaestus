@@ -103,10 +103,10 @@ export interface Together {
 		{ ok: true }
 	>;
 	/**
-	 * A person said "not now" to their Mentor. It holds for every session until the time comes or the
+	 * A person said "not now" to Hephaestus. It holds for every session until the time comes or the
 	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
 	 */
-	quiet: Pair<{ key: string; mentor: Address; until?: string }, { ok: true }>;
+	quiet: Pair<{ key: string; personal: Address; until?: string }, { ok: true }>;
 	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;
 	look: Pair<{ session: Address; matter: Ref }, Picture>;
 	start: Pair<
@@ -134,10 +134,10 @@ export interface Together {
 		Done<{ task: Task }> | (Refused<"notYours" | "stale" | "unknown"> & { owner?: Task["owner"] })
 	>;
 	follow: Pair<{ session: Address; subject: Ref; stop?: true }, { ok: true }>;
-	/** A Mentor takes private entries before it talks about them, and gets the evidence. */
+	/** A personal session takes private entries before it talks about them, and gets the evidence. */
 	take: Pair<
 		/** `asked`: the person asked about it in this turn. Without it, a point that is told on the work is refused. */
-		{ item: Id; mentor: Address; token: string; entries: string[]; asked?: true },
+		{ item: Id; personal: Address; token: string; entries: string[]; asked?: true },
 		| {
 				ok: true;
 				n: number;
@@ -152,7 +152,7 @@ export interface Together {
 	 * the reason in the plan.
 	 */
 	spoken: Pair<
-		{ item: Id; mentor: Address; token: string } & (
+		{ item: Id; personal: Address; token: string } & (
 			| { outcome: "said"; text: string }
 			| { outcome: "free" }
 		),
@@ -179,7 +179,7 @@ export interface Together {
 			/** 1 to 200 characters of `A-Z a-z 0-9 . _ : -`. It is also the key of the action. */
 			key: string;
 			by: Address;
-			/** A person in whose name a Mentor asked for it. The shared session still decides and sends. */
+			/** A person in whose name a personal session asked for it. The shared session still decides and sends. */
 			for?: Id;
 			kind: Intent["kind"];
 			covers: string[];

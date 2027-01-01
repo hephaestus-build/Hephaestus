@@ -1,8 +1,9 @@
 import type {
 	ReviewOverviewFeedbackCounts,
-	ReviewOverviewResultCounts,
+	ReviewOverviewCheckCounts,
 	ReviewStatusCounts,
 } from "@/api/types.gen";
+import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import {
 	DELIVERY_FAMILY_DEFS,
 	DELIVERY_FAMILY_STATES,
@@ -13,7 +14,6 @@ import {
 	type CountedDeliveryState,
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS, outcomeCountNoun } from "@/components/practice-vocabulary/outcome-defs";
 import {
@@ -23,12 +23,12 @@ import {
 import { toUtcDayParam } from "@/lib/date-range-search";
 import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
-import type { FeedbackSearch, ProblemsSearch, ResultsSearch, ReviewsSearch } from "./review-search";
+import type { FeedbackSearch, ProblemsSearch, ChecksSearch, ReviewsSearch } from "./review-search";
 
 /** A list tab, filtered: where a count opens. */
 export type ReviewListTarget =
 	| { list: "reviews"; search: Partial<ReviewsSearch> }
-	| { list: "results"; search: Partial<ResultsSearch> }
+	| { list: "checks"; search: Partial<ChecksSearch> }
 	| { list: "problems"; search: Partial<ProblemsSearch> }
 	| { list: "feedback"; search: Partial<FeedbackSearch> };
 
@@ -62,8 +62,8 @@ export interface OutcomeScope {
  */
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
-	results: "Observations by outcome",
-	checkedResults: "Observations checked by an admin",
+	checks: "Checks by outcome",
+	checkedResults: "Checks checked by an admin",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
 	feedback: "Feedback by delivery",
@@ -117,7 +117,7 @@ export function finishedCount(counts: ReviewStatusCounts): ShownSum {
 }
 
 export function resultSlots(
-	counts: ReviewOverviewResultCounts,
+	counts: ReviewOverviewCheckCounts,
 	scope?: OutcomeScope,
 ): OutcomeSlot[] {
 	const search = scope && scopeSearch(scope);
@@ -127,14 +127,14 @@ export function resultSlots(
 			def: OUTCOME_DEFS.MET,
 			label: outcomeCountNoun("MET", counts.met ?? 0),
 			...shownFigure(counts.met),
-			target: search && { list: "results", search: { ...search, outcome: ["MET"] } },
+			target: search && { list: "checks", search: { ...search, outcome: ["MET"] } },
 		},
 		{
 			key: "notMet",
 			def: OUTCOME_DEFS.NOT_MET,
 			label: outcomeCountNoun("NOT_MET", counts.notMet ?? 0),
 			...shownFigure(counts.notMet),
-			target: search && { list: "results", search: { ...search, outcome: ["NOT_MET"] } },
+			target: search && { list: "checks", search: { ...search, outcome: ["NOT_MET"] } },
 		},
 		...(["DOES_NOT_APPLY", "COULD_NOT_DETERMINE"] as const).map((status) => ({
 			key: status,
@@ -142,7 +142,7 @@ export function resultSlots(
 			label: lower(OUTCOME_DEFS[status]),
 			...shownFigure(status === "DOES_NOT_APPLY" ? counts.doesNotApply : counts.couldNotDetermine),
 			target: search && {
-				list: "results" as const,
+				list: "checks" as const,
 				search: { ...search, outcome: [status] },
 			},
 		})),
@@ -152,11 +152,11 @@ export function resultSlots(
 export function markedIncorrectSlot(count: number | null, scope?: OutcomeScope): OutcomeSlot {
 	return {
 		key: "markedIncorrect",
-		def: RESULT_MARK_DEFS.INCORRECT,
-		label: lower(RESULT_MARK_DEFS.INCORRECT),
+		def: CHECK_MARK_DEFS.INCORRECT,
+		label: lower(CHECK_MARK_DEFS.INCORRECT),
 		...shownFigure(count),
 		target: scope && {
-			list: "results",
+			list: "checks",
 			search: { ...scopeSearch(scope), markedIncorrect: true },
 		},
 	};

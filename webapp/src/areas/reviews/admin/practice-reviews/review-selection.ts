@@ -7,7 +7,7 @@ import type { ReviewScope } from "./review-scope";
 export type ReviewSelection =
 	| { kind: "item"; itemId: string }
 	| { kind: "review"; reviewId: string }
-	| { kind: "result"; resultId: string; reviewId?: string }
+	| { kind: "check"; checkId: string; reviewId?: string }
 	| { kind: "feedback"; feedbackId: string; reviewId?: string }
 	| { kind: "practice"; practiceSlug: string };
 
@@ -26,7 +26,7 @@ export const uuidParam = z.guid().optional().catch(undefined);
 
 const selectionSearchSchema = z.object({
 	reviewId: uuidParam,
-	resultId: uuidParam,
+	checkId: uuidParam,
 	feedbackId: uuidParam,
 	itemId: positiveIdParam,
 	selectedPractice: z.string().min(1).optional().catch(undefined),
@@ -40,7 +40,7 @@ export function parseSelectionSearch(search: unknown): Partial<ReviewScope> {
 
 type RecordScope = Pick<
 	ReviewScope,
-	"reviewId" | "resultId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
+	"reviewId" | "checkId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
 >;
 
 /** The selection the scope holds: its record, when a crosshair picked it (`selected`). */
@@ -52,8 +52,8 @@ export function readScopedRecord(scope: RecordScope): ReviewSelection | undefine
 	if (hasText(scope.feedbackId)) {
 		return { kind: "feedback", feedbackId: scope.feedbackId, reviewId: scope.reviewId };
 	}
-	if (hasText(scope.resultId)) {
-		return { kind: "result", resultId: scope.resultId, reviewId: scope.reviewId };
+	if (hasText(scope.checkId)) {
+		return { kind: "check", checkId: scope.checkId, reviewId: scope.reviewId };
 	}
 	if (hasText(scope.reviewId)) {
 		return { kind: "review", reviewId: scope.reviewId };
@@ -74,10 +74,10 @@ export function selectionSearch(selection: ReviewSelection | undefined): {
 	return {
 		selected: selection === undefined ? undefined : true,
 		reviewId:
-			selection?.kind === "review" || selection?.kind === "result" || selection?.kind === "feedback"
+			selection?.kind === "review" || selection?.kind === "check" || selection?.kind === "feedback"
 				? selection.reviewId
 				: undefined,
-		resultId: selection?.kind === "result" ? selection.resultId : undefined,
+		checkId: selection?.kind === "check" ? selection.checkId : undefined,
 		feedbackId: selection?.kind === "feedback" ? selection.feedbackId : undefined,
 		selectedPractice: selection?.kind === "practice" ? selection.practiceSlug : undefined,
 		itemId: selection?.kind === "item" ? selection.itemId : undefined,
@@ -98,8 +98,8 @@ export function isSameSelection(
 		case "review": {
 			return current.kind === "review" && current.reviewId === candidate.reviewId;
 		}
-		case "result": {
-			return current.kind === "result" && current.resultId === candidate.resultId;
+		case "check": {
+			return current.kind === "check" && current.checkId === candidate.checkId;
 		}
 		case "feedback": {
 			return current.kind === "feedback" && current.feedbackId === candidate.feedbackId;

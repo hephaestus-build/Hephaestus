@@ -277,16 +277,14 @@ export const FirstReviewStopped = meta.story({
 			firstRun: {
 				workspaceName: "Project team",
 				readiness: { blocker: null, events: ["scm.pull_request.opened"] },
-				finishedWithoutObservations: { ...LATEST_REVIEW, status: "FAILED" },
+				finishedWithoutChecks: { ...LATEST_REVIEW, status: "FAILED" },
 			},
 		}),
 		feedbackCards: [],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review failed")).toBeVisible();
-		await expect(
-			canvas.getByText("Your review stopped before the first observation"),
-		).toBeVisible();
+		await expect(canvas.getByText("Your review stopped before the first check")).toBeVisible();
 	},
 });
 

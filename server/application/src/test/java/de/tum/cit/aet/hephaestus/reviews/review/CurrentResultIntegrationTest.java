@@ -13,13 +13,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFac
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CheckAccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -163,7 +163,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
 
     /** The ones among the checks that a newer one replaced. */
     private List<UUID> replaced(ReviewCheck... among) {
-        return checks.findReplacedIds(ws, Stream.of(among).map(ReviewCheck::getId).toArray(UUID[]::new));
+        return checks.findReplacedIds(
+                ws, Stream.of(among).map(ReviewCheck::getId).toArray(UUID[]::new));
     }
 
     /** The scenario's practice as a review selects it, read again so that it carries the current version. */

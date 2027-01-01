@@ -71,7 +71,7 @@ class PartReadsTest implements ItemReads.Grants {
                 Gap.INCOMPLETE,
                 reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
         assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "1", "private", Optional.empty(), A.version())));
-        assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
+        assertEquals(Gap.UNAVAILABLE, reads.open(A.at("v2")));
         allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
         assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());

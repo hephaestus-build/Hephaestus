@@ -72,14 +72,14 @@ class FeedbackDecisionsTest extends BaseUnitTest {
 
     @Test
     void shouldEndOnlyTheRecordOfThePersonWhoseMentorDecided() {
-        String mentor = Sessions.personal(WS, MAYA);
+        String personal = Sessions.personal(WS, MAYA);
         when(points.reviews(WS, Set.of(toMaya.problem()))).thenReturn(Set.of(told));
-        when(records.findDecided(WS, ITEM, "PERSON", MAYA, mentor)).thenReturn(List.of(read));
+        when(records.findDecided(WS, ITEM, "PERSON", MAYA, personal)).thenReturn(List.of(read));
 
-        decisions.on(new SessionDecided(WS, ITEM, mentor, MAYA));
+        decisions.on(new SessionDecided(WS, ITEM, personal, MAYA));
 
         verify(records).write(WS, told, "PERSON", MAYA, "FEEDBACK", null, true);
-        verify(records).findDecided(WS, ITEM, "PERSON", MAYA, mentor);
+        verify(records).findDecided(WS, ITEM, "PERSON", MAYA, personal);
         verify(records).write(WS, read, "PERSON", MAYA, "SILENT", "NO_FEEDBACK", true);
         verifyNoMoreInteractions(records);
     }

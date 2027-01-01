@@ -22,7 +22,7 @@ const ENTRY = {
 	links: [
 		{
 			id: RESULT1,
-			kind: "RESULT",
+			kind: "CHECK",
 			available: true,
 			text: "Feedback",
 			practiceSlug: "explain-decisions",

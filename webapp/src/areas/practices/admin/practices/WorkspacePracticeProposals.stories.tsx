@@ -259,7 +259,7 @@ export const TeamOutcomeWithheld = meta.story({
 	args: {
 		result: {
 			status: "ready",
-			trial: { outcomeRemoved: false, withheldReason: "RESULT_WITHHELD" },
+			trial: { outcomeRemoved: false, withheldReason: "CHECK_WITHHELD" },
 		},
 	},
 	play: async ({ canvas }) => {

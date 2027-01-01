@@ -93,7 +93,7 @@ export default (async (kit) => {
 				label: meta.name,
 				tools: { allow: ["range", "search", "source"] },
 				check: (answer) => {
-					if (answer.kind !== "result") {
+					if (answer.kind !== "check") {
 						return "Give a judgment for this practice.";
 					}
 					const j = answer.judgment;
@@ -103,7 +103,7 @@ export default (async (kit) => {
 					}
 					if (
 						(j.outcome === "MET" && !own(j.evidence[0].quotes[0])) ||
-						(j.outcome === "NOT_MET" && j.problems.some((problem) => !own(problem.quotes[0])))
+						(j.outcome === "NOT_MET" && j.findings.some((problem) => !own(problem.quotes[0])))
 					) {
 						return "Quote this person's question first.";
 					}

@@ -92,8 +92,8 @@ public class CheckRetentionService {
                 // FOR UPDATE, in the id order of every deletion of checks: unlike the lock of a mark (FOR NO KEY
                 // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
                 // deleted.
-                if (!checks.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new))
-                        .containsAll(ids)) throw new IllegalStateException("The retained check is missing.");
+                if (!checks.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).containsAll(ids))
+                    throw new IllegalStateException("The retained check is missing.");
                 var deleted = checks.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
                 var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
                 erasure.forgetWords(workspaceId, new FeedbackErasure.Sighted(worked, sighted));

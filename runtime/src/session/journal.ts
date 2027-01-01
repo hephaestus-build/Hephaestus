@@ -533,7 +533,7 @@ export class Journal {
 			this.room(turn.room)?.state === "open"
 		);
 	}
-	// A Mentor holds a plan entry only while it speaks. Java learns the end from a call that is owed.
+	// A personal session holds a plan entry only while it speaks. Java learns the end from a call that is owed.
 	// Without a text the answer never came.
 	private settle(turn: Turn, text?: string) {
 		const outcome =
@@ -543,7 +543,7 @@ export class Journal {
 				this.owe({
 					op: "spoken",
 					key: `${call.key}/${outcome.outcome}`,
-					body: { item: call.item, mentor: this.address, token: call.key, ...outcome },
+					body: { item: call.item, personal: this.address, token: call.key, ...outcome },
 				});
 			}
 		}
@@ -1236,7 +1236,7 @@ export class Journal {
 				break;
 			}
 			case "unsaid": {
-				// Every Mentor of the workspace hears it. One of them can have the message.
+				// Every personal session of the workspace hears it. One of them can have the message.
 				const message = this.fromTool(body);
 				if (message) {
 					this.redact(message.conversation, message.nativeId);

@@ -150,8 +150,7 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> withFeedback(ReviewCheck check) {
-        var problem = findings
-                .findSeen(check.getWorkspaceId(), List.of(check.getId()))
+        var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var feedback = rows.feedback(check.getReviewId(), check, "PRACTICE_PAGE", "READY", null, false);
         return List.of(

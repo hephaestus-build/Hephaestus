@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -31,7 +32,7 @@ import org.jspecify.annotations.Nullable;
         indexes = @Index(name = "idx_host_pairing_approved_account", columnList = "approved_account_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class HostPairing {
+public class HostPairing extends OrganizationOwned {
 
     /** Refusal, expiry and redemption delete the row, so approval is the one transition it records. */
     public enum Status implements Lifecycle<Status> {

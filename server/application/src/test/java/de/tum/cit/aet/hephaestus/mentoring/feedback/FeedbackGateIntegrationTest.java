@@ -962,7 +962,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
         jdbc.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        assertThat(gateDecision().allowed()).as("a request from after the return").isTrue();
+        assertThat(gateDecision().allowed())
+                .as("a request from after the return")
+                .isTrue();
     }
 
     @Test
@@ -1139,30 +1141,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         return onWork;
     }
 
-    /** The gate refuses a migrated check for its version, whether or not it still names a practice version. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared(boolean pinned) {
-        ReviewCheck check = check();
-        supportOnWorkFeedback(check);
-        workState(Map.of("state", "OPEN", "draftStatus", "NOT_DRAFT"));
-        Feedback captured = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        bind(captured, check);
-        prepare(captured);
-        assertThat(deliveryOf(captured)).isEqualTo("READY:-");
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE review_check SET evidence_version=0, practice_version_id=CASE WHEN ? THEN practice_version_id END WHERE id=?",
-                    pinned,
-                    check.getId());
-        });
-        Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        bind(migrated, check);
-        prepare(migrated);
-        assertThat(deliveryOf(migrated)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
-    }
 
     private void prepare(Feedback row) {
         EarlierFeedback.prepared(

@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import java.nio.charset.StandardCharsets;
@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
 
     @Autowired
@@ -240,15 +240,17 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .filteredOn(check -> check.reviewId().equals(own.reviewId()))
                 .singleElement()
                 .satisfies(check -> {
-                    assertThat(check.versionId())
-                            .isEqualTo(own.versionId().toString());
+                    assertThat(check.versionId()).isEqualTo(own.versionId().toString());
                     assertThat(check.outcome()).isEqualTo("NOT_MET");
                     assertThat(check.summary()).isEqualTo("Who returns the cups?");
                     assertThat(check.problems()).containsExactly("Who returns the cups?");
                     assertThat(check.recordedAt()).isEqualTo(at);
                 });
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM review_check WHERE id IN (?, ?)", UUID.class, expired.checkId(), deleted.checkId()))
+                        "SELECT id FROM review_check WHERE id IN (?, ?)",
+                        UUID.class,
+                        expired.checkId(),
+                        deleted.checkId()))
                 .as("the hourly job has not deleted the checks yet")
                 .hasSize(2);
         assertThat(mapper.writeValueAsString(file))
@@ -272,7 +274,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? mentorHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");

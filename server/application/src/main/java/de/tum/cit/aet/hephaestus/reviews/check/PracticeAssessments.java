@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -52,8 +52,7 @@ public class PracticeAssessments implements AssessmentPort {
     @Transactional(propagation = Propagation.NEVER)
     public CheckHistory checks(long workspaceId, long accountId, Instant since, int limit) {
         if (limit < 1 || limit >= CheckHistoryQuery.MAX_LIMIT)
-            throw new InvalidInputException(
-                    "Use a check limit from 1 to " + (CheckHistoryQuery.MAX_LIMIT - 1) + ".");
+            throw new InvalidInputException("Use a check limit from 1 to " + (CheckHistoryQuery.MAX_LIMIT - 1) + ".");
         var candidates = history.forDeveloper(workspaceId, accountId, since, limit + 1);
         var own = candidates.stream()
                 .limit(limit)

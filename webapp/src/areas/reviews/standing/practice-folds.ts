@@ -17,9 +17,9 @@ import type { StatusDef } from "@/components/patterns/status/status-def";
 const WINDOW = `in the last ${LOOKBACK_DAYS} days`;
 
 export const NEVER_APPLIED = {
-	description: `This practice has no standing from your work ${WINDOW}. The observations used for your standing show that this practice did not apply to your work.`,
+	description: `This practice has no standing from your work ${WINDOW}. The checks used for your standing show that this practice did not apply to your work.`,
 	/** The sentence behind one folded group's badge. */
-	oneGroupDescription: `This group has no standing from your work ${WINDOW}. The observations used for your standing show that these practices did not apply to your work.`,
+	oneGroupDescription: `This group has no standing from your work ${WINDOW}. The checks used for your standing show that these practices did not apply to your work.`,
 } as const;
 
 /**

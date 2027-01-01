@@ -4,13 +4,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.Finding;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
@@ -19,9 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -286,14 +286,12 @@ public class CheckProofMapper {
             snapshots.computeIfAbsent(
                     check.getId(),
                     id -> snapshot(
-                            check,
-                            Objects.requireNonNull(quotes.get(id)),
-                            children.getOrDefault(id, List.of()),
-                            keys));
+                            check, Objects.requireNonNull(quotes.get(id)), children.getOrDefault(id, List.of()), keys));
         return snapshots;
     }
 
-    private AdmittedCheckSnapshot snapshot(ReviewCheck check, Quotes quotes, List<Finding> seen, Map<UUID, String> keys) {
+    private AdmittedCheckSnapshot snapshot(
+            ReviewCheck check, Quotes quotes, List<Finding> seen, Map<UUID, String> keys) {
         if (!check.isAdmissibleProof())
             throw new IllegalArgumentException("Archived or redacted proof cannot be admitted.");
         if (!quotes.complete()) throw new IllegalArgumentException("The text of a quote is gone.");

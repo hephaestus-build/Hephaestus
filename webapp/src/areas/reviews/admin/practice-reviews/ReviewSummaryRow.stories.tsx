@@ -75,7 +75,7 @@ export const Complete = meta.story({
 	},
 });
 
-/** A withheld review reveals neither the work nor its observations. */
+/** A withheld review reveals neither the work nor its checks. */
 export const BoardReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
 	play: async ({ canvas }) => {
@@ -190,7 +190,7 @@ export const Partial = meta.story({
 		await expect(canvas.getAllByText("Partial")).toHaveLength(2);
 		// The badge explains itself to a keyboard as well, its stop reason after its sentence.
 		await expect(canvas.getByRole("button", { name: "Partial" })).toHaveAccessibleDescription(
-			"Its observations cover only the work it reached. The review’s budget was used up.",
+			"Its checks cover only the work it reached. The review’s budget was used up.",
 		);
 	},
 });

@@ -10,7 +10,7 @@ import { AgentIcon } from "@/components/icons/concept-icons";
 import { type RailStage, TRACE_STAGE_LABELS } from "./lineage-story";
 import type { TraceBottleneck } from "./trace-bottleneck";
 
-export type StageKey = RailStage["stage"] | "results";
+export type StageKey = RailStage["stage"] | "checks";
 
 /** Each header's name, icon and what the stage holds, for the rail and the legend. */
 export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; holds: string }> = {
@@ -24,8 +24,8 @@ export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; 
 		icon: AgentIcon,
 		holds: "how it ran, with queue and run times",
 	},
-	results: {
-		label: "Observations",
+	checks: {
+		label: "Checks",
 		icon: ListChecksIcon,
 		holds: "what the review observed",
 	},
@@ -41,13 +41,7 @@ export const STAGE_HEADERS: Record<StageKey, { label: string; icon: LucideIcon; 
 	},
 };
 
-export const STAGE_ORDER: readonly StageKey[] = [
-	"start",
-	"review",
-	"results",
-	"feedback",
-	"effect",
-];
+export const STAGE_ORDER: readonly StageKey[] = ["start", "review", "checks", "feedback", "effect"];
 
 /** The mark on the header of the stage the bottleneck line names, for the rail and the legend. */
 export const STAGE_MARKS: Record<TraceBottleneck["kind"], string> = {

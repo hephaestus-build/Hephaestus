@@ -87,7 +87,7 @@ it.each([
 	{ status: "FAILED", text: "review failed", interval: VISIBLE_REFRESH_MS },
 	{ status: "CANCELLED", text: "review canceled", interval: VISIBLE_REFRESH_MS },
 ] as const)(
-	"shows a $status request on first load without observations",
+	"shows a $status request on first load without checks",
 	async ({ status, text, interval }) => {
 		const trace = required(READY_ON_GITHUB.trace);
 		const context = {
@@ -96,12 +96,12 @@ it.each([
 				...trace,
 				review: { ...trace.review, origin: "REQUEST" as const, status, completedAt: undefined },
 				events: [],
-				results: [],
+				checks: [],
 			},
 		};
 		answers.set("get-context", ok(context));
 		answers.set("get-work-feedback", ok(NO_FEEDBACK));
-		answers.set("list-results", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+		answers.set("list-checks", ok({ ...OWN_PAGE, rows: [], total: 0 }));
 		await act(async () => {
 			root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 		});
@@ -152,7 +152,7 @@ it.each([
 		},
 	};
 	answers.set("get-context", ok(context));
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
@@ -187,27 +187,27 @@ it("says a failed feedback refresh failed, rather than keep old comments under a
 	expect(container.querySelector("[role=alert]")).not.toBeNull();
 });
 
-it("asks for the reader's results only once the report is open", async () => {
+it("asks for the reader's checks only once the report is open", async () => {
 	answers.set("get-report-view", ok({ expanded: false }));
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
 	await vi.waitFor(() =>
 		expect(sent.some((request) => request.type === "get-work-feedback")).toBe(true),
 	);
-	expect(sent.some((request) => request.type === "list-results")).toBe(false);
+	expect(sent.some((request) => request.type === "list-checks")).toBe(false);
 	const toggle = container.querySelector<HTMLButtonElement>("button[aria-expanded=false]");
 	await act(async () => {
 		toggle?.click();
 	});
 	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.summary));
-	expect(sent.filter((request) => request.type === "list-results")).toHaveLength(1);
+	expect(sent.filter((request) => request.type === "list-checks")).toHaveLength(1);
 });
 
-it("refreshes new and repaired results while the report stays open", async () => {
+it("refreshes new and repaired checks while the report stays open", async () => {
 	vi.useFakeTimers();
-	answers.set("list-results", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+	answers.set("list-checks", ok({ ...OWN_PAGE, rows: [], total: 0 }));
 	answers.set("get-work-feedback", ok({ ...WORK_FEEDBACK, comments: [] }));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
@@ -216,10 +216,10 @@ it("refreshes new and repaired results while the report stays open", async () =>
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(100);
 	});
-	expect(container.textContent).toContain("No observations about your work here.");
+	expect(container.textContent).toContain("No checks about your work here.");
 	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
 
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(VISIBLE_REFRESH_MS);
 	});
@@ -227,7 +227,7 @@ it("refreshes new and repaired results while the report stays open", async () =>
 
 	const repairedSummary = "The repaired description explains the purpose of the change.";
 	answers.set(
-		"list-results",
+		"list-checks",
 		ok({
 			...OWN_PAGE,
 			rows: [{ ...NOT_MET_ROW, outcome: "MET", summary: repairedSummary }],

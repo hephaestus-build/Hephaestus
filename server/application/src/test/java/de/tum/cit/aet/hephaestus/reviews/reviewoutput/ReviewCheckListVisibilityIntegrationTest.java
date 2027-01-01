@@ -5,18 +5,18 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -107,8 +107,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
         when(evidenceAuthorization.permitsAll(eq(ws), anyCollection(), eq(SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)))
                 .thenReturn(Set.of(visible.getId(), foreign.getId()));
 
-        var read =
-                reads.measure(() -> checks.list(ws, CheckQueryFilter.ALL, CheckSort.OLDEST, PageRequest.of(0, 25)));
+        var read = reads.measure(() -> checks.list(ws, CheckQueryFilter.ALL, CheckSort.OLDEST, PageRequest.of(0, 25)));
         var page = read.value();
 
         assertThat(page.getTotalElements()).isEqualTo(2);
@@ -119,8 +118,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.summary()).isEqualTo("A recorded problem");
             assertThat(problem.id())
-                    .isEqualTo(findings
-                            .findSeen(ws, List.of(visible.getId()))
+                    .isEqualTo(findings.findSeen(ws, List.of(visible.getId()))
                             .getFirst()
                             .getProblemId());
         });
@@ -158,8 +156,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
                     Collection<CheckFacts> rows = invocation.getArgument(1);
                     return rows.stream().map(CheckFacts::id).collect(Collectors.toSet());
                 });
-        var small =
-                reads.measure(() -> checks.list(ws, CheckQueryFilter.ALL, CheckSort.NEWEST, PageRequest.of(0, 32)));
+        var small = reads.measure(() -> checks.list(ws, CheckQueryFilter.ALL, CheckSort.NEWEST, PageRequest.of(0, 32)));
         for (int index = 2; index < 8; index++) {
             var work = data.onOtherWork(scenario);
             var developer = data.member(ws);
@@ -262,8 +259,7 @@ class ReviewCheckListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .update();
         basis(check, id, null, 0);
         if (duplicateBasis) {
-            var problem = findings
-                    .findSeen(check.getWorkspaceId(), List.of(check.getId()))
+            var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                     .getFirst();
             basis(check, id, problem.getProblemId(), 1);
         }

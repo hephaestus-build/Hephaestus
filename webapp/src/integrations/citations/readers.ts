@@ -3,7 +3,7 @@ import { createContext, type ComponentType, type ReactElement } from "react";
 import type { EvidencePiece, GetOwnEvidenceData } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 
-/** Indices address the original lists in the result, before grouping or filtering. */
+/** Indices address the original lists in the check, before grouping or filtering. */
 export type EvidenceLocator =
 	| { piece: "CITATION" | "QUESTION"; index: number; discussion?: boolean }
 	| { piece: "PROBLEM"; problemId: string; index: number; discussion?: boolean }
@@ -11,8 +11,8 @@ export type EvidenceLocator =
 	| { piece: "HEADER" }
 	| { piece: "COMMENT" };
 
-export interface ResultEvidenceProps {
-	resultId: GetOwnEvidenceData["path"]["resultId"];
+export interface CheckEvidenceProps {
+	checkId: GetOwnEvidenceData["path"]["checkId"];
 	locator: EvidenceLocator;
 }
 
@@ -20,12 +20,12 @@ export type EvidenceState = PanelState<{ piece: EvidencePiece }>;
 
 interface Audience {
 	workspaceSlug: string;
-	/** Stable authenticated principal, independent of the person named in a result. */
+	/** Stable authenticated principal, independent of the person named in a check. */
 	reader: string;
 }
 
 export interface OwnReaderProps extends Audience {
-	request: ResultEvidenceProps;
+	request: CheckEvidenceProps;
 	children: (state: EvidenceState) => ReactElement;
 }
 

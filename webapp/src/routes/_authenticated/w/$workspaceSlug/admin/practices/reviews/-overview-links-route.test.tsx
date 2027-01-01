@@ -18,7 +18,7 @@ beforeAll(
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/overview",
 			"/w/acme/admin/practices/reviews/feedback",
-			"/w/acme/admin/practices/reviews/results",
+			"/w/acme/admin/practices/reviews/checks",
 			"/w/acme/admin/practices/reviews/problems",
 		),
 	ROUTE_RENDER_WAIT.timeout,

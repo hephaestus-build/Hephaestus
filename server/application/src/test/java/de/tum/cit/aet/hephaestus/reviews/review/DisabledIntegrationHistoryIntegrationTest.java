@@ -75,8 +75,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var document = historyItem(DocumentEvents.DOCUMENT, 102);
         var refs = List.of(github, thread, document);
         for (var ref : refs) {
-            var check =
-                    data.check(history(ref), CheckOutcome.MET, Instant.now().minusSeconds(60));
+            var check = data.check(history(ref), CheckOutcome.MET, Instant.now().minusSeconds(60));
             get("/practices/reviews/" + check.getReviewId())
                     .expectStatus()
                     .isOk()

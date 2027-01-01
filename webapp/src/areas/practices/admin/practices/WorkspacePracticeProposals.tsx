@@ -107,7 +107,7 @@ export function TrialResult({
 		return <p>Trial complete. The outcome is no longer available.</p>;
 	}
 	// A trial has this reason only when a team outcome stays out. It comes back when the rule is met again.
-	if (withheldReason === "RESULT_WITHHELD") {
+	if (withheldReason === "CHECK_WITHHELD") {
 		return (
 			<p>
 				Trial complete. You can see the outcome for a team’s work only while you belong to that team

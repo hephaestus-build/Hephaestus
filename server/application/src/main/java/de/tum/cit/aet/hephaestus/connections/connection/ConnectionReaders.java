@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Grants;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -41,9 +44,53 @@ class ConnectionReaders implements ItemReaders {
 
     @Override
     public Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose) {
+        return reader(workspaceId, connectionId, accountId, purpose, Optional.empty());
+    }
+
+    private PartReads<?> reader(long workspaceId, long connectionId, long accountId, Purpose purpose,
+            Optional<Shared> shared) {
         var provider = current(workspaceId, connectionId).kind().path();
         return new PartReads<>(integration(provider), grants(workspaceId, connectionId, accountId, purpose, provider),
-                purpose.name());
+                purpose.name(), shared);
+    }
+
+    @Override
+    public Authorized shared(long workspaceId, long connectionId, Address destination) {
+        var origin = reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.empty());
+        return reader(workspaceId, connectionId, 0, Purpose.SHARED,
+                Optional.of(sharing(origin, destination, this)));
+    }
+
+    static Shared sharing(PartReads<?> origin, Address destination, ItemReaders readers) {
+        return (connection, address, projection, workspace, members) -> {
+            if (workspace && origin.visibility(destination).isPresent()) return true;
+            var audience = origin.audience(destination);
+            if (audience.isEmpty()) return false;
+            if (connection == origin.connectionId() && destination.kind().equals(address.kind())
+                    && destination.item().equals(address.item()) && destination.part().equals(address.part())
+                    && destination.member().equals(address.member())) return true;
+            if (!(workspace || members)) return false;
+            for (long account : audience.get()) {
+                var member = readers.bind(origin.workspaceId(), connection, account, Purpose.VIEW);
+                if (!member.visibility(address).equals(Optional.of(projection))) return false;
+            }
+            return audience.equals(origin.audience(destination));
+        };
+    }
+
+    @Override
+    public List<Authorized> linked(Authorized source) {
+        var result = new ArrayList<Authorized>();
+        var purpose = Purpose.valueOf(source.purpose());
+        for (var row : connections.findActiveOrNamed(source.workspaceId(), null)) {
+            if (!usable(row)) continue;
+            try {
+                result.add(reader(source.workspaceId(), row.id(), source.accountId(), purpose, source.shared()));
+            } catch (SecurityException unavailable) {
+                // Inaccessible connections reveal neither their origin nor the items that they contain.
+            }
+        }
+        return List.copyOf(result);
     }
 
     @Override

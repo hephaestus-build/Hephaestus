@@ -26,23 +26,18 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { ReviewRecordLink } from "./ReviewRecordLink";
 
-import { feedbackLevel, practiceLevel, resultLevel } from "./review-levels";
-import {
-	hasOneObservation,
-	onlyObservation,
-	plannedPractice,
-	type TracedObservation,
-} from "./review-practices";
+import { feedbackLevel, practiceLevel, checkLevel } from "./review-levels";
+import { hasOneCheck, onlyCheck, plannedPractice, type TracedCheck } from "./review-practices";
 import { ReviewListLink } from "./ReviewListLink";
 
 export interface ReviewPracticeListProps {
 	workspaceSlug: string;
 	review: ReviewDetail;
-	/** What each observation says and the feedback that rests on it. The list stands without it. */
+	/** What each check says and the feedback that rests on it. The list stands without it. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
 }
 
-/** Every planned practice of a review, with its observation or why there is none, and its feedback. */
+/** Every planned practice of a review, with its check or why there is none, and its feedback. */
 export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPracticeListProps) {
 	const withheld = withheldContentWords(review.contentState);
 	if (withheld !== undefined) {
@@ -58,13 +53,12 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 		);
 	}
 	const content = trace?.status === "ready" ? trace.trace.content : null;
-	// The trace holds the first 200 observations that a review recorded,
+	// The trace holds the first 200 checks that a review recorded,
 	const undescribed =
 		content === null
 			? 0
 			: review.practices.filter(
-					(practice) =>
-						hasOneObservation(practice) && onlyObservation(content, practice) === undefined,
+					(practice) => hasOneCheck(practice) && onlyCheck(content, practice) === undefined,
 				).length;
 	const scopeOf = (practiceSlug: string) => ({
 		reviewId: review.id,
@@ -75,7 +69,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			<PlannedPracticeList
 				practices={review.practices.map((practice) => ({
 					...plannedPractice(review, practice),
-					detail: observationDetail(content, practice),
+					detail: checkDetail(content, practice),
 				}))}
 				practiceLink={(practiceSlug) => (
 					<ReviewRecordLink entry={practiceLevel(practiceSlug)} single />
@@ -84,7 +78,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 					<ReviewListLink
 						workspaceSlug={workspaceSlug}
 						destination={{
-							list: "results",
+							list: "checks",
 							search: { ...scopeOf(practiceSlug), outcome: [outcome] },
 						}}
 					/>
@@ -98,28 +92,28 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			/>
 			{trace?.status === "loading" && (
 				<p className="text-xs text-muted-foreground">
-					Loading what each observation says and its feedback.
+					Loading what each check says and its feedback.
 				</p>
 			)}
 			{trace?.status === "error" && (
 				<QueryErrorAlert
 					error={trace.error}
-					title="We could not load what each observation says and its feedback"
+					title="We could not load what each check says and its feedback"
 					pending={trace.pending}
 					onRetry={trace.onRetry}
 				/>
 			)}
 			{content !== null && !content.feedback.loaded && (
 				<p className="text-sm text-muted-foreground">
-					We could not load the feedback on these observations. There may be feedback that this list
-					does not show.
+					We could not load the feedback on these checks. There may be feedback that this list does
+					not show.
 				</p>
 			)}
 			{undescribed > 0 && (
 				<p className="text-xs text-muted-foreground">
 					{undescribed === 1
-						? "One observation of this review is not described here."
-						: `${formatNumber(undescribed)} observations of this review are not described here.`}{" "}
+						? "One check of this review is not described here."
+						: `${formatNumber(undescribed)} checks of this review are not described here.`}{" "}
 					Select an outcome to read what it says.
 				</p>
 			)}
@@ -127,20 +121,20 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 	);
 }
 
-function observationDetail(content: ReviewTraceContent | null, practice: ReviewPractice) {
-	const observation = content === null ? undefined : onlyObservation(content, practice);
-	return observation && <Observation {...observation} />;
+function checkDetail(content: ReviewTraceContent | null, practice: ReviewPractice) {
+	const check = content === null ? undefined : onlyCheck(content, practice);
+	return check && <Check {...check} />;
 }
 
-function Observation({ result, onWork, onPracticePage }: TracedObservation) {
+function Check({ check, onWork, onPracticePage }: TracedCheck) {
 	return (
 		<>
-			{result.evidenceHidden && (
+			{check.evidenceHidden && (
 				<span className="block text-muted-foreground">{WITHHELD_CONTENT.UNAVAILABLE}</span>
 			)}
-			{hasText(result.summary) && (
-				<InlineLink className="block" render={<ReviewRecordLink entry={resultLevel(result.id)} />}>
-					{result.summary}
+			{hasText(check.summary) && (
+				<InlineLink className="block" render={<ReviewRecordLink entry={checkLevel(check.id)} />}>
+					{check.summary}
 				</InlineLink>
 			)}
 			{onWork.map((feedback) => {

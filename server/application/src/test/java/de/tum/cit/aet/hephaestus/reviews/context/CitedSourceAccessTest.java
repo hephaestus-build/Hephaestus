@@ -18,7 +18,8 @@ class CitedSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRecheckExactWorkspaceResultsAndPurposeWithoutInventingAViewer() {
         var checks = mock(CheckProofAccess.class);
-        var rows = List.of(ReviewCheck.builder().id(UUID.randomUUID()).workspaceId(1).build());
+        var rows = List.of(
+                ReviewCheck.builder().id(UUID.randomUUID()).workspaceId(1).build());
         var id = rows.getFirst().getId();
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
         var access = new CitedSourceAccess(checks);
@@ -29,10 +30,5 @@ class CitedSourceAccessTest extends BaseUnitTest {
         assertThat(access.permitsAll(9, facts(rows), purpose)).isEmpty();
         assertThat(access.permitsAll(1, facts(rows), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isEmpty();
-        when(checks.permitsAllHistory(1, facts(rows), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(Set.of(id));
-        assertThat(access.permitsAllHistory(1, facts(rows), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .containsExactly(id);
-        assertThat(access.permitsAllHistory(1, facts(rows), purpose)).isEmpty();
     }
 }

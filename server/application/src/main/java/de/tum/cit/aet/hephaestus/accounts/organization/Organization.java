@@ -20,8 +20,13 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 @Entity(name = "CustomerOrganization")
-@Table(name = "organization", check = @CheckConstraint(name = "ck_organization", constraint = "host = lower(host) AND (NOT first_organization OR state = 'ACTIVE') "
-                + "AND ((state = 'ERASING') = (erase_after IS NOT NULL))"))
+@Table(
+        name = "organization",
+        check =
+                @CheckConstraint(
+                        name = "ck_organization",
+                        constraint = "host = lower(host) AND (NOT first_organization OR state = 'ACTIVE') "
+                                + "AND ((state = 'ERASING') = (erase_after IS NOT NULL))"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class Organization {

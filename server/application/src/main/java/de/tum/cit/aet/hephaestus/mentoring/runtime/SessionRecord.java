@@ -51,7 +51,7 @@ public class SessionRecord {
 
     private long workspaceId;
 
-    /** The person of a Mentor. A shared session has none. */
+    /** The person of a personal session. A shared session has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)

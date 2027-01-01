@@ -49,7 +49,7 @@ export default (async (kit) => {
 		if (change.state !== "MERGED") {
 			const summary = "The change has not merged.";
 			return {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "DOES_NOT_APPLY",
 					summary,
@@ -120,7 +120,7 @@ type Quotes = readonly [Quote, ...Quote[]];
 function undecided(quotes: Quotes): Answer {
 	const summary = "The captured decisions do not settle the review state at the merge.";
 	return {
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome: "COULD_NOT_DETERMINE",
 			summary,
@@ -222,7 +222,7 @@ function decide(
 	if (!mayBlock && states.some((s) => s.approval !== undefined)) {
 		const summary = "Another person’s approval stood at the merge.";
 		return {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "MET",
 				summary,
@@ -243,11 +243,11 @@ function decide(
 }
 function problem(summary: string, severity: "MINOR" | "MAJOR", quotes: Quotes): Answer {
 	return {
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome: "NOT_MET",
 			summary,
-			problems: [{ kind: "observed", statement: summary, severity, quotes }],
+			findings: [{ kind: "observed", statement: summary, severity, quotes }],
 		},
 	};
 }

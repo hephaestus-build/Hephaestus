@@ -16,8 +16,13 @@ import org.jspecify.annotations.Nullable;
 
 /** The target organization retains the reason and the end time after access ends. */
 @Entity
-@Table(name = "emergency_access", check = @CheckConstraint(name = "ck_emergency_access", constraint = "length(trim(reason)) > 0 AND expires_at = started_at + interval '1 hour' "
-                + "AND (ended_at IS NULL OR ended_at >= started_at)"))
+@Table(
+        name = "emergency_access",
+        check =
+                @CheckConstraint(
+                        name = "ck_emergency_access",
+                        constraint = "length(trim(reason)) > 0 AND expires_at = started_at + interval '1 hour' "
+                                + "AND (ended_at IS NULL OR ended_at >= started_at)"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EmergencyAccess {

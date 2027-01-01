@@ -23,14 +23,12 @@ final class PrivacyJournalReferences {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> LOG_TARGET_IDS = Set.of(
             "accountId",
-            "beforeRevision",
             "bindingId",
             "browserSessionId",
             "connectionId",
             "consentId",
             "datasetId",
             "enrolmentId",
-            "entryId",
             "experimentId",
             "grantId",
             "growthPointId",
@@ -45,10 +43,8 @@ final class PrivacyJournalReferences {
             "scopeId",
             "sessionId",
             "shareId",
-            "teamId",
             "tokenId",
             "transferId",
-            "versionId",
             "workspaceId");
 
     private static final Set<String> TIMES = Set.of(
@@ -66,7 +62,6 @@ final class PrivacyJournalReferences {
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
-            "beforeRevision",
             "accountId",
             "connectionId",
             "messageId",
@@ -74,15 +69,9 @@ final class PrivacyJournalReferences {
             "monitorId",
             "nativeId",
             "consentId",
-            "loginProviderId",
-            "endsOnDay",
-            "keepUntilDay");
-    private static final Set<String> BOOLEANS = Set.of(
-            "externalCopiesRemoved",
-            "externalCopiesUnconfirmed",
-            "collected",
-            "cleared",
-            "providerResourceCleanupOwed");
+            "loginProviderId");
+    private static final Set<String> BOOLEANS =
+            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "providerResourceCleanupOwed");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -92,7 +81,6 @@ final class PrivacyJournalReferences {
             "change",
             "choice",
             "wording",
-            "endScope",
             "policy",
             "collectionId",
             "channelId",
@@ -101,7 +89,6 @@ final class PrivacyJournalReferences {
             "rowKey",
             "value",
             "slackTeamId",
-            "slackUserId",
             "endedBy");
 
     private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message");
@@ -133,7 +120,7 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests", "slackUserIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
-            case "entryIds", "joinedIds" ->
+            case "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "connectionIds" ->
                 elements(value).stream().map(PrivacyJournalReferences::integral).toList();
@@ -173,15 +160,10 @@ final class PrivacyJournalReferences {
         var required = kind.requiredReferences();
         var optional = optional(kind);
         if (!refs.keySet().containsAll(required)
-                || (kind == PrivacyJournalKind.ENTRY_DELETED
-                        && refs.containsKey("beforeRevision")
-                        && !refs.containsKey("accountId"))
                 || (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED && !validResearchWindow(refs))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED && !validSlackMessage(refs))
-                || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
-                        && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
@@ -221,7 +203,7 @@ final class PrivacyJournalReferences {
         return false;
     }
 
-    /** Only top-level internal identifiers and the revision to keep belong in the recovery log. */
+    /** Only top-level internal identifiers belong in the recovery log. */
     static Map<String, Object> logTargetIds(Map<String, Object> validated) {
         Map<String, Object> ids = new HashMap<>();
         validated.forEach((name, value) -> {
@@ -251,10 +233,7 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
-            // A withdrawal names the member. An edit names the author and the first revision to keep.
-            case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
-            // A fact of an earlier release names entries, and has no conversation.
-            case CONVERSATION_DELETED -> Set.of("entryIds", "conversation", "message");
+            case CONVERSATION_DELETED -> Set.of("message");
             // The records that the deleted one took in when two accounts of the person became one.
             case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
@@ -273,15 +252,11 @@ final class PrivacyJournalReferences {
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
-            // A fact that an earlier release recorded has no endedBy; it has nothing to replay.
-            case MEMBERSHIP_ENDED -> Set.of("endedBy", "identities");
+            case MEMBERSHIP_ENDED -> Set.of("identities");
             case ACCOUNT_SUSPENDED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
             case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
-            // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
-            case SLACK_PARTICIPANT_WITHDRAWN -> Set.of("slackUserIds", "slackUserId");
             case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");
-            case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
@@ -351,12 +326,10 @@ final class PrivacyJournalReferences {
                     "postedAt",
                     "copiesErasedThrough" -> value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
-            case "beforeRevision" -> value instanceof Long revision && revision > 0 && revision <= Integer.MAX_VALUE;
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
-            case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
             case "joinedIds" ->
                 value instanceof List<?> ids && !ids.isEmpty() && ids.stream().allMatch(UUID.class::isInstance);
             // Empty when only the workspace carried the login.
@@ -393,16 +366,8 @@ final class PrivacyJournalReferences {
                 value instanceof String version
                         && WORDING_VERSION.matcher(version).matches();
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
-            case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
-            case "collectionId",
-                    "channelId",
-                    "conversation",
-                    "message",
-                    "rowKey",
-                    "value",
-                    "slackTeamId",
-                    "slackUserId" ->
+            case "collectionId", "channelId", "conversation", "message", "rowKey", "value", "slackTeamId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
             case "workspaceId",
                     "accountId",
@@ -412,20 +377,10 @@ final class PrivacyJournalReferences {
                     "monitorId",
                     "nativeId",
                     "consentId",
-                    "loginProviderId",
-                    "endsOnDay",
-                    "keepUntilDay" -> positiveLong(value);
-            case "entryId",
-                    "keepTokenId",
-                    "keepSessionId",
-                    "sessionId",
-                    "browserSessionId",
-                    "tokenId",
-                    "grantId",
-                    "versionId",
-                    "teamId" -> value instanceof UUID;
-            case "externalCopiesRemoved", "collected", "cleared", "providerResourceCleanupOwed" ->
-                value instanceof Boolean;
+                    "loginProviderId" -> positiveLong(value);
+            case "keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId" ->
+                value instanceof UUID;
+            case "externalCopiesRemoved", "collected", "providerResourceCleanupOwed" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->
