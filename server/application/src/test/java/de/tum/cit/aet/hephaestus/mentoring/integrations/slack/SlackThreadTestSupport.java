@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -117,7 +116,6 @@ public final class SlackThreadTestSupport {
                 SELECT connection_id, slack_team_id FROM slack.channel
                 WHERE workspace_id=? AND slack_channel_id=?
                 """, (row, index) -> new Channel(row.getLong(1), row.getString(2)), workspaceId, channelId));
-        WorkspaceTestFixtures.providerOf(workspaceId, channel.connection());
         var item = WorkFixtures.supply(
                 workspaceId,
                 channel.connection(),
