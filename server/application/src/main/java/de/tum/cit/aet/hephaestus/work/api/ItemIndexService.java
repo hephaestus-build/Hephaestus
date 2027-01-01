@@ -265,6 +265,10 @@ public class ItemIndexService {
         return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
     }
 
+    public boolean isMonitored(long workspaceId, long itemId) {
+        return repository.isMonitored(workspaceId, itemId);
+    }
+
     public UUID record(ItemEventInput event) {
         return events.record(event);
     }
