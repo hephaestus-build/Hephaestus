@@ -25,6 +25,7 @@ public final class ScmItemEvents {
     public static final ItemEventName PULL_REQUEST_OPENED = new ItemEventName("github.pull_request.opened");
     public static final ItemEventName PULL_REQUEST_READY = new ItemEventName("github.pull_request.ready");
     public static final ItemEventName PULL_REQUEST_SYNCHRONIZED = new ItemEventName("github.pull_request.synchronized");
+    public static final ItemEventName PULL_REQUEST_UPDATED = new ItemEventName("github.pull_request.updated");
     public static final ItemEventName PULL_REQUEST_EDITED = new ItemEventName("github.pull_request.edited");
     public static final ItemEventName PULL_REQUEST_CHECKS_COMPLETED =
             new ItemEventName("github.pull_request.checks_completed");
@@ -42,6 +43,7 @@ public final class ScmItemEvents {
     public static final ItemEventName MERGE_REQUEST_READY = new ItemEventName("gitlab.merge_request.ready");
     public static final ItemEventName MERGE_REQUEST_SYNCHRONIZED =
             new ItemEventName("gitlab.merge_request.synchronized");
+    public static final ItemEventName MERGE_REQUEST_UPDATED = new ItemEventName("gitlab.merge_request.updated");
     public static final ItemEventName MERGE_REQUEST_EDITED = new ItemEventName("gitlab.merge_request.edited");
     public static final ItemEventName MERGE_REQUEST_LINKED_ISSUE_UPDATED =
             new ItemEventName("gitlab.merge_request.linked_issue_updated");

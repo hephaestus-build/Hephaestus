@@ -67,6 +67,7 @@ public class ScmWorkItemIndex {
     private final PendingChangeVersions pending;
     private final ApplicationEventPublisher publisher;
     private final ItemEventRepository ledger;
+    private final ScmItemService versions;
 
     record Selection(
             WorkspaceConnectionRef source, ConnectionVersion version, StoredRepository repository, ItemRef root) {}
@@ -283,9 +284,12 @@ public class ScmWorkItemIndex {
             case ScmDomainEvent.PullRequestClosed closed ->
                 closed.wasMerged() ? null : ScmItemEvents.PULL_REQUEST_CLOSED;
             case ScmDomainEvent.PullRequestUpdated updated ->
-                Collections.disjoint(updated.changedFields(), ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS)
-                        ? null
-                        : ScmItemEvents.PULL_REQUEST_EDITED;
+                updated.changedFields().isEmpty()
+                        ? ScmItemEvents.PULL_REQUEST_UPDATED
+                        : Collections.disjoint(
+                                        updated.changedFields(), ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS)
+                                ? null
+                                : ScmItemEvents.PULL_REQUEST_EDITED;
             default -> null;
         };
         if (name != null) publish(audience, event.pullRequest().id(), CHANGES, null, name, event, actedAt(event));
@@ -299,7 +303,8 @@ public class ScmWorkItemIndex {
             case ScmDomainEvent.IssueCreated ignored -> ScmItemEvents.ISSUE_OPENED;
             case ScmDomainEvent.IssueClosed ignored -> ScmItemEvents.ISSUE_CLOSED;
             case ScmDomainEvent.IssueUpdated updated ->
-                Collections.disjoint(updated.changedFields(), ScmItemEvents.REVIEWABLE_ISSUE_FIELDS)
+                !updated.changedFields().isEmpty()
+                                && Collections.disjoint(updated.changedFields(), ScmItemEvents.REVIEWABLE_ISSUE_FIELDS)
                         ? null
                         : ScmItemEvents.ISSUE_UPDATED;
             case ScmDomainEvent.IssueReopened ignored -> ScmItemEvents.ISSUE_UPDATED;
@@ -391,8 +396,6 @@ public class ScmWorkItemIndex {
             ItemEventName name,
             ScmDomainEvent.ContextualEvent event,
             @Nullable Instant actedAt) {
-        EventContext context = event.context();
-        String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
@@ -429,12 +432,20 @@ public class ScmWorkItemIndex {
                 if (!(event instanceof ScmDomainEvent.ReviewSubmitted)) continue;
             }
             if (!index.lock(workspace, item.itemId()).equals(item) || !recorded.add(workspace)) continue;
-            var occurrence = new ItemEventName(
-                    item.kind().value() + name.value().substring(name.value().lastIndexOf('.')));
-            if ((event instanceof ScmDomainEvent.PullRequestSynchronized
-                            || event instanceof ScmDomainEvent.PullRequestReady)
+            var observed = observation(item, event);
+            if (observed == null) continue;
+            EventContext context = observed.context();
+            String sourceKey = ScmEventIdentity.of(observed);
+            var reported = observed instanceof ScmDomainEvent.PullRequestSynchronized
+                    ? ScmItemEvents.PULL_REQUEST_SYNCHRONIZED
+                    : name;
+            var occurrence = new ItemEventName(item.kind().value()
+                    + reported.value().substring(reported.value().lastIndexOf('.')));
+            if ((observed instanceof ScmDomainEvent.PullRequestSynchronized
+                            || observed instanceof ScmDomainEvent.PullRequestReady)
                     && ScmEventIdentity.covers(
-                            ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), event)) continue;
+                            ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), observed))
+                continue;
             publisher.publishEvent(new ProviderOccasion(
                     item,
                     occurrence,
@@ -444,6 +455,55 @@ public class ScmWorkItemIndex {
                     context.actorUserId(),
                     sourceKey,
                     context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt)));
+        }
+    }
+
+    /** Only this workspace's history can say what a snapshot without a diff changed for its reader. */
+    private ScmDomainEvent.@Nullable ContextualEvent observation(ItemRef item, ScmDomainEvent.ContextualEvent event) {
+        boolean snapshot = switch (event) {
+            case ScmDomainEvent.PullRequestUpdated change ->
+                change.changedFields().isEmpty();
+            case ScmDomainEvent.IssueUpdated issue -> issue.changedFields().isEmpty();
+            default -> false;
+        };
+        if (!snapshot) return event;
+        var previous =
+                ledger.latestObservation(item.workspaceId(), item.itemId()).orElse(null);
+        if (previous == null) return null;
+        if (event instanceof ScmDomainEvent.PullRequestUpdated change) {
+            var pull = change.pullRequest();
+            String head = pull.headRefOid();
+            String version = previous.getVersion();
+            String prior = version == null
+                    ? previous.getHead()
+                    : ScmVersion.parseStored(version)
+                            .map(ScmVersion.Parsed::head)
+                            .orElse(null);
+            if (head != null && prior != null && !head.equals(prior)) {
+                return new ScmDomainEvent.PullRequestSynchronized(
+                        pull, change.context().withSourceKey(ScmEventIdentity.push(pull.id(), prior, head)));
+            }
+        }
+        return changed(item, previous) ? event : null;
+    }
+
+    /** A snapshot without a diff can prove a new version, but cannot name the fields that moved. */
+    private boolean changed(ItemRef item, ItemEventRepository.Observation previous) {
+        try {
+            if (previous.getFence() != null) {
+                return versions.pendingFence(item)
+                        .filter(now -> !now.equals(previous.getFence()))
+                        .isPresent();
+            }
+            return previous.getVersion() != null
+                    && versions.currentVersion(item)
+                            .filter(now -> !now.value().equals(previous.getVersion()))
+                            .isPresent();
+        } catch (ItemCaptureException unavailable) {
+            if (unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE
+                    || unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY
+                    || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) return false;
+            throw unavailable;
         }
     }
 

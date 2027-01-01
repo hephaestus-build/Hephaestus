@@ -240,6 +240,35 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void syncReportsTheNewHeadToEachReaderOnce() throws Exception {
+        var place = connect(true);
+        var handler = pullHandler();
+        var data = payload("github/pull_request.opened");
+        var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        var repository =
+                app.getBean(RepositoryRepository.class).findById(place.id()).orElseThrow();
+        var processor = app.getBean(GitHubPullRequestProcessor.class);
+        var pull = data.withObject("pull_request").put("updated_at", "2026-03-01T10:00:00Z");
+        String next = "a".repeat(40);
+        pull.withObject("head").put("sha", next);
+        var updated = Objects.requireNonNull(
+                mapper.treeToValue(data, GitHubPullRequestEventDTO.class).pullRequest());
+        LongConsumer sync = id -> OrganizationJobs.workspace(id)
+                .run(() -> processor.process(
+                        updated,
+                        de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext.forSync(
+                                id, repository, IdentityProviderType.GITHUB)));
+        both("github.pull_request.synchronized", sync);
+        sync.accept(a);
+        assertThat(jdbc.queryForList(
+                        "SELECT item_version FROM item_event WHERE name='github.pull_request.synchronized'",
+                        String.class))
+                .hasSize(2)
+                .allSatisfy(version -> assertThat(version).contains(":" + next + ":"));
+    }
+
+    @Test
     void submittedReview() throws Exception {
         connect(true);
         var review = mapper.treeToValue(
@@ -310,6 +339,46 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
                 id -> OrganizationJobs.workspace(id)
                         .run(() ->
                                 gitLabIssues.processClosed(close, ProcessingContext.forWebhook(id, project, "close"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void gitLabPush(boolean reportsPreviousHead) throws Exception {
+        var place = connect(false);
+        var project = app.getBean(ProjectRepository.class).findById(place.id()).orElseThrow();
+        var data = payload("gitlab/merge_request.open");
+        var opened = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
+        both(
+                "gitlab.merge_request.opened",
+                id -> OrganizationJobs.workspace(id)
+                        .run(() -> merges.process(opened, ProcessingContext.forWebhook(id, project, "open"))));
+        var attrs =
+                data.withObject("object_attributes").put("action", "update").put("updated_at", "2026-03-01T10:00:00Z");
+        data.remove("changes");
+        if (reportsPreviousHead)
+            attrs.put("oldrev", attrs.path("last_commit").path("id").asString());
+        attrs.withObject("last_commit").put("id", "c".repeat(40));
+        var push = mapper.treeToValue(data, GitLabMergeRequestEventDTO.class);
+        both(
+                "gitlab.merge_request.synchronized",
+                id -> OrganizationJobs.workspace(id)
+                        .run(() -> merges.process(push, ProcessingContext.forWebhook(id, project, "update"))));
+        assertThat(observers("gitlab.merge_request.edited")).isEmpty();
+    }
+
+    @Test
+    void editWithoutDiffReportsOnlyAVersionChange() throws Exception {
+        connect(true);
+        var handler = pullHandler();
+        var data = payload("github/pull_request.opened");
+        var opened = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+        both("github.pull_request.opened", id -> handleIn(id, handler, opened));
+        data.put("action", "edited");
+        data.remove("changes");
+        data.withObject("pull_request").put("title", "New title").put("updated_at", "2026-03-01T10:00:00Z");
+        var edited = mapper.treeToValue(data, GitHubPullRequestEventDTO.class);
+        both("github.pull_request.updated", id -> handleIn(id, handler, edited));
+        assertThat(observers("github.pull_request.edited")).isEmpty();
     }
 
     @Test

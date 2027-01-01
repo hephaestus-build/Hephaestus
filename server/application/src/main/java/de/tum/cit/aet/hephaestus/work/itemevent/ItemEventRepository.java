@@ -38,6 +38,26 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Boolean hasOpeningRecord(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("name") String name);
 
+    /** The last observation in this workspace. A change that lacks its diff base can still have a retained head. */
+    @Query(value = """
+            SELECT item_version AS version, pending_fence AS fence,
+                   CASE WHEN item_version IS NULL THEN evidence->'work'->>'head' END AS head
+            FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId
+            ORDER BY occurred_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<Observation> latestObservation(long workspaceId, long itemId);
+
+    interface Observation {
+        @Nullable
+        String getVersion();
+
+        @Nullable
+        String getFence();
+
+        @Nullable
+        String getHead();
+    }
+
     /** The source key of the newest occasion of this name. Null if there is none, or if it has no key. */
     @Query(value = """
             SELECT source_key FROM item_event
