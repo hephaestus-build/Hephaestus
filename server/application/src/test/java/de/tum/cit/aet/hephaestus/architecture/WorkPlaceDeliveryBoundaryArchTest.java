@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.Slack
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -195,7 +196,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     /** The item kinds that can receive feedback on the work. */
     private static final Set<String> ON_WORK_SURFACES = Set.of(
-            BASE_PACKAGE + ".work.integrations.gitlab.GitLabMergeRequestDescriptor",
+            GitLabMergeRequestDescriptor.class.getName(),
             WORK_ITEMS + "PullRequestItemDescriptor",
             WORK_ITEMS + "PullRequestReviewItemDescriptor");
 

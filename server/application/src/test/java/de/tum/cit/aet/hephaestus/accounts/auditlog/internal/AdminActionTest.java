@@ -166,6 +166,13 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'personalInHouseModelId':2,'personalCloudModelId':null,'personalMonthlyBudgetUsd':10,'personalPersonMonthlyBudgetUsd':null}"),
                 new Entry(
+                        new AdminAction.InstallationBudgetChanged(BigDecimal.TEN, false),
+                        "LLM_SETTINGS_CHANGED",
+                        Write.STAGED,
+                        null,
+                        null,
+                        "{'installationMonthlyBudgetUsd':10,'installationUnlimited':false}"),
+                new Entry(
                         new AdminAction.NewWorkspaceBudgetChanged(null, true),
                         "LLM_SETTINGS_CHANGED",
                         Write.STAGED,
