@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceCleanupAdminService;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.Owner;
@@ -41,7 +42,9 @@ public class ProviderResourceCleanupList {
             long workspaceId, long connectionId, int page, int size) {
         var removals = cleanups.ofConnection(workspaceId, connectionId, page, size);
         var held = held(List.of(workspaceId), removals);
-        var release = ProviderResourceCleanupRelease.INSTANCE_ADMIN_ONLY;
+        var release = SecurityUtils.isSuperAdmin()
+                ? ProviderResourceCleanupRelease.AVAILABLE
+                : ProviderResourceCleanupRelease.INSTANCE_ADMIN_ONLY;
         return OffsetPageDTO.from(removals.map(removal -> ProviderResourceCleanupDTO.from(
                 removal, List.of(), replacementInUse(removal, List.of(workspaceId), held), release)));
     }

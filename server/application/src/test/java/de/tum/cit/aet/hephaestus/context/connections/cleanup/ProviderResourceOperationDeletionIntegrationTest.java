@@ -356,6 +356,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     @WithMockUser(authorities = "app_admin")
     void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
+        var actor = persistAccount("organization admin " + UUID.randomUUID());
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
         UUID id = pending();
         var before = rows.findById(id).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
