@@ -97,6 +97,7 @@ class MessageEvidenceTest {
 
     @BeforeEach
     void authorize() {
+        when(threads.threadId(item)).thenReturn(3L);
         when(readers.check(1, 7, 3))
                 .thenReturn(Optional.of((account, team, channel) ->
                         account == 7 && team.workspaceId() == 1 && team.teamId().equals("T") && channel.equals("C")));

@@ -89,6 +89,7 @@ class SlackDiscussionTest extends BaseUnitTest {
 
     @Test
     void shouldDateTheLastPermittedTurnOnlyAfterCheckingLiveAccess() {
+        when(threads.threadId(item)).thenReturn(19L);
         var words = mock(ItemOrigins.References.class);
         var references = new ThreadReferences(
                 threads,
@@ -212,6 +213,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     }
 
     private void allow(SourceUsePurpose purpose) {
+        when(threads.threadId(item)).thenReturn(19L);
         when(source.supports(item)).thenReturn(true);
         when(live.check(7, 55, 19)).thenReturn(Optional.of((account, team, channel) -> channel.equals("C1")));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
@@ -233,8 +235,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
-        assertThat(discussion.authorize(
-                        new SourceOperations.Access(7, 55, "case", "1", 1, "PERSONAL"), item, "v"))
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 55, "case", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         verifyNoInteractions(live, messages, projector);
     }

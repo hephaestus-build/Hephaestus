@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
@@ -27,14 +24,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -70,9 +63,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
@@ -120,7 +110,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     private Workspace workspace;
+    private SlackThreadTestSupport slack;
+    private long connectionId;
     private Practice practice;
+    private IdentityProvider github;
     private long recipientAccountId;
 
     @BeforeEach
@@ -131,6 +124,12 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-retain-erase"));
+        connectionId = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
+                .ref()
+                .connectionId();
+        slack = new SlackThreadTestSupport(jdbcTemplate, connectionId);
+        slack.seedChannel(workspace.getId(), "T1", "C1", "ACTIVE");
+        github = provider;
         practice = savePractice(workspace);
         recipientAccountId = memberships.accountIdForUser(userRepository
                 .save(TestUserFactory.createUser(100L, "retain-recipient", provider))
@@ -143,7 +142,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"from slack.thread ", "ORDER BY id FOR SHARE"})
     void shouldKeepAThreadThatGetsAReplyBetweenTheTwoRetentionReads(String pauseAfter) {
         long ws = workspace.getId();
-        new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "ACTIVE");
         Instant cutoff = Instant.ofEpochSecond(1_700_000_001);
         Instant before = cutoff.minusSeconds(1);
         Instant reply = cutoff.plusSeconds(1);
@@ -181,18 +179,18 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
             + " survive")
     void retentionErasesAgedThreadDerivedDataAndDropsAggregate() {
         Instant now = Instant.now();
-        // No Slack Connection → falls back to the default retention window. The aged thread is well past
-        // it; the fresh thread is current.
         long agedThreadId = insertThread("C1", "aged-root", tsOf(now.minus(Duration.ofDays(800))));
         long freshThreadId = insertThread("C1", "fresh-root", tsOf(now));
 
+        long agedItem = itemOf(agedThreadId);
+        long freshItem = itemOf(freshThreadId);
         UUID agedObs = seedBoundConversation(agedThreadId);
         UUID agedFb = lastFeedbackId;
         UUID freshObs = seedBoundConversation(freshThreadId);
         UUID freshFb = lastFeedbackId;
 
         // An unrelated PR check for the same workspace — a different artifact type, MUST survive.
-        UUID prObs = seedCheck(ScmItemEvents.PULL_REQUEST, 7777L);
+        UUID prObs = pullRequestCheck(recipientAccountId);
 
         // At least one message so the workspace is enumerated by the sweep; also proves message-grain pruning.
         insertMessage("agedmsg.1", "aged-root", now.minus(Duration.ofDays(800)));
@@ -201,8 +199,8 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         slackRetentionSweeper.sweepNow();
 
         assertThat(slackThreadRepository.findById(agedThreadId)).isEmpty();
-        assertThat(itemEnded(agedThreadId)).isTrue();
-        assertThat(itemEnded(freshThreadId)).isFalse();
+        assertThat(itemEnded(agedItem)).isTrue();
+        assertThat(itemEnded(freshItem)).isFalse();
         assertThat(practiceCheckRepository.findById(agedObs)).isEmpty();
         assertThat(feedbackRepository.findById(agedFb)).isEmpty();
 
@@ -225,6 +223,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     void shouldFindTheItemOfAThreadThatTheRetentionRemoved() {
         String root = tsOf(Instant.now().minus(Duration.ofDays(60)));
         long aged = insertThread("C1", root, root);
+        slack.seedChannel(workspace.getId(), "T1", "C2", "ACTIVE");
         long other = insertThread("C2", root, root);
         long item = itemOf(aged);
         long otherItem = itemOf(other);
@@ -239,8 +238,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long itemOf(long thread) {
-        return items.upsert(new ItemRegistration(workspace.getId(), ThreadEvents.THREAD, thread, null))
-                .itemId();
+        return slackThreadRepository.itemId(workspace.getId(), thread).orElseThrow();
     }
 
     private List<Long> agedItems(String team, String channel, String root) {
@@ -252,8 +250,8 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseTheAgedThreadOfAPausedChannelThatSlackDoesNotFind() {
         long ws = workspace.getId();
-        new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "PAUSED");
-        jdbcTemplate.update("UPDATE slack.channel SET pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
+        jdbcTemplate.update(
+                "UPDATE slack.channel SET consent_state='PAUSED', pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
         Instant written = Instant.now().minus(Duration.ofDays(800));
         String root = tsOf(written);
         long thread = insertThread("C1", root, root);
@@ -269,14 +267,15 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
-        var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, 10));
-        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
-        connections.saveAndFlush(removed);
+        var removed = connections.findById(connectionId).orElseThrow();
         Instant aged = Instant.now().minus(Duration.ofDays(20));
         insertThread("C1", "aged-root", tsOf(aged));
         insertMessage("agedmsg.1", "aged-root", aged);
         insertThread("C1", "fresh-root", tsOf(Instant.now()));
         insertMessage("freshmsg.1", "fresh-root", Instant.now());
+        removed.setConfig(new SlackConfig("T1", null, 10));
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(removed);
 
         slackRetentionSweeper.sweepNow();
 
@@ -305,12 +304,12 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID lastFeedbackId = UUID.randomUUID();
 
-    private boolean itemEnded(long threadId) {
+    private boolean itemEnded(long itemId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND source_id=?",
+                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND id=?",
                 Boolean.class,
                 workspace.getId(),
-                threadId));
+                itemId));
     }
 
     private static String tsOf(Instant instant) {
@@ -318,46 +317,26 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long insertThread(String channelId, String threadTs, String lastTs) {
-        SlackThread thread = new SlackThread();
-        thread.setSlackTeamId("T1");
-        thread.setWorkspaceId(workspace.getId());
-        thread.setSlackChannelId(channelId);
-        thread.setSlackThreadTs(threadTs);
-        thread.setFirstTs(lastTs);
-        thread.setLastTs(lastTs);
-        thread.setMessageCount(1);
-        return slackThreadRepository.save(thread).getId();
+        var item = slack.seedThread(workspace.getId(), channelId, threadTs, lastTs, 1, "{}");
+        return Objects.requireNonNull(slackThreadRepository.threadId(item));
     }
 
     private long insertThreadWithParticipants(long workspaceId, String channelId, String threadTs, long... members) {
-        // participant_account_ids is unmapped on the entity, so seed the row natively.
-        StringBuilder arr = new StringBuilder("{");
-        for (int i = 0; i < members.length; i++) {
-            if (i > 0) {
-                arr.append(',');
-            }
-            arr.append(members[i]);
-        }
-        arr.append('}');
-        jdbcTemplate.update(
-                "INSERT INTO slack.thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
-                        + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, 1,"
-                        + " ?::bigint[], now())",
+        long connection = workspaceId == workspace.getId()
+                ? connectionId
+                : SlackThreadTestSupport.connect(connections, workspaceId, "T1")
+                        .ref()
+                        .connectionId();
+        var rows = new SlackThreadTestSupport(jdbcTemplate, connection);
+        rows.seedChannel(workspaceId, "T1", channelId, "ACTIVE");
+        var item = rows.seedThread(
                 workspaceId,
-                "T1",
                 channelId,
                 threadTs,
                 "1700000000.000000",
-                "1700000000.000000",
-                arr.toString());
-        Long id = jdbcTemplate.queryForObject(
-                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ? AND slack_thread_ts = ?",
-                Long.class,
-                workspaceId,
-                channelId,
-                threadTs);
-        assertNotNull(id);
-        return id;
+                1,
+                java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
+        return Objects.requireNonNull(slackThreadRepository.threadId(item));
     }
 
     private List<Long> participantIds(long threadId) {
@@ -370,9 +349,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private void insertMessage(String slackTs, String slackThreadTs, Instant ingestedAt) {
         jdbcTemplate.update(
-                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
-                        + " ingested_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
+                        + " ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 workspace.getId(),
+                connectionId,
                 "T1",
                 "C1",
                 slackTs,
@@ -385,7 +365,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbcTemplate,
                 practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,
@@ -397,18 +377,16 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         return bound.checkId();
     }
 
-    private UUID seedCheck(ItemKind kind, long sourceId) {
+    private UUID pullRequestCheck(long account) {
+        var space = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, space, 7777L);
+        long connection = WorkspaceTestFixtures.connectionOf(space);
+        var place = StoredWorkFixtures.place(jdbcTemplate, github, "team/project", 7777L, "PRIVATE");
+        StoredWorkFixtures.connect(jdbcTemplate, space.getId(), connection, place);
+        var item = StoredWorkFixtures.work(jdbcTemplate, place, true, 1, "Other work", null)
+                .select(space.getId(), connection);
         return SlackThreadTestSupport.seedCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                jdbcTemplate,
-                practiceCheckRepository,
-                workspace.getId(),
-                practice,
-                kind,
-                sourceId,
-                recipientAccountId);
+                reviews, assignments, reviewItems, item, practiceCheckRepository, space.getId(), practice, account);
     }
 
     private Practice savePractice(Workspace ws) {

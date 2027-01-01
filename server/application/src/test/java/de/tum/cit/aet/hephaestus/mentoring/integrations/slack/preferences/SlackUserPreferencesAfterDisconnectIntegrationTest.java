@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -90,9 +89,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private ReviewItemRepository reviewItems;
 
     @Autowired
-    private ItemIndexService items;
-
-    @Autowired
     private CheckRepository checks;
 
     @Autowired
@@ -105,6 +101,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private long account;
     private long otherAccount;
     private String team;
+    private long connectionId;
 
     @BeforeEach
     void connect() {
@@ -121,7 +118,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var slack = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
-        connections.saveAndFlush(slack);
+        connectionId = connections.saveAndFlush(slack).getId();
+        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");
         link(SLACK_USER, account, Instant.now());
     }
 
@@ -476,7 +474,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbc,
                 checks,
                 feedbacks,
                 bases,
@@ -488,9 +486,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {
         jdbc.update(
-                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
-                        + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, ?, now())",
+                "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts,"
+                        + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?, now())",
                 workspace.getId(),
+                connectionId,
                 team,
                 CHANNEL,
                 slackTs,
@@ -506,21 +505,20 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private long insertThread(long... members) {
-        StringBuilder ids = new StringBuilder("{");
-        for (int i = 0; i < members.length; i++) {
-            if (i > 0) ids.append(',');
-            ids.append(members[i]);
-        }
-        ids.append('}');
+        var item = new SlackThreadTestSupport(jdbc, connectionId)
+                .seedThread(
+                        workspace.getId(),
+                        CHANNEL,
+                        "root.1",
+                        "1700000000.000000",
+                        1,
+                        java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack.thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
-                        + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, 'root.1',"
-                        + " '1700000000.000000', '1700000000.000000', 1, ?::bigint[], now()) RETURNING id",
+                "SELECT id FROM slack.thread WHERE workspace_id=? AND connection_id=? AND item_id=?",
                 Long.class,
                 workspace.getId(),
-                team,
-                CHANNEL,
-                ids.toString()));
+                connectionId,
+                item.itemId()));
     }
 
     private List<Long> participants(long thread) {
