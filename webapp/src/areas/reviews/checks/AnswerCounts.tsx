@@ -18,17 +18,17 @@ export interface AnswerCountsProps {
 	label: string;
 }
 
-const READING_FILL = { STRENGTH: "bg-success", NEEDS_WORK: "bg-warning" } as const;
+const INTERPRETATION_FILL = { STRENGTH: "bg-success", PROBLEM: "bg-warning" } as const;
 
-// The cool chart colours first: they stay apart from the two reading colours beside them.
+// The cool chart colours first: they stay apart from the two interpretation colours beside them.
 const PLAIN_FILLS = ["bg-chart-3", "bg-chart-5", "bg-chart-2", "bg-chart-1", "bg-chart-4"];
 
 /**
- * Each answer with its count. An option with a reading takes the colour and the icon of the reading.
+ * Each answer with its count. An option with an interpretation takes its colour and its icon.
  * Every other option takes a colour that only tells it apart. Beyond those colours there is no bar.
  */
 export function AnswerCounts({ answers, label }: AnswerCountsProps) {
-	const plain = answers.filter(({ readsAs }) => readsAs === undefined);
+	const plain = answers.filter(({ interpretation }) => interpretation === undefined);
 	if (plain.length > PLAIN_FILLS.length) {
 		return (
 			<ul
@@ -54,11 +54,11 @@ export function AnswerCounts({ answers, label }: AnswerCountsProps) {
 					label: answer.label,
 					value: answer.count,
 					fill:
-						answer.readsAs === undefined
+						answer.interpretation === undefined
 							? (PLAIN_FILLS[plain.indexOf(answer)] ?? "bg-muted-foreground")
-							: READING_FILL[answer.readsAs],
+							: INTERPRETATION_FILL[answer.interpretation],
 					icon:
-						answer.readsAs === undefined ? undefined : (
+						answer.interpretation === undefined ? undefined : (
 							<Icon
 								aria-hidden
 								className={cn("size-3.5 shrink-0", statusToneClass(badgeVariant))}

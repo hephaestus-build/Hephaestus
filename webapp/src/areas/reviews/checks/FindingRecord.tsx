@@ -1,7 +1,11 @@
-import { SparklesIcon } from "lucide-react";
+import { CircleCheckIcon, SparklesIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { SEVERITY_DEFS, type Severity } from "@/components/practice-vocabulary/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
@@ -15,9 +19,31 @@ const STRENGTH_DEF: StatusDef = {
 	description: "Something in this work that is done well, with the place that shows it.",
 };
 
-export type FindingKind = { kind: "STRENGTH" } | { kind: "PROBLEM"; severity: Severity };
+/** A Finding has three levels of severity. */
+export type FindingSeverity = Exclude<Severity, "TRIVIAL">;
+
+export type FindingKind = { kind: "STRENGTH" } | { kind: "PROBLEM"; severity: FindingSeverity };
+
+/** A Finding that is no longer active says so. An active one says nothing. */
+export type FindingState = "ACTIVE" | "RESOLVED" | "WITHDRAWN";
+
+const ENDED_DEFS: StatusDefs<Exclude<FindingState, "ACTIVE">> = {
+	RESOLVED: {
+		label: "Resolved",
+		icon: CircleCheckIcon,
+		badgeVariant: "outline",
+		description: "A later version of the work no longer shows this.",
+	},
+	WITHDRAWN: {
+		label: "Withdrawn",
+		icon: Undo2Icon,
+		badgeVariant: "outline",
+		description: "Hephaestus took this Finding back. It no longer counts.",
+	},
+};
 
 export type FindingRecordProps = FindingKind & {
+	state?: FindingState;
 	/** What Hephaestus concluded, in one sentence. */
 	claim: string;
 	/** What the claim rests on: a practice, a cited passage or a requirement of the work itself. */
@@ -40,6 +66,7 @@ export type FindingRecordProps = FindingKind & {
  * do next is no part of a Finding. The feedback says it.
  */
 export function FindingRecord({
+	state = "ACTIVE",
 	claim,
 	basis,
 	checks,
@@ -64,7 +91,13 @@ export function FindingRecord({
 				{finding.kind === "PROBLEM" && (
 					<span className="text-xs text-muted-foreground">Problem</span>
 				)}
+				{state !== "ACTIVE" && <StatusBadge def={definitionFor(ENDED_DEFS, state)} />}
 			</div>
+			{state !== "ACTIVE" && (
+				<p className="text-xs text-muted-foreground">
+					{definitionFor(ENDED_DEFS, state).description}
+				</p>
+			)}
 			<Heading className="text-sm font-medium wrap-anywhere">{claim}</Heading>
 			<p className="text-xs text-muted-foreground">
 				{checks === 0

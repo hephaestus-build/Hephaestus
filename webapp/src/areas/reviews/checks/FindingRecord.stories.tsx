@@ -45,6 +45,35 @@ export const Problem = meta.story({
 	},
 });
 
+/** A later version of the work no longer shows the problem. */
+export const Resolved = meta.story({
+	args: {
+		kind: "PROBLEM",
+		severity: "MINOR",
+		state: "RESOLVED",
+		claim: "The description names no issue.",
+		basis: "the practice Linked work",
+		evidence: descriptionEvidence,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Resolved")).toBeVisible();
+		await expect(
+			canvas.getByText("A later version of the work no longer shows this."),
+		).toBeVisible();
+	},
+});
+
+/** Taken back after a disagreement: it stays readable and says that it no longer counts. */
+export const Withdrawn = meta.story({
+	args: { state: "WITHDRAWN" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Withdrawn")).toBeVisible();
+		await expect(
+			canvas.getByText("Hephaestus took this Finding back. It no longer counts."),
+		).toBeVisible();
+	},
+});
+
 export const NotFromACheck = meta.story({
 	args: {
 		kind: "PROBLEM",

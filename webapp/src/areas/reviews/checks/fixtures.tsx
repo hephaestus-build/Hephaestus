@@ -2,6 +2,7 @@ import type { EvidenceCitation } from "@/api/types.gen";
 import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { daysBefore } from "@/stories/story-clock";
 
@@ -10,12 +11,17 @@ import type { AnswerOption, CheckResult, CountNoun } from "./check-answer";
 export const DECISION = {
 	question: "Does the description link the issue that the change closes?",
 	options: [
-		{ key: "met", label: "Met", anchor: "The description names the issue.", readsAs: "STRENGTH" },
+		{
+			key: "met",
+			label: "Met",
+			description: "The description names the issue.",
+			interpretation: "STRENGTH",
+		},
 		{
 			key: "not-met",
 			label: "Not met",
-			anchor: "No issue is named, or the link leads elsewhere.",
-			readsAs: "NEEDS_WORK",
+			description: "No issue is named, or the link leads elsewhere.",
+			interpretation: "PROBLEM",
 		},
 	],
 } as const satisfies Criterion;
@@ -26,19 +32,19 @@ export const RUBRIC = {
 		{
 			key: "clear",
 			label: "Clear",
-			anchor: "The comment names the change and gives the reason.",
-			readsAs: "STRENGTH",
+			description: "The comment names the change and gives the reason.",
+			interpretation: "STRENGTH",
 		},
 		{
 			key: "partly-clear",
 			label: "Partly clear",
-			anchor: "The comment names the change, and the reader must infer the reason.",
+			description: "The comment names the change, and the reader must infer the reason.",
 		},
 		{
 			key: "unclear",
 			label: "Unclear",
-			anchor: "The reader cannot tell what to change.",
-			readsAs: "NEEDS_WORK",
+			description: "The reader cannot tell what to change.",
+			interpretation: "PROBLEM",
 		},
 	],
 } as const satisfies Criterion;
@@ -46,13 +52,17 @@ export const RUBRIC = {
 export const CATEGORY = {
 	question: "How did the author test the change?",
 	options: [
-		{ key: "automated", label: "Automated test", anchor: "A test in the change covers it." },
+		{ key: "automated", label: "Automated test", description: "A test in the change covers it." },
 		{
 			key: "manual",
 			label: "Manual check",
-			anchor: "The description says what was tried by hand.",
+			description: "The description says what was tried by hand.",
 		},
-		{ key: "none", label: "No test named", anchor: "Neither a test nor a manual check is named." },
+		{
+			key: "none",
+			label: "No test named",
+			description: "Neither a test nor a manual check is named.",
+		},
 	],
 } as const satisfies Criterion;
 
@@ -131,3 +141,13 @@ export const descriptionEvidence = (
 		]}
 	/>
 );
+
+/** A person as a page shows one: a picture or initials, and the name. */
+export function Person({ name }: { name: string }) {
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1.5">
+			<PersonAvatar size="sm" person={{ name }} />
+			<bdi className="wrap-anywhere">{name}</bdi>
+		</span>
+	);
+}

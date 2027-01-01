@@ -55,6 +55,18 @@ export const Open = meta.story({
 	},
 });
 
+/** "That was not my task": the person says that the Check names the wrong person. */
+export const AboutThePerson = meta.story({
+	args: {
+		state: "OPEN",
+		about: "PERSON",
+		note: "I only rebased this pull request. The change is Ada’s.",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You disagreed with who is named:")).toBeVisible();
+	},
+});
+
 export const ByAnotherPerson = meta.story({
 	args: { state: "OPEN", author: "Ada Lovelace", note: NOTE, onDisagree: undefined },
 	play: async ({ canvas }) => {

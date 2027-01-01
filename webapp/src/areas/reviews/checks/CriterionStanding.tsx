@@ -26,8 +26,8 @@ export interface CriterionStandingProps {
 	/** The question, in full. It is the title of the block. */
 	question: string;
 	/**
-	 * The standing, where more than half of the answers have one reading. A question without a
-	 * reading, such as a category, has none and shows only its answers.
+	 * The standing, where more than half of the answers have one interpretation. A question without
+	 * one, such as a category, has none and shows only its answers.
 	 */
 	standing?: PracticeGroupStandingValue;
 	/** The answers of the period, in the order of the criterion's options. */

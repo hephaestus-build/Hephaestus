@@ -56,14 +56,35 @@ export const CouldNotDetermine = meta.story({
 	args: {
 		result: {
 			status: "INCONCLUSIVE",
-			missing: "The review threads of this pull request could not be read.",
+			reason: "NOT_ENOUGH_EVIDENCE",
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Could not determine")).toBeVisible();
+		await expect(canvas.getByText("There was not enough evidence to answer.")).toBeVisible();
+	},
+});
+
+export const EvaluationsDisagree = meta.story({
+	args: { result: { status: "INCONCLUSIVE", reason: "EVALUATORS_DISAGREE" } },
+	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The review threads of this pull request could not be read."),
+			canvas.getByText("The evaluations gave different answers, so there is no answer."),
 		).toBeVisible();
+	},
+});
+
+export const NotSureEnough = meta.story({
+	args: { result: { status: "INCONCLUSIVE", reason: "BELOW_THRESHOLD" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The answer was not sure enough to stand.")).toBeVisible();
+	},
+});
+
+export const ModelDeclined = meta.story({
+	args: { result: { status: "INCONCLUSIVE", reason: "REFUSED" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The model declined to answer.")).toBeVisible();
 	},
 });
 

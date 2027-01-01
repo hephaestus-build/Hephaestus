@@ -10,16 +10,16 @@ import {
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { formatNumber } from "@/lib/numbers";
 
-/** How the author of a criterion said that an option reads. An option without a reading is neither. */
-export type AnswerReading = "STRENGTH" | "NEEDS_WORK";
+/** How the author of a question said that an option reads. An option without one is neither. */
+export type AnswerInterpretation = "STRENGTH" | "PROBLEM";
 
 /** One answer that a criterion allows: the two of a decision, a level of a rubric, or a category. */
 export interface AnswerOption {
 	key: string;
 	label: string;
-	/** What the work shows at this option, in the words of the criterion. A rubric gives one for each level. */
-	anchor?: string;
-	readsAs?: AnswerReading;
+	/** What the work shows at this option, in the words of the question. A rubric gives one for each level. */
+	description?: string;
+	interpretation?: AnswerInterpretation;
 }
 
 /** A singular and a plural, for a count in a sentence. */
@@ -46,7 +46,21 @@ export type CheckAnswerValue =
 export type CheckResult =
 	| { status: "ANSWERED"; answer: CheckAnswerValue }
 	| { status: "NOT_APPLICABLE" }
-	| { status: "INCONCLUSIVE"; missing: string };
+	| { status: "INCONCLUSIVE"; reason: InconclusiveReason };
+
+/** Why a Check could not be determined. The list is closed. */
+export type InconclusiveReason =
+	| "NOT_ENOUGH_EVIDENCE"
+	| "EVALUATORS_DISAGREE"
+	| "BELOW_THRESHOLD"
+	| "REFUSED";
+
+export const INCONCLUSIVE_REASONS: Record<InconclusiveReason, string> = {
+	NOT_ENOUGH_EVIDENCE: "There was not enough evidence to answer.",
+	EVALUATORS_DISAGREE: "The evaluations gave different answers, so there is no answer.",
+	BELOW_THRESHOLD: "The answer was not sure enough to stand.",
+	REFUSED: "The model declined to answer.",
+};
 
 export type NoAnswer = Exclude<CheckResult["status"], "ANSWERED">;
 
@@ -63,28 +77,28 @@ export const NO_ANSWER_DEFS: Record<NoAnswer, StatusDef> = {
 		icon: CircleHelpIcon,
 		badgeVariant: "outline",
 		description:
-			"The evidence that Hephaestus could read did not settle the question. It is no answer and counts for nothing.",
+			"Hephaestus could not settle the question. It is no answer and counts for nothing.",
 	},
 };
 
-const READING_LOOK = {
+const INTERPRETATION_LOOK = {
 	STRENGTH: { icon: CircleCheckIcon, badgeVariant: "success" },
-	NEEDS_WORK: { icon: WrenchIcon, badgeVariant: "warning" },
-} as const satisfies Record<AnswerReading, Pick<StatusDef, "icon" | "badgeVariant">>;
+	PROBLEM: { icon: WrenchIcon, badgeVariant: "warning" },
+} as const satisfies Record<AnswerInterpretation, Pick<StatusDef, "icon" | "badgeVariant">>;
 
 const NEUTRAL_LOOK = { icon: CircleDotIcon, badgeVariant: "secondary" } as const;
 
-/** The look of an option: its tone comes only from the reading that its author declared. */
-export function optionDef({ label, anchor, readsAs }: AnswerOption): StatusDef {
-	const look = readsAs === undefined ? NEUTRAL_LOOK : READING_LOOK[readsAs];
-	return { ...look, label, description: anchor ?? label };
+/** The look of an option: its tone comes only from the interpretation that its author declared. */
+export function optionDef({ label, description, interpretation }: AnswerOption): StatusDef {
+	const look = interpretation === undefined ? NEUTRAL_LOOK : INTERPRETATION_LOOK[interpretation];
+	return { ...look, label, description: description ?? label };
 }
 
 export function countOf(count: number, noun: CountNoun): string {
 	return `${formatNumber(count)} ${count === 1 ? noun.one : noun.many}`;
 }
 
-/** "1 of 12 review threads". A measurement has no reading: it is a quantity, never a judgement. */
+/** "1 of 12 review threads". A measurement has no interpretation: it is a quantity, never a judgement. */
 export function measurementText({
 	value,
 	of,

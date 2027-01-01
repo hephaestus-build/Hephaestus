@@ -15,6 +15,7 @@ import {
 	descriptionEvidence,
 	MEASURED,
 	MEASUREMENT,
+	Person,
 	RUBRIC,
 	subject,
 	time,
@@ -141,12 +142,43 @@ export const DoesNotApply = meta.story({
 	},
 });
 
+/** The question names a role, and the Check the people in it. A person needs no account here. */
+export const WithTheResponsiblePerson = meta.story({
+	args: { responsible: { role: "Author", people: <Person name="Kim Lee" /> } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Author:")).toBeVisible();
+		await expect(canvas.getByText("Kim Lee")).toBeVisible();
+	},
+});
+
+/** Several people share one role, such as the co-authors of a commit. */
+export const WithSeveralResponsiblePeople = meta.story({
+	args: {
+		responsible: {
+			role: "Co-author",
+			people: (
+				<>
+					<Person name="Kim Lee" />
+					<Person name="Alexandria Konstantinopoulou-Papadimitriou" />
+					<Person name="octo-bot" />
+				</>
+			),
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Co-author:")).toBeVisible();
+		await expect(canvas.getByText("octo-bot")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 export const CouldNotDetermine = meta.story({
 	args: {
 		question: RUBRIC.question,
 		result: {
 			status: "INCONCLUSIVE",
-			missing: "The review threads of this pull request could not be read.",
+			reason: "NOT_ENOUGH_EVIDENCE",
 		},
 	},
 	play: async ({ canvas }) => {

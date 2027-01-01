@@ -4,13 +4,20 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 
-import { DISAGREEMENT_DEFS, type DisagreementState } from "./disagreement-defs";
+import {
+	DISAGREEMENT_ABOUT,
+	DISAGREEMENT_DEFS,
+	type DisagreementAbout,
+	type DisagreementState,
+} from "./disagreement-defs";
 
 export interface DisagreementProps {
 	/** Absent while nobody has disagreed. */
 	state?: DisagreementState;
 	/** Who disagreed, as the reader sees them: a name, or "You". */
 	author?: string;
+	/** What they disagree with. */
+	about?: DisagreementAbout;
 	/** What they wrote. Whoever can read the Check or the Finding can read it. */
 	note?: string;
 	/** The reason that came with the decision. */
@@ -30,6 +37,7 @@ export interface DisagreementProps {
 export function Disagreement({
 	state,
 	author = "You",
+	about,
 	note,
 	decision,
 	time,
@@ -66,7 +74,11 @@ export function Disagreement({
 			<p className="text-muted-foreground">{def.description}</p>
 			{note !== undefined && (
 				<p>
-					<span className="text-muted-foreground">{author} wrote: </span>
+					<span className="text-muted-foreground">
+						{about === undefined
+							? `${author} wrote: `
+							: `${author} disagreed with ${DISAGREEMENT_ABOUT[about]}: `}
+					</span>
 					{note}
 				</p>
 			)}

@@ -8,7 +8,26 @@ import {
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-/** Where a disagreement with a Check or a Finding stands. */
+/** What the person disagrees with. A Check and a Finding each allow their own. */
+export type DisagreementAbout =
+	| "ANSWER"
+	| "CRITERION"
+	| "COVERAGE"
+	| "PERSON"
+	| "CLAIM"
+	| "EVIDENCE";
+
+/** After "disagreed with". */
+export const DISAGREEMENT_ABOUT: Record<DisagreementAbout, string> = {
+	ANSWER: "the answer",
+	CRITERION: "the question",
+	COVERAGE: "what was looked at",
+	PERSON: "who is named",
+	CLAIM: "the Finding",
+	EVIDENCE: "the evidence",
+};
+
+/** Where a disagreement with a Check or a Finding stands. A Check is corrected, never withdrawn. */
 export type DisagreementState = "OPEN" | "CORRECTED" | "WITHDRAWN" | "STANDS" | "CRITERION_UNCLEAR";
 
 export const DISAGREEMENT_DEFS: StatusDefs<DisagreementState> = {
@@ -29,7 +48,7 @@ export const DISAGREEMENT_DEFS: StatusDefs<DisagreementState> = {
 		label: "Withdrawn",
 		icon: Undo2Icon,
 		badgeVariant: "secondary",
-		description: "Hephaestus took the record back. It no longer counts.",
+		description: "Hephaestus took the Finding back. It no longer counts.",
 	},
 	STANDS: {
 		label: "Stands",

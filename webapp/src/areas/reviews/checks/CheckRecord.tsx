@@ -14,6 +14,11 @@ export interface CheckRecordProps {
 	 * page already names the work.
 	 */
 	subject?: ReactNode;
+	/**
+	 * Whose part of the work the question is about: the role that the question names, and the people
+	 * in it, who need no account here. Absent where the question is about the work only.
+	 */
+	responsible?: { role: string; people: ReactNode };
 	/** When the Check was recorded, as a rendered time. Absent where the page gives the time of its review. */
 	time?: ReactNode;
 	result: CheckResult;
@@ -39,6 +44,7 @@ export interface CheckRecordProps {
 export function CheckRecord({
 	question,
 	subject,
+	responsible,
 	time,
 	result,
 	method,
@@ -57,6 +63,12 @@ export function CheckRecord({
 						<span className="min-w-0 flex-[1_1_16rem]">{subject}</span>
 						<span className="shrink-0 text-xs">{time}</span>
 					</div>
+				)}
+				{responsible !== undefined && (
+					<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+						<span className="text-muted-foreground">{responsible.role}:</span>
+						{responsible.people}
+					</p>
 				)}
 				<Heading className="text-sm font-medium wrap-anywhere">{question}</Heading>
 				<CheckAnswer result={result} method={method} />
