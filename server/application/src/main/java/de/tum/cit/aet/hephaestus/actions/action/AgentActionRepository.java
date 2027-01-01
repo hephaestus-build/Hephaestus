@@ -21,6 +21,22 @@ import org.springframework.data.repository.query.Param;
  */
 interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
+    @Query(value = """
+        SELECT a.readback_ref FROM agent_action a
+        WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION' AND a.state='DONE'
+          AND a.action_source->'owner'->>'connection'=cast(:connectionId as text)
+          AND a.action_source->>'item'=:item AND a.action_source->>'undo'='false'
+          AND EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN a.kind='INTEGRATION' THEN CAST(a.readback_ref AS jsonb)->'parts' END) p
+                      WHERE p->'location'->>'object'=:message)
+        """, nativeQuery = true)
+    List<String> placements(long workspaceId, long connectionId, String item, String message);
+
+    @Query(value = """
+        SELECT a.readback_ref FROM agent_action a WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION'
+          AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->>'undo'='false'
+        """, nativeQuery = true)
+    Optional<String> confirmed(long workspaceId, String key);
+
     String KNOWN_KIND = "kind IN (:kinds)";
 
     String UNRESOLVED_WORK_WRITE = """
@@ -152,10 +168,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Inserts one action under its own workspace; the idempotency key is unique across the instance")
     @Query(value = """
             WITH inserted AS (
-              INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload,
+              INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload, action_source,
                 subject_account_id, native_recipient, max_attempts, next_attempt_at, expires_at, created_at, updated_at,
                 wanted, seen, restore_barrier_at, restore_outcome, check_after)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, CAST(:operation AS varchar), :laneKey, :key, :deliveryKey, 'ADMITTED', CAST(:payload AS jsonb),
+                CASE WHEN :kind='INTEGRATION' THEN CAST(:payload AS jsonb)->'source' END,
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), :maxAttempts, clock_timestamp() + make_interval(secs => :delay),
                 CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(), :wanted,""" + SEEN_AT_FIRST + """
                 , b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,

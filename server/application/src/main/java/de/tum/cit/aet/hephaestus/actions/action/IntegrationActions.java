@@ -1,0 +1,294 @@
+package de.tum.cit.aet.hephaestus.actions.action;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.contract.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.contract.Integration;
+import de.tum.cit.aet.hephaestus.connections.contract.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.contract.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.connections.contract.UnconfirmedAction.Resolution;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** The outbox owns the lease and the write marker. A lost answer permits a lookup only. */
+@Service
+@RequiredArgsConstructor
+public class IntegrationActions implements ActionAdapter {
+    private static final ActionKind KIND =
+            ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
+    private static final Duration RETRY = Duration.ofMinutes(1);
+    private final AgentActions actions;
+    private final AgentActionRepository rows;
+    private final ConnectionActions permissions;
+    private final OutboundEgressGuard egress;
+    private final ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
+    private final List<Integration<?, ?, ?, ?>> providers;
+    private final List<Authority> authorities;
+
+    /** The owner of a session or Review checks the claim, access, audience and personal consent under lock. */
+    public interface Authority {
+        String name();
+
+        boolean hold(Source source);
+
+        ConnectionClient client(Principal owner);
+    }
+
+    public record Source(
+            Principal owner,
+            Cause cause,
+            String authority,
+            String decision,
+            String item,
+            Optional<String> thread,
+            Integration.State seen,
+            String action,
+            String key,
+            boolean undo,
+            List<Set<Finding>> findings) {
+        public Source {
+            findings = findings.stream().map(Set::copyOf).toList();
+            if (owner.workspace() != cause.receiver().workspaceId()
+                    || owner.connection() != cause.receiver().connectionId()
+                    || cause.run().isPresent())
+                throw new IllegalArgumentException("Only a live decision of this connection can write");
+            if (decision.isBlank() || key.isBlank() || item.isBlank() || findings.isEmpty())
+                throw new IllegalArgumentException("A delivery needs a decision, an item and at least one part");
+        }
+
+        String id(boolean removal) {
+            return id(removal, key);
+        }
+
+        String id(boolean removal, String value) {
+            return "integration:" + owner.workspace() + ":" + owner.connection() + ":" + (removal ? "undo:" : "do:")
+                    + value;
+        }
+    }
+
+    record Payload(Source source, JsonNode target) {}
+
+    record Part(Location location, Set<Finding> findings) {}
+
+    record Receipt(Source source, List<Part> parts) {
+        ActionDispatcher.Recorded recorded() {
+            return new ActionDispatcher.Recorded(
+                    source.owner(),
+                    source.action(),
+                    source.key(),
+                    new Performed(parts.stream().map(Part::location).toList()));
+        }
+    }
+
+    public record Changed(Source source, Optional<Integration.State> current) {}
+
+    private Integration<?, ?, ?, ?> provider(Source source) {
+        return providers.stream()
+                .filter(p -> p.connect().provider().equals(source.owner().integration()))
+                .reduce((first, second) -> {
+                    throw new IllegalStateException("Duplicate integration");
+                })
+                .orElseThrow();
+    }
+
+    private Authority authority(Source source) {
+        return authorities.stream()
+                .filter(a -> a.name().equals(source.authority()))
+                .reduce((first, second) -> {
+                    throw new IllegalStateException("Duplicate action authority");
+                })
+                .orElseThrow();
+    }
+
+    private ActionDispatcher dispatcher(Source source) {
+        return new ActionDispatcher(
+                provider(source).actions(),
+                key -> rows.confirmed(source.owner().workspace(), source.id(false, key))
+                        .map(value -> mapper.readValue(value, Receipt.class))
+                        .filter(receipt -> receipt.source().item().equals(source.item()))
+                        .map(Receipt::recorded));
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Finding> findings(long workspaceId, long connectionId, String item, String message) {
+        return rows.placements(workspaceId, connectionId, item, message).stream()
+                .map(row -> mapper.readValue(row, Receipt.class))
+                .flatMap(receipt -> receipt.parts().stream())
+                .filter(part -> part.location().object().equals(message))
+                .flatMap(part -> part.findings().stream())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Transactional
+    public UUID enqueue(
+            Source source,
+            Object target,
+            @Nullable Long account,
+            @Nullable PersonIdentity recipient,
+            Instant expiresAt) {
+        var binding = dispatcher(source).declaration(source.action()).binding();
+        if (!binding.input().isInstance(target))
+            throw new IllegalArgumentException("Wrong input for " + source.action());
+        var request = ActionRequest.keyedByIdempotency(
+                KIND,
+                source.owner().workspace(),
+                source.id(false),
+                source.id(source.undo()),
+                mapper.valueToTree(new Payload(source, mapper.valueToTree(target))),
+                new ActionRequest.Options(
+                        account,
+                        6,
+                        expiresAt,
+                        recipient,
+                        new RestoreScope.SourceTime(source.cause().at())));
+        return actions.enqueue(source.undo() ? request.removing() : request);
+    }
+
+    @Override
+    public ActionKind kind() {
+        return KIND;
+    }
+
+    private Payload payload(@Nullable Long workspace, JsonNode raw) {
+        var payload = mapper.treeToValue(raw, Payload.class);
+        if (!Objects.equals(workspace, payload.source().owner().workspace()))
+            throw new SecurityException("Wrong workspace");
+        return payload;
+    }
+
+    @Override
+    public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode raw, boolean writeStarted) {
+        var source = payload(workspaceId, raw).source();
+        var operation = dispatcher(source).declaration(source.action()).operation();
+        return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
+    }
+
+    @Override
+    public InactiveWorkspace whileInactive(String key, JsonNode raw) {
+        return mapper.treeToValue(raw, Payload.class).source().undo()
+                ? InactiveWorkspace.WAITS
+                : InactiveWorkspace.WITHHELD;
+    }
+
+    private UnconfirmedAction<?> action(Payload payload, ActionDispatcher dispatcher) {
+        var source = payload.source();
+        var binding = dispatcher.declaration(source.action()).binding();
+        return new UnconfirmedAction<>(
+                source.owner(),
+                source.action(),
+                source.key(),
+                DeliveryKeys.fromIdempotencyKey(KIND.keyPrefix(), source.owner().workspace(), source.id(false)),
+                mapper.treeToValue(payload.target(), binding.input()));
+    }
+
+    private String receipt(Source source, Performed result) {
+        if (source.findings().size() != result.locations().size())
+            throw new IllegalArgumentException("The receipt must identify each written part");
+        var parts = new ArrayList<Part>();
+        for (int i = 0; i < result.locations().size(); i++)
+            parts.add(new Part(result.locations().get(i), source.findings().get(i)));
+        return mapper.writeValueAsString(new Receipt(source, parts));
+    }
+
+    @Override
+    public ActionResult execute(ActionAttempt attempt) {
+        var payload = payload(attempt.workspaceId(), attempt.payload());
+        var source = payload.source();
+        var dispatcher = dispatcher(source);
+        var action = action(payload, dispatcher);
+        var client = authority(source).client(source.owner());
+        if (attempt.writeStarted() || attempt.lookFirst()) {
+            var result = dispatcher.find(action, client);
+            if (result instanceof Resolution.Confirmed confirmed && !source.undo())
+                return new ActionResult.Done(receipt(source, confirmed.result()), null);
+            if (result instanceof Resolution.Absent && source.undo()) return new ActionResult.Done(null);
+            if (attempt.writeStarted() && !(source.undo() && result instanceof Resolution.Confirmed))
+                return result instanceof Resolution.Absent
+                        ? new ActionResult.Failed(ActionStopReason.ABSENT)
+                        : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
+        }
+        if (!egress.deliveryAllowed("integration")) return new ActionResult.Defer(RETRY);
+        var integration = provider(source);
+        var act = dispatcher.declaration(source.action());
+        if (!integration.connect().inspect(client).supported().contains(act.operation()))
+            return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
+        if (!source.undo()) {
+            var latest = integration.read().current(client, source.item(), source.thread());
+            if (!latest.equals(Optional.of(source.seen()))) {
+                events.publishEvent(new Changed(source, latest));
+                return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
+            }
+        }
+        ProviderWriteGuard guard = operation -> {
+            if (!attempt.fence().beginWrite(() -> egress.deliveryAllowed(operation))) throw new Refused();
+        };
+        try {
+            if (source.undo())
+                return switch (dispatcher.undo(action, client, guard)) {
+                    case UNDONE -> new ActionResult.Done(null);
+                    case REFUSED -> new ActionResult.Failed(ActionStopReason.REJECTED);
+                    case UNKNOWN -> new ActionResult.Reread(RETRY);
+                };
+            return switch (dispatcher.perform(action, client, guard)) {
+                case Performed done -> new ActionResult.Done(receipt(source, done), null);
+                case ActionHandler.Failure.REFUSED -> new ActionResult.Failed(ActionStopReason.REJECTED);
+                case ActionHandler.Failure.UNKNOWN -> new ActionResult.Reread(RETRY);
+            };
+        } catch (Refused ignored) {
+            return new ActionResult.Abandoned();
+        }
+    }
+
+    private static final class Refused extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var payload = ActionCheck.decode(() -> payload(check.workspaceId(), check.payload()));
+        var source = payload.source();
+        var dispatcher = dispatcher(source);
+        var result =
+                dispatcher.find(action(payload, dispatcher), authority(source).client(source.owner()));
+        if (result instanceof Resolution.Confirmed confirmed)
+            return source.undo()
+                    ? new CheckResult.Absent()
+                    : new CheckResult.Found(receipt(source, confirmed.result()));
+        if (result instanceof Resolution.Absent)
+            return source.undo() ? new CheckResult.Found(null) : new CheckResult.Absent();
+        return new CheckResult.Unprovable("unconfirmed");
+    }
+
+    @Override
+    public void holdOwner(ActionRef action) {
+        // The receipt belongs to the action row itself.
+    }
+
+    @Override
+    public void ended(ActionEnded ended) {
+        events.publishEvent(ended);
+    }
+}

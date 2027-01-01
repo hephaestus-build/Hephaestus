@@ -86,7 +86,7 @@ class ActionContractTest {
 
     @Test
     void canReconcileTheSameAccountAfterDisconnectAndAnUncertainUndo() {
-        assertThrows(IllegalStateException.class, () -> dispatcher.perform(STAR, server.reader()));
+        assertThrows(IllegalStateException.class, () -> dispatcher.perform(STAR, server.reader(), operation -> {}));
         assertEquals(new Star.Key("note", "marker"), server.lastChange);
         server.principal = new Principal(1, 1, 7, "NOTEBOOK", "team", "other");
         assertEquals(Resolution.Unresolved.ADMINISTRATOR, dispatcher.find(STAR, server.reader()));
@@ -96,8 +96,8 @@ class ActionContractTest {
         var confirmed = assertInstanceOf(Resolution.Confirmed.class, dispatcher.find(STAR, server.reader()));
         assertEquals(1, server.changes);
         recorded.put(STAR.key(), new ActionDispatcher.Recorded(OWNER, STAR.kind(), STAR.key(), confirmed.result()));
-        assertThrows(IllegalStateException.class, () -> dispatcher.undo(STAR, server.reader()));
-        assertEquals(UndoResult.UNDONE, dispatcher.undo(STAR, server.reader()));
+        assertThrows(IllegalStateException.class, () -> dispatcher.undo(STAR, server.reader(), operation -> {}));
+        assertEquals(UndoResult.UNDONE, dispatcher.undo(STAR, server.reader(), operation -> {}));
         assertEquals(2, server.changes);
         assertEquals(LOCATION, server.lastChange);
         assertEquals(Resolution.Absent.NO_COPY, dispatcher.find(STAR, server.reader()));
@@ -136,17 +136,17 @@ class ActionContractTest {
         recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "key", original));
         var wrong = new UnconfirmedAction<>(
                 OWNER, "correct", "edit", "marker", new Correction("key", new Location("different", "star")));
-        assertThrows(SecurityException.class, () -> actions.perform(wrong, server.reader()));
+        assertThrows(SecurityException.class, () -> actions.perform(wrong, server.reader(), operation -> {}));
         var valid = new UnconfirmedAction<>(OWNER, "correct", "edit", "marker", new Correction("key", LOCATION));
-        assertEquals(original, actions.perform(valid, server.reader()));
+        assertEquals(original, actions.perform(valid, server.reader(), operation -> {}));
         recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "other", original));
-        assertThrows(SecurityException.class, () -> actions.perform(valid, server.reader()));
+        assertThrows(SecurityException.class, () -> actions.perform(valid, server.reader(), operation -> {}));
     }
 
     @Test
     void archivesTheRequestedNoteWithItsOriginalKey() {
         var archive = new UnconfirmedAction<>(OWNER, "archive", "key2", "marker", "other-note");
-        var result = dispatcher.perform(archive, server.reader());
+        var result = dispatcher.perform(archive, server.reader(), operation -> {});
         assertEquals(new Archive.Command("other-note", "key2"), server.lastChange);
         assertEquals(new Performed(List.of(new Location("other-note", "archive"))), result);
     }
@@ -155,7 +155,7 @@ class ActionContractTest {
     void anAttemptExpiresOnReturnAndOnFailure() {
         var held = new ArrayList<ActionClient>();
         var key = new Star.Key("note", "marker");
-        Requests.attempt(server.reader(), Set.of(Star.PUT), action -> {
+        Requests.attempt(server.reader(), Set.of(Star.PUT), operation -> {}, action -> {
             held.add(action);
             ReadClient reads = action;
             assertTrue(reads.send(Star.FIND, key).isEmpty());
@@ -165,7 +165,7 @@ class ActionContractTest {
         });
         assertThrows(
                 IllegalStateException.class,
-                () -> Requests.attempt(server.reader(), Set.of(Star.PUT), action -> {
+                () -> Requests.attempt(server.reader(), Set.of(Star.PUT), operation -> {}, action -> {
                     held.add(action);
                     throw new IllegalStateException("Lost response");
                 }));

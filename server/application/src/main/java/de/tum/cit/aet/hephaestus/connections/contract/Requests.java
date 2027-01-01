@@ -71,7 +71,7 @@ public final class Requests {
 
         public final <Q, R> R send(Read<Q, R> operation, Q request) {
             checkActive();
-            if (operations.contains(operation) == false) throw new IllegalArgumentException("Unregistered read");
+            if (!operations.contains(operation)) throw new IllegalArgumentException("Unregistered read");
             return operation.send(bound, request);
         }
     }
@@ -93,9 +93,13 @@ public final class Requests {
         }
     }
 
-    static <R> R attempt(ConnectionClient client, Set<Change<?, ?>> changes, Function<ActionClient, R> operation) {
+    static <R> R attempt(
+            ConnectionClient client,
+            Set<Change<?, ?>> changes,
+            ProviderWriteGuard guard,
+            Function<ActionClient, R> operation) {
         ReadClient authorized = client;
-        var writer = new ActionClient(authorized.bound, authorized.operations, changes);
+        var writer = new ActionClient(authorized.bound, authorized.operations, changes, guard);
         try {
             return operation.apply(writer);
         } finally {
@@ -106,11 +110,15 @@ public final class Requests {
     public static final class ActionClient extends ReadClient {
         private final Thread owner = Thread.currentThread();
         private boolean active = true;
+        private final ProviderWriteGuard guard;
+        private boolean sent;
         private final Set<Change<?, ?>> changes;
 
-        private ActionClient(Transport bound, Set<Read<?, ?>> operations, Set<Change<?, ?>> changes) {
+        private ActionClient(
+                Transport bound, Set<Read<?, ?>> operations, Set<Change<?, ?>> changes, ProviderWriteGuard guard) {
             super(bound, operations);
             this.changes = Set.copyOf(changes);
+            this.guard = guard;
         }
 
         @Override
@@ -120,7 +128,10 @@ public final class Requests {
 
         public <Q, R> R send(Change<Q, R> operation, Q request) {
             checkActive();
-            if (changes.contains(operation) == false) throw new IllegalArgumentException("Unregistered change");
+            if (!changes.contains(operation)) throw new IllegalArgumentException("Unregistered change");
+            if (sent) throw new IllegalStateException("A second write needs its own delivery");
+            sent = true;
+            guard.requireAllowed(operation.operation());
             return operation.send(super.bound, request);
         }
     }

@@ -25,19 +25,19 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Resolve a stored action with its registered handler and the current authenticated principal. */
-final class ActionDispatcher {
-    record Recorded(Principal owner, String kind, String key, Performed result) {}
+public final class ActionDispatcher {
+    public record Recorded(Principal owner, String kind, String key, Performed result) {}
 
     private final Map<String, Act<?>> handlers;
     private final Function<String, Optional<Recorded>> recorded;
 
-    ActionDispatcher(Collection<Act<?>> bindings, Function<String, Optional<Recorded>> recorded) {
+    public ActionDispatcher(Collection<Act<?>> bindings, Function<String, Optional<Recorded>> recorded) {
         this.handlers = bindings.stream()
                 .collect(Collectors.toUnmodifiableMap(a -> a.binding().name(), a -> a));
         this.recorded = recorded;
     }
 
-    Act<?> declaration(String kind) {
+    public Act<?> declaration(String kind) {
         var registered = handlers.get(kind);
         if (registered == null) throw new IllegalArgumentException("The integration did not declare action " + kind);
         return registered;
@@ -60,7 +60,7 @@ final class ActionDispatcher {
         return binding;
     }
 
-    Resolution find(UnconfirmedAction<?> action, ConnectionClient client) {
+    public Resolution find(UnconfirmedAction<?> action, ConnectionClient client) {
         if (!action.owner().equals(client.principal())) return Resolution.Unresolved.ADMINISTRATOR;
         return findRegistered(action, client, binding(action, client));
     }
@@ -73,17 +73,20 @@ final class ActionDispatcher {
         return Resolution.Unresolved.UNKNOWN;
     }
 
-    PerformResult perform(UnconfirmedAction<?> action, ConnectionClient client) {
+    public PerformResult perform(UnconfirmedAction<?> action, ConnectionClient client, ProviderWriteGuard guard) {
         var binding = binding(action, client);
         return Requests.attempt(
-                client, declaration(action.kind()).perform(), writer -> performRegistered(action, writer, binding));
+                client,
+                declaration(action.kind()).perform(),
+                guard,
+                writer -> performRegistered(action, writer, binding));
     }
 
     private <T> PerformResult performRegistered(UnconfirmedAction<?> action, ActionClient client, Binding<T> binding) {
         return binding.handler().perform(request(action, binding, client));
     }
 
-    UndoResult undo(UnconfirmedAction<?> action, ConnectionClient client) {
+    public UndoResult undo(UnconfirmedAction<?> action, ConnectionClient client, ProviderWriteGuard guard) {
         if (!(binding(action, client) instanceof ReversibleAction<?> reversible))
             throw new IllegalArgumentException("This action has no undo");
         var original = recorded.apply(action.key()).orElseThrow();
@@ -93,6 +96,7 @@ final class ActionDispatcher {
         return Requests.attempt(
                 client,
                 declaration(action.kind()).undo(),
+                guard,
                 writer -> undoRegistered(action, writer, reversible, original.result()));
     }
 
