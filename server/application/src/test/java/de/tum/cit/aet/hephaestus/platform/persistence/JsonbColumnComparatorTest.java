@@ -13,19 +13,25 @@ import liquibase.structure.core.Table;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class JsonbColumnComparatorTest {
 
-    @Test
-    void shouldKeepEqualEmptyObjectsWhenPostgresStripsQuotesAndCast() {
-        assertThat(compareDefaults("jsonb", "'{}'::jsonb", "{}").hasDifferences())
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[]"})
+    void shouldKeepEqualDefaultsWhenPostgresStripsQuotesAndCast(String literal) {
+        assertThat(compareDefaults("jsonb", "'" + literal + "'::jsonb", literal).hasDifferences())
                 .isFalse();
-        assertThat(compareDefaults("jsonb", "'{}'", "{}").hasDifferences()).isFalse();
+        assertThat(compareDefaults("jsonb", "'" + literal + "'", literal).hasDifferences())
+                .isFalse();
     }
 
     @Test
     void shouldReportDifferentJsonbDefaults() {
+        assertThat(compareDefaults("jsonb", "'[]'::jsonb", "{}").hasDifferences())
+                .isTrue();
         assertThat(compareDefaults("jsonb", "'{}'::jsonb", "'{\"enabled\":true}'::jsonb")
                         .hasDifferences())
                 .isTrue();
