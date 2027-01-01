@@ -230,7 +230,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 connection,
                 team);
         fixtureRows.update(
-                "UPDATE connection SET slack_team_members_complete=true WHERE workspace_id=? AND id=?",
+                "UPDATE slack.channel SET team_members_complete=true WHERE workspace_id=? AND connection_id=?",
                 workspace,
                 connection);
         fixtureRows.update(
@@ -280,6 +280,17 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 "DELETE FROM slack.team_member WHERE workspace_id=? AND connection_id=?", workspace, connection);
         assertThat(reader.get(request, id)).isEmpty();
+        fixtureRows.update(
+                "INSERT INTO slack.team_member(workspace_id,connection_id,slack_team_id,slack_user_id,guest) VALUES (?,?,?,'U1',false)",
+                workspace,
+                connection,
+                team);
+        assertThat(reader.get(request, id)).isEmpty();
+        fixtureRows.update(
+                "UPDATE slack.channel SET team_members_complete=true WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.get(request, id)).isPresent();
     }
 
     private ArrayNode conversations(ObjectNode payload) {
