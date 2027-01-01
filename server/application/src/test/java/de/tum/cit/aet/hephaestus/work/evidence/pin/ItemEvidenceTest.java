@@ -1,0 +1,138 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+@Tag("unit")
+class ItemEvidenceTest {
+    private static final Address ADDRESS = new Address("note", "n", "body", Optional.empty(), Optional.empty());
+    private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
+    private final Map<String, JsonNode> receipts = new HashMap<>();
+    private final ArtifactIndex index = mock(ArtifactIndex.class);
+    private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
+    private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
+    private final ItemEvidence evidence = new ItemEvidence(index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
+            "n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+    private long blocked = -1;
+    private boolean crash;
+
+    private Read read(long account, String purpose) {
+        var grants = new ItemReads.Grants() {
+            @Override
+            public Reader check(Request request) {
+                return new Reader(1, 2, account, "origin", new ConnectionVersion(1, 1), Set.of("author"));
+            }
+
+            @Override
+            public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
+                return Optional.of(blocked == account ? Set.of() : Set.of("n"));
+            }
+        };
+        return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Instant.MAX);
+    }
+
+    @BeforeEach
+    void prepare() {
+        when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
+        when(index.begin(eq(1L), anyString(), any(), any(), any())).thenAnswer(call ->
+                rows.putIfAbsent(call.getArgument(1), new ArtifactIndex.Stored(call.getArgument(2),
+                        call.getArgument(3), "pending", null, call.getArgument(4))) == null);
+        when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
+            if (crash) throw new IllegalStateException("lost reply");
+            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
+                    ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata())
+                    : row);
+            return true;
+        });
+        when(index.requestFor(eq(1L), any())).thenAnswer(call -> rows.entrySet().stream()
+                .filter(row -> row.getValue().id().equals(call.getArgument(1))).map(Map.Entry::getKey).findFirst());
+        when(index.find(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
+        when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
+                .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
+        doAnswer(call -> {
+            var receipt = call.<ArtifactIndex.Metadata>getArgument(4);
+            receipts.put(receipt.authority(), receipt.pin());
+            return null;
+        }).when(index).recordRead(eq(1L), anyString(), any(), any(), any());
+        when(index.reads(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(
+                receipts.get(call.<String>getArgument(1))).stream().toList());
+    }
+
+    @Test
+    void sharesOneObjectAcrossReadersButNeverTheirPermissions() {
+        var workflow = read(0, "review");
+        var shared = read(0, "shared");
+        var personal = read(3, "personal");
+        var opened = (Opened) evidence.open(workflow, ADDRESS);
+        assertThat(opened.verifies("paragraph", "chosen words")).isTrue();
+        assertThat(opened.verifies("paragraph", "different words")).isFalse();
+        assertThat(opened.verifies("other", "chosen words")).isFalse();
+        assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
+        assertThat(evidence.open(personal, ADDRESS)).isEqualTo(opened);
+        assertThat(receipts).hasSize(3);
+        for (var read : List.of(workflow, shared, personal))
+            assertThat(evidence.references(read)).containsExactly(opened.reference());
+        verify(objects, times(1)).put(eq(1L), any(), any());
+        blocked = 3;
+        assertThat(evidence.open(personal, opened.reference())).isEqualTo(new Unread(Gap.REFUSED));
+        assertThat(evidence.references(personal)).isEmpty();
+        assertThat(evidence.open(workflow, opened.reference())).isEqualTo(opened);
+        rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null));
+        assertThat(evidence.open(shared, opened.reference())).isInstanceOf(Unread.class);
+        assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
+    }
+
+    @Test
+    void recoversAnUnpublishedPartOnlyAfterRecheckingAccessAndBytes() {
+        var workflow = read(3, "review");
+        crash = true;
+        assertThatThrownBy(() -> evidence.open(workflow, ADDRESS)).hasMessage("lost reply");
+        assertThat(receipts).isEmpty();
+        assertThat(rows.values()).extracting(ArtifactIndex.Stored::state).containsExactly("pending");
+        crash = false;
+        blocked = 3;
+        assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
+        assertThat(receipts).isEmpty();
+        blocked = -1;
+        assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Opened.class);
+        verify(objects, times(1)).put(eq(1L), any(), any());
+    }
+}

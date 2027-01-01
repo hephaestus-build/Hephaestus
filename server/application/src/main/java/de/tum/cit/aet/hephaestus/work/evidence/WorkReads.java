@@ -1,0 +1,52 @@
+package de.tum.cit.aet.hephaestus.work.evidence;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** The caller supplies the authenticated Review, turn or Case and its retention decision. */
+public interface WorkReads {
+    record Read(Authorized reader, UUID cause, Instant expiresAt) {}
+
+    /** A reference names the exact projection that was opened, even when the provider has no version history. */
+    record Reference(Address address, UUID object) {}
+
+    sealed interface Result permits Opened, Unread {}
+
+    record Unread(Gap reason) implements Result {}
+
+    record Opened(Reference reference, ItemContent content, Optional<Gap> gap) implements Result {
+        public boolean verifies(String place, String quote) {
+            return !quote.isBlank() && content.parts().stream().anyMatch(part ->
+                    part.place().equals(place) && part.kind() != ItemContent.Kind.UNREADABLE
+                            && part.content().contains(quote));
+        }
+    }
+
+    default Candidates find(Read read, Find query) {
+        return read.reader().find(query);
+    }
+
+    default Candidates search(Read read, Search query) {
+        return read.reader().search(query);
+    }
+
+    default Candidates follow(Read read, Follow query) {
+        return read.reader().follow(query);
+    }
+
+    Result open(Read read, Address address);
+
+    Result open(Read read, Reference reference);
+
+    List<Reference> references(Read read);
+}

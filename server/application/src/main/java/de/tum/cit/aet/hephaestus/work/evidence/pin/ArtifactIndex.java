@@ -43,6 +43,11 @@ interface ArtifactIndex {
 
     boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata);
 
+    /** A read receipt has no bucket object. Its dependencies and erasure follow the same rules as a copy. */
+    void recordRead(long workspaceId, String request, UUID object, Instant expires, Metadata metadata);
+
+    List<JsonNode> reads(long workspaceId, String authority);
+
     /** Adds to {@code id} the {@link EvidenceWriters writers} that were added to each of {@code others}. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);
 

@@ -112,13 +112,37 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
 
     @Override
     public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
+        return reserve(workspaceId, request, id, expires, metadata, false);
+    }
+
+    @Override
+    public void recordRead(long workspaceId, String request, UUID object, Instant expires, Metadata metadata) {
+        bind(workspaceId);
+        if (!workspaces.holdActive(workspaceId) || !hold(workspaceId, object)) throw new SecurityException();
+        if (!reserve(workspaceId, request, UUID.randomUUID(), expires, metadata, true)) {
+            var row = find(workspaceId, request).orElseThrow(SecurityException::new);
+            var prior = row.metadata();
+            if (prior == null || !prior.authority().equals(metadata.authority())
+                    || !prior.pin().equals(metadata.pin()) || !hold(workspaceId, row.id()))
+                throw new SecurityException();
+        }
+    }
+
+    @Override
+    public List<JsonNode> reads(long workspaceId, String authority) {
+        bind(workspaceId);
+        return rows.reads(workspaceId, authority).stream().map(mapper::readTree).toList();
+    }
+
+    private boolean reserve(long workspaceId, String request, UUID id, Instant expires, Metadata metadata,
+            boolean receipt) {
         bind(workspaceId);
         // A purge can end between the check of the source and this write. No later step would find the new copy.
         if (!workspaces.holdActive(workspaceId)) return false;
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
-                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key().encoded()),
+                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key().encoded(), receipt),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
