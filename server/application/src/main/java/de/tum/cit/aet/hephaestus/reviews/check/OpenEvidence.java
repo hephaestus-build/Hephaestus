@@ -105,8 +105,14 @@ public class OpenEvidence {
             }
             if (!(selected.owner() instanceof EvidenceReader.Local local)) return () -> UNAVAILABLE;
             var opened = local.read(selected.request());
-            var answer = position.piece() == Piece.COMMENT ? comment(id, selected, opened) : opened;
-            return () -> answer;
+            if (position.piece() != Piece.COMMENT) return () -> opened;
+            return () -> {
+                var answer = comment(id, selected, opened);
+                return snapshot.read(() -> access.isMember(workspaceId, selected.request().reader())
+                                && selected.equals(select.get())
+                        ? answer
+                        : UNAVAILABLE);
+            };
         });
         return finish.get();
     }
@@ -175,7 +181,7 @@ public class OpenEvidence {
                 header.source(),
                 request.version(),
                 copy.createdAt(),
-                List.of("This preview omits the delivery footer. The comment on the work may have changed."),
+                List.of(),
                 copy.text(),
                 copy.sentAt());
     }

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -63,7 +66,7 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
     WebTestClient http;
 
     @Test
-    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding() {
+    void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding(@Autowired CheckMarkService marks) {
         databaseTestUtils.cleanDatabase();
         var scenario = monitored.of(data.scenario());
         long ws = scenario.workspace().getId();
@@ -151,7 +154,22 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .expectStatus()
                 .isOk();
         page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
+        var detail = root.replace("/feedback", "/checks/") + check;
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.feedback[0].id").isEqualTo(finding.getId().toString())
+                .jsonPath("$.feedback[0].response.resolution").isEqualTo("DISAGREE")
+                .jsonPath("$.feedback[0].copies").isEmpty();
+        var mark = marks.create(ws, check, CheckMarkKind.INCORRECT, author, "The test is in a different file.");
+        page(root, token).jsonPath("$").isEmpty();
+        card(root, token, finding.getId()).expectStatus().isNotFound();
+        assertThat(plans.picture(ws, item).entries()).filteredOn(row -> row.key().equals(entry))
+                .singleElement().satisfies(row -> assertThat(row.owes()).isTrue());
+        marks.remove(ws, check, mark.getId(), author, "That test runs on a different branch.");
+        page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
         entries.removeAll();
+        http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
         page(root, token).jsonPath("$").isEmpty();
         card(root, token, finding.getId()).expectStatus().isNotFound();
         http.get()

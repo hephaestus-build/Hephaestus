@@ -74,9 +74,9 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldExportAndDetachTheCallsOfThePersonsSessionsOnly() {
-        UUID personal = open(mentorOf(person));
+        UUID personal = open(personalSessionOf(person));
         UUID calibration = open(new Binding(workspace, "calibration:" + UUID.randomUUID(), person, 1, "OPERATIONAL"));
-        UUID other = open(mentorOf(colleague));
+        UUID other = open(personalSessionOf(colleague));
         UUID work = open(new Binding(workspace, "session:shared:5", 0, 1, "OPERATIONAL"));
         var untouched = List.of(row(other), row(work));
         var store = ledger();
@@ -92,7 +92,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 .map(call -> call.path("id").asString()))
                         .containsExactlyInAnyOrder(personal.toString(), calibration.toString()));
         // A call that opens after the selection belongs to the same sessions.
-        UUID late = open(mentorOf(person), "c".repeat(64));
+        UUID late = open(personalSessionOf(person), "c".repeat(64));
         assertThat(in(() -> store.erase(selection, scope))).isEqualTo(1);
 
         for (UUID call : List.of(personal, calibration, late)) {
@@ -106,7 +106,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
         assertThat(row(personal).get("source_id"))
                 .as("the digest of the account no longer finds the call")
-                .isNotEqualTo(attempt(mentorOf(person), CALL).run());
+                .isNotEqualTo(attempt(personalSessionOf(person), CALL).run());
         assertThat(List.of(row(other), row(work))).isEqualTo(untouched);
         assertThat(store.select(scope).rows()).isEmpty();
     }
@@ -115,7 +115,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldCountTheBillOfACallThatMeetsTheErasureOfItsPerson(boolean billFirst) {
-        UUID call = open(mentorOf(person));
+        UUID call = open(personalSessionOf(person));
         var scope = new PersonScope(person, List.of(), List.of());
         var store = ledger();
         Tx<Boolean> bill =
@@ -137,15 +137,15 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .hasEntrySatisfying(
                         "source_id",
                         source -> assertThat(source)
-                                .isNotEqualTo(attempt(mentorOf(person), CALL).run()));
+                                .isNotEqualTo(attempt(personalSessionOf(person), CALL).run()));
         // The runtime sends a bill again when it missed the answer.
         assertThat(bill(call)).isTrue();
     }
 
     @Test
     void shouldGiveTheCallsOfAnUnclaimedAccountToTheAccountThatClaimsIt() {
-        UUID call = open(mentorOf(person));
-        UUID own = open(mentorOf(colleague));
+        UUID call = open(personalSessionOf(person));
+        UUID own = open(personalSessionOf(colleague));
 
         in(() -> {
             absorptions.stream()
@@ -158,7 +158,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(row(own)).containsEntry("session_account_id", colleague);
     }
 
-    private Binding mentorOf(long account) {
+    private Binding personalSessionOf(long account) {
         return new Binding(workspace, "session:personal:" + workspace + "/" + account, account, 1, "PERSONAL");
     }
 
@@ -197,7 +197,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .put("cached", 0)
                 .put("elapsedMs", 10);
         body.putObject("response").put("id", CALL).put("digest", INPUT);
-        return in(() -> payments.settle(attempt(mentorOf(person), CALL), body, "bill")
+        return in(() -> payments.settle(attempt(personalSessionOf(person), CALL), body, "bill")
                 .path("recorded")
                 .asBoolean(false));
     }

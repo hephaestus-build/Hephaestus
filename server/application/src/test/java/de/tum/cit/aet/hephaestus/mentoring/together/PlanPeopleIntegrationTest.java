@@ -242,7 +242,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(told(work))
                 .extracting(SessionSubject::subject, SessionSubject::now)
                 .containsExactlyInAnyOrder(tuple(People.person(maya), null), tuple(People.toolAccount(maya), null));
-        // The person's own Mentor ends as a whole.
+        // The person's personal session ends as a whole.
         assertThat(told(personal)).isEmpty();
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);

@@ -48,7 +48,7 @@ function statusOf(controller: ReviewController): ReviewDetail["status"] | undefi
 }
 
 describe("a review that runs", () => {
-	it("polls until it ends, then reads its feedback checks, row and work's reviews again", async () => {
+	it("polls until it ends, then reads its row and work's reviews again", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const rowKey = listReviewsQueryKey({
 			path: { workspaceSlug: "demo" },
@@ -64,7 +64,6 @@ describe("a review that runs", () => {
 		});
 		const workKey = activeOf(reviewDetailCompleted.item.id);
 		const otherWorkKey = activeOf(`${reviewDetailCompleted.item.id}0`);
-		let checksRead = 0;
 		server.use(
 			http.get(
 				"*/workspaces/demo/practices/reviews/:reviewId",
@@ -74,26 +73,17 @@ describe("a review that runs", () => {
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 				HttpResponse.json(reviewDetailCompleted),
 			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () => {
-				checksRead += 1;
-				return HttpResponse.json([]);
-			}),
 		);
 		// The next poll comes on a timer: the test moves the clock to it instead of waiting it out.
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const { result, unmount } = render(client);
 		try {
-			await waitFor(() =>
-				expect(result.current.feedbackChecks).toStrictEqual({ status: "ready", checks: [] }),
-			);
 			await waitFor(() => expect(statusOf(result.current)).toBe("RUNNING"));
-			const before = checksRead;
 			for (const key of [rowKey, workKey, otherWorkKey, countKey, otherCountKey]) {
 				client.setQueryData(key, { content: [] });
 			}
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 			await waitFor(() => expect(statusOf(result.current)).toBe("COMPLETE"));
-			await waitFor(() => expect(checksRead).toBeGreaterThan(before));
 			expect(client.getQueryState(rowKey)?.isInvalidated).toBe(true);
 			expect(client.getQueryState(countKey)?.isInvalidated).toBe(true);
 			expect(client.getQueryState(otherCountKey)?.isInvalidated).toBe(false);
@@ -113,9 +103,6 @@ function serveCall(status: ReviewDetail["status"], call: ReviewCall) {
 	server.use(
 		http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 			HttpResponse.json({ ...reviewDetailCompleted, status }),
-		),
-		http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-			HttpResponse.json([]),
 		),
 		http.get("*/workspaces/demo/practices/reviews/:reviewId/calls", () =>
 			HttpResponse.json(callJournal(reviewId, [call])),
@@ -154,9 +141,6 @@ describe("what the checks of a review say", () => {
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 				HttpResponse.json(reviewDetailCompleted),
 			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-				HttpResponse.json([]),
-			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/trace", () =>
 				HttpResponse.json({ status: 404 }, { status: 404 }),
 			),
@@ -178,9 +162,6 @@ describe("what the checks of a review say", () => {
 				reviewReads += 1;
 				return HttpResponse.json({ ...reviewDetailCompleted, status });
 			}),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-				HttpResponse.json([]),
-			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/trace", () => {
 				traceReads += 1;
 				return HttpResponse.json({ status: 404 }, { status: 404 });
@@ -213,9 +194,6 @@ describe("what the checks of a review say", () => {
 		server.use(
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 				HttpResponse.json(personalReview(reviewDetailCompleted)),
-			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-				HttpResponse.json([]),
 			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/trace", () => {
 				asked += 1;
@@ -259,9 +237,6 @@ describe("a review with withheld feedback", () => {
 					feedback: { ...reviewDetailCompleted.feedback, withheld: 1 },
 				}),
 			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-				HttpResponse.json([]),
-			),
 		);
 		const { result, unmount } = render(client);
 		try {
@@ -288,9 +263,6 @@ describe("cancelling a review", () => {
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 				HttpResponse.json(reviewDetailCompleted),
 			),
-			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
-				HttpResponse.json([]),
-			),
 			http.post("*/workspaces/demo/practices/reviews/:reviewId/cancel", () => {
 				cancelled += 1;
 				return HttpResponse.json(reviewDetailCompleted);
@@ -311,34 +283,24 @@ describe("cancelling a review", () => {
 });
 
 describe("a refused review read", () => {
-	it.each([401, 403, 404, 409, 428])(
-		"asks once for review and feedback checks after HTTP %s",
-		async (status) => {
-			const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-			let reviewReads = 0;
-			let checkReads = 0;
-			server.use(
-				http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
-					reviewReads += 1;
-					return HttpResponse.json({ status }, { status });
-				}),
-				http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () => {
-					checkReads += 1;
-					return HttpResponse.json({ status }, { status });
-				}),
-			);
-			const { result, unmount } = render(client);
-			try {
-				await waitFor(() => expect(result.current.review.status).toBe("error"));
-				await waitFor(() => expect(result.current.feedbackChecks.status).toBe("error"));
-				expect(reviewReads).toBe(1);
-				expect(checkReads).toBe(1);
-			} finally {
-				unmount();
-				client.clear();
-			}
-		},
-	);
+	it.each([401, 403, 404, 409, 428])("asks once for the review after HTTP %s", async (status) => {
+		const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+		let reviewReads = 0;
+		server.use(
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
+				reviewReads += 1;
+				return HttpResponse.json({ status }, { status });
+			}),
+		);
+		const { result, unmount } = render(client);
+		try {
+			await waitFor(() => expect(result.current.review.status).toBe("error"));
+			expect(reviewReads).toBe(1);
+		} finally {
+			unmount();
+			client.clear();
+		}
+	});
 });
 
 const lost = () => HttpResponse.error();
@@ -358,7 +320,6 @@ describe("a loaded review whose next read fails", () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const review = answer(() => HttpResponse.json(RUNNING));
 		const parts = [
-			["feedback-checks", answer(() => HttpResponse.json([]))],
 			["trace", answer(problem(404))],
 			[
 				"calls",

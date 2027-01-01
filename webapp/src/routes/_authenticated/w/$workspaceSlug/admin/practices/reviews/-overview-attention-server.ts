@@ -59,7 +59,6 @@ export function serveAttention(week?: ReviewOverview) {
 			HttpResponse.json({
 				...practiceReviewTiming,
 				waitingLong: 9,
-				feedbackWithheldAsMerged: 21,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>

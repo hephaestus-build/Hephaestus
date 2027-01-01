@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckDetailDTO;
@@ -42,6 +45,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -56,6 +60,7 @@ public class CheckPresentation {
     private final CheckProofMapper proof;
     private final ProductReferenceQuery references;
     private final CheckCommunicationRepository communication;
+    private final OwnerScope owners;
     private final CheckFeedback feedback;
     private final NotReadLines notRead;
     private final JsonMapper json;
@@ -344,10 +349,12 @@ public class CheckPresentation {
                 m.getRemovalReason());
     }
 
+    @Transactional(readOnly = true)
     public List<ReviewBoundFeedbackDTO> boundFeedback(ReviewCheck r) {
-        return communication.boundFeedback(r.getWorkspaceId(), r.getId()).stream()
+        owners.keepWorkspaceJob(r.getWorkspaceId());
+        return communication.boundFeedback(r.getWorkspaceId(), List.of(r.getId())).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
-                        row.getId(), row.getDestination(), row.getState(), row.getDeliveredAt(), row.getWithdrawn()))
+                        row.getId(), FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, row.getDeliveredAt(), row.getWithdrawn()))
                 .toList();
     }
 

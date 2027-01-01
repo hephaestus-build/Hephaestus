@@ -5,7 +5,7 @@ import { forgetSectionFold } from "@/components/patterns/page/section-folds";
  * an admin who folds the Technical section of one review finds it folded on the next.
  */
 export const LEVEL_FOLDS = {
-	review: ["what", "state", "practices", "calls", "files", "feedback-checks", "technical"],
+	review: ["what", "state", "practices", "calls", "files", "technical"],
 	check: ["what", "state", "details", "technical"],
 	problem: ["what", "why", "evidence", "next-step"],
 	feedback: ["what", "state", "says", "will-send", "answer", "based-on", "checks", "technical"],
@@ -15,7 +15,7 @@ export const LEVEL_FOLDS = {
 
 export type FoldingLevel = keyof typeof LEVEL_FOLDS;
 
-/** The key a sheet's section keeps its fold under: "review-level:feedback-checks". */
+/** The key a sheet's section keeps its fold under: "review-level:practices". */
 export function levelFoldKey<Level extends FoldingLevel>(
 	level: Level,
 	section: (typeof LEVEL_FOLDS)[Level][number],

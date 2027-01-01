@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackVisibilitySql;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,16 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 public interface FeedbackDecisionRepository extends JpaRepository<FeedbackDecision, UUID> {
 
     List<FeedbackDecision> findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(long workspaceId, UUID feedbackId);
-
-    List<FeedbackDecision> findByWorkspaceIdAndFeedbackIdInOrderByDecidedAtDescIdDesc(
-            long workspaceId, Collection<UUID> feedbackIds);
-
-    @Query(value = """
-        SELECT * FROM feedback_decision WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
-          AND action IN ('WITHDRAW','RESTORE') ORDER BY decided_at DESC, id::text DESC LIMIT 1
-        """, nativeQuery = true)
-    Optional<FeedbackDecision> findLatestVisibility(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     interface Visibility {
         UUID getFeedbackId();

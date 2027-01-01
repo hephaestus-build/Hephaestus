@@ -282,8 +282,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("editMyProductFeedbackDraft", "start-work"),
                         Map.entry("fileAllSavedProductFeedback", "start-work"),
                         Map.entry("fileSavedProductFeedback", "start-work"),
-                        Map.entry("recheckFeedbackDelivery", "start-work"),
-                        Map.entry("retryFeedback", "start-work"),
                         Map.entry("retryProductFeedbackFiling", "start-work"),
                         Map.entry("savePracticeDraft", "start-work"),
                         Map.entry("startPracticeTrial", "start-work"),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -36,6 +37,7 @@ class CheckProofPrivacyTest extends BaseUnitTest {
             mock(CheckProofMapper.class),
             mock(ProductReferenceQuery.class),
             mock(CheckCommunicationRepository.class),
+            mock(OwnerScope.class),
             mock(CheckFeedback.class),
             mock(NotReadLines.class),
             json);

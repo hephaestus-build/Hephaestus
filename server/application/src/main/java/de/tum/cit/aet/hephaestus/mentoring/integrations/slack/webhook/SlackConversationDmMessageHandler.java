@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonNode> {
+public class SlackConversationDmMessageHandler extends MentoringEventHandling<JsonNode> {
 
     private final SlackConversationService conversationService;
     private final StoredEvents events;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.TrendProperties;
@@ -104,7 +104,7 @@ class PracticesAcrossWorkspaceServiceTest {
             practices,
             trends,
             clock,
-            mock(QuotesInText.class));
+            mock(CheckFeedback.class));
     private final PracticeGroupStandingService groupStandings =
             new PracticeGroupStandingService(standings, trends, clock, practices);
     private final PracticesAcrossWorkspaceService service = new PracticesAcrossWorkspaceService(

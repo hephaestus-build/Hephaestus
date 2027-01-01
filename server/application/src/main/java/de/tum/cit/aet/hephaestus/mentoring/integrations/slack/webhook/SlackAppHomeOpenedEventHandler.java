@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackAppHomeOpenedEventHandler extends MentorEventHandling<JsonNode> {
+public class SlackAppHomeOpenedEventHandler extends MentoringEventHandling<JsonNode> {
 
     private final SlackAppHomeService appHomeService;
 

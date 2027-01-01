@@ -32,7 +32,7 @@ final class MentoringModules {
     /**
      * The package of the Mentor's adapters of the privacy SPI of Accounts. They export and erase a person's rows with
      * the JDBC stores and the names of that SPI, as they did before the moves. So the rules for the Mentor's own code
-     * pass over the package by this role, except the rules for its telemetry. {@link MentorPrivacyArchitectureTest}
+     * pass over the package by this role, except the rules for its telemetry. {@link MentoringPrivacyArchitectureTest}
      * admits only these adapters and their helpers to the package, and lets no other class call into it.
      */
     static final String PRIVACY = "mentoring.adapter.privacy";

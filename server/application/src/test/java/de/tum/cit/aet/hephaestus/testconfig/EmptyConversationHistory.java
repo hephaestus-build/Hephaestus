@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** These export fixtures store data in PostgreSQL and have no workerd objects: each Mentor exports no row. */
+/** These export fixtures store data in PostgreSQL and have no workerd objects: each personal session exports no row. */
 public interface EmptyConversationHistory {
     @BeforeEach
     default void emptyConversationHistory(@Autowired RuntimeClient runtime, @Autowired ObjectMapper mapper) {

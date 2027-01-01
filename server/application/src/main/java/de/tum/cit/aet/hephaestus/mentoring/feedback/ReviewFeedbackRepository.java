@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -144,10 +143,6 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("audience") String audience,
             @Param("accountId") @Nullable Long accountId,
             @Param("session") String session);
-
-    /** The one record of the work or of a board. The caller binds the workspace. */
-    Optional<ReviewFeedback> findByWorkspaceIdAndReviewIdAndAudience(
-            long workspaceId, UUID reviewId, ReviewFeedbackAudience audience);
 
     /** Workspaces with a person's record that {@link #deleteExpired} may delete. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")

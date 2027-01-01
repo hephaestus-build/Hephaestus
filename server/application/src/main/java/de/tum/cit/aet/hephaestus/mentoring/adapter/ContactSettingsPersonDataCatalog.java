@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A person's contact settings for the personal: choices, never text. The row answers to the owner that the person-data
+ * A person's contact settings for Hephaestus: choices, never text. The row answers to the owner that the person-data
  * job binds. The store is live: a save between the preview and the erasure goes too.
  */
 @Component

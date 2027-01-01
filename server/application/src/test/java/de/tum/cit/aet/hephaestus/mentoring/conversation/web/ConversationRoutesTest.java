@@ -51,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Each route of Hephaestus's pages, also one that a later change adds. */
 @Tag("unit")
-class MentorRoutesTest {
+class ConversationRoutesTest {
     private static final long WORKSPACE = 11;
     private static final long PERSON = 7;
     /** One body that each route can read. */

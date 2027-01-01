@@ -573,7 +573,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/trace", "/feedback-checks"})
+    @ValueSource(strings = {"", "/trace"})
     void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)

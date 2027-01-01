@@ -45,7 +45,7 @@ public class ConversationHistory implements ConversationContent, ConversationAcc
         String gone = sessions.copiesGone(accountId);
         var result = mapper.createArrayNode();
         for (var session : sessions.findByAccountIdOrderByAddress(accountId)) {
-            // A history that is still on its way would arrive after this Mentor was told.
+            // A history that is still on its way would arrive after this personal session was told.
             absorption.check(session.getWorkspaceId(), accountId);
             copies.beforeExport(session);
             var told = ends.tell(session);

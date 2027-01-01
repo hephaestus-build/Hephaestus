@@ -34,7 +34,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Reviews erase checks through {@link FeedbackErasure}, so the personal's feedback rows go through its own port, in
+ * Reviews erase checks through {@link FeedbackErasure}, so the feedback rows in Mentoring go through its own port, in
  * the caller's transaction. Each case asserts on rows.
  */
 class FeedbackErasureIntegrationTest extends BaseIntegrationTest {

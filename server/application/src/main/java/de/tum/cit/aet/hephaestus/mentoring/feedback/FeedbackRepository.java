@@ -99,21 +99,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** Feedback by id, unless no shared page may show it. */
-    default Optional<Feedback> findShown(UUID id, long workspaceId) {
-        return findShownByIds(List.of(id), workspaceId).stream().findFirst();
-    }
-
-    /** {@link #findShown} of many ids in one read. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id IN (:ids) AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
-    List<Feedback> findShownByIds(@Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
-
-    /** Feedback by id, as a shared page reads it. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
-    Optional<Feedback> findReadable(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
     /** Which of {@code ids} a shared page may show. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
@@ -122,8 +107,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Long> developerOf(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    List<Feedback> findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(long workspaceId, UUID reviewId);
 
     /** Accounts whose feedback shares a provider target. Only restore uses this list. */
     @Query("""
@@ -135,21 +118,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    /** Conflicts with the lock that a withdrawal takes before it records the decision. */
-    @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
-        ORDER BY f.id FOR SHARE
-        """, nativeQuery = true)
-    List<UUID> shareByIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    /** Locks the rows in one id order, so two readers locking overlapping sets cannot deadlock. */
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
-        ORDER BY f.id FOR UPDATE
-        """, nativeQuery = true)
-    List<Feedback> lockAllByIdInAndWorkspaceId(
-            @Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 

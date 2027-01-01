@@ -201,7 +201,7 @@ public class PracticeModelTestFixtures {
     private ReviewCheck check(Work work, long developerId, String summary, @Nullable String problemText) {
         var manager = Objects.requireNonNull(entities);
         long existing = manager.createQuery(
-                        "SELECT count(r) FROM review_check r WHERE r.workspaceId=:workspace AND r.reviewId=:review AND"
+                        "SELECT count(r) FROM ReviewCheck r WHERE r.workspaceId=:workspace AND r.reviewId=:review AND"
                                 + " r.practiceId=:practice AND r.itemId=:item",
                         Long.class)
                 .setParameter("workspace", work.review().getWorkspaceId())

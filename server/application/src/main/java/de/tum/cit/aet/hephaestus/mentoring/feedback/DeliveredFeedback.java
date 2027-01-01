@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
@@ -15,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,9 +67,19 @@ public class DeliveredFeedback {
             return comment != null;
         }
 
+        OwnFeedbackCopyRefDTO copy() {
+            if (!onWork()) throw new IllegalStateException("A private answer has no copy on the work");
+            var id = copyId(check.workspaceId(), delivery.item(), delivery.receipt());
+            return new OwnFeedbackCopyRefDTO(id, FeedbackCopyKind.SUMMARY, null, at);
+        }
+
         public boolean removable() {
             return comment != null && comment.removable();
         }
+    }
+
+    static UUID copyId(long ws, long item, String receipt) {
+        return UUID.nameUUIDFromBytes((ws + "/" + item + "/" + receipt).getBytes(StandardCharsets.UTF_8));
     }
 
     private record Message(String text, Instant at, SessionComments.@Nullable Comment comment) {}
@@ -81,7 +95,33 @@ public class DeliveredFeedback {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
-        var delivered = plans.delivered(workspace, account);
+        return read(workspace, account, plans.delivered(workspace, account));
+    }
+
+    /** The extension gets the provider's comment handle and the version that was checked, without the words. */
+    public record OnWork(UUID finding, long version, DeliveredWorkFeedbackCopyDTO copy) {}
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<OnWork> onWork(long workspace, long account, long item) {
+        if (developer.currentDeveloperIdElseThrow() != account) return List.of();
+        var points = plans.delivered(workspace, account).stream()
+                .filter(row -> row.item() == item && row.key().place() == Place.WORK)
+                .toList();
+        return read(workspace, account, points).stream()
+                .limit(50)
+                .map(card -> {
+                    var copy = card.copy();
+                    var location = Objects.requireNonNull(card.comment()).original().location();
+                    return new OnWork(
+                            card.id(),
+                            Objects.requireNonNull(card.check().practiceVersionId()),
+                            new DeliveredWorkFeedbackCopyDTO(
+                                    copy.id(), copy.kind(), location.object(), null, null, null, null, null, card.at()));
+                })
+                .toList();
+    }
+
+    private List<Card> read(long workspace, long account, List<Delivery> delivered) {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);

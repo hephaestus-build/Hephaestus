@@ -33,7 +33,7 @@ class PlanLock {
     static final String STARTED_REVIEW = "review started";
     static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
-    /** They stop no send. The shared session and Hephaestuss of the people with an open private entry learn them. */
+    /** They stop no send. The shared session and the personal sessions with an open entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
@@ -240,25 +240,26 @@ class PlanLock {
 
         void changed(PlanProblem problem) {
             for (PlanEntry entry : entries.values()) {
-                if (!entry.problemId().equals(problem.problemId())) {
-                    continue;
-                }
-                if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
-                    entry.close(name(problem.getState()));
-                } else if (entry.getState() == Entry.State.SAID && problem.getState() != Problem.State.REPAIRED) {
+                if (entry.problemId().equals(problem.problemId())) changed(problem, entry);
+            }
+        }
+
+        void changed(PlanProblem problem, PlanEntry entry) {
+            if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
+                entry.close(name(problem.getState()));
+            } else if (entry.getState() == Entry.State.SAID && problem.getState() != Problem.State.REPAIRED) {
+                entry.owes(true);
+            } else if (entry.getState() == Entry.State.SAYING && entry.place() == Place.WORK) {
+                SendIntent intent = entry.getHeld() == null
+                        ? null
+                        : intentRows
+                                .find(workspaceId, itemId, entry.getHeld())
+                                .orElse(null);
+                if (intent != null && intent.wish()) {
+                    // The comment can stay, and then it is wrong.
                     entry.owes(true);
-                } else if (entry.getState() == Entry.State.SAYING && entry.place() == Place.WORK) {
-                    SendIntent intent = entry.getHeld() == null
-                            ? null
-                            : intentRows
-                                    .find(workspaceId, itemId, entry.getHeld())
-                                    .orElse(null);
-                    if (intent != null && intent.wish()) {
-                        // The comment can stay, and then it is wrong.
-                        entry.owes(true);
-                    } else if (intent != null && intent.getState() == Intent.State.SAVED) {
-                        release(intent);
-                    }
+                } else if (intent != null && intent.getState() == Intent.State.SAVED) {
+                    release(intent);
                 }
             }
         }
@@ -333,10 +334,10 @@ class PlanLock {
             }
             PlanProblem problem = problems.get(entry.problemId());
             boolean open = problem != null && problem.getState() == Problem.State.OPEN;
-            boolean mentorGone = entry.place() == Place.PRIVATE && gone.contains(writerOf(entry));
-            if (open && !mentorGone) {
+            boolean personalSessionGone = entry.place() == Place.PRIVATE && gone.contains(writerOf(entry));
+            if (open && !personalSessionGone) {
                 entry.freeAgain(true, null);
-            } else if (mentorGone) {
+            } else if (personalSessionGone) {
                 entry.freeAgain(false, PERSONAL_SESSION_ENDED);
             } else {
                 entry.freeAgain(false, problem == null ? null : name(problem.getState()));

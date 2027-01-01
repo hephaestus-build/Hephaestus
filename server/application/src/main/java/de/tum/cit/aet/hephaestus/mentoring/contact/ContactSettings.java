@@ -24,7 +24,7 @@ public class ContactSettings {
     @Id
     private long accountId;
 
-    /** How often the personal may start a notification; empty follows Sometimes. */
+    /** How often Hephaestus may start a notification; empty follows Sometimes. */
     @Column(length = 16)
     private @Nullable String initiative;
 

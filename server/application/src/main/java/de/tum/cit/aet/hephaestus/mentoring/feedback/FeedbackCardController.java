@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -16,7 +14,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -59,15 +56,11 @@ public class FeedbackCardController {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
         if (!card.onWork()) return ResponseEntity.ok(new FeedbackCardDTO.NoCopy(card.item()));
-        var copyId = UUID.nameUUIDFromBytes((workspace.id() + "/"
-                        + card.delivery().item() + "/" + card.delivery().receipt())
-                .getBytes(StandardCharsets.UTF_8));
-        var copy = new OwnFeedbackCopyRefDTO(copyId, FeedbackCopyKind.SUMMARY, null, card.at());
         var summary = card.check().summary();
         var problems = summary == null
                 ? List.<FeedbackCardDTO.CardProblemDTO>of()
                 : List.of(
                         new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), summary));
-        return ResponseEntity.ok(new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(copy), null, problems));
+        return ResponseEntity.ok(new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(card.copy()), null, problems));
     }
 }
