@@ -90,10 +90,123 @@ const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
 
+function graph(raw: string): unknown {
+	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
+	const operation =
+		/\bquery\s+(?<name>\w+)/u.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
+	const project = {
+		id: repository.node_id,
+		databaseId: repository.id,
+		name: repository.name,
+		nameWithOwner: repository.full_name,
+		url: repository.html_url,
+		visibility: "PUBLIC",
+		isArchived: false,
+		isDisabled: false,
+		isFork: false,
+		isPrivate: false,
+		createdAt: now,
+		updatedAt: now,
+		defaultBranchRef: { name: "main" },
+		owner: {
+			__typename: "Organization",
+			id: account.node_id,
+			databaseId: account.id,
+			login: account.login,
+			avatarUrl: account.avatar_url,
+		},
+	};
+	const rateLimit = {
+		cost: 1,
+		limit: 5000,
+		remaining: 4900,
+		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
+	};
+	switch (operation) {
+		case "GetRepository":
+		case "GetRepositoryIssueCount":
+		case "GetRepositoryIssues":
+		case "GetRepositoryPullRequestLatestUpdate":
+		case "GetRepositoryPullRequests": {
+			return {
+				data: {
+					rateLimit,
+					repository: {
+						...project,
+						issues: empty,
+						pullRequests: empty,
+						labels: empty,
+						milestones: empty,
+					},
+				},
+			};
+		}
+		case "GetPullRequestByNumber": {
+			const node = {
+				__typename: "PullRequest",
+				id: pull.node_id,
+				fullDatabaseId: String(pull.id),
+				number: pull.number,
+				title: pull.title,
+				body: pull.body,
+				state: "OPEN",
+				url: pull.html_url,
+				createdAt: now,
+				updatedAt: now,
+				closedAt: null,
+				mergedAt: null,
+				isDraft: false,
+				locked: false,
+				additions: 1,
+				deletions: 0,
+				changedFiles: 1,
+				reviewDecision: null,
+				mergeStateStatus: "CLEAN",
+				mergeable: "MERGEABLE",
+				maintainerCanModify: true,
+				commits: {
+					totalCount: 1,
+					nodes: [{ commit: { oid: pull.head.sha, statusCheckRollup: null } }],
+				},
+				repository: project,
+				closingIssuesReferences: empty,
+				mergeCommit: null,
+				headRefName: pull.head.ref,
+				headRefOid: pull.head.sha,
+				baseRefName: pull.base.ref,
+				baseRefOid: pull.base.sha,
+				author: {
+					__typename: "User",
+					id: author.node_id,
+					databaseId: author.id,
+					login: author.login,
+					name: author.name,
+					avatarUrl: author.avatar_url,
+					url: author.html_url,
+				},
+				mergedBy: null,
+				timelineItems: empty,
+				assignees: empty,
+				reviewRequests: empty,
+				labels: empty,
+				milestone: null,
+			};
+			return { data: { rateLimit, repository: { pullRequest: node } } };
+		}
+		default: {
+			unknown.add(`GraphQL ${operation}`);
+		}
+	}
+}
+
 function reply(route: string, raw: string): unknown {
 	switch (route) {
 		case "POST /login/oauth/access_token": {
 			return { access_token: "course-user", token_type: "bearer", scope: "read:user,user:email" };
+		}
+		case "POST /graphql": {
+			return graph(raw);
 		}
 		case "GET /user":
 		case "GET /users/writer": {
@@ -178,6 +291,9 @@ function workReply(route: string, raw: string): unknown {
 				body,
 				updated_at: new Date().toISOString(),
 			});
+		}
+		case "GET /repos/course/repo/pulls/comments/901/reactions": {
+			return [];
 		}
 		case "POST /repos/course/repo/pulls/comments/901/reactions": {
 			return { id: 999, content: "eyes", user: bot };
