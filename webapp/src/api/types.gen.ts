@@ -531,9 +531,6 @@ export type AuthEventEventType =
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
 	| "WORKSPACE_ELEVATION"
-	| "INSTANCE_EVENT_REPLAYED"
-	| "GITHUB_INSTALLATION_ADOPTED"
-	| "GITHUB_INSTALLATION_DECLINED"
 	| "WORKSPACE_OWNER_CHANGE"
 	| "WORKSPACE_DELETION"
 	| "PROVIDER_RESOURCE_RELEASE"
@@ -4710,8 +4707,6 @@ export type GitHubAccountRole = {
 	role?: ToolRole;
 };
 
-export type GitHubAccountType = "USER" | "ORGANIZATION";
-
 export type GitHubDetail = {
 	additions?: number;
 	assignees?: Array<UserInfo>;
@@ -4751,49 +4746,11 @@ export type GitHubInsights = {
 };
 
 /**
- * A GitHub App installation and an instance admin's decision on it
- */
-export type GitHubInstallation = {
-	/**
-	 * Absent for a personal account whose adopted workspace was deleted, or whose person was erased
-	 */
-	accountLogin?: string;
-	accountType: GitHubAccountType;
-	decidedAt?: Date;
-	installationId: number;
-	/**
-	 * Whether an adoption continues the workspace that the GitHub account already has, instead of creating one
-	 */
-	joinsWorkspace: boolean;
-	receivedAt: Date;
-	status: GitHubInstallationStatus;
-	/**
-	 * What an undecided installation waits for; absent once an instance admin decided on it
-	 */
-	waitsFor?: GitHubInstallationWait;
-	/**
-	 * The workspace that the adoption created or continued; absent once that workspace is deleted
-	 */
-	workspaceSlug?: string;
-};
-
-/**
- * What happens next with the GitHub App installation that the signed-in person set up
+ * The workspace that now uses this installation
  */
 export type GitHubInstallationClaim = {
-	outcome: GitHubInstallationClaimOutcome;
-	/**
-	 * The installation's workspace, given only to its members and to instance admins
-	 */
-	workspaceSlug?: string;
+	workspaceSlug: string;
 };
-
-export type GitHubInstallationClaimOutcome =
-	| "READY"
-	| "AWAITING_APPROVAL"
-	| "WAITING_FOR_DELETION"
-	| "DECLINED"
-	| "SETTING_UP";
 
 export type GitHubInstallationClaimRequest = {
 	/**
@@ -4801,14 +4758,10 @@ export type GitHubInstallationClaimRequest = {
 	 */
 	code: string;
 	/**
-	 * The workspace that gets the connection. The caller must be an admin of it and an owner of the GitHub account. Absent to let the installation have its own workspace
+	 * The workspace that the GitHub account owner administers and wants to connect
 	 */
-	workspaceSlug?: string;
+	workspaceSlug: string;
 };
-
-export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
-
-export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
 export type GitHubIssueRow = {
 	labels: Array<GitHubWorkLabel>;
@@ -15753,222 +15706,6 @@ export type AdminSendTestEmailResponses = {
 export type AdminSendTestEmailResponse =
 	AdminSendTestEmailResponses[keyof AdminSendTestEmailResponses];
 
-export type ListInstanceFailedEventsData = {
-	body?: never;
-	path?: never;
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/admin/failed-events";
-};
-
-export type ListInstanceFailedEventsErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListInstanceFailedEventsError =
-	ListInstanceFailedEventsErrors[keyof ListInstanceFailedEventsErrors];
-
-export type ListInstanceFailedEventsResponses = {
-	/**
-	 * A page of failed events, oldest first
-	 */
-	200: CursorPageDtoFailedEvent;
-};
-
-export type ListInstanceFailedEventsResponse =
-	ListInstanceFailedEventsResponses[keyof ListInstanceFailedEventsResponses];
-
-export type ReplayInstanceFailedEventData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/failed-events/{id}/replays";
-};
-
-export type ReplayInstanceFailedEventErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No unassigned failed event has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The replay could not be recorded, so nothing changed
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayInstanceFailedEventError =
-	ReplayInstanceFailedEventErrors[keyof ReplayInstanceFailedEventErrors];
-
-export type ReplayInstanceFailedEventResponses = {
-	/**
-	 * The failed event, which waits to be processed again
-	 */
-	200: FailedEvent;
-};
-
-export type ReplayInstanceFailedEventResponse =
-	ReplayInstanceFailedEventResponses[keyof ReplayInstanceFailedEventResponses];
-
-export type ListGitHubInstallationsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/github-installations";
-};
-
-export type ListGitHubInstallationsErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListGitHubInstallationsError =
-	ListGitHubInstallationsErrors[keyof ListGitHubInstallationsErrors];
-
-export type ListGitHubInstallationsResponses = {
-	/**
-	 * Each installation, with its decision
-	 */
-	200: Array<GitHubInstallation>;
-};
-
-export type ListGitHubInstallationsResponse =
-	ListGitHubInstallationsResponses[keyof ListGitHubInstallationsResponses];
-
-export type AdoptGitHubInstallationData = {
-	body?: never;
-	path: {
-		installationId: number;
-	};
-	query?: never;
-	url: "/admin/github-installations/{installationId}/adopt";
-};
-
-export type AdoptGitHubInstallationErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No GitHub App installation has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The installation cannot become a workspace. The answer says why.
-	 */
-	409: ProblemDetail;
-	/**
-	 * GitHub did not answer
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdoptGitHubInstallationError =
-	AdoptGitHubInstallationErrors[keyof AdoptGitHubInstallationErrors];
-
-export type AdoptGitHubInstallationResponses = {
-	/**
-	 * The installation and its workspace
-	 */
-	200: GitHubInstallation;
-};
-
-export type AdoptGitHubInstallationResponse =
-	AdoptGitHubInstallationResponses[keyof AdoptGitHubInstallationResponses];
-
-export type DeclineGitHubInstallationData = {
-	body?: never;
-	path: {
-		installationId: number;
-	};
-	query?: never;
-	url: "/admin/github-installations/{installationId}/decline";
-};
-
-export type DeclineGitHubInstallationErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No GitHub App installation has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The installation does not wait for a decision
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeclineGitHubInstallationError =
-	DeclineGitHubInstallationErrors[keyof DeclineGitHubInstallationErrors];
-
-export type DeclineGitHubInstallationResponses = {
-	/**
-	 * The declined installation
-	 */
-	200: GitHubInstallation;
-};
-
-export type DeclineGitHubInstallationResponse =
-	DeclineGitHubInstallationResponses[keyof DeclineGitHubInstallationResponses];
-
 export type ListInstallationAppsData = {
 	body?: never;
 	path?: never;
@@ -20430,15 +20167,15 @@ export type ClaimGitHubInstallationData = {
 
 export type ClaimGitHubInstallationErrors = {
 	/**
-	 * The code from GitHub is absent or not valid
+	 * The code from GitHub or the workspace name is missing or invalid
 	 */
 	400: ProblemDetail;
 	/**
-	 * GitHub does not confirm that this person can access the installation, or for a named workspace that they own its account, or the caller is not an admin of that workspace
+	 * The caller must administer the workspace and own the GitHub account that installed the app
 	 */
 	403: ProblemDetail;
 	/**
-	 * The installation cannot become a workspace, or another workspace than the named one has it. The answer says why.
+	 * The installation or the workspace changed. Try again.
 	 */
 	409: ProblemDetail;
 	/**
@@ -20460,7 +20197,7 @@ export type ClaimGitHubInstallationError =
 
 export type ClaimGitHubInstallationResponses = {
 	/**
-	 * What happens with the installation now
+	 * The workspace that now uses this installation
 	 */
 	200: GitHubInstallationClaim;
 };

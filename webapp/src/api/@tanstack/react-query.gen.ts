@@ -244,7 +244,6 @@ export { adminUpdateSilentModeMutation } from "./react-query/adminUpdateSilentMo
 export { adminUpdateUserMutation } from "./react-query/adminUpdateUser.gen";
 export { adminUpdateUserStatusMutation } from "./react-query/adminUpdateUserStatus.gen";
 export { adminUpdateWorkspaceLlmBudgetMutation } from "./react-query/adminUpdateWorkspaceLlmBudget.gen";
-export { adoptGitHubInstallationMutation } from "./react-query/adoptGitHubInstallation.gen";
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen";
 export { allowInstallationAppMutation } from "./react-query/allowInstallationApp.gen";
@@ -316,7 +315,6 @@ export { createPracticeGroupMutation } from "./react-query/createPracticeGroup.g
 export { createReviewBatchMutation } from "./react-query/createReviewBatch.gen";
 export { createReviewScheduleMutation } from "./react-query/createReviewSchedule.gen";
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen";
-export { declineGitHubInstallationMutation } from "./react-query/declineGitHubInstallation.gen";
 export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRelease.gen";
 export { deleteConversationMutation } from "./react-query/deleteConversation.gen";
 export { deleteConversationEntryMutation } from "./react-query/deleteConversationEntry.gen";
@@ -869,10 +867,6 @@ export {
 	listFigmaSelectionsQueryKey,
 } from "./react-query/listFigmaSelections.gen";
 export {
-	listGitHubInstallationsOptions,
-	listGitHubInstallationsQueryKey,
-} from "./react-query/listGitHubInstallations.gen";
-export {
 	listGitHubIssuesInfiniteOptions,
 	listGitHubIssuesInfiniteQueryKey,
 	listGitHubIssuesOptions,
@@ -973,12 +967,6 @@ export {
 	listInstanceAppsOptions,
 	listInstanceAppsQueryKey,
 } from "./react-query/listInstanceApps.gen";
-export {
-	listInstanceFailedEventsInfiniteOptions,
-	listInstanceFailedEventsInfiniteQueryKey,
-	listInstanceFailedEventsOptions,
-	listInstanceFailedEventsQueryKey,
-} from "./react-query/listInstanceFailedEvents.gen";
 export {
 	listInstanceProviderResourceCleanupsInfiniteOptions,
 	listInstanceProviderResourceCleanupsInfiniteQueryKey,
@@ -1333,7 +1321,6 @@ export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionT
 export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen";
 export { replaceWorkspaceJoinLinkMutation } from "./react-query/replaceWorkspaceJoinLink.gen";
 export { replayFailedEventMutation } from "./react-query/replayFailedEvent.gen";
-export { replayInstanceFailedEventMutation } from "./react-query/replayInstanceFailedEvent.gen";
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen";

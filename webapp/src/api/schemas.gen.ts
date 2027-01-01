@@ -1038,9 +1038,6 @@ export const AuthEventEventTypeSchema = {
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
 		"WORKSPACE_ELEVATION",
-		"INSTANCE_EVENT_REPLAYED",
-		"GITHUB_INSTALLATION_ADOPTED",
-		"GITHUB_INSTALLATION_DECLINED",
 		"WORKSPACE_OWNER_CHANGE",
 		"WORKSPACE_DELETION",
 		"PROVIDER_RESOURCE_RELEASE",
@@ -9470,11 +9467,6 @@ export const GitHubAccountRoleSchema = {
 	required: ["accountKey"],
 } as const;
 
-export const GitHubAccountTypeSchema = {
-	type: "string",
-	enum: ["USER", "ORGANIZATION"],
-} as const;
-
 export const GitHubDetailSchema = {
 	type: "object",
 	properties: {
@@ -9577,71 +9569,15 @@ export const GitHubInsightsSchema = {
 	required: ["durations", "repositories"],
 } as const;
 
-export const GitHubInstallationSchema = {
-	type: "object",
-	description: "A GitHub App installation and an instance admin's decision on it",
-	properties: {
-		accountLogin: {
-			type: "string",
-			description:
-				"Absent for a personal account whose adopted workspace was deleted, or whose person was erased",
-		},
-		accountType: {
-			$ref: "#/components/schemas/GitHubAccountType",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		installationId: {
-			type: "integer",
-			format: "int64",
-		},
-		joinsWorkspace: {
-			type: "boolean",
-			description:
-				"Whether an adoption continues the workspace that the GitHub account already has, instead of creating one",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/GitHubInstallationStatus",
-		},
-		waitsFor: {
-			$ref: "#/components/schemas/GitHubInstallationWait",
-			description:
-				"What an undecided installation waits for; absent once an instance admin decided on it",
-		},
-		workspaceSlug: {
-			type: "string",
-			description:
-				"The workspace that the adoption created or continued; absent once that workspace is deleted",
-		},
-	},
-	required: ["accountType", "installationId", "joinsWorkspace", "receivedAt", "status"],
-} as const;
-
 export const GitHubInstallationClaimSchema = {
 	type: "object",
-	description:
-		"What happens next with the GitHub App installation that the signed-in person set up",
+	description: "The workspace that now uses this installation",
 	properties: {
-		outcome: {
-			$ref: "#/components/schemas/GitHubInstallationClaimOutcome",
-		},
 		workspaceSlug: {
 			type: "string",
-			description: "The installation's workspace, given only to its members and to instance admins",
 		},
 	},
-	required: ["outcome"],
-} as const;
-
-export const GitHubInstallationClaimOutcomeSchema = {
-	type: "string",
-	enum: ["READY", "AWAITING_APPROVAL", "WAITING_FOR_DELETION", "DECLINED", "SETTING_UP"],
+	required: ["workspaceSlug"],
 } as const;
 
 export const GitHubInstallationClaimRequestSchema = {
@@ -9656,23 +9592,12 @@ export const GitHubInstallationClaimRequestSchema = {
 		},
 		workspaceSlug: {
 			type: "string",
-			description:
-				"The workspace that gets the connection. The caller must be an admin of it and an owner of the GitHub account. Absent to let the installation have its own workspace",
+			description: "The workspace that the GitHub account owner administers and wants to connect",
 			maxLength: 64,
 			minLength: 0,
 		},
 	},
-	required: ["code"],
-} as const;
-
-export const GitHubInstallationStatusSchema = {
-	type: "string",
-	enum: ["PENDING", "DECLINED", "ADOPTED"],
-} as const;
-
-export const GitHubInstallationWaitSchema = {
-	type: "string",
-	enum: ["APPROVAL", "CONNECTION", "DELETION"],
+	required: ["code", "workspaceSlug"],
 } as const;
 
 export const GitHubIssueRowSchema = {

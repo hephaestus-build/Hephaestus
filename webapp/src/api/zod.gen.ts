@@ -214,9 +214,6 @@ export const zAuthEventEventType = z.enum([
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
 	"WORKSPACE_ELEVATION",
-	"INSTANCE_EVENT_REPLAYED",
-	"GITHUB_INSTALLATION_ADOPTED",
-	"GITHUB_INSTALLATION_DECLINED",
 	"WORKSPACE_OWNER_CHANGE",
 	"WORKSPACE_DELETION",
 	"PROVIDER_RESOURCE_RELEASE",
@@ -1942,46 +1939,16 @@ export const zGetStartedRequest = z.object({
 	hidden: z.boolean(),
 });
 
-export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
-
-export const zGitHubInstallationClaimOutcome = z.enum([
-	"READY",
-	"AWAITING_APPROVAL",
-	"WAITING_FOR_DELETION",
-	"DECLINED",
-	"SETTING_UP",
-]);
-
 /**
- * What happens next with the GitHub App installation that the signed-in person set up
+ * The workspace that now uses this installation
  */
 export const zGitHubInstallationClaim = z.object({
-	outcome: zGitHubInstallationClaimOutcome,
-	workspaceSlug: z.string().optional(),
+	workspaceSlug: z.string(),
 });
 
 export const zGitHubInstallationClaimRequest = z.object({
 	code: z.string().min(0).max(255),
-	workspaceSlug: z.string().min(0).max(64).optional(),
-});
-
-export const zGitHubInstallationStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
-
-export const zGitHubInstallationWait = z.enum(["APPROVAL", "CONNECTION", "DELETION"]);
-
-/**
- * A GitHub App installation and an instance admin's decision on it
- */
-export const zGitHubInstallation = z.object({
-	accountLogin: z.string().optional(),
-	accountType: zGitHubAccountType,
-	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	installationId: z.int(),
-	joinsWorkspace: z.boolean(),
-	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	status: zGitHubInstallationStatus,
-	waitsFor: zGitHubInstallationWait.optional(),
-	workspaceSlug: z.string().optional(),
+	workspaceSlug: z.string().min(0).max(64),
 });
 
 export const zGitHubOrganization = z.object({

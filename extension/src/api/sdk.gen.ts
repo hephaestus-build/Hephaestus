@@ -235,9 +235,6 @@ import type {
 	AdminUpdateWorkspaceLlmBudgetData,
 	AdminUpdateWorkspaceLlmBudgetErrors,
 	AdminUpdateWorkspaceLlmBudgetResponses,
-	AdoptGitHubInstallationData,
-	AdoptGitHubInstallationErrors,
-	AdoptGitHubInstallationResponses,
 	AdoptGroupData,
 	AdoptGroupErrors,
 	AdoptGroupResponses,
@@ -404,9 +401,6 @@ import type {
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
-	DeclineGitHubInstallationData,
-	DeclineGitHubInstallationErrors,
-	DeclineGitHubInstallationResponses,
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
@@ -992,9 +986,6 @@ import type {
 	ListFigmaSelectionsData,
 	ListFigmaSelectionsErrors,
 	ListFigmaSelectionsResponses,
-	ListGitHubInstallationsData,
-	ListGitHubInstallationsErrors,
-	ListGitHubInstallationsResponses,
 	ListGitHubIssuesData,
 	ListGitHubIssuesErrors,
 	ListGitHubIssuesResponses,
@@ -1064,9 +1055,6 @@ import type {
 	ListInstanceAppsData,
 	ListInstanceAppsErrors,
 	ListInstanceAppsResponses,
-	ListInstanceFailedEventsData,
-	ListInstanceFailedEventsErrors,
-	ListInstanceFailedEventsResponses,
 	ListInstanceProviderResourceCleanupsData,
 	ListInstanceProviderResourceCleanupsErrors,
 	ListInstanceProviderResourceCleanupsResponses,
@@ -1427,9 +1415,6 @@ import type {
 	ReplayFailedEventData,
 	ReplayFailedEventErrors,
 	ReplayFailedEventResponses,
-	ReplayInstanceFailedEventData,
-	ReplayInstanceFailedEventErrors,
-	ReplayInstanceFailedEventResponses,
 	ReportBrowserFaultsData,
 	ReportBrowserFaultsErrors,
 	ReportBrowserFaultsResponses,
@@ -2092,124 +2077,6 @@ export const adminSendTestEmail = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options?.headers,
 		},
-	});
-
-/**
- * List unassigned installation failed events
- */
-export const listInstanceFailedEvents = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceFailedEventsData, ThrowOnError>,
-): RequestResult<ListInstanceFailedEventsResponses, ListInstanceFailedEventsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListInstanceFailedEventsResponses,
-		ListInstanceFailedEventsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/failed-events",
-		...options,
-	});
-
-/**
- * Replay an unassigned installation failed event
- */
-export const replayInstanceFailedEvent = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayInstanceFailedEventData, ThrowOnError>,
-): RequestResult<
-	ReplayInstanceFailedEventResponses,
-	ReplayInstanceFailedEventErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		ReplayInstanceFailedEventResponses,
-		ReplayInstanceFailedEventErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/failed-events/{id}/replays",
-		...options,
-	});
-
-/**
- * List GitHub App installations and their decisions
- */
-export const listGitHubInstallations = <ThrowOnError extends boolean = false>(
-	options?: Options<ListGitHubInstallationsData, ThrowOnError>,
-): RequestResult<ListGitHubInstallationsResponses, ListGitHubInstallationsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListGitHubInstallationsResponses,
-		ListGitHubInstallationsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/github-installations",
-		...options,
-	});
-
-/**
- * Give the installation its workspace: the one its GitHub account already has, or a new one that the signed-in admin owns
- */
-export const adoptGitHubInstallation = <ThrowOnError extends boolean = false>(
-	options: Options<AdoptGitHubInstallationData, ThrowOnError>,
-): RequestResult<AdoptGitHubInstallationResponses, AdoptGitHubInstallationErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		AdoptGitHubInstallationResponses,
-		AdoptGitHubInstallationErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/github-installations/{installationId}/adopt",
-		...options,
-	});
-
-/**
- * Decline a GitHub App installation
- */
-export const declineGitHubInstallation = <ThrowOnError extends boolean = false>(
-	options: Options<DeclineGitHubInstallationData, ThrowOnError>,
-): RequestResult<
-	DeclineGitHubInstallationResponses,
-	DeclineGitHubInstallationErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		DeclineGitHubInstallationResponses,
-		DeclineGitHubInstallationErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/github-installations/{installationId}/decline",
-		...options,
 	});
 
 /**

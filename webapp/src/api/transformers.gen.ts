@@ -37,7 +37,6 @@ import type {
 	AdminUpdateLlmModelSharingResponse,
 	AdminUpdateLoginProviderResponse,
 	AdminUpdateSilentModeResponse,
-	AdoptGitHubInstallationResponse,
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
@@ -64,7 +63,6 @@ import type {
 	CreateReviewScheduleResponse,
 	CreateWorkspaceResponse,
 	DeadlinePassedCard,
-	DeclineGitHubInstallationResponse,
 	DismissRestoreNoticeResponse,
 	EditMyProductFeedbackDraftResponse,
 	EditPracticeCaseNoteResponse,
@@ -178,7 +176,6 @@ import type {
 	ListFailedEventsResponse,
 	ListFigJamBoardsResponse,
 	ListFigmaFilesResponse,
-	ListGitHubInstallationsResponse,
 	ListGitHubIssuesResponse,
 	ListGitHubOrganizationMembersResponse,
 	ListGitHubPullRequestsResponse,
@@ -192,7 +189,6 @@ import type {
 	ListGitLabProjectMembersResponse,
 	ListHostBoardReviewsResponse,
 	ListInstanceAppsResponse,
-	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
@@ -270,7 +266,6 @@ import type {
 	ReplaceOwnFeedbackResponseResponse,
 	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
-	ReplayInstanceFailedEventResponse,
 	RequestReviewResponse,
 	ResetGroupToCatalogResponse,
 	ResetPracticeToCatalogResponse,
@@ -385,66 +380,6 @@ export const getEmailStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetEmailStatusResponse> => {
 	data = emailStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-const failedEventSchemaResponseTransformer = (data: any) => {
-	if (data.earliestRetryAt) {
-		data.earliestRetryAt = new Date(data.earliestRetryAt);
-	}
-	data.failedAt = new Date(data.failedAt);
-	data.receivedAt = new Date(data.receivedAt);
-	if (data.replayedAt) {
-		data.replayedAt = new Date(data.replayedAt);
-	}
-	return data;
-};
-
-const cursorPageDtoFailedEventSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => failedEventSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listInstanceFailedEventsResponseTransformer = async (
-	data: any,
-): Promise<ListInstanceFailedEventsResponse> => {
-	data = cursorPageDtoFailedEventSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replayInstanceFailedEventResponseTransformer = async (
-	data: any,
-): Promise<ReplayInstanceFailedEventResponse> => {
-	data = failedEventSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitHubInstallationSchemaResponseTransformer = (data: any) => {
-	if (data.decidedAt) {
-		data.decidedAt = new Date(data.decidedAt);
-	}
-	data.receivedAt = new Date(data.receivedAt);
-	return data;
-};
-
-export const listGitHubInstallationsResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubInstallationsResponse> => {
-	data = data.map((item: any) => gitHubInstallationSchemaResponseTransformer(item));
-	return data;
-};
-
-export const adoptGitHubInstallationResponseTransformer = async (
-	data: any,
-): Promise<AdoptGitHubInstallationResponse> => {
-	data = gitHubInstallationSchemaResponseTransformer(data);
-	return data;
-};
-
-export const declineGitHubInstallationResponseTransformer = async (
-	data: any,
-): Promise<DeclineGitHubInstallationResponse> => {
-	data = gitHubInstallationSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2479,6 +2414,23 @@ export const updateConversationTurnStatusResponseTransformer = async (
 	data: any,
 ): Promise<UpdateConversationTurnStatusResponse> => {
 	data = conversationTurnSchemaResponseTransformer(data);
+	return data;
+};
+
+const failedEventSchemaResponseTransformer = (data: any) => {
+	if (data.earliestRetryAt) {
+		data.earliestRetryAt = new Date(data.earliestRetryAt);
+	}
+	data.failedAt = new Date(data.failedAt);
+	data.receivedAt = new Date(data.receivedAt);
+	if (data.replayedAt) {
+		data.replayedAt = new Date(data.replayedAt);
+	}
+	return data;
+};
+
+const cursorPageDtoFailedEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => failedEventSchemaResponseTransformer(item));
 	return data;
 };
 

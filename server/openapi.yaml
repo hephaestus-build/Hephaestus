@@ -160,7 +160,6 @@ tags:
 - name: figma-access
 - name: figma-file
 - name: figma-selection
-- name: git-hub-installation-admin
 - description: The setup page that GitHub returns a person to after they install the
     app.
   name: git-hub-installation-claim
@@ -170,10 +169,6 @@ tags:
   name: git-lab-token-validation
 - description: "The merge requests and issues of GitLab, in its own words."
   name: git-lab-work
-- description: |-
-    Lists only installation events that no workspace owns yet. The records of a workspace have their own
-     workspace-scoped API.
-  name: instance-failed-event
 - name: instance-feedback
 - name: instance-provider-resource-cleanup
 - name: item
@@ -819,249 +814,6 @@ paths:
       summary: Send a test email
       tags:
       - Instance Email
-  /admin/failed-events:
-    get:
-      operationId: listInstanceFailedEvents
-      parameters:
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 100
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOFailedEvent"
-          description: "A page of failed events, oldest first"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The cursor is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List unassigned installation failed events
-      tags:
-      - instance-failed-event
-  /admin/failed-events/{id}/replays:
-    post:
-      operationId: replayInstanceFailedEvent
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FailedEvent"
-          description: "The failed event, which waits to be processed again"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No unassigned failed event has this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The replay could not be recorded, so nothing changed"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replay an unassigned installation failed event
-      tags:
-      - instance-failed-event
-  /admin/github-installations:
-    get:
-      operationId: listGitHubInstallations
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/GitHubInstallation"
-          description: "Each installation, with its decision"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List GitHub App installations and their decisions
-      tags:
-      - git-hub-installation-admin
-  /admin/github-installations/{installationId}/adopt:
-    post:
-      operationId: adoptGitHubInstallation
-      parameters:
-      - in: path
-        name: installationId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitHubInstallation"
-          description: The installation and its workspace
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No GitHub App installation has this ID
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The installation cannot become a workspace. The answer says
-            why.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: GitHub did not answer
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Give the installation its workspace: the one its GitHub account already\
-        \ has, or a new one that the signed-in admin owns"
-      tags:
-      - git-hub-installation-admin
-  /admin/github-installations/{installationId}/decline:
-    post:
-      operationId: declineGitHubInstallation
-      parameters:
-      - in: path
-        name: installationId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitHubInstallation"
-          description: The declined installation
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No GitHub App installation has this ID
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The installation does not wait for a decision
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Decline a GitHub App installation
-      tags:
-      - git-hub-installation-admin
   /admin/installation-apps:
     get:
       operationId: listInstallationApps
@@ -5717,6 +5469,7 @@ paths:
         schema:
           type: integer
           format: int64
+          exclusiveMinimum: 0
       requestBody:
         content:
           application/json:
@@ -5729,28 +5482,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallationClaim"
-          description: What happens with the installation now
+          description: The workspace that now uses this installation
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The code from GitHub is absent or not valid
+          description: The code from GitHub or the workspace name is missing or invalid
         "403":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "GitHub does not confirm that this person can access the installation,\
-            \ or for a named workspace that they own its account, or the caller is\
-            \ not an admin of that workspace"
+          description: The caller must administer the workspace and own the GitHub
+            account that installed the app
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The installation cannot become a workspace, or another workspace\
-            \ than the named one has it. The answer says why."
+          description: The installation or the workspace changed. Try again.
         "4XX":
           content:
             application/problem+json:
@@ -30726,9 +30477,6 @@ components:
       - ACCOUNT_STATUS_CHANGED
       - RESEARCH_CONSENT_REVOKED
       - WORKSPACE_ELEVATION
-      - INSTANCE_EVENT_REPLAYED
-      - GITHUB_INSTALLATION_ADOPTED
-      - GITHUB_INSTALLATION_DECLINED
       - WORKSPACE_OWNER_CHANGE
       - WORKSPACE_DELETION
       - PROVIDER_RESOURCE_RELEASE
@@ -37639,11 +37387,6 @@ components:
           description: Absent if it is not known
       required:
       - accountKey
-    GitHubAccountType:
-      type: string
-      enum:
-      - USER
-      - ORGANIZATION
     GitHubDetail:
       type: object
       properties:
@@ -37719,66 +37462,14 @@ components:
       required:
       - durations
       - repositories
-    GitHubInstallation:
-      type: object
-      description: A GitHub App installation and an instance admin's decision on it
-      properties:
-        accountLogin:
-          type: string
-          description: "Absent for a personal account whose adopted workspace was\
-            \ deleted, or whose person was erased"
-        accountType:
-          $ref: "#/components/schemas/GitHubAccountType"
-        decidedAt:
-          type: string
-          format: date-time
-        installationId:
-          type: integer
-          format: int64
-        joinsWorkspace:
-          type: boolean
-          description: "Whether an adoption continues the workspace that the GitHub\
-            \ account already has, instead of creating one"
-        receivedAt:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/GitHubInstallationStatus"
-        waitsFor:
-          $ref: "#/components/schemas/GitHubInstallationWait"
-          description: What an undecided installation waits for; absent once an instance
-            admin decided on it
-        workspaceSlug:
-          type: string
-          description: The workspace that the adoption created or continued; absent
-            once that workspace is deleted
-      required:
-      - accountType
-      - installationId
-      - joinsWorkspace
-      - receivedAt
-      - status
     GitHubInstallationClaim:
       type: object
-      description: What happens next with the GitHub App installation that the signed-in
-        person set up
+      description: The workspace that now uses this installation
       properties:
-        outcome:
-          $ref: "#/components/schemas/GitHubInstallationClaimOutcome"
         workspaceSlug:
           type: string
-          description: "The installation's workspace, given only to its members and\
-            \ to instance admins"
       required:
-      - outcome
-    GitHubInstallationClaimOutcome:
-      type: string
-      enum:
-      - READY
-      - AWAITING_APPROVAL
-      - WAITING_FOR_DELETION
-      - DECLINED
-      - SETTING_UP
+      - workspaceSlug
     GitHubInstallationClaimRequest:
       type: object
       properties:
@@ -37790,25 +37481,13 @@ components:
           minLength: 0
         workspaceSlug:
           type: string
-          description: The workspace that gets the connection. The caller must be
-            an admin of it and an owner of the GitHub account. Absent to let the installation
-            have its own workspace
+          description: The workspace that the GitHub account owner administers and
+            wants to connect
           maxLength: 64
           minLength: 0
       required:
       - code
-    GitHubInstallationStatus:
-      type: string
-      enum:
-      - PENDING
-      - DECLINED
-      - ADOPTED
-    GitHubInstallationWait:
-      type: string
-      enum:
-      - APPROVAL
-      - CONNECTION
-      - DELETION
+      - workspaceSlug
     GitHubIssueRow:
       type: object
       properties:
