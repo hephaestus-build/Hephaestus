@@ -45,17 +45,12 @@ public final class WorkFixtures {
                     VALUES (?,?,gen_random_uuid()::text,'ACTIVE',
                       jsonb_build_object('mode', CASE WHEN ?='GITHUB' THEN 'GITHUB_PAT' ELSE ? END),?,?,?,?) RETURNING id
                     """)
-                            .params(
-                                    workspaceId,
-                                    tool,
-                                    tool,
-                                    tool,
-                                    origin,
-                                    origin,
+                            .params(workspaceId, tool, tool, tool, origin, origin)
+                            .param(
                                     tool.equals("GITLAB")
                                             ? ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
-                                            : null,
-                                    tool.equals("OUTLINE") ? UUID.randomUUID().toString() : null)
+                                            : null)
+                            .param(tool.equals("OUTLINE") ? UUID.randomUUID().toString() : null)
                             .query(Long.class)
                             .single();
                 }));

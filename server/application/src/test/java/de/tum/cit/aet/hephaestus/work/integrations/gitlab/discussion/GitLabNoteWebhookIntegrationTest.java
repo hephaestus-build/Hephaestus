@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
@@ -182,10 +183,10 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
             erase(reviewer);
         });
 
-        var write = CompletableFuture.runAsync(() -> {
+        var write = CompletableFuture.runAsync(OrganizationJobs.capture(() -> {
             if (sync) read(noteId);
             else receive(edited(payload(On.CHANGES), "Their words", author));
-        });
+        }));
         erasure.commitAfter(write, () -> assertThat(write).isNotDone());
         write.get(20, TimeUnit.SECONDS);
 
@@ -535,6 +536,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     /** Delivers the event on the connection of the workspace, as the inbox does. */
     private void receive(ObjectNode payload) {
         var event = mapper.treeToValue(payload, GitLabNoteEventDTO.class);
+        answerWith(event);
         new GitLabRouteTestFixtures.Deliveries(
                         connections,
                         connectionSettings,

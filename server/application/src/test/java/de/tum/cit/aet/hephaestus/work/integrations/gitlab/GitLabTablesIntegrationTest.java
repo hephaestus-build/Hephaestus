@@ -1,9 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
@@ -17,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
@@ -33,7 +44,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -92,6 +105,10 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest im
     @FixtureSql.Rows
     protected JdbcTemplate jdbc;
 
+    /** The shared spy of the clients. Only {@link #answerWith} gives it an answer. */
+    @Autowired
+    private ConnectionClients clients;
+
     protected long workspaceId;
     protected long connectionId;
     protected long serverId;
@@ -121,6 +138,37 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest im
         project = projects.saveAndFlush(project(slug + "/source"));
         connected.saveAndFlush(connectedProject());
         root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, project.getId());
+    }
+
+    /** GitLab shows the note as the event tells it. A delivery reads the discussion before it tells anyone of the note. */
+    protected void answerWith(GitLabNoteEventDTO event) {
+        var note = Objects.requireNonNull(event.objectAttributes());
+        if (note.authorId() == null || note.noteableId() == null || note.discussionId() == null) return;
+        long noteable = note.noteableId();
+        var live = new GitLabNotes.Discussion(
+                note.discussionId(),
+                List.of(new GitLabNotes.Note(
+                        note.id(),
+                        new GitLabNotes.Author(note.authorId(), false),
+                        note.note(),
+                        false,
+                        false,
+                        noteable,
+                        Instant.now())));
+        var receiver = new Requests.Receiver(workspaceId, connectionId);
+        Requests.Transport transport = mock();
+        when(transport.principal())
+                .thenReturn(new Requests.Principal(workspaceId, connectionId, serverId, "gitlab", "", "1"));
+        when(transport.read(eq(GitLabNotes.DISCUSSIONS), any())).thenReturn(List.of(live));
+        when(transport.read(eq(GitLabWorkRequests.REVISION), any())).thenAnswer(call -> {
+            GitLabWorkRequests.Subject work = call.getArgument(1);
+            return new GitLabWorkRequests.Revision(
+                    noteable, work.project(), work.iid(), "opened", null, false, false, false, null, null, null);
+        });
+        doReturn(new Requests.ConnectionClient(
+                        receiver, transport, Set.of(GitLabNotes.DISCUSSIONS, GitLabWorkRequests.REVISION)))
+                .when(clients)
+                .open(receiver);
     }
 
     protected ItemRef item(ItemKind kind, GitLabWork work) {

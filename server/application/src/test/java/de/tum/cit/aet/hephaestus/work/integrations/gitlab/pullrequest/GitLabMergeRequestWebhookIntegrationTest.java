@@ -320,7 +320,9 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
                     .put("state", state)
                     .put("created_at", created.toString())
                     .put("updated_at", created.plusSeconds(5).toString());
-            deliver(noteHandler, mapper.treeToValue(payload, GitLabNoteEventDTO.class));
+            var event = mapper.treeToValue(payload, GitLabNoteEventDTO.class);
+            answerWith(event);
+            deliver(noteHandler, event);
         }
 
         private void open(boolean change, Instant created) {

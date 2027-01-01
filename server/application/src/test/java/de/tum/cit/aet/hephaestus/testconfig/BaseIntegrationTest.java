@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabTransport;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -77,6 +78,7 @@ import tools.jackson.databind.ObjectMapper;
 @MockitoSpyBean(
         types = {
             ProviderEventReceiver.class,
+            ConnectionClients.class,
             OpenWork.class,
             SavedTrialInputs.class,
             WorkReadAccess.class,
