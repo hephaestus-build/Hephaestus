@@ -47,6 +47,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
     private static final String RELEASE = "{\"confirmedGone\": true, \"identityHash\": \"" + "a".repeat(64) + "\"}";
 
+    /** No integration has this kind, so an admin gets a refusal and no app is registered. */
+    private static final String UNSUPPORTED_APP = """
+            {"kind": "NONE", "serverUrl": "https://example.org", "clientId": "client", "clientSecret": "secret"}""";
+
     /** An operation and a body that its validation accepts, because validation answers before authorization. */
     private record Operation(
             HttpMethod method,
@@ -144,7 +148,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PATCH, CONNECTION + "/channels/{nativeId}", "{\"consent\": \"paused\"}"),
             new Operation(HttpMethod.DELETE, CONNECTION + "/channels/{nativeId}", "?version=1", null),
             read(CONNECTION + "/channels/{nativeId}/consent-events"),
-            read(CONNECTION + "/opt-outs"));
+            read(CONNECTION + "/opt-outs"),
+            read(WORKSPACE + "/integration-apps"),
+            write(HttpMethod.POST, WORKSPACE + "/integration-apps", UNSUPPORTED_APP),
+            write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0, \"enabled\": false}"),
+            write(HttpMethod.DELETE, WORKSPACE + "/integration-apps/{id}", null));
 
     private static final List<Operation> INSTANCE_ADMIN = List.of(
             write(HttpMethod.POST, CONNECTION + "/provider-resource-cleanup/{cleanupId}/release", RELEASE),
@@ -193,6 +201,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/slack/threads/{itemId}"),
             read(WORKSPACE + "/work/slack/threads/{itemId}/messages"),
             read(WORKSPACE + "/work/slack/insights"),
+            read(WORKSPACE + "/work/outline/groups"),
+            read(WORKSPACE + "/work/outline/groups/{id}/members"),
+            read(WORKSPACE + "/work/outline/collections/{id}/members"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/outline/memberships", "?person=member.1", null),
             write(HttpMethod.POST, CONNECTION + "/figma/access", null),
             write(HttpMethod.POST, CONNECTION + "/figma/access/return", "{\"state\":\"abc\",\"code\":\"abc\"}"),
             write(HttpMethod.POST, CONNECTION + "/figma/access/files", "{\"fileKey\":\"abc\"}"),
@@ -442,6 +454,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
                         .replace("{actionId}", UNKNOWN_ID)
                         .replace("{selection}", UNKNOWN_ID)
+                        .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
                 + operation.query();
