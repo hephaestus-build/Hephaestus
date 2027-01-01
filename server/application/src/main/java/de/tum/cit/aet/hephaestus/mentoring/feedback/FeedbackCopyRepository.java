@@ -249,6 +249,10 @@ public class FeedbackCopyRepository {
         return rows.otherWriteMarkers(workspaceId, itemIds, feedbackId);
     }
 
+    List<UUID> feedbackIdsOfCopies(long workspaceId, UUID[] copyIds) {
+        return rows.feedbackIdsOfCopies(workspaceId, copyIds);
+    }
+
     public List<UUID> writeFencedFeedbackIds(long workspaceId, UUID[] feedbackIds) {
         return rows.writeFencedFeedbackIds(workspaceId, feedbackIds);
     }

@@ -56,6 +56,12 @@ public class FeedbackCopyCleanupCustody {
         refuseUnacknowledged(workspaceId, feedbackIds, true);
     }
 
+    /** {@link #requireAcknowledged} for the feedback of these copies. */
+    @Transactional
+    public void requireAcknowledgedCopies(long workspaceId, Collection<UUID> copyIds) {
+        refuseUnacknowledged(workspaceId, copies.feedbackIdsOfCopies(workspaceId, copyIds.toArray(UUID[]::new)), true);
+    }
+
     /** Refuses a purge of the workspace as {@link #release} would, before the purge ends the workspace's connections. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireSettled(long workspaceId) {

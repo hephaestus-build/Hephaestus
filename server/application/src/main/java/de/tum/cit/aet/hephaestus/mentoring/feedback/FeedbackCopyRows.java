@@ -309,6 +309,13 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("itemIds") Collection<Long> itemIds,
             @Param("feedbackId") UUID feedbackId);
 
+    /** The feedback that these copies belong to. */
+    @Query(value = """
+        SELECT DISTINCT feedback_id FROM feedback_copy
+         WHERE workspace_id = :workspaceId AND id = ANY(CAST(:copyIds AS uuid[]))
+        """, nativeQuery = true)
+    List<UUID> feedbackIdsOfCopies(@Param("workspaceId") long workspaceId, @Param("copyIds") UUID[] copyIds);
+
     /** The pieces among {@code feedbackIds} with a write fence: {@link #hasWriteFence} for many. */
     @Query(value = """
         SELECT DISTINCT feedback_id FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id = :workspaceId

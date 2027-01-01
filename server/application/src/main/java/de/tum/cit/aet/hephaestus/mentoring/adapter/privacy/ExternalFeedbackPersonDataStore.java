@@ -99,16 +99,10 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore {
                 selection);
     }
 
+    /** The preparation runs outside a transaction, so it reads only in the transaction of the custody. */
     @Override
     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
-        var byWorkspace = inspectionRows(selection).stream()
-                .collect(Collectors.groupingBy(row -> row.path("workspaceId").longValue()));
-        byWorkspace.forEach((workspace, rows) -> custody.requireAcknowledged(
-                workspace,
-                rows.stream()
-                        .map(row -> UUID.fromString(row.path("feedbackId").asString()))
-                        .distinct()
-                        .toList()));
+        copyIds(selection).forEach(custody::requireAcknowledgedCopies);
     }
 
     /** Where each selected copy is, by copy ID. A copy that is gone is absent. */
