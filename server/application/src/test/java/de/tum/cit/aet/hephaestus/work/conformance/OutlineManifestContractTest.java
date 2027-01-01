@@ -96,7 +96,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 denial -> {
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
-                            when(removals.isRemoved(19L, "author", "T1")).thenReturn(true);
+                            when(removals.isRemoved(31L, "author", "T1")).thenReturn(true);
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
                             when(connections.recorded(anyLong(), eq(connection.getId())))

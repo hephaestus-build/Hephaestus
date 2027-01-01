@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
@@ -250,12 +249,12 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void theIdentityProviderIsTheOneOfTheActiveKindAndServer() {
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
-        when(identityProviders.findId(IdentityProviderType.GITLAB, SELF_HOSTED_GITLAB))
-                .thenReturn(Optional.of(9L));
+    void theIdentityServerIsTheOneThatTheActiveConnectionStores() {
+        var source = gitLab(1L, 3L, SELF_HOSTED_GITLAB);
+        active(source);
 
-        assertThat(adapter.findIdentityServerId(WORKSPACE)).contains(9L);
+        assertThat(adapter.findIdentityServerId(WORKSPACE)).contains(source.serverId());
+        verifyNoInteractions(identityProviders);
     }
 
     @Test

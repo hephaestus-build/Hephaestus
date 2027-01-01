@@ -120,7 +120,11 @@ class ToolDisconnectsTest {
         assertThat(bodies.getLast().required("to").asString()).isEqualTo("personal:11/7");
         assertThat(bodies.getLast().required("at").asString()).isEqualTo(at.toString());
         assertThat(bodies.getLast().required("body"))
-                .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
+                .isEqualTo(json.createObjectNode()
+                        .put("kind", "forget")
+                        .put(
+                                "connection",
+                                PersonalMessagePlaces.conversation(11, "T").toString()));
     }
 
     /** Hephaestus of 7 is told, and then the history of 8 moves to it. The row of 8 is gone when its turn comes. */

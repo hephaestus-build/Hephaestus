@@ -221,6 +221,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
             assertThat(OrganizationJobs.currentWorkspace()).contains(1L);
             return List.of(1L);
         });
+        when(monitors.removalRepositoryIds(2L, null)).thenReturn(List.of());
         when(items.holdsRepository(2L, 3L)).thenAnswer(call -> {
             assertThat(OrganizationJobs.requireCurrent()).isEqualTo(second);
             assertThat(OrganizationJobs.currentWorkspace()).contains(2L);

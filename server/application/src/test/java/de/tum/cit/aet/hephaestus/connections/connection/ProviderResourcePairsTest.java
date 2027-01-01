@@ -60,11 +60,6 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
     /** By owned resource, each other resource that is the same thing. A resource is always the same as itself. */
     private static final Map<String, Set<String>> SAME = Map.ofEntries(
-            // An installation whose App is not known (*) is the installation of each App with that ID.
-            Map.entry("github 77 1", Set.of("github * 1")),
-            Map.entry("github 78 1", Set.of("github * 1")),
-            Map.entry("github - 1", Set.of("github * 1")),
-            Map.entry("github * 1", Set.of("github 77 1", "github 78 1", "github - 1")),
             // A bot user whose ID is not known is every bot user of its team, and holds every token of the team.
             Map.entry(
                     "slack user T *",
@@ -135,13 +130,8 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
     static List<Arguments> adoptions() {
         return List.of(
-                Arguments.of(
-                        IntegrationKind.GITHUB,
-                        new GitHubAppConfig(1L, 77L, null),
-                        null,
-                        named("github 77 1", "github * 1")),
-                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(1L, null, null), null, named("github * 1")),
-                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(null, 77L, null), null, List.of()),
+                // The GitHub account owns the installation, so a connection holds none and locks none.
+                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(1L, 77L, null), null, List.of()),
                 Arguments.of(
                         IntegrationKind.GITHUB, new GitHubPatConfig(null), new BearerToken(TOKEN, null), List.of()),
                 Arguments.of(
