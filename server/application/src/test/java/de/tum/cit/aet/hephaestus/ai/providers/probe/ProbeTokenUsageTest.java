@@ -11,7 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
-class ProxyTokenUsageTest extends BaseUnitTest {
+class ProbeTokenUsageTest extends BaseUnitTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -23,7 +23,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"cached_tokens":20,"%s":30}}}
             """.formatted(field));
 
-        assertThat(ProxyTokenUsage.from(body, false)).isEqualTo(new ProxyTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     /** Two identical gpt-oss requests to a vLLM endpoint with prefix caching: the first fills the cache. */
@@ -31,8 +31,8 @@ class ProxyTokenUsageTest extends BaseUnitTest {
     void shouldCountNativeAnthropicCacheBucketsApartFromUncachedInput() {
         var body = MAPPER.readTree(
                 "{\"usage\":{\"input_tokens\":13,\"output_tokens\":7,\"cache_read_input_tokens\":1200,\"cache_creation_input_tokens\":300}}");
-        var usage = ProxyTokenUsage.from(body, LlmApiProtocol.ANTHROPIC_MESSAGES);
-        assertThat(usage).isNotNull().isEqualTo(new ProxyTokenUsage(13, 7, 0, 1200, 300));
+        var usage = ProbeTokenUsage.from(body, LlmApiProtocol.ANTHROPIC_MESSAGES);
+        assertThat(usage).isNotNull().isEqualTo(new ProbeTokenUsage(13, 7, 0, 1200, 300));
     }
 
     @Test
@@ -46,8 +46,8 @@ class ProxyTokenUsageTest extends BaseUnitTest {
                 "prompt_tokens_details":{"cached_tokens":1264,"created_cache_tokens":0}}}
                 """);
 
-        assertThat(ProxyTokenUsage.from(first, false)).isEqualTo(new ProxyTokenUsage(13, 40, 0, 0, 1264));
-        assertThat(ProxyTokenUsage.from(second, false)).isEqualTo(new ProxyTokenUsage(13, 40, 0, 1264, 0));
+        assertThat(ProbeTokenUsage.from(first, false)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 0, 1264));
+        assertThat(ProbeTokenUsage.from(second, false)).isEqualTo(new ProbeTokenUsage(13, 40, 0, 1264, 0));
     }
 
     @ParameterizedTest
@@ -58,7 +58,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"created_cache_tokens":30}}}
             """.formatted(field));
 
-        assertThat(ProxyTokenUsage.from(body, false)).isEqualTo(new ProxyTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @Test
@@ -69,7 +69,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"cached_tokens":20,"created_cache_tokens":30}}}
             """);
 
-        assertThat(ProxyTokenUsage.from(body, false)).isEqualTo(new ProxyTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @Test
@@ -80,7 +80,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_tokens_details":{"created_cache_tokens":30}}}
             """);
 
-        assertThat(ProxyTokenUsage.from(body, false)).isEqualTo(new ProxyTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body, false)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @ParameterizedTest
@@ -91,7 +91,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_cache_hit_tokens":%s,"cached_tokens":20}}
             """.formatted(value));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProxyTokenUsage.from(body, false));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body, false));
     }
 
     @Test
@@ -101,7 +101,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "prompt_cache_hit_tokens":20,"cached_tokens":50}}
             """);
 
-        assertThat(ProxyTokenUsage.from(body, true)).isEqualTo(new ProxyTokenUsage(100, 2, 0, 0, 0));
+        assertThat(ProbeTokenUsage.from(body, true)).isEqualTo(new ProbeTokenUsage(100, 2, 0, 0, 0));
     }
 
     @Test
@@ -111,7 +111,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             "input_tokens_details":{"cached_tokens":20,"cache_write_tokens":30}}}
             """);
 
-        assertThat(ProxyTokenUsage.from(body, true)).isEqualTo(new ProxyTokenUsage(50, 2, 0, 20, 30));
+        assertThat(ProbeTokenUsage.from(body, true)).isEqualTo(new ProbeTokenUsage(50, 2, 0, 20, 30));
     }
 
     @ParameterizedTest
@@ -126,7 +126,7 @@ class ProxyTokenUsageTest extends BaseUnitTest {
     void rejectsInvalidUsage(String usage) throws Exception {
         var body = MAPPER.readTree("{\"usage\":" + usage + "}");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProxyTokenUsage.from(body, false));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(body, false));
     }
 
     @Test
@@ -134,13 +134,13 @@ class ProxyTokenUsageTest extends BaseUnitTest {
         var chat = MAPPER.readTree("{\"usage\":{\"prompt_tokens\":10}}");
         var responses = MAPPER.readTree("{\"usage\":{\"output_tokens\":2}}");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> ProxyTokenUsage.from(chat, false));
-        assertThatIllegalArgumentException().isThrownBy(() -> ProxyTokenUsage.from(responses, true));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(chat, false));
+        assertThatIllegalArgumentException().isThrownBy(() -> ProbeTokenUsage.from(responses, true));
     }
 
     @Test
     void missingUsageReturnsNull() throws Exception {
-        assertThat(ProxyTokenUsage.from(MAPPER.readTree("{}"), false)).isNull();
+        assertThat(ProbeTokenUsage.from(MAPPER.readTree("{}"), false)).isNull();
     }
 
     @ParameterizedTest
@@ -153,9 +153,9 @@ class ProxyTokenUsageTest extends BaseUnitTest {
             })
     void shouldReadTheUsageShapeOfEachProtocolWhenACallIsServed(String protocol, String body, int input, int output)
             throws Exception {
-        var usage = ProxyTokenUsage.from(
+        var usage = ProbeTokenUsage.from(
                 MAPPER.readTree(body), LlmApiProtocol.parse(protocol).orElseThrow());
 
-        assertThat(usage).isEqualTo(new ProxyTokenUsage(input, output, 0, 0, 0));
+        assertThat(usage).isEqualTo(new ProbeTokenUsage(input, output, 0, 0, 0));
     }
 }

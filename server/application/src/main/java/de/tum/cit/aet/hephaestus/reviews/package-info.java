@@ -21,7 +21,6 @@
             "ai::catalog",
             "ai::contract",
             "ai::drafts",
-            "ai::gateway",
             "ai::run-model",
             "ai::runtime",
             "ai::spi",

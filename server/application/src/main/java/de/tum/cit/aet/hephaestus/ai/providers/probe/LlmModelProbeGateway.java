@@ -164,7 +164,7 @@ public class LlmModelProbeGateway {
         try {
             var answer = Objects.requireNonNull(client.post()
                     .uri(URI.create(credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath()))
-                    .attribute(ModelEgressConfig.PROXY_CALL, ModelEgressConfig.PROXY_MARK)
+                    .attribute(ModelEgressConfig.PROBE_CALL, ModelEgressConfig.PROBE_MARK)
                     .headers(headers -> headers.putAll(UpstreamHeaders.of(credential)))
                     .bodyValue(bytes)
                     .exchangeToMono(response -> response.bodyToMono(byte[].class)
@@ -262,7 +262,7 @@ public class LlmModelProbeGateway {
     /** @return {@code null} when the answer reports no readable token count, so the call keeps its bound */
     private @Nullable CallUsage measured(String body, LlmApiProtocol protocol) {
         try {
-            var usage = ProxyTokenUsage.from(mapper.readTree(body), protocol);
+            var usage = ProbeTokenUsage.from(mapper.readTree(body), protocol);
             return usage == null ? null : usage.toCallUsage();
         } catch (JacksonException | IllegalArgumentException unreadable) {
             return null;

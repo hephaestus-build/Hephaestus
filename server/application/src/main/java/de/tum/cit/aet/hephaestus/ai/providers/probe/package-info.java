@@ -1,6 +1,3 @@
-/**
- * Reusable streaming-proxy helpers — used today by the server's LLM proxy.
- */
-@org.springframework.modulith.NamedInterface("proxy")
+/** Provider capability probes and the guard for model requests from the server. */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.ai.providers.probe;

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.gateway.AgentProblems;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsController;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolAdminController;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionAdminController;
@@ -18,6 +17,9 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageController;
 import de.tum.cit.aet.hephaestus.ai.usage.WorkspaceLlmBudgetController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -49,13 +51,17 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail handleOptimisticLockingFailure() {
-        return AgentProblems.concurrentModification();
+        // Clients distinguish this conflict from the generic 409 that GlobalControllerAdvice returns.
+        return conflict(
+                ProblemType.CONCURRENT_MODIFICATION,
+                "Concurrent modification",
+                "The record changed while the server processed this request. Try again.");
     }
 
     /** {@code declaredTier} lets the client name the tier from its own label registry. */
     @ExceptionHandler(ModelAssignmentSlotMismatchException.class)
     ProblemDetail handleBindingSlotMismatch(ModelAssignmentSlotMismatchException exception) {
-        ProblemDetail problem = AgentProblems.conflict(
+        ProblemDetail problem = conflict(
                 ProblemType.MODEL_ASSIGNMENT_SLOT_MISMATCH, "Model does not fill this row", exception.getMessage());
         DataHandlingTier declaredTier = exception.declaredTier();
         if (declaredTier != null) {
@@ -75,30 +81,41 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(LlmConnectionInUseException.class)
     ProblemDetail handleConnectionInUse(LlmConnectionInUseException exception) {
-        return AgentProblems.conflict(
+        return conflict(
                 ProblemType.LLM_CONNECTION_IN_USE, "LLM connection is in use", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelInUseException.class)
     ProblemDetail handleModelInUse(LlmModelInUseException exception) {
-        return AgentProblems.conflict(ProblemType.LLM_MODEL_IN_USE, "LLM model is in use", exception.getMessage());
+        return conflict(ProblemType.LLM_MODEL_IN_USE, "LLM model is in use", exception.getMessage());
     }
 
     @ExceptionHandler(LlmConnectionSlugConflictException.class)
     ProblemDetail handleConnectionSlugConflict(LlmConnectionSlugConflictException exception) {
-        return AgentProblems.conflict(
+        return conflict(
                 ProblemType.LLM_CONNECTION_SLUG_CONFLICT, "LLM connection slug conflict", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelSlugConflictException.class)
     ProblemDetail handleModelSlugConflict(LlmModelSlugConflictException exception) {
-        return AgentProblems.conflict(
+        return conflict(
                 ProblemType.LLM_MODEL_SLUG_CONFLICT, "LLM model slug conflict", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelUpstreamIdConflictException.class)
     ProblemDetail handleModelUpstreamIdConflict(LlmModelUpstreamIdConflictException exception) {
-        return AgentProblems.conflict(
+        return conflict(
                 ProblemType.LLM_MODEL_UPSTREAM_ID_CONFLICT, "LLM model upstream id conflict", exception.getMessage());
+    }
+
+    /** A {@code 409} with the message of the owner's own domain exception, which is written for the reader. */
+    private static ProblemDetail conflict(ProblemType type, String title, @Nullable String message) {
+        return type.problem(
+                HttpStatus.CONFLICT,
+                title,
+                Optional.ofNullable(message)
+                        .map(LoggingUtils::sanitizeForLog)
+                        .filter(s -> !s.isBlank())
+                        .orElse("The server could not process this request."));
     }
 }

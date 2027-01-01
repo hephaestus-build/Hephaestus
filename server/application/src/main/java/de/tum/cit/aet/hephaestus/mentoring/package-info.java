@@ -22,7 +22,6 @@
             "ai",
             "ai::catalog",
             "ai::contract",
-            "ai::gateway",
             "ai::run-model",
             "ai::run-personal",
             "ai::runtime",

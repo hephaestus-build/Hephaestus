@@ -6,13 +6,13 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Normalized usage buckets for one proxied response.
+ * Normalized usage buckets for one probe response.
  *
  * @param billableInputTokens uncached input tokens; OpenAI includes cache reads and writes in its prompt
  *     total, while Anthropic reports these buckets separately
  * @param reasoningTokens already counted inside {@link #outputTokens}; reported, never priced twice
  */
-public record ProxyTokenUsage(
+record ProbeTokenUsage(
         int billableInputTokens, int outputTokens, int reasoningTokens, int cacheReadTokens, int cacheWriteTokens) {
 
     LlmUsageRecorder.CallUsage toCallUsage() {
@@ -25,14 +25,14 @@ public record ProxyTokenUsage(
      *
      * @return {@code null} when the response reports no token count
      */
-    static @Nullable ProxyTokenUsage from(JsonNode body, LlmApiProtocol protocol) {
+    static @Nullable ProbeTokenUsage from(JsonNode body, LlmApiProtocol protocol) {
         JsonNode reported = body.get("usage");
         JsonNode usage = reported != null && reported.isObject() ? reported : null;
         return switch (protocol) {
             case ANTHROPIC_MESSAGES ->
                 usage == null
                         ? null
-                        : new ProxyTokenUsage(
+                        : new ProbeTokenUsage(
                                 requiredCount(usage, "input_tokens"),
                                 requiredCount(usage, "output_tokens"),
                                 0,
@@ -44,7 +44,7 @@ public record ProxyTokenUsage(
     }
 
     /** @return {@code null} when no usage block is present */
-    static @Nullable ProxyTokenUsage from(@Nullable JsonNode usageOwner, boolean responsesProtocol) {
+    static @Nullable ProbeTokenUsage from(@Nullable JsonNode usageOwner, boolean responsesProtocol) {
         if (usageOwner == null) {
             return null;
         }
@@ -73,7 +73,7 @@ public record ProxyTokenUsage(
         if ((long) cacheRead + cacheWrite > input) {
             throw new IllegalArgumentException("Cache token details exceed input tokens");
         }
-        return new ProxyTokenUsage(input - cacheRead - cacheWrite, output, reasoning, cacheRead, cacheWrite);
+        return new ProbeTokenUsage(input - cacheRead - cacheWrite, output, reasoning, cacheRead, cacheWrite);
     }
 
     /** OpenAI-compatible completions retain the native SDK's nested, cache-hit, then top-level precedence. */
