@@ -12102,6 +12102,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The member or connection no longer has access
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -12154,6 +12160,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The member or connection no longer has access
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -12209,6 +12221,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The member or connection no longer has access
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -12264,6 +12282,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The member or connection no longer has access
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -14456,7 +14480,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionReviews"
-          description: OK
+          description: Whether Hephaestus may comment
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in to change the choice
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection does not exist, or the account cannot open\
+            \ the workspace"
         "4XX":
           content:
             application/problem+json:
@@ -14502,7 +14540,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionReviews"
-          description: OK
+          description: The stored choice
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in to change the choice
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection does not exist, or the account cannot open\
+            \ the workspace"
         "4XX":
           content:
             application/problem+json:

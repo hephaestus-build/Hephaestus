@@ -25759,6 +25759,10 @@ export type RevokeFigmaAccessErrors = {
 	 */
 	403: ProblemDetail;
 	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25803,6 +25807,10 @@ export type StartFigmaAccessErrors = {
 	 */
 	403: ProblemDetail;
 	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25846,6 +25854,10 @@ export type ConfirmFigmaFileErrors = {
 	 */
 	403: ProblemDetail;
 	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25888,6 +25900,10 @@ export type FinishFigmaAccessErrors = {
 	 * The member or connection no longer has access
 	 */
 	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27532,6 +27548,14 @@ export type GetConnectionReviewsData = {
 
 export type GetConnectionReviewsErrors = {
 	/**
+	 * The account is not an admin of this workspace or needs a recent sign-in to change the choice
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection does not exist, or the account cannot open the workspace
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27546,7 +27570,7 @@ export type GetConnectionReviewsError =
 
 export type GetConnectionReviewsResponses = {
 	/**
-	 * OK
+	 * Whether Hephaestus may comment
 	 */
 	200: ConnectionReviews;
 };
@@ -27569,6 +27593,14 @@ export type SetConnectionReviewsData = {
 
 export type SetConnectionReviewsErrors = {
 	/**
+	 * The account is not an admin of this workspace or needs a recent sign-in to change the choice
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection does not exist, or the account cannot open the workspace
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27583,7 +27615,7 @@ export type SetConnectionReviewsError =
 
 export type SetConnectionReviewsResponses = {
 	/**
-	 * OK
+	 * The stored choice
 	 */
 	200: ConnectionReviews;
 };
