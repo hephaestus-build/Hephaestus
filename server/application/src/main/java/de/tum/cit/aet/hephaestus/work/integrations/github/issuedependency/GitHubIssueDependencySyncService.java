@@ -4,9 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -26,8 +23,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -132,7 +132,8 @@ public class GitHubIssueDependencySyncService {
      * @param isBlock         true if creating a block, false if removing
      */
     @Transactional
-    public void processIssueDependencyEvent(long workspaceId, long blockedIssueId, long blockingIssueId, boolean isBlock) {
+    public void processIssueDependencyEvent(
+            long workspaceId, long blockedIssueId, long blockingIssueId, boolean isBlock) {
         log.debug(
                 "Received issue dependency event: blockedIssueId={}, blockingIssueId={}, isBlock={}",
                 blockedIssueId,
@@ -306,8 +307,7 @@ public class GitHubIssueDependencySyncService {
         var related = graphQlIssue.getRelatesTo();
         if (related != null && related.getNodes() != null && related.getNodes().size() == related.getTotalCount()) {
             var peers = references(related.getNodes(), scopeId, providerId);
-            if (peers.size() == related.getTotalCount())
-                index.dependencies(scopeId, root, Inventory.RELATED, peers);
+            if (peers.size() == related.getTotalCount()) index.dependencies(scopeId, root, Inventory.RELATED, peers);
         }
         var blockedBy = graphQlIssue.getBlockedBy();
         var blockers = references(blockedBy.getNodes(), scopeId, providerId);

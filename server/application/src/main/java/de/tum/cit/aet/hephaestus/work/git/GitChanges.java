@@ -47,29 +47,42 @@ public class GitChanges {
     private final GitCredentials credentials;
     private final ScmCaptureContributors contributors;
 
-    public record Change(Receiver receiver, IntegrationKind kind, long repositoryId, String path, int number,
-            @Nullable String target, String head, Set<PersonIdentity> writers) {
+    public record Change(
+            Receiver receiver,
+            IntegrationKind kind,
+            long repositoryId,
+            String path,
+            int number,
+            @Nullable String target,
+            String head,
+            Set<PersonIdentity> writers) {
         RepositoryKey key() {
             return new RepositoryKey(receiver.workspaceId(), repositoryId);
         }
     }
 
-    private record Inventory(Change change, Set<PersonIdentity> writers, List<String> paths, Map<String, DiffEntry> entries) {}
+    private record Inventory(
+            Change change, Set<PersonIdentity> writers, List<String> paths, Map<String, DiffEntry> entries) {}
 
     private boolean fetch(Change change) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) return false;
         var key = change.key();
         long connection = change.receiver().connectionId();
-        var source = connections.findForRequests(key.workspaceId(), connection)
-                .filter(active -> active.kind().equals(change.kind())).orElse(null);
+        var source = connections
+                .findForRequests(key.workspaceId(), connection)
+                .filter(active -> active.kind().equals(change.kind()))
+                .orElse(null);
         if (source == null) return false;
         var url = GitCloneUrl.of(source.serverUrl(), change.path()).orElse(null);
         if (url == null) return false;
-        var credential = credentials.find(key.workspaceId(), connection, change.kind(), url).orElse(null);
+        var credential = credentials
+                .find(key.workspaceId(), connection, change.kind(), url)
+                .orElse(null);
         if (credential == null) return false;
         git.ensureRepository(key, url, credential);
         if (!git.commitExists(key, change.head()))
-            credentials.reviewHead(change.kind(), change.number())
+            credentials
+                    .reviewHead(change.kind(), change.number())
                     .ifPresent(ref -> git.fetchRemoteCommit(key, url, ref, change.head(), credential));
         return connections.isCurrent(key.workspaceId(), source.fencingToken());
     }
@@ -78,7 +91,10 @@ public class GitChanges {
         var target = change.target();
         var head = change.head();
         if (address.version().filter(version -> !head.equals(version)).isPresent()
-                || target == null || !ObjectId.isId(target) || !ObjectId.isId(head) || !git.isEnabled()) return null;
+                || target == null
+                || !ObjectId.isId(target)
+                || !ObjectId.isId(head)
+                || !git.isEnabled()) return null;
         var cached = ChangePage.last(Inventory.class);
         if (cached != null && cached.change().equals(change)) return cached;
         var key = change.key();
@@ -90,7 +106,8 @@ public class GitChanges {
         if (people.isEmpty()) throw new SecurityException();
         var writers = new HashSet<>(change.writers());
         writers.addAll(people.orElseThrow());
-        var files = git.read(key, repo -> RepositoryDiff.files(repo, ObjectId.fromString(base), ObjectId.fromString(head)));
+        var files =
+                git.read(key, repo -> RepositoryDiff.files(repo, ObjectId.fromString(base), ObjectId.fromString(head)));
         if (files == null) return null;
         var entries = new LinkedHashMap<String, DiffEntry>();
         for (var entry : files) {
@@ -122,7 +139,10 @@ public class GitChanges {
         var patch = git.read(files.change().key(), repo -> RepositoryDiff.patch(repo, entry));
         if (patch == null) return Gap.INCOMPLETE;
         var part = new ItemContent.Part(path, ItemContent.Kind.CODE, patch, List.of());
-        return new Content(new ItemContent(address.item(), files.change().head(), List.of(part)), files.writers(), Optional.empty());
+        return new Content(
+                new ItemContent(address.item(), files.change().head(), List.of(part)),
+                files.writers(),
+                Optional.empty());
     }
 
     public Candidates search(Change change, Search query) {
@@ -131,24 +151,33 @@ public class GitChanges {
             var files = inventory(change, root);
             if (files == null) return gap(Gap.UNAVAILABLE);
             int offset = query.page().offset();
-            if (offset > files.paths().size() || (offset != 0 && root.version().isEmpty()))
-                return gap(Gap.INCOMPLETE);
+            if (offset > files.paths().size() || (offset != 0 && root.version().isEmpty())) return gap(Gap.INCOMPLETE);
             var results = new ArrayList<Address>();
             var text = query.text().toLowerCase(Locale.ROOT);
-            while (offset < files.paths().size() && results.size() < query.page().limit()) {
+            while (offset < files.paths().size()
+                    && results.size() < query.page().limit()) {
                 String path = files.paths().get(offset++);
                 if (root.member().filter(member -> !member.equals(path)).isPresent()) continue;
-                var address = new Address(root.kind(), root.item(), root.part(), Optional.of(path), Optional.of(change.head()));
+                var address = new Address(
+                        root.kind(), root.item(), root.part(), Optional.of(path), Optional.of(change.head()));
                 if (!path.toLowerCase(Locale.ROOT).contains(text)) {
                     var answer = patch(files, address);
                     if (!(answer instanceof Content content)) return gap(Gap.INCOMPLETE);
-                    if (!content.value().parts().getFirst().content().toLowerCase(Locale.ROOT).contains(text)) continue;
+                    if (!content.value()
+                            .parts()
+                            .getFirst()
+                            .content()
+                            .toLowerCase(Locale.ROOT)
+                            .contains(text)) continue;
                 }
                 results.add(address);
             }
             if (offset < files.paths().size())
-                return new Candidates(results, Optional.of(Gap.INCOMPLETE),
-                        Optional.of(new Page(offset, query.page().limit())), Optional.empty());
+                return new Candidates(
+                        results,
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.of(new Page(offset, query.page().limit())),
+                        Optional.empty());
             return new Candidates(results, Optional.empty(), Optional.empty(), Optional.of(change.head()));
         } catch (SecurityException refused) {
             return gap(Gap.REFUSED);

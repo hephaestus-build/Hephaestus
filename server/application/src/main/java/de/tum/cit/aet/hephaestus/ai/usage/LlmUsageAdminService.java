@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.OrganizationUsa
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository.OrganizationTotal;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;

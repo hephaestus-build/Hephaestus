@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -76,8 +76,7 @@ public class DisconnectErasureCheck {
                         "check_mark",
                         "review_item",
                         "review_item_copied_identity"));
-        tables.put(
-                Erased.FEEDBACK, Set.of("feedback_response"));
+        tables.put(Erased.FEEDBACK, Set.of("feedback_response"));
         return tables;
     }
 

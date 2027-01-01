@@ -34,7 +34,8 @@ public final class FeedbackLineageSql {
      * Whether retention may delete the whole lineage of the feedback row {@code f}: every revision passed
      * {@code :cutoff}, and no copy can still be written.
      */
-    static final String EXPIRED = " " + """
+    static final String EXPIRED =
+            " " + """
         NOT EXISTS(SELECT 1 FROM feedback m WHERE m.workspace_id=f.workspace_id AND m.id IN""" + OF + "SELECT f.id" + END + """
          AND (COALESCE(m.delivered_at,m.created_at) > :cutoff
           OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id=m.workspace_id AND c.feedback_id=m.id

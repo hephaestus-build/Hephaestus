@@ -438,8 +438,7 @@ public class WorkTools {
                     var relation = input.required("relation").asString();
                     var names = relations(declaration);
                     if (!names.containsKey(relation)) yield unknown("relation", new TreeSet<>(names.keySet()));
-                    if (compare && (relation.equals("links") || relation.equals("mentions")))
-                        yield gap(Gap.INCOMPLETE);
+                    if (compare && (relation.equals("links") || relation.equals("mentions"))) yield gap(Gap.INCOMPLETE);
                     yield list(
                             connections,
                             work.follow(
@@ -484,7 +483,8 @@ public class WorkTools {
                         query);
         var result = list(connections, matches);
         if (!query.filter().isBlank() && matches.gap().equals(Optional.of(Gap.INCOMPLETE))) {
-            var skipped = Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
+            var skipped =
+                    Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
             if (!skipped.isEmpty()) result.set("notSearched", JSON.valueToTree(skipped));
         }
         return result;

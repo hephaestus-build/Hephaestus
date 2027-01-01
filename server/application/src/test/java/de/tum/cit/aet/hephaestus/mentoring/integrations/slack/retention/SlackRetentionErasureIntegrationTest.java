@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -10,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThread
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -394,7 +394,8 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.work(jdbcTemplate, place, true, 1, "Other work", null)
                 .select(space.getId(), connection);
         return SlackThreadTestSupport.seedCheck(
-                reviews, assignments, reviewItems, item, stored, space.getId(), practice, account).getId();
+                        reviews, assignments, reviewItems, item, stored, space.getId(), practice, account)
+                .getId();
     }
 
     private Practice savePractice(Workspace ws) {

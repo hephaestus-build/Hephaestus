@@ -1,14 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import de.tum.cit.aet.hephaestus.mentoring.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.together.People;
-import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,6 +8,14 @@ import static org.mockito.Mockito.doReturn;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -49,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -137,11 +137,15 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var author = accountId(overlapUser);
         String words = "Feedback in " + ws.getWorkspaceSlug();
         var check = modelFixtures.checkWithProblem(work, author, words, words);
-        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst();
+        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst();
         var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
-        plans.reviewCompleted(check.getWorkspaceId(), check.getItemId(), "review:" + check.getReviewId(),
-                Objects.requireNonNull(check.getRevision()), List.of(
-                        ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
+        plans.reviewCompleted(
+                check.getWorkspaceId(),
+                check.getItemId(),
+                "review:" + check.getReviewId(),
+                Objects.requireNonNull(check.getRevision()),
+                List.of(ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
         data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
         return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
     }
@@ -374,7 +378,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithMentorUser
         void adviceOnTheDetailReadComesOnlyFromThisWorkspace() {
 
-
             webTestClient
                     .get()
                     .uri(
@@ -393,7 +396,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                             .doesNotContain(tenantB.feedbackId().toString()));
         }
     }
-
 
     @Nested
     @DisplayName("Feedback reactions")

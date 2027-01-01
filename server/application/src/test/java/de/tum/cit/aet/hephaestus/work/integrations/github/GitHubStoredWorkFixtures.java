@@ -66,9 +66,7 @@ public final class GitHubStoredWorkFixtures {
     public static StoredIssue stored(Issue issue) {
         var issues = mock(IssueRepository.class, withSettings().strictness(Strictness.LENIENT));
         holds(issues, complete(issue).getId(), issue);
-        lenient()
-                .when(issues.countChildrenByParentIssueId(issue.getId(), 1L))
-                .thenReturn(new NoChildren());
+        lenient().when(issues.countChildrenByParentIssueId(issue.getId(), 1L)).thenReturn(new NoChildren());
         return over(issues).issue(issue.getId()).orElseThrow();
     }
 

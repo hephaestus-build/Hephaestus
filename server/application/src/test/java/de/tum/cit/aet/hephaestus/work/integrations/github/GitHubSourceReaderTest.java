@@ -56,8 +56,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List.of(),
             true);
     private final GitHubClosingInventory inventory = mock();
-    private final GitHubSourceReader reader = new GitHubSourceReader(
-            activity, identities, people, mapper, items, inventory, new ChangeSections(mapper));
+    private final GitHubSourceReader reader =
+            new GitHubSourceReader(activity, identities, people, mapper, items, inventory, new ChangeSections(mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,8 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -78,10 +78,13 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         Integer.class,
                         link.review(),
                         link.workspace()));
-                var pending = executor.submit(() -> organization.bind().run(() -> transactions.executeWithoutResult(tx -> {
-                    claiming.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                    people.absorbUnclaimed(claim);
-                })));
+                var pending = executor.submit(() -> organization
+                        .bind()
+                        .run(() -> transactions.executeWithoutResult(tx -> {
+                            claiming.set(Objects.requireNonNull(
+                                    jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                            people.absorbUnclaimed(claim);
+                        })));
                 await().pollInSameThread()
                         .atMost(Duration.ofSeconds(15))
                         .until(() -> claiming.get() != 0

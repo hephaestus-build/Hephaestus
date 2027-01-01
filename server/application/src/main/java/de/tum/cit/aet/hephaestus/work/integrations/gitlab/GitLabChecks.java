@@ -77,7 +77,10 @@ class GitLabChecks {
                     .findFirst()
                     .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
                     .orElse("unknown");
-            log.debug("Could not read the GitLab test report: error={}, site={}", failure.getClass().getSimpleName(), site);
+            log.debug(
+                    "Could not read the GitLab test report: error={}, site={}",
+                    failure.getClass().getSimpleName(),
+                    site);
             return ProviderReadFailure.gap(failure);
         }
     }

@@ -8,8 +8,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -113,7 +113,8 @@ public class ItemPlans {
     public Map<UUID, Instant> openPage(long workspaceId, long accountId, Set<Delivery> shown) {
         if (shown.isEmpty()) return Map.of();
         locks.bind(workspaceId);
-        numbers.lockInIdOrder(workspaceId, shown.stream().map(Delivery::item).distinct().toArray(Long[]::new));
+        numbers.lockInIdOrder(
+                workspaceId, shown.stream().map(Delivery::item).distinct().toArray(Long[]::new));
         var previous = new HashMap<UUID, Instant>();
         var unread = new ArrayList<PlanEntry.Id>();
         for (var row : entryRows.delivered(workspaceId, accountId, Entry.State.SAID)) {

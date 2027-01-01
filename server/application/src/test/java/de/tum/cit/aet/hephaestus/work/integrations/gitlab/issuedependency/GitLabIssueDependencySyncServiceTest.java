@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +60,8 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, mock(ScmWorkItemIndex.class), projectAdmission);
+        service = new GitLabIssueDependencySyncService(
+                issueRepository, repositoryRepository, gitlab, mock(ScmWorkItemIndex.class), projectAdmission);
     }
 
     private static Project repositoryWithNativeId() {
@@ -218,7 +219,8 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
                 repositoryRepository,
                 GitLabCallsFixture.answeredBy(
                         SCOPE_ID, "https://gitlab.example", "token", request -> Mono.just(answer.apply(request))),
-                mock(ScmWorkItemIndex.class), projectAdmission);
+                mock(ScmWorkItemIndex.class),
+                projectAdmission);
     }
 
     private static ClientResponse links(String body) {

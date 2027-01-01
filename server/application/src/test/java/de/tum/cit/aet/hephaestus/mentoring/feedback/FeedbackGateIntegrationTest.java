@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -16,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -23,6 +20,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -115,7 +115,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
-        fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
         var selected = Mockito.mock(WorkDeclarations.Declaration.class);
@@ -179,8 +180,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         PracticeSettingsFixtures.workCopyOff(workspace.getId());
         var page = proposal(FeedbackDestination.PRACTICE_PAGE, checkWithStateFilter("state", "open"));
 
-        assertThat(evaluate(page).reason())
-                .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
+        assertThat(evaluate(page).reason()).isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
     }
 
     @Test
@@ -222,8 +222,15 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private Proposal proposalAtRevision(FeedbackDestination destination, long rolloutRevision, ReviewCheck... support) {
         var item = new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), null);
-        var snapshot = new ReviewSnapshot(reviewId, workspace.getId(), item, ReviewKind.ITEM,
-                null, ReviewOrigin.REQUEST, rolloutRevision, List.of());
+        var snapshot = new ReviewSnapshot(
+                reviewId,
+                workspace.getId(),
+                item,
+                ReviewKind.ITEM,
+                null,
+                ReviewOrigin.REQUEST,
+                rolloutRevision,
+                List.of());
         return new Proposal(snapshot, destination, List.of(support));
     }
 
@@ -331,7 +338,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var first = check();
         var second = check();
         supportOnWorkFeedback(workFirst ? second : first);
-        supportedFeedback = proposal(FeedbackDestination.ON_WORK, workFirst ? second : first, workFirst ? first : second);
+        supportedFeedback =
+                proposal(FeedbackDestination.ON_WORK, workFirst ? second : first, workFirst ? first : second);
         changePractice();
         changeWorkSince(workFirst ? first : second);
 
@@ -393,13 +401,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         supportOnWorkFeedback(stored);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE, stored);
         doReturn(Currentness.UNVERIFIABLE).when(productItems).compareRevision(eq(supportedItem), any());
-        assertThat(evaluate(piece).reason())
-                .isEqualTo(FeedbackStopReason.UNCORROBORATED);
+        assertThat(evaluate(piece).reason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
 
         when(source.refusedForNow(supportedItem)).thenReturn(true);
 
-        assertThat(evaluate(piece).reason())
-                .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        assertThat(evaluate(piece).reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -508,7 +514,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         "42",
                         null)
                 .itemId());
-        fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var issue = Mockito.mock(WorkDeclarations.Declaration.class);
         when(issue.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION));
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, issue));
@@ -523,8 +530,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(evaluate(page).allowed()).isTrue();
         assertThat(evaluate(page).facts().deliveryEnabled()).isTrue();
         assertThat(evaluate(conversation).allowed()).isTrue();
-        assertThat(evaluate(conversation).facts().deliveryEnabled())
-                .isTrue();
+        assertThat(evaluate(conversation).facts().deliveryEnabled()).isTrue();
     }
 
     @Test
@@ -596,8 +602,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 "UPDATE membership SET review_selected=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
-        assertThat(evaluate(piece).reason())
-                .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
+        assertThat(evaluate(piece).reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 
     /** Each review setting stops only what it is about. */
@@ -650,7 +655,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         leaveAndComeBack();
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
-        fixtureRows.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         assertThat(gateDecision().allowed())
                 .as("a request from after the return")
                 .isTrue();
@@ -699,13 +705,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             })
     void shouldGiveTheReasonOfThePausedWorkspaceForEveryDeveloper(String change) {
         fixtureRows.update(change.formatted(developerId, workspace.getId()));
-        assertThat(evaluate(piece).reason())
-                .isNotEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(evaluate(piece).reason()).isNotEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
 
         fixtureRows.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace.getId());
 
-        assertThat(evaluate(piece).reason())
-                .isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(evaluate(piece).reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
     }
 
     /** Hiding a member writes only the membership, not the workspace or the account as a leave does. */

@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonMirrorLookup;
-import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -14,6 +11,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonMirrorLookup;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -72,7 +72,10 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
                     changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
                 """, commit, repository, "a".repeat(40), other);
-        jdbc.update("INSERT INTO github.pull_request_commit (pull_request_id,commit_id) VALUES (?,?)", authoredChange, commit);
+        jdbc.update(
+                "INSERT INTO github.pull_request_commit (pull_request_id,commit_id) VALUES (?,?)",
+                authoredChange,
+                commit);
         jdbc.update("""
                 INSERT INTO commit_contributor (commit_id,user_id,role,name,email,ordinal)
                 VALUES (?,?,'AUTHOR','  Patch Writer  ','writer@example.org',0)
@@ -91,7 +94,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
             assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
             assertThat(recorded.withUnlinkedAuthors(change)).isEmpty();
-            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository, -1L))).containsExactly(-1L);
+            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository, -1L)))
+                    .containsExactly(-1L);
             assertThat(recorded.commitRepositoriesOf(new PersonScope(null, List.of(), List.of(other))))
                     .containsExactly(repository);
         });

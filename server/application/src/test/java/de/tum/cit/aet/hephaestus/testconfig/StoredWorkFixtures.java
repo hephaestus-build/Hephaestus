@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.sql.Timestamp;
@@ -115,8 +115,8 @@ public final class StoredWorkFixtures {
         var jdbc = WorkspaceTestFixtures.monitorJdbc();
         String table = workTable(jdbc, rowId);
         String owner = table.startsWith("github.") ? "repository_id" : "project_id";
-        long repository = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT " + owner + " FROM " + table + " WHERE id=?", Long.class, rowId));
+        long repository = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT " + owner + " FROM " + table + " WHERE id=?", Long.class, rowId));
         var root = selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), repository);
         return selectWork(workspace, root.itemId(), rowId);
     }
@@ -124,7 +124,10 @@ public final class StoredWorkFixtures {
     public static void blocks(long workspace, long blocker, long blocked) {
         var source = selected(workspace, blocker);
         var target = selected(workspace, blocked);
-        WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspace,
+                jdbc -> jdbc.update("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                         from_place,version,to_part)
                 VALUES (?,?,?,'blocks',?,'description','blocks','fixture','description')
@@ -135,7 +138,11 @@ public final class StoredWorkFixtures {
         var target = selected(workspace, blocked);
         var result = new ArrayList<Long>();
         var jdbc = WorkspaceTestFixtures.monitorJdbc();
-        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, scoped -> result.addAll(scoped.queryForList("""
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                scoped -> result.addAll(
+                        scoped.queryForList("""
                 SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=?
                     AND to_item_id=? AND kind='blocks'
                 """, Long.class, workspace, target.connectionId(), target.itemId())));
@@ -146,8 +153,11 @@ public final class StoredWorkFixtures {
         var child = selected(workspace, childId);
         var parent = parentId == null ? null : selected(workspace, parentId);
         WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> {
-            jdbc.update("DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='parent'",
-                    workspace, child.connectionId(), child.itemId());
+            jdbc.update(
+                    "DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='parent'",
+                    workspace,
+                    child.connectionId(),
+                    child.itemId());
             if (parent != null) {
                 jdbc.update("""
                         INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
@@ -161,8 +171,11 @@ public final class StoredWorkFixtures {
     public static Optional<Long> parentId(long workspace, long childId) {
         var child = selected(workspace, childId);
         var parents = new ArrayList<Long>();
-        WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> parents.addAll(
-                jdbc.queryForList("""
+        WorkspaceTestFixtures.inWorkspace(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspace,
+                jdbc -> parents.addAll(
+                        jdbc.queryForList("""
                         SELECT to_item_id FROM item_relation
                         WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='parent'
                         """, Long.class, workspace, child.connectionId(), child.itemId())));
@@ -173,12 +186,22 @@ public final class StoredWorkFixtures {
     public static void closes(long workspace, long changeId, long issueId) {
         var change = selected(workspace, changeId);
         var issue = selected(workspace, issueId);
-        WorkspaceTestFixtures.inWorkspace(WorkspaceTestFixtures.monitorJdbc(), workspace, jdbc -> jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspace,
+                jdbc -> jdbc.update(
+                        """
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
                         from_place,version,to_part)
                 VALUES (?,?,?,'closes',?,'description',?,'fixture','description')
-                """, workspace, change.connectionId(), change.itemId(), issue.itemId(),
-                change.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST) ? "closingIssuesReferences" : "closesIssues"));
+                """,
+                        workspace,
+                        change.connectionId(),
+                        change.itemId(),
+                        issue.itemId(),
+                        change.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST)
+                                ? "closingIssuesReferences"
+                                : "closesIssues"));
     }
 
     /** The table that holds the work with this id. One sequence gives the ids of all four tables. */
@@ -236,9 +259,17 @@ public final class StoredWorkFixtures {
 
     /** The workspace takes the place through this connection. */
     public static void connectRepository(long workspaceId, Repository repository) {
-        connect(WorkspaceTestFixtures.monitorJdbc(), workspaceId, WorkspaceTestFixtures.sourceId(workspaceId),
-                new Place(true, repository.getId(), repository.getProviderId(), repository.getNativeId(),
-                        repository.getNameWithOwner(), repository.getHtmlUrl()));
+        connect(
+                WorkspaceTestFixtures.monitorJdbc(),
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                new Place(
+                        true,
+                        repository.getId(),
+                        repository.getProviderId(),
+                        repository.getNativeId(),
+                        repository.getNameWithOwner(),
+                        repository.getHtmlUrl()));
     }
 
     public static long connect(JdbcTemplate jdbc, long workspaceId, long connectionId, Place place) {

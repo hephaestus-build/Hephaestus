@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

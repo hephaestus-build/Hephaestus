@@ -58,7 +58,8 @@ class GitLabClosingIssues {
             return closing != null
                     && admission.runWrite(
                             read,
-                            () -> processor.replaceClosingIssues(item.workspaceId(), project, request.getIid(), closing, readFor, null));
+                            () -> processor.replaceClosingIssues(
+                                    item.workspaceId(), project, request.getIid(), closing, readFor, null));
         });
     }
 }

@@ -31,7 +31,8 @@ class FigmaFileAuthors implements SourcePeople.Indexed {
         var requested = Set.copyOf(items);
         if (requested.isEmpty()) return Map.of();
         var found = new HashMap<ItemRef, Long>();
-        jdbc.sql("""
+        jdbc
+                .sql("""
                 SELECT f.item_id,f.connection_id FROM figma.file f
                 JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file'
                 JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.preferences;
 
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -13,12 +11,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -460,15 +460,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private SlackThreadTestSupport.ThreadCheck bind(Practice practice, long thread, long about) {
         return SlackThreadTestSupport.seedThreadCheck(
-                reviews,
-                assignments,
-                reviewItems,
-                fixtureRows,
-                stored,
-                workspace.getId(),
-                practice,
-                thread,
-                about);
+                reviews, assignments, reviewItems, fixtureRows, stored, workspace.getId(), practice, thread, about);
     }
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {

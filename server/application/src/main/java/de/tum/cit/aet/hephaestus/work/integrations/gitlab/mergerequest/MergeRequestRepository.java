@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -44,8 +44,6 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
 
     @EntityGraph(attributePaths = "project")
     Optional<MergeRequest> findWithProjectById(long id);
-
-
 
     /** The issues or merge requests whose notes a reconciliation checks. */
     @WorkspaceAgnostic(

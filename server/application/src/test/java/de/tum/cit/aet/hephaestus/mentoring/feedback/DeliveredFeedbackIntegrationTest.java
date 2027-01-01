@@ -212,29 +212,61 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         var other = data.member(ws);
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", other.getId());
         var otherToken = "mock-jwt-member-" + other.getId();
-        http.get().uri(route).headers(h -> h.setBearerAuth(otherToken)).exchange()
-                .expectStatus().isNotFound();
-        http.put().uri(route).headers(h -> h.setBearerAuth(otherToken))
+        http.get()
+                .uri(route)
+                .headers(h -> h.setBearerAuth(otherToken))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        http.put()
+                .uri(route)
+                .headers(h -> h.setBearerAuth(otherToken))
                 .bodyValue(Map.of("resolution", "DISAGREE", "removeComment", true))
-                .exchange().expectStatus().isNotFound();
-        http.put().uri(route).headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        http.put()
+                .uri(route)
+                .headers(h -> h.setBearerAuth(token))
                 .bodyValue(Map.of("resolution", "ADDRESSED", "removeComment", true))
-                .exchange().expectStatus().isBadRequest();
-        http.put().uri(route).headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+        http.put()
+                .uri(route)
+                .headers(h -> h.setBearerAuth(token))
                 .bodyValue(Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL"))
-                .exchange().expectStatus().isOk().expectBody()
-                .jsonPath("$.resolution").isEqualTo("ADDRESSED")
-                .jsonPath("$.usefulness").isEqualTo("HELPFUL")
-                .jsonPath("$.createdAt").exists();
-        http.delete().uri(route).headers(h -> h.setBearerAuth(token))
-                .exchange().expectStatus().isOk().expectBody()
-                .jsonPath("$.resolution").doesNotExist()
-                .jsonPath("$.usefulness").doesNotExist()
-                .jsonPath("$.comment").doesNotExist()
-                .jsonPath("$.createdAt").exists();
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resolution")
+                .isEqualTo("ADDRESSED")
+                .jsonPath("$.usefulness")
+                .isEqualTo("HELPFUL")
+                .jsonPath("$.createdAt")
+                .exists();
+        http.delete()
+                .uri(route)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.resolution")
+                .doesNotExist()
+                .jsonPath("$.usefulness")
+                .doesNotExist()
+                .jsonPath("$.comment")
+                .doesNotExist()
+                .jsonPath("$.createdAt")
+                .exists();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM feedback_response WHERE workspace_id=? AND feedback_id=?",
-                Integer.class, ws, finding)).isEqualTo(2);
+                        "SELECT count(*) FROM feedback_response WHERE workspace_id=? AND feedback_id=?",
+                        Integer.class,
+                        ws,
+                        finding))
+                .isEqualTo(2);
     }
 
     private WebTestClient.ResponseSpec card(String root, String token, UUID id) {

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -22,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredWork;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -169,8 +168,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
         if (total != null && completed != null) return new StoredIssue.Children(total, completed, "provider");
         var workspace = OrganizationJobs.currentWorkspace().orElse(null);
         if (workspace == null) return null;
-        var stored =
-                issues.countChildrenByParentIssueId(Objects.requireNonNull(issue.getId()), workspace);
+        var stored = issues.countChildrenByParentIssueId(Objects.requireNonNull(issue.getId()), workspace);
         return stored.getTotal() == 0
                 ? null
                 : new StoredIssue.Children(stored.getTotal(), stored.getCompleted(), "children");

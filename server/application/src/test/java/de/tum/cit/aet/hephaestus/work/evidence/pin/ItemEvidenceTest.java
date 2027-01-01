@@ -673,7 +673,10 @@ class ItemEvidenceTest {
                 "Search by number.",
                 Map.of("description", "Title and body"),
                 Map.of("mentions", "References"),
-                Set.of(), Set.of(), Set.of(), List.of("File contents"));
+                Set.of(),
+                Set.of(),
+                Set.of(),
+                List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)

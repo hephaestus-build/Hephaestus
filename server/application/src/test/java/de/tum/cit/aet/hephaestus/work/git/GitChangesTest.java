@@ -44,9 +44,12 @@ class GitChangesTest extends BaseUnitTest {
     @Test
     void opensBeyondBothProviderLimitsAndChecksTheAuthorsOfTheExactRange(@TempDir Path directory) throws Exception {
         var key = new RepositoryKey(1, 2);
-        var git = new GitRepositoryManager(new GitRepositoryProperties(true, 1, 1L << 30, 1L << 30),
-                new GitRepositoryLockManager(), new FabricLayout(directory.resolve("fabric").toString()),
-                GitTransportFixtures.guarded(), new SimpleMeterRegistry());
+        var git = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1L << 30, 1L << 30),
+                new GitRepositoryLockManager(),
+                new FabricLayout(directory.resolve("fabric").toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
         var remote = directory.resolve("source");
         var person = new PersonIdent("Writer", "writer@example.org");
         String base;
@@ -54,7 +57,12 @@ class GitChangesTest extends BaseUnitTest {
         try (var source = Git.init().setDirectory(remote.toFile()).call();
                 var insert = source.getRepository().newObjectInserter()) {
             GitTestFixtures.disableSigning(source.getRepository());
-            var first = source.commit().setAllowEmpty(true).setMessage("Base").setAuthor(person).setCommitter(person).call();
+            var first = source.commit()
+                    .setAllowEmpty(true)
+                    .setMessage("Base")
+                    .setAuthor(person)
+                    .setCommitter(person)
+                    .call();
             base = first.name();
             var tree = new TreeFormatter();
             var text = insert.insert(Constants.OBJ_BLOB, "line\n".getBytes(StandardCharsets.UTF_8));
@@ -81,15 +89,22 @@ class GitChangesTest extends BaseUnitTest {
         var range = new PreparedReview(key, head, base);
         when(authors.changeAuthors(range)).thenReturn(Optional.of(Set.of(contributor)));
         for (var provider : Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB)) {
-            var change = new GitChanges.Change(new Receiver(1, 4), provider, 2, "org/project", 7, base, head, Set.of(primary));
-            var kind = provider.equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST;
+            var change = new GitChanges.Change(
+                    new Receiver(1, 4), provider, 2, "org/project", 7, base, head, Set.of(primary));
+            var kind = provider.equals(IntegrationKind.GITHUB)
+                    ? ItemKind.GITHUB_PULL_REQUEST
+                    : ItemKind.GITLAB_MERGE_REQUEST;
             var root = new Address(kind, "54", "change", Optional.empty(), Optional.of(head));
             var last = ChangePage.capture(() -> {
                 var unpinned = new Address(kind, "54", "change", Optional.empty(), Optional.empty());
-                assertThat(changes.search(change, new Search(unpinned, "path", new Page(3000, 100))).gap()).contains(Gap.INCOMPLETE);
+                assertThat(changes.search(change, new Search(unpinned, "path", new Page(3000, 100)))
+                                .gap())
+                        .contains(Gap.INCOMPLETE);
                 var page = changes.search(change, new Search(root, "", new Page(3000, 100)));
                 assertThat(page.completeAt()).contains(head);
-                assertThat(page.items()).extracting(Address::member).containsExactly(Optional.of("path-13000"), Optional.of("picture"));
+                assertThat(page.items())
+                        .extracting(Address::member)
+                        .containsExactly(Optional.of("path-13000"), Optional.of("picture"));
                 var path = page.items().getFirst();
                 var opened = (Content) changes.open(change, path);
                 assertThat(opened.value().parts().getFirst().content()).isEqualTo("@@ -0,0 +1 @@\n+line\n");
@@ -102,9 +117,13 @@ class GitChangesTest extends BaseUnitTest {
         }
         verify(authors, times(2)).changeAuthors(range);
         when(authors.changeAuthors(range)).thenReturn(Optional.empty());
-        var change = new GitChanges.Change(new Receiver(1, 4), IntegrationKind.GITHUB, 2, "org/project", 7, base, head, Set.of(primary));
-        var file = new Address(ItemKind.GITHUB_PULL_REQUEST, "54", "change", Optional.of("path-10000"), Optional.of(head));
+        var change = new GitChanges.Change(
+                new Receiver(1, 4), IntegrationKind.GITHUB, 2, "org/project", 7, base, head, Set.of(primary));
+        var file =
+                new Address(ItemKind.GITHUB_PULL_REQUEST, "54", "change", Optional.of("path-10000"), Optional.of(head));
         assertThat(changes.open(change, file)).isEqualTo(Gap.REFUSED);
-        assertThat(changes.search(change, new Search(file, "", new Page(0, 100))).gap()).contains(Gap.REFUSED);
+        assertThat(changes.search(change, new Search(file, "", new Page(0, 100)))
+                        .gap())
+                .contains(Gap.REFUSED);
     }
 }

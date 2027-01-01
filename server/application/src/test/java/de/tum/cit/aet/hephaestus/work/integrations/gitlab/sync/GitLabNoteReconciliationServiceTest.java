@@ -113,9 +113,10 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
 
     @Test
     void confirmsOnlyAbsentNotesFromThisWorkspacesReceiptsWhenTheMirrorIsEmpty() {
-        when(receipts.present(eq(WORKSPACE), anyLong())).thenAnswer(call -> call.<Long>getArgument(1) == 2L
-                ? List.of("note:67", "note:67", "note:92", "issue:8", "note:007", "note:-7")
-                : List.of());
+        when(receipts.present(eq(WORKSPACE), anyLong()))
+                .thenAnswer(call -> call.<Long>getArgument(1) == 2L
+                        ? List.of("note:67", "note:67", "note:92", "issue:8", "note:007", "note:-7")
+                        : List.of());
         var client = mock(GitLabNoteClient.class);
         when(client.listNotes(eq(read), anyString(), any(), any())).thenReturn(Set.of(92L));
         when(client.confirmParent(eq(read), any(), any())).thenReturn(true);

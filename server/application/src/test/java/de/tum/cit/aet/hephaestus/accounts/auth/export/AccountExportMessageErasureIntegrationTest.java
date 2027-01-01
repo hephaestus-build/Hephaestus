@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
-import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,14 +10,17 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileRemovalAdapter;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -197,16 +197,18 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
                 new PersonDataSelection.RowKey(Map.of("id", Long.toString(first)))));
         var expiry = HeldTransaction.holdIn(transactions, jdbc, () -> {
             ownerScope.ofJob(owner);
-            jdbc.update("DELETE FROM feedback_response WHERE workspace_id=? AND id=?", check.getWorkspaceId(), response);
+            jdbc.update(
+                    "DELETE FROM feedback_response WHERE workspace_id=? AND id=?", check.getWorkspaceId(), response);
             // Pause before the transaction releases its first lock.
             jdbc.queryForObject("SELECT id FROM account_export WHERE id = ? FOR UPDATE", Long.class, first);
         });
-        var erasure = CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(ignored -> {
-            ownerScope.ofJob(owner);
-            jdbc.execute("SET LOCAL enable_indexscan = off");
-            jdbc.execute("SET LOCAL enable_bitmapscan = off");
-            assertThat(store.erase(selection, scope)).isEqualTo(2);
-        })));
+        var erasure =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(ignored -> {
+                    ownerScope.ofJob(owner);
+                    jdbc.execute("SET LOCAL enable_indexscan = off");
+                    jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                    assertThat(store.erase(selection, scope)).isEqualTo(2);
+                })));
         expiry.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
         transactions.executeWithoutResult(ignored -> {
@@ -222,7 +224,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long owner = Objects.requireNonNull(scenario.account().getId());
         var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
         var finding = data.commentAt(check, AT);
-        long sibling = Objects.requireNonNull(data.member(check.getWorkspaceId()).getId());
+        long sibling =
+                Objects.requireNonNull(data.member(check.getWorkspaceId()).getId());
         long unrelated = readyExport(sibling);
         long published = readyExport(owner);
         assertThat(payload(published, owner)).contains(finding.toString());
@@ -237,7 +240,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);
 
         assertThat(fixtureRows.update(
-                "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding)).isOne();
+                        "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding))
+                .isOne();
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
         assertThat(expired.getPayload()).isNull();

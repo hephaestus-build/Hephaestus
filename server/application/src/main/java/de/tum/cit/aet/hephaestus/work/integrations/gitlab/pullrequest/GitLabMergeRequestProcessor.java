@@ -29,9 +29,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -149,7 +149,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     public void replaceClosingIssues(
-            long workspaceId, Project project,
+            long workspaceId,
+            Project project,
             int iid,
             List<GitLabClosingIssueClient.IssueRef> closingIssues,
             StoredVersion readFor,
@@ -171,12 +172,19 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 });
     }
 
-    private boolean closes(long workspace, Project project, MergeRequest request,
-            List<GitLabClosingIssueClient.IssueRef> closing) {
+    private boolean closes(
+            long workspace, Project project, MergeRequest request, List<GitLabClosingIssueClient.IssueRef> closing) {
         request.observeClosingIssues(closing.size());
-        return request.getUpdatedAt() != null && index.closes(workspace, project.getId(), request.getId(),
-                request.getUpdatedAt(), "closesIssues", resolveLocalIssues(project, closing).stream()
-                        .map(GitLabIssue::getId).toList());
+        return request.getUpdatedAt() != null
+                && index.closes(
+                        workspace,
+                        project.getId(),
+                        request.getId(),
+                        request.getUpdatedAt(),
+                        "closesIssues",
+                        resolveLocalIssues(project, closing).stream()
+                                .map(GitLabIssue::getId)
+                                .toList());
     }
 
     private Set<GitLabIssue> resolveLocalIssues(Project project, List<GitLabClosingIssueClient.IssueRef> references) {

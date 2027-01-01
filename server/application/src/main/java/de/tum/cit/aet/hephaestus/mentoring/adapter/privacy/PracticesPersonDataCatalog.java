@@ -90,8 +90,7 @@ import tools.jackson.databind.node.ObjectNode;
             @PersonDataStores.Dependent(table = "problem_absence", store = "review_check"),
             @PersonDataStores.Dependent(table = "evidence", store = "review_check")
         })
-public class PracticesPersonDataCatalog
-        implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
+public class PracticesPersonDataCatalog implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
     /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
     private static String aFindingOf(String check, String condition) {
         return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id=" + check
