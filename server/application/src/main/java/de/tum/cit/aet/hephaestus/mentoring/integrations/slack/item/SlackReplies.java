@@ -38,6 +38,13 @@ public class SlackReplies {
     public List<Act<?>> declarations() {
         var reply = new ReversibleAction<>("slack.reply", Post.class, Absence.INCONCLUSIVE, new Replies());
         return List.of(
+                Act.directMessage(
+                        new ActionHandler.Irreversible<>(
+                                "slack.direct",
+                                ActionInput.DirectMessage.class,
+                                Absence.INCONCLUSIVE,
+                                new StartMessage()),
+                        Set.of(SlackRequests.START)),
                 new Act<>(
                         Operation.REPLY,
                         reply,
@@ -130,6 +137,29 @@ public class SlackReplies {
 
     private static Performed receipt(String ts, String root) {
         return new Performed(List.of(new Location(ts, root)));
+    }
+
+    private final class StartMessage implements ActionHandler<ActionInput.DirectMessage> {
+        @Override
+        public PerformResult perform(Action<ActionInput.DirectMessage, ActionClient> action) {
+            var destination = new SlackRequests.Member(action.target().subject());
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.START,
+                            permit -> SlackConversationPosts.reply(
+                                    destination,
+                                    "",
+                                    action.target().text(),
+                                    action.marker(),
+                                    hosts.of(action.client().principal().workspace()),
+                                    permit));
+            return result.accepted() ? receipt(result.stamp(), result.channel()) : Failure.REFUSED;
+        }
+
+        @Override
+        public FindResult find(Action<ActionInput.DirectMessage, ConnectionClient> action) {
+            return Failure.UNKNOWN;
+        }
     }
 
     private final class Replies implements ActionHandler.Reversible<Post> {

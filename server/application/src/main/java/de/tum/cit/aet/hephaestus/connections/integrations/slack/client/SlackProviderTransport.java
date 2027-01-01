@@ -124,10 +124,17 @@ class SlackProviderTransport implements ProviderTransport {
         @SuppressWarnings({"unchecked", "PMD.PreserveStackTrace"})
         public <Q, R> R change(Change<Q, R> request, Q input) {
             if (!(input instanceof Write write)) throw new IllegalArgumentException("Invalid Slack request");
-            var operation = request == SlackRequests.POST || request == SlackRequests.DELETE
-                    ? Operation.REPLY
-                    : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
-            if (!allowed.contains(operation)) throw new SecurityException("Slack action disabled");
+            boolean start = request == SlackRequests.START;
+            if (start != (write.thread() instanceof SlackRequests.Member))
+                throw new SecurityException("Invalid Slack destination");
+            var operation = start
+                    ? Operation.DIRECT_MESSAGE
+                    : request == SlackRequests.POST || request == SlackRequests.DELETE
+                            ? Operation.REPLY
+                            : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
+            // A first message needs the recipient's own grant at the write fence, independent of channel settings.
+            if (operation != Operation.DIRECT_MESSAGE && !allowed.contains(operation))
+                throw new SecurityException("Slack action disabled");
             try {
                 return (R) send(request, write);
             } catch (IOException | SlackApiException unavailable) {
@@ -138,7 +145,8 @@ class SlackProviderTransport implements ProviderTransport {
         private Result send(Change<?, ?> operation, Write write) throws SlackApiException, IOException {
             String channel = write.thread().channel();
             String ts = write.stamp();
-            if (operation != SlackRequests.POST && !ts.matches("[0-9]{10}[.][0-9]{6}"))
+            boolean post = operation == SlackRequests.POST || operation == SlackRequests.START;
+            if (!post && !ts.matches("[0-9]{10}[.][0-9]{6}"))
                 throw new IllegalArgumentException("Missing Slack message");
             return calls.sendAdmitted(
                     grant,
@@ -147,7 +155,7 @@ class SlackProviderTransport implements ProviderTransport {
                         return true;
                     },
                     api -> {
-                        if (operation == SlackRequests.POST) {
+                        if (post) {
                             var response = api.chatPostMessage(r -> r.channel(channel)
                                     .threadTs(write.thread().root())
                                     .text(write.value())
@@ -156,31 +164,38 @@ class SlackProviderTransport implements ProviderTransport {
                                             "hephaestus_reply", Map.of("delivery", write.marker())))
                                     .unfurlLinks(false)
                                     .unfurlMedia(false));
-                            if (response.isOk() && (!channel.equals(response.getChannel()) || response.getTs() == null))
+                            var destination = Objects.requireNonNullElse(response.getChannel(), "");
+                            var stamp = Objects.requireNonNullElse(response.getTs(), "");
+                            boolean expected = operation == SlackRequests.START
+                                    ? destination.matches("D[A-Z0-9]{1,31}")
+                                    : channel.equals(destination);
+                            if (response.isOk() && (!expected || !stamp.matches("[0-9]{10}[.][0-9]{6}")))
                                 throw new IOException("Incomplete Slack receipt");
-                            return new Result(response.isOk(), Objects.requireNonNullElse(response.getTs(), ""));
+                            return new Result(response.isOk(), stamp, destination);
                         }
                         if (operation == SlackRequests.EDIT) {
                             var response = api.chatUpdate(r -> r.channel(channel)
                                     .ts(ts)
                                     .text(write.value())
                                     .blocks(write.blocks()));
-                            return new Result(response.isOk(), ts);
+                            return new Result(response.isOk(), ts, channel);
                         }
                         if (operation == SlackRequests.DELETE) {
                             var response =
                                     api.chatDelete(r -> r.channel(channel).ts(ts));
-                            return new Result(response.isOk() || "message_not_found".equals(response.getError()), ts);
+                            return new Result(
+                                    response.isOk() || "message_not_found".equals(response.getError()), ts, channel);
                         }
                         if (operation == SlackRequests.REACT) {
                             var response = api.reactionsAdd(
                                     r -> r.channel(channel).timestamp(ts).name(write.value()));
-                            return new Result(response.isOk(), ts);
+                            return new Result(response.isOk(), ts, channel);
                         }
                         if (operation == SlackRequests.UNREACT) {
                             var response = api.reactionsRemove(
                                     r -> r.channel(channel).timestamp(ts).name(write.value()));
-                            return new Result(response.isOk() || "no_reaction".equals(response.getError()), ts);
+                            return new Result(
+                                    response.isOk() || "no_reaction".equals(response.getError()), ts, channel);
                         }
                         throw new IllegalArgumentException("Unknown Slack write");
                     });

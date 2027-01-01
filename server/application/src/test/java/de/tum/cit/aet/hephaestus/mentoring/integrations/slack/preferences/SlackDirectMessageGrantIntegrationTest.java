@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackDirec
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
@@ -109,6 +110,9 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     private SlackDirectMessageGrants grants;
 
     @Autowired
+    private PersonalFeedback.Delivery delivery;
+
+    @Autowired
     private MembershipService memberships;
 
     @Autowired
@@ -176,6 +180,32 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connection = Objects.requireNonNull(connections.saveAndFlush(slack).getId());
         link = link("UOWNER", account);
+    }
+
+    @Test
+    void shouldQueueTheConfirmedReviewOnceOnlyWhileTheOwnerWantsDirectMessages() {
+        var receipt = UUID.randomUUID();
+        var now = Instant.now();
+        String firstMessages = """
+                SELECT count(*) FROM agent_action
+                WHERE subject_account_id=? AND workspace_id=? AND kind='INTEGRATION'
+                    AND payload->'source'->>'action'='slack.direct'
+                    AND payload->'target'->>'subject'='UOWNER'
+                """;
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        assertThat(count(firstMessages)).isZero();
+
+        directMessage.grant(
+                workspace.getId(),
+                account,
+                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        assertThat(count(firstMessages)).isOne();
+
+        directMessage.revoke(workspace.getId(), account);
+        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), "Another review.", now);
+        assertThat(count(firstMessages)).isOne();
     }
 
     @Test

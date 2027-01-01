@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
@@ -72,8 +73,7 @@ class SlackClientTest extends BaseUnitTest {
         calls = clientOf(LocalSlack.configOf(api.url("/").toString()));
     }
 
-    @Test
-    void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
+    private Requests.ConnectionClient connection(Set<Operation> allowed) {
         var receiver = new Requests.Receiver(7, 42);
         var grant = new MessageGrant(7, 42, "T1", 3, ConnectionPurpose.WORK, "UBOT");
         when(grants.findWithBot(7, 42, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(grant));
@@ -85,9 +85,56 @@ class SlackClientTest extends BaseUnitTest {
                         URI.create("https://slack.com"),
                         "T1",
                         new ConnectionVersion(3, 1),
-                        Set.of(Operation.REPLY, Operation.EDIT),
+                        allowed,
                         Optional.empty());
-        var client = new Requests.ConnectionClient(receiver, transport, SlackRequests.READS);
+        return new Requests.ConnectionClient(receiver, transport, SlackRequests.READS);
+    }
+
+    @Test
+    void shouldStartOnlyAtThePermittedMemberAndRequireADirectChannelReceipt() throws Exception {
+        var client = connection(Set.of());
+        var dispatcher = new ActionDispatcher(
+                new SlackReplies(mock(SlackAccess.class), workspace -> Set.of()).declarations(),
+                key -> Optional.empty());
+        var start = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.direct",
+                "first",
+                "receipt",
+                new ActionInput.DirectMessage(17, "ULEE", "See the review"));
+        assertThatThrownBy(() -> dispatcher.perform(start, client, operation -> {
+                    throw new SecurityException();
+                }))
+                .isInstanceOf(SecurityException.class);
+        var channel = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.direct",
+                "second",
+                "receipt2",
+                new ActionInput.DirectMessage(17, "CDEVELOPMENT", "Private"));
+        var writes = new ArrayList<String>();
+        assertThatThrownBy(() -> dispatcher.perform(channel, client, writes::add))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(api.getRequestCount()).isZero();
+
+        api.enqueue(answer("{\"ok\":true,\"channel\":\"D1\",\"ts\":\"1790000001.000002\"}"));
+        assertThat(dispatcher.perform(start, client, writes::add))
+                .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("1790000001.000002", "D1"))));
+        assertThat(writes).containsExactly("chat.postMessage");
+        var first = api.takeRequest();
+        assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
+        assertThat(Objects.requireNonNull(first.getBody()).utf8())
+                .contains("channel=ULEE", "blocks=")
+                .doesNotContain("thread_ts=");
+
+        api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"1790000002.000003\"}"));
+        assertThatThrownBy(() -> dispatcher.perform(start, client, writes::add))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
+        var client = connection(Set.of(Operation.REPLY, Operation.EDIT));
         var access = mock(SlackAccess.class);
         String root = "1790000000.000001";
         String stamp = "1790000001.000002";

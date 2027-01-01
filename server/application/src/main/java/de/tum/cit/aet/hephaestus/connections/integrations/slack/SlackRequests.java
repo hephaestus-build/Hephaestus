@@ -18,12 +18,13 @@ public final class SlackRequests {
     public static final Read<ChannelThread, List<Message>> REPLIES = new Read<>("conversations.replies");
     public static final Set<Read<?, ?>> READS = Set.of(AUTH, REPLIES);
     public static final Change<Write, Result> POST = new Change<>("chat.postMessage");
+    public static final Change<Write, Result> START = new Change<>("chat.postMessage");
     public static final Change<Write, Result> EDIT = new Change<>("chat.update");
     public static final Change<Write, Result> DELETE = new Change<>("chat.delete");
     public static final Change<Write, Result> REACT = new Change<>("reactions.add");
     public static final Change<Write, Result> UNREACT = new Change<>("reactions.remove");
 
-    public sealed interface Destination permits ChannelThread, Direct {
+    public sealed interface Destination permits ChannelThread, Direct, Member {
         String channel();
 
         @Nullable
@@ -35,6 +36,18 @@ public final class SlackRequests {
         public Direct {
             if (!channel.matches("D[A-Z0-9]{1,31}") || (root != null && !root.matches("[0-9]{10}[.][0-9]{6}")))
                 throw new IllegalArgumentException("Invalid Slack direct message");
+        }
+    }
+
+    /** Slack accepts a member ID to open that person's direct channel. */
+    public record Member(String channel) implements Destination {
+        public Member {
+            if (!channel.matches("[UW][A-Z0-9]{1,31}")) throw new IllegalArgumentException("Invalid Slack member");
+        }
+
+        @Override
+        public @Nullable String root() {
+            return null;
         }
     }
 
@@ -62,5 +75,5 @@ public final class SlackRequests {
         }
     }
 
-    public record Result(boolean accepted, String stamp) {}
+    public record Result(boolean accepted, String stamp, String channel) {}
 }
