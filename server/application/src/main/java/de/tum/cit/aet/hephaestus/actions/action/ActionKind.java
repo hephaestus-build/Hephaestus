@@ -35,12 +35,7 @@ public final class ActionKind {
         /** Nothing: the effect can be gone for another reason, so the action never writes again. */
         PROVES_NOTHING,
         /** That the write never arrived: the action writes again. */
-        PROVES_NO_WRITE,
-        /**
-         * Nothing, because a person can delete the effect. The action can write once more while the tool still accepts
-         * the repeated write as the same one ({@link MessageRule}).
-         */
-        EFFECT_CAN_BE_DELETED
+        PROVES_NO_WRITE
     }
 
     private ActionKind(
@@ -112,11 +107,6 @@ public final class ActionKind {
     /** The kind, when a complete read with no match proves that the write never arrived. */
     public ActionKind absenceProvesNoWrite() {
         return withAbsence(Absence.PROVES_NO_WRITE);
-    }
-
-    /** The kind, when a person can delete the effect, so that a read with no match does not say what was written. */
-    public ActionKind effectCanBeDeleted() {
-        return withAbsence(Absence.EFFECT_CAN_BE_DELETED);
     }
 
     private ActionKind withAbsence(Absence value) {

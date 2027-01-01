@@ -40,7 +40,7 @@ public final class ActionTestSupport {
             IssueActions.KIND,
             FeedbackSendAdapter.KIND,
             ReviewCommandReplyAdapter.KIND,
-            SlackMessageAdapter.POST,
+            SlackMessageAdapter.REMOVE,
             SlackMessageAdapter.NOTICE,
             SlackChannelJoinActions.KIND,
             SlackMessageAdapter.CONSENT);

@@ -69,10 +69,8 @@ class WaitingWorkTest extends BaseUnitTest {
             # A refusal says nothing about an earlier attempt
             FILE_ISSUE,           2, EARLIER, NOT_WRITTEN,      wait read
             FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
-            # An empty read clears the earlier write for a mentor effect and a channel join
+            # An empty read clears the earlier write for a channel join
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
-            # An eligible Slack answer can repeat once while its first post stays unconfirmed
-            SLACK_POST,           2, EARLIER, ABSENT_SPENT,     wait spent
             # A command reply keeps its mark and reads again
             REVIEW_COMMAND_REPLY, 2, EARLIER, ABSENT,           wait read spent
             # The last attempt
@@ -96,91 +94,6 @@ class WaitingWorkTest extends BaseUnitTest {
             @ConvertWith(StoredKind.class) ActionKind kind, int attempts, Mark mark, Answer answer, String expected) {
         assertThat(shown(MessageRule.after(message(kind, attempts, mark), answer.result())))
                 .isEqualTo(expected);
-    }
-
-    @ParameterizedTest
-    @CsvSource(textBlock = """
-            AVAILABLE,  false, ABSENT_SPENT, wait spent
-            AVAILABLE,  false, REREAD,       wait read spent
-            REPEATED,   false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
-            REMOVED,    false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
-            AVAILABLE,  true,  ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
-            INELIGIBLE, false, ABSENT_SPENT, UNCERTAIN WRITE_UNCONFIRMED
-            """)
-    void shouldPermitOnlyOneFurtherPostOfAnAnswerAfterCompleteHistory(
-            MessageRule.SlackRetry retry, boolean restored, Answer answer, String expected) {
-        var message = new MessageRule.Message(
-                SlackMessageAdapter.POST,
-                Wanted.PRESENT,
-                2,
-                MAX_ATTEMPTS,
-                true,
-                true,
-                Seen.UNKNOWN,
-                null,
-                null,
-                false,
-                restored,
-                retry,
-                NOW);
-        assertThat(shown(MessageRule.after(message, answer.result()))).isEqualTo(expected);
-    }
-
-    @Test
-    void shouldConfirmAnAnswerThatSucceedsAfterTheUpgrade() {
-        var attempt = new MessageRule.Message(
-                SlackMessageAdapter.POST,
-                Wanted.PRESENT,
-                3,
-                3,
-                true,
-                false,
-                Seen.UNKNOWN,
-                NOW,
-                null,
-                false,
-                false,
-                MessageRule.SlackRetry.INELIGIBLE,
-                NOW);
-        assertThat(MessageRule.after(attempt, new ActionResult.Done("receipt")))
-                .isEqualTo(new Step.End(ActionState.DONE, ActionStopReason.COMPLETED, Seen.PRESENT));
-    }
-
-    @Test
-    void shouldKeepTheFirstSlackPostUnconfirmedWhenTheLastReadIsEmpty() {
-        var read = message(SlackMessageAdapter.POST, MAX_ATTEMPTS, Mark.EARLIER);
-        assertThat(MessageRule.after(read, new ActionResult.Absent(WAIT, true)))
-                .isEqualTo(new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"REJECTED", "SILENCED", "WITHDRAWN", "ATTEMPTS_EXHAUSTED", "EXPIRED", "LEASE_LOST_AFTER_WRITE"})
-    void shouldKeepTheFirstSlackPostUnconfirmedWhenTheRepeatStops(ActionStopReason reason) {
-        boolean marked = reason == ActionStopReason.REJECTED || reason == ActionStopReason.LEASE_LOST_AFTER_WRITE;
-        var retry = new MessageRule.Message(
-                SlackMessageAdapter.POST,
-                reason == ActionStopReason.WITHDRAWN ? Wanted.NOT_SENT : Wanted.PRESENT,
-                MAX_ATTEMPTS,
-                MAX_ATTEMPTS,
-                marked,
-                false,
-                Seen.UNKNOWN,
-                NOW,
-                reason == ActionStopReason.EXPIRED ? NOW : null,
-                false,
-                false,
-                MessageRule.SlackRetry.REPEATED,
-                NOW);
-        var step = switch (reason) {
-            case REJECTED -> MessageRule.after(retry, new ActionResult.Failed(reason));
-            case SILENCED, WITHDRAWN -> MessageRule.after(retry, new ActionResult.Cancelled(reason));
-            case ATTEMPTS_EXHAUSTED -> MessageRule.after(retry, new ActionResult.Retry(WAIT));
-            case EXPIRED, LEASE_LOST_AFTER_WRITE -> MessageRule.due(retry);
-            default -> throw new AssertionError(reason);
-        };
-
-        assertThat(step)
-                .isEqualTo(new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN));
     }
 
     /** Only a confirmed write answers a pending restore check. Any other end leaves the message to the check. */
@@ -283,7 +196,7 @@ class WaitingWorkTest extends BaseUnitTest {
                         .map(answer -> MessageRule.after(message(kind, 2, Mark.EARLIER), answer.result()))
                         .anyMatch(step -> step instanceof Step.Wait wait && !wait.keepsMark()));
 
-        assertThat(sentAgain).containsExactlyInAnyOrder(SlackMessageAdapter.POST, SlackChannelJoinActions.KIND);
+        assertThat(sentAgain).containsExactly(SlackChannelJoinActions.KIND);
     }
 
     /**
@@ -311,8 +224,6 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
             EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
             FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
-            # A complete read can permit another write without resolving the first
-            SLACK_POST,          2, EARLIER, UNKNOWN, ABSENT_SPENT, UNKNOWN
             SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
             REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
             """)
@@ -335,7 +246,6 @@ class WaitingWorkTest extends BaseUnitTest {
                 null,
                 false,
                 false,
-                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
         Seen seen = switch (MessageRule.after(message, answer.result())) {
             case Step.Wait wait -> wait.seen();
@@ -469,7 +379,6 @@ class WaitingWorkTest extends BaseUnitTest {
                 startBefore,
                 restore == Restore.PENDING,
                 restore != Restore.NONE,
-                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
     }
 
@@ -552,8 +461,8 @@ class WaitingWorkTest extends BaseUnitTest {
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(SlackMessageAdapter.POST, "slack:<team>:<channel>:<question>")
-                            .notFound(new ActionResult.Absent(WAIT, true))
+                    new Sent(SlackMessageAdapter.REMOVE, "slack_reply:<message>")
+                            .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(SlackMessageAdapter.NOTICE, "slack_notice:<workspace>:<source>")
@@ -817,7 +726,6 @@ class WaitingWorkTest extends BaseUnitTest {
                 null,
                 false,
                 false,
-                MessageRule.SlackRetry.AVAILABLE,
                 NOW);
     }
 
@@ -842,7 +750,7 @@ class WaitingWorkTest extends BaseUnitTest {
     private record Described(Sent message, Tool tool) implements Adapter {
         @Override
         public ActionRequest request() {
-            return ActionRequest.keyedByIdempotency(
+            var request = ActionRequest.keyedByIdempotency(
                     message.kind,
                     message.kind.instanceLevel() ? null : 2L,
                     message.key,
@@ -857,6 +765,7 @@ class WaitingWorkTest extends BaseUnitTest {
                                     ? ActionTestSupport.fixtureScope(message.kind)
                                     : ActionTestSupport.fixtureScope(message.operation),
                             message.operation));
+            return message.kind.equals(SlackMessageAdapter.REMOVE) ? request.removing() : request;
         }
 
         @Override

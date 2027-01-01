@@ -130,7 +130,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     static final Map<String, String> KIND_CONSTANTS = Map.of(
             DELIVERY_ADAPTER + "ReviewCommandReplyAdapter.KIND", "REVIEW_COMMAND_REPLY",
             CORE_ACTION + "SlackMessageAdapter.NOTICE", "SLACK_NOTICE",
-            CORE_ACTION + "SlackMessageAdapter.POST", "SLACK_POST");
+            CORE_ACTION + "SlackMessageAdapter.REMOVE", "SLACK_REMOVE");
 
     /**
      * The outbox action kinds that post learner-visible text, and the classes that may name them. A class names a kind
@@ -151,7 +151,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
                     SLACK + "retention.SlackDataEraser"),
-            "SLACK_POST",
+            "SLACK_REMOVE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
                     PROVIDER_ACTIONS + "slack.SlackActions",

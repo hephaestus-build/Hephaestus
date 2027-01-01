@@ -11,13 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
@@ -69,7 +62,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
@@ -110,9 +102,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
-
-    @Autowired
-    private AgentActions actions;
 
     @Autowired
     private WebTestClient http;
@@ -227,7 +216,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     private SlackMessageAdmission handoff(boolean conversationIngestEnabled) {
         return new SlackMessageAdmission(
                 mapper,
-                context.getBean(SlackAnswerDeletions.class),
                 context.getBean(SlackChannelMembers.class),
                 slack,
                 channels,
@@ -236,72 +224,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 consent,
                 participants,
                 conversationIngestEnabled);
-    }
-
-    private UUID answer(String channel, String key, boolean written) {
-        String lane = "slack_reply:" + UUID.randomUUID();
-        var body = mapper.createObjectNode().put("turnId", UUID.randomUUID().toString());
-        body.putObject("reply").put("team", TEAM).put("channel", channel).put("kind", "ANSWER");
-        UUID id = actions.enqueue(new ActionRequest(
-                SlackMessageAdapter.POST,
-                workspaceId,
-                lane,
-                lane,
-                key,
-                body,
-                null,
-                5,
-                null,
-                null,
-                new RestoreScope.SourceTime(Instant.now())));
-        var first =
-                ActionTestSupport.claimLane(fixtureRows, mapper, lane, context).orElseThrow();
-        if (written) assertThat(first.fence().beginWrite()).isTrue();
-        return id;
-    }
-
-    private String answerKey(String source) {
-        return DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspaceId, TEAM, CHANNEL, source);
-    }
-
-    private String answerState(UUID id) {
-        return Objects.requireNonNull(fixtureRows.queryForObject("""
-            SELECT wanted || '/' || state || '/' || coalesce(slack_retry_block, '-') FROM agent_action WHERE id = ?
-            """, String.class, id));
-    }
-
-    @Test
-    void shouldRestrictTheDeletionToTheBotsAnswerOrToStartedAnswersInItsDmWithoutMetadata() {
-        String key = answerKey("question");
-        UUID first = answer(CHANNEL, key, true);
-        UUID second = answer(CHANNEL, answerKey("second"), true);
-        UUID third = answer(CHANNEL, answerKey("third"), true);
-        UUID newAnswer = answer(CHANNEL, answerKey("new"), false);
-        UUID other = answer("DOTHER", answerKey("elsewhere"), true);
-        String ts = SlackTs.ofInstant(Instant.now().minusSeconds(10));
-        var deletion = deletion(ts);
-        var previous = message(ts).put("user", "UOTHER");
-        deletion.set("previous_message", previous);
-        accept(delivery("EvOtherAuthor", deletion));
-        assertThat(answerState(first)).isEqualTo("PRESENT/EXECUTING/-");
-
-        previous.put("user", "UHEPHAESTUS");
-        previous.putObject("metadata")
-                .put("event_type", DeliveryKeys.SLACK_EVENT_TYPE)
-                .putObject("event_payload")
-                .put("v", 1)
-                .put("kind", "answer")
-                .put("key", key);
-        accept(delivery("EvKeyed", deletion));
-        assertThat(answerState(first)).isEqualTo("PRESENT/EXECUTING/REMOVED");
-        assertThat(answerState(second)).isEqualTo("PRESENT/EXECUTING/-");
-
-        previous.remove("metadata");
-        accept(delivery("EvWithoutMetadata", deletion));
-        assertThat(answerState(second)).isEqualTo("PRESENT/EXECUTING/REMOVED");
-        assertThat(answerState(third)).isEqualTo("PRESENT/EXECUTING/REMOVED");
-        assertThat(answerState(newAnswer)).isEqualTo("PRESENT/EXECUTING/-");
-        assertThat(answerState(other)).isEqualTo("PRESENT/EXECUTING/-");
     }
 
     @AfterEach

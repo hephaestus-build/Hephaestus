@@ -73,7 +73,7 @@ const RESTORE_SEND_KIND_LABELS = {
 	FILE_ISSUE: "Product feedback issue",
 	WORK_COMMENT: "Feedback on the work",
 	REVIEW_COMMAND_REPLY: "Answer to a review command",
-	SLACK_POST: "Slack reply, or its removal",
+	SLACK_REMOVE: "Removal of a Slack reply",
 	SLACK_NOTICE: "Slack direct message",
 	SLACK_JOIN: "Slack channel join",
 	SLACK_CONSENT: "Slack channel announcement",

@@ -56,7 +56,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * Gives every live action the barrier and its first outcome, replacing any earlier barrier. An unknown action
      * does not hold the lift. The update locks the rows in id order, as a
      * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
-     * Slack reply and the correction of a comment on the work repeat, although their kinds are checked
+     * Slack reply and the correction of a comment on the work repeat without a check
      * ({@link ActionKind#restoreScopeRule(Wanted, FeedbackSendAction)}). A withdrawn action can never have written, so
      * it needs no check and ends after the lift.
      */
@@ -66,7 +66,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             WITH locked AS MATERIALIZED (
               SELECT id, kind IN (:kinds) AS known,
-                     CASE WHEN kind = 'SLACK_POST' AND wanted = 'GONE' THEN true
+                     CASE WHEN kind = 'SLACK_REMOVE' THEN true
                           WHEN operation = 'RETRACT' THEN true ELSE false END AS repeats
                 FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
                ORDER BY id FOR UPDATE)

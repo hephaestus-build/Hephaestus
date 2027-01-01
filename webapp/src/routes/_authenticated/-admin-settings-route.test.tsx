@@ -739,7 +739,10 @@ function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string
 	return {
 		state: "UP",
 		heldSince: HELD_SINCE,
-		counts: [{ outcome: "PENDING", sends: 2 }],
+		counts: [
+			{ outcome: "PENDING", sends: 1 },
+			{ outcome: "REPEATS", sends: 1 },
+		],
 		someNotListed: false,
 		sends: { content, ...(nextCursor !== undefined && { nextCursor }) },
 	};
@@ -760,7 +763,10 @@ describe("sends held after a restore", () => {
 
 	const BARRIER = "*/admin/restore-barrier";
 	const first = heldSend("00000000-0000-4000-8000-000000000001", "WORK_COMMENT");
-	const second = heldSend("00000000-0000-4000-8000-000000000002", "SLACK_POST");
+	const second = {
+		...heldSend("00000000-0000-4000-8000-000000000002", "SLACK_REMOVE"),
+		outcome: "REPEATS",
+	};
 
 	const twoPages: Answer = ({ url }) =>
 		HttpResponse.json(
@@ -817,7 +823,7 @@ describe("sends held after a restore", () => {
 
 		await screen.findByRole("cell", { name: "Feedback on the work" }, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Show more sends" }));
-		await screen.findByRole("cell", { name: "Slack reply, or its removal" });
+		await screen.findByRole("cell", { name: "Removal of a Slack reply" });
 		expect(
 			reads.requests.map(({ url }) => [
 				url.searchParams.get("cursor"),

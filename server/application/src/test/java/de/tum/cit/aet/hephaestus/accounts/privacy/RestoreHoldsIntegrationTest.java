@@ -478,19 +478,12 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         // This delete repeats safely, so only the instance hold can prevent its claim.
         var workspace =
                 server.getBean(WorkspaceRepository.class).save(WorkspaceTestFixtures.activeWorkspace("claim-order"));
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                     max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (?, ?, 'SLACK_POST', ?, ?, ?, 'ADMITTED', jsonb_build_object('entryId', CAST(? AS uuid), 'erased', ''),
+                VALUES (?, ?, 'SLACK_REMOVE', ?, ?, ?, 'ADMITTED', jsonb_build_object('erased', ''),
                     3, now(), now(), now(), 'GONE', 'NOTHING')
-                """,
-                second,
-                workspace.getId(),
-                "lane:" + second,
-                "slack_reply:" + second,
-                "delivery:" + second,
-                second);
+                """, second, workspace.getId(), "lane:" + second, "slack_reply:" + second, "delivery:" + second);
         var tried = new AtomicBoolean();
         try (var context = recovery(true)) {
             // Spring activates scheduled methods on refresh. Try a claim at that boundary, without the initial delay.

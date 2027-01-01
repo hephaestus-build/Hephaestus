@@ -89,9 +89,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             requireWriteAllowed();
             return true;
         }
-        var payload = replies.payload(body);
-        // Nothing takes a person's erasure back.
-        return payload.removal() == null || removals.isCurrent(workspaceId, payload.removal());
+        return kind.equals(SlackMessageAdapter.REMOVE);
     }
 
     private void requireWriteAllowed() {
@@ -100,18 +98,15 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public Plan prepare(ActionAttempt attempt) {
-        if (attempt.kind().equals(SlackMessageAdapter.POST)) return removal(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.REMOVE)) return removal(attempt);
         if (attempt.kind().equals(SlackMessageAdapter.NOTICE)) return notice(attempt);
         if (attempt.kind().equals(SlackMessageAdapter.CONSENT)) return announcement(attempt);
         throw new IllegalArgumentException(attempt.kind().name());
     }
 
     private Plan removal(ActionAttempt attempt) {
-        var payload = replies.payload(attempt.payload());
-        if (payload.erased() != null) return new Finished(removals.erase(attempt, payload.erased()));
-        // An earlier release put its weekly digest under this kind. Nothing sends one now.
-        if (payload.removal() == null) return new Finished(unavailable(attempt, ActionStopReason.WITHDRAWN));
-        return new Finished(removals.execute(attempt, payload.removal()));
+        return new Finished(
+                removals.erase(attempt, replies.payload(attempt.payload()).erased()));
     }
 
     private Plan notice(ActionAttempt attempt) {

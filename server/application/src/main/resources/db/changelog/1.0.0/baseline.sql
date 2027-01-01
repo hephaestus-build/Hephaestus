@@ -2198,17 +2198,6 @@ CREATE FUNCTION public.guard_agent_action() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF NEW.slack_retry_block IS DISTINCT FROM OLD.slack_retry_block AND NOT COALESCE((
-    OLD.slack_retry_block IS NULL AND OLD.kind = 'SLACK_POST' AND OLD.wanted = 'PRESENT'
-    AND OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND NEW.lease_epoch = OLD.lease_epoch
-    AND OLD.payload #>> '{reply,kind}' = 'ANSWER' AND OLD.payload->>'turnId' IS NOT NULL
-    AND ((NEW.slack_retry_block = 'REMOVED' AND NEW.state = 'EXECUTING'
-          AND NEW.write_started_at = OLD.write_started_at)
-      OR (NEW.slack_retry_block = 'REPEATED' AND OLD.restore_outcome IS NULL
-          AND NEW.state = 'ADMITTED' AND NEW.write_started_at IS NULL AND NEW.seen = 'UNKNOWN'
-          AND starts_with(OLD.delivery_key, 'slack:v1:')))), false) THEN
-  RAISE EXCEPTION 'a Slack answer permits only one further post' USING ERRCODE='55000';
- END IF;
  IF NEW.announced_at IS DISTINCT FROM OLD.announced_at THEN
   IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE' AND OLD.ended_at IS NOT NULL AND OLD.announced_at IS NULL
      AND (to_jsonb(OLD) - 'announced_at') = (to_jsonb(NEW) - 'announced_at') THEN
@@ -2285,10 +2274,7 @@ BEGIN
     (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
     (OLD.state = 'ADMITTED' AND NEW.state = 'DONE') OR
     (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
-      AND COALESCE(OLD.restore_outcome = 'PENDING', false)) OR
-    (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'WRITE_UNCONFIRMED'
-      AND OLD.wanted = 'PRESENT' AND OLD.slack_retry_block IS NOT DISTINCT FROM 'REPEATED'
-      AND OLD.restore_outcome IS DISTINCT FROM 'PENDING')) THEN
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
   RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
  END IF;
  IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()
@@ -5579,7 +5565,6 @@ CREATE TABLE public.agent_action (
     seen character varying(16) NOT NULL,
     wanted_revision integer DEFAULT 1 NOT NULL,
     announced_at timestamp with time zone,
-    slack_retry_block character varying(16),
     operation character varying(16),
     CONSTRAINT ck_agent_action_attempts CHECK (((attempts >= 0) AND (max_attempts >= 1) AND (attempts <= max_attempts))),
     CONSTRAINT ck_agent_action_check_lease CHECK ((((check_token IS NULL) = (check_leased_until IS NULL)) AND ((check_leased_until IS NULL) OR (NOT ((restore_outcome)::text IS DISTINCT FROM 'PENDING'::text))) AND ((check_after IS NULL) OR (NOT ((restore_outcome)::text IS DISTINCT FROM 'PENDING'::text))) AND (checks >= 0))),
@@ -5601,11 +5586,11 @@ CASE
     WHEN ((state)::text = 'DONE'::text) THEN ((seen)::text = (wanted)::text)
     ELSE true
 END)),
-    CONSTRAINT ck_agent_action_slack_retry CHECK (((slack_retry_block IS NULL) OR (((kind)::text = 'SLACK_POST'::text) AND ((slack_retry_block)::text = ANY ((ARRAY['REPEATED'::character varying, 'REMOVED'::character varying, 'INELIGIBLE'::character varying])::text[]))))),
     CONSTRAINT ck_agent_action_state CHECK (((state)::text = ANY ((ARRAY['ADMITTED'::character varying, 'EXECUTING'::character varying, 'DONE'::character varying, 'UNCERTAIN'::character varying, 'FAILED'::character varying, 'CANCELLED'::character varying])::text[]))),
     CONSTRAINT ck_agent_action_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['COMPLETED'::character varying, 'REJECTED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'NOT_CONFIGURED'::character varying, 'WITHDRAWN'::character varying, 'SUPERSEDED'::character varying, 'WORKSPACE_INACTIVE'::character varying, 'SILENCED'::character varying, 'ATTEMPTS_EXHAUSTED'::character varying, 'EXPIRED'::character varying, 'ABSENT'::character varying, 'WRITE_UNCONFIRMED'::character varying, 'LEASE_LOST_AFTER_WRITE'::character varying, 'RESTORE_UNPROVEN'::character varying, 'RESTORE_HELD'::character varying])::text[])))),
     CONSTRAINT ck_agent_action_uncertainty_resolution CHECK (((uncertainty_resolution IS NULL) OR ((uncertainty_resolution)::text = ANY ((ARRAY['FOUND'::character varying, 'ABSENT'::character varying, 'REFUSED'::character varying, 'RECONCILED'::character varying, 'ERASED'::character varying])::text[])))),
-    CONSTRAINT ck_agent_action_wanted CHECK (((wanted_revision >= 1) AND ((wanted)::text = ANY ((ARRAY['PRESENT'::character varying, 'GONE'::character varying, 'NOT_SENT'::character varying])::text[])) AND (((wanted)::text <> 'NOT_SENT'::text) OR ((write_started_at IS NULL) AND (((state)::text = ANY ((ARRAY['EXECUTING'::character varying, 'CANCELLED'::character varying])::text[])) OR (((state)::text = 'UNCERTAIN'::text) AND (NOT ((slack_retry_block)::text IS DISTINCT FROM 'REPEATED'::text)) AND (NOT ((stop_reason)::text IS DISTINCT FROM 'WRITE_UNCONFIRMED'::text)))))))),
+    CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT', 'GONE', 'NOT_SENT')
+        AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND state IN ('EXECUTING','CANCELLED')))),
     CONSTRAINT ck_agent_action_work_comment CHECK ((((kind)::text = 'WORK_COMMENT'::text) = (operation IS NOT NULL))),
     CONSTRAINT ck_agent_action_workspace CHECK (((workspace_id IS NOT NULL) OR ((kind)::text = ANY ((ARRAY['EMAIL'::character varying, 'FILE_ISSUE'::character varying])::text[])))),
     CONSTRAINT ck_agent_action_write CHECK (((write_started_at IS NULL) OR ((state)::text <> 'ADMITTED'::text)))

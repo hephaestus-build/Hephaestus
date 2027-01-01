@@ -50,7 +50,7 @@ class MentoringLogTest {
                 "login", "private-login",
                 "message", "private request text",
                 "action.id", "d28b015a-3d31-4292-bfb9-a69162d978d3",
-                "action.kind", "SLACK_POST",
+                "action.kind", "SLACK_REMOVE",
                 "action.attempt", "1",
                 "subject.key", "conversation:2b880631-c313-43a5-b066-298d86160960"));
         MDC.setContextMap(requestFields);
