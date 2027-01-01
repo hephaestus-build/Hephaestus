@@ -203,7 +203,7 @@ class ConnectionReaders implements ItemReaders {
                         account,
                         origin,
                         new ConnectionVersion(row.lifecycleGeneration(), row.credentialsGeneration()),
-                        subjects(row, origin, account));
+                        subjects(row, account));
             }
 
             @Override
@@ -213,13 +213,14 @@ class ConnectionReaders implements ItemReaders {
         };
     }
 
-    private Set<String> subjects(SourceConnectionRow row, String origin, long account) {
+    private Set<String> subjects(SourceConnectionRow row, long account) {
         var type = row.kind().providerType();
         if (account == 0 || type == null) return Set.of();
         var team = row.config()
                 .accountLink()
                 .map(ConnectionConfig.AccountLink::teamId)
                 .orElse("");
+        var origin = row.config().sourceOrigin(row.kind()).orElseThrow(SecurityException::new);
         var ids = providers.atOrigins(type, Set.of(origin)).stream()
                 .map(IdentityProviderLookup.Provider::id)
                 .collect(Collectors.toSet());
