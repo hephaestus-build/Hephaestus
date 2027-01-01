@@ -56,8 +56,8 @@ public abstract class ItemTextErasureParity {
                     Map.of(
                             "id",
                             AUTHOR,
-                            "native_id",
-                            97_001L,
+                            "provider_user_key",
+                            "97001",
                             "server_id",
                             PROVIDER,
                             "login",
