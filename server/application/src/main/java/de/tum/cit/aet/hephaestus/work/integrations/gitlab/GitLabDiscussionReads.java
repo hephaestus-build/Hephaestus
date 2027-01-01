@@ -44,12 +44,23 @@ class GitLabDiscussionReads {
         var before = client.send(GitLabWorkRequests.REVISION, subject);
         if (!before.matches(subject, work.nativeId())) throw new SecurityException("The selected work changed");
         long server = client.principal().server();
+        // The bound client returns only after reading the last page, or throws on a failed listing.
         var result = new ArrayList<Member>();
+        boolean incomplete = false;
         for (var discussion : client.send(GitLabNotes.DISCUSSIONS, subject)) {
-            if (!discussion.visible(work.nativeId())) continue;
+            if (!discussion.visible(work.nativeId())) {
+                // A purely internal or system thread is outside the shared discussion.
+                if (discussion.notes().isEmpty() || discussion.notes().stream().anyMatch(n -> !n.internal() && !n.system()))
+                    incomplete = true;
+                continue;
+            }
             for (var note : discussion.notes()) {
                 String member = note.location(discussion.id()).object();
-                if (address.member().filter(m -> !member.equals(m)).isPresent() || note.body() == null) continue;
+                if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
+                if (note.body() == null) {
+                    incomplete = true;
+                    continue;
+                }
                 String author = Long.toString(note.author().id());
                 if (removals.isRemoved(server, author, null)) continue;
                 var writer = new PersonIdentity(server, author, null);
@@ -68,7 +79,7 @@ class GitLabDiscussionReads {
             }
         }
         if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
-        return new ItemMembers(result, Optional.of(Gap.INCOMPLETE));
+        return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
     Answer open(Work work, Address address) {

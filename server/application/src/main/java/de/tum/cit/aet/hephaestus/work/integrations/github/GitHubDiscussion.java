@@ -47,15 +47,19 @@ class GitHubDiscussion {
         var before = client.send(GitHubWorkRequests.REVISION, subject);
         if (!work.node().equals(before.node())) throw new SecurityException("The selected work changed");
         long server = client.principal().server();
+        // The bound client returns only after reading the last page, or throws on a failed listing.
         var result = new ArrayList<Member>();
+        boolean incomplete = false;
         for (boolean review : pull ? List.of(false, true) : List.of(false)) {
             var at = new Conversation(work.repository(), work.number(), review, Optional.empty());
             if (address.member().filter(m -> !m.startsWith(at.prefix())).isPresent()) continue;
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
-                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0)
+                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0) {
+                    incomplete = true;
                     continue;
+                }
                 String author = Long.toString(message.user().id());
                 if (removals.isRemoved(server, author, null)) continue;
                 var writer = new PersonIdentity(server, author, null);
@@ -74,7 +78,7 @@ class GitHubDiscussion {
             }
         }
         if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
-        return new ItemMembers(result, Optional.of(Gap.INCOMPLETE));
+        return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
     Answer open(Work work, Address address) {

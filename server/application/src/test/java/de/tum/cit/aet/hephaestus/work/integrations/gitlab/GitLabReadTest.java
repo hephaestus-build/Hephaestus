@@ -100,8 +100,9 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(whole.value().parts()).extracting(part -> part.place())
                 .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
-        assertThat(whole.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(whole.gap()).isEmpty();
         var matches = provider.query(access, new ItemParts.Search(root, "description", new ItemParts.Page(0, 10)));
+        assertThat(matches.completeAt()).contains(whole.value().version());
         assertThat(matches.items()).hasSize(1);
         var member = matches.items().getFirst();
         assertThat(member.member()).contains("note:6");
