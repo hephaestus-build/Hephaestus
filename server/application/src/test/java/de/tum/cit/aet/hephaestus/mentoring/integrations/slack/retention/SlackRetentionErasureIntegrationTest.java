@@ -268,12 +268,12 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
-        var removed = connections.findById(connectionId).orElseThrow();
         Instant aged = Instant.now().minus(Duration.ofDays(20));
         insertThread("C1", "aged-root", tsOf(aged));
         insertMessage("agedmsg.1", "aged-root", aged);
         insertThread("C1", "fresh-root", tsOf(Instant.now()));
         insertMessage("freshmsg.1", "fresh-root", Instant.now());
+        var removed = connections.findById(connectionId).orElseThrow();
         removed.setConfig(new SlackConfig("T1", null, 10));
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(removed);
@@ -290,6 +290,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     void pruneParticipantIsScoped() {
         Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-prune-other"));
         long threadA = insertThreadWithParticipants(workspace.getId(), "CA", "root-a", 100L, 200L);
+        // A second workspace can install the same team after the first connection ends.
+        var first = connections.findById(connectionId).orElseThrow();
+        ConnectionFixtures.removeAndKeepData(first, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(first);
         long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
 
         int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
