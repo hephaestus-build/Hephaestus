@@ -299,8 +299,8 @@ try {
 			const failure = workflowFailure(error);
 			post({ kind: "log", text: `${label}: ${failure.message}`.slice(0, 2000), failure });
 		},
-		save: async (results) => {
-			await request({ op: "save", results: asJson(results) });
+		save: async (reviewChecks) => {
+			await request({ op: "save", reviewChecks: asJson(reviewChecks) });
 		},
 		workflow: async (name, input, options) => {
 			const schema = options?.schema;
@@ -380,7 +380,7 @@ try {
 	post({ kind: "started", meta: exported.meta });
 	const value = await exported.default(job.args);
 	const resultValue = asJson(job.file === "feedback.ts" ? null : value);
-	const final = { kind: "result", value: resultValue } as const;
+	const final = { kind: "reviewCheck", value: resultValue } as const;
 	if (bytes(serialize(final)) > MAX_IPC_MESSAGE_BYTES) {
 		throw errorWith({ reason: "LIMIT", message: "The workflow return value is too large." });
 	}

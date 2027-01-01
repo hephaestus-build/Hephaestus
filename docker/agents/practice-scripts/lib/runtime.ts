@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Result } from "./result.ts";
+import type { ReviewCheck } from "./review-check.ts";
 import type {
 	AgentOptions,
 	Budget,
@@ -22,7 +22,7 @@ interface Runtime {
 	agent: (prompt: string, options?: Task) => Promise<unknown>;
 	workflow: (name: string, input?: WorkflowInput, options?: Call) => Promise<unknown>;
 	failed: (label: string, error: unknown) => void;
-	save: (results: readonly Result[]) => Promise<void>;
+	save: (reviewChecks: readonly ReviewCheck[]) => Promise<void>;
 	dataBytes: number;
 	workBytes: (part: Part) => number;
 	log: (message: string) => void;

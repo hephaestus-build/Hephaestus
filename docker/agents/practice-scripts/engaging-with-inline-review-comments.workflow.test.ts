@@ -9,7 +9,7 @@ import {
 	dataOf,
 	fixture,
 	met,
-	problem,
+	finding,
 } from "./bundled-workflow-fixture.ts";
 import type { Person } from "./lib/workflow.ts";
 
@@ -34,7 +34,7 @@ const records = {
 void test("one practice returns a separate judgment for each author", async () => {
 	const nori = { id: "nori", name: "Nori", roles: ["AUTHOR"] } satisfies Person;
 	const jo = { id: "jo", name: "Jo", roles: ["AUTHOR"] } satisfies Person;
-	const { results } = await run({
+	const { reviewChecks } = await run({
 		records,
 		people: [nori, jo],
 		reply(options) {
@@ -57,11 +57,11 @@ void test("one practice returns a separate judgment for each author", async () =
 			);
 			return options.label === "Nori"
 				? met
-				: { outcome: "NOT_MET", reason: "The request has no reply.", problems: [problem] };
+				: { outcome: "NOT_MET", reason: "The request has no reply.", findings: [finding] };
 		},
 	});
 	assert.deepEqual(
-		results.map(({ practice, person, outcome }) => [practice, person, outcome]),
+		reviewChecks.map(({ practice, person, outcome }) => [practice, person, outcome]),
 		[
 			["engaging-with-inline-review-comments", "nori", "MET"],
 			["engaging-with-inline-review-comments", "jo", "NOT_MET"],

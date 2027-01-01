@@ -29,7 +29,7 @@ const views = [
 
 void test("each new view reaches the preview assessment, including declarations found twice", async () => {
 	for (const outcome of outcomes) {
-		const { result } = await run({
+		const { reviewCheck } = await run({
 			parts: [part],
 			reply(options) {
 				if (options.phase === "Find new views") {
@@ -44,16 +44,16 @@ void test("each new view reaches the preview assessment, including declarations 
 				return verdicts(options, outcome);
 			},
 		});
-		assert.equal(result.outcome, outcome.outcome);
+		assert.equal(reviewCheck.outcome, outcome.outcome);
 	}
 	const empty = await run({ parts: [part], reply: () => ({ views: [] }) });
-	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
+	assert.equal(empty.reviewCheck.outcome, "DOES_NOT_APPLY");
 	assert.equal(empty.calls.length, 1);
 });
 
 void test("an empty Swift capture does not need a model", async () => {
-	const { result, calls } = await run({ parts: [] });
-	assert.equal(result.outcome, "DOES_NOT_APPLY");
+	const { reviewCheck, calls } = await run({ parts: [] });
+	assert.equal(reviewCheck.outcome, "DOES_NOT_APPLY");
 	assert.equal(calls.length, 0);
 });
 
@@ -63,7 +63,7 @@ void test("one discovery per part feeds a separate judgment for each author", as
 		{ id: "2", name: "Dana", roles: ["AUTHOR"] },
 	] as const;
 	const view = { ...views[0], evidence: { ...views[0]?.evidence, by: "1", call: "find" } };
-	const { results, calls } = await run({
+	const { reviewChecks, calls } = await run({
 		people,
 		parts: [part, { ...part, title: "Other files" }],
 		reply(options, prompt) {
@@ -80,7 +80,7 @@ void test("one discovery per part feeds a separate judgment for each author", as
 	});
 	assert.equal(calls.length, 4);
 	assert.deepEqual(
-		results.map(({ person, outcome }) => [person, outcome]),
+		reviewChecks.map(({ person, outcome }) => [person, outcome]),
 		[
 			["1", "NOT_MET"],
 			["2", "DOES_NOT_APPLY"],
@@ -88,9 +88,9 @@ void test("one discovery per part feeds a separate judgment for each author", as
 	);
 });
 
-void test("a failed discovery leaves coverage open but preserves confirmed problems", async () => {
+void test("a failed discovery leaves coverage open but preserves confirmed findings", async () => {
 	for (const verdict of [outcomes[0], outcomes[1]]) {
-		const { result } = await run({
+		const { reviewCheck } = await run({
 			parts: [part, { ...part, title: "Unread" }],
 			reply(options) {
 				if (options.label === "Unread") {
@@ -99,6 +99,6 @@ void test("a failed discovery leaves coverage open but preserves confirmed probl
 				return options.phase === "Find new views" ? { views } : verdicts(options, verdict);
 			},
 		});
-		assert.equal(result.outcome, verdict.outcome === "MET" ? "COULD_NOT_DETERMINE" : "NOT_MET");
+		assert.equal(reviewCheck.outcome, verdict.outcome === "MET" ? "COULD_NOT_DETERMINE" : "NOT_MET");
 	}
 });

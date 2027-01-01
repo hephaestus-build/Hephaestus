@@ -5,10 +5,10 @@ import {
 	judge,
 	parallel,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	z,
-	type Result,
+	type ReviewCheck,
 	type Workflow,
 } from "@hephaestus/workflow";
 
@@ -42,23 +42,23 @@ export default (async ({ practices }) => {
 				.map((view) => [JSON.stringify([view.evidence.path, view.evidence.line, view.name]), view]),
 		).values(),
 	];
-	return perPerson(practices, async (practice, person): Promise<Result> => {
+	return perPerson(practices, async (practice, person): Promise<ReviewCheck> => {
 		if (parts.length === 0) {
 			return { outcome: "DOES_NOT_APPLY", reason: "The capture has no changed Swift files." };
 		}
 		const answers = await decideEach(
-			`${judge(practice, person)}\nFor a personal result, assess only this person’s work. Use other views as context. Trace each view to its preview. Check its sample data and any host that renders it. Search the captured files for uses of the view and its hosts.`,
+			`${judge(practice, person)}\nFor a personal reviewCheck, assess only this person’s work. Use other views as context. Trace each view to its preview. Check its sample data and any host that renders it. Search the captured files for uses of the view and its hosts.`,
 			views,
-			{ phase: "Trace previews to the views they render", schema: result },
+			{ phase: "Trace previews to the views they render", schema: reviewCheck },
 		);
-		const problems = answers.flatMap(({ verdict }) =>
-			verdict.outcome === "NOT_MET" ? verdict.problems : [],
+		const findings = answers.flatMap(({ verdict }) =>
+			verdict.outcome === "NOT_MET" ? verdict.findings : [],
 		);
-		if (problems.length > 0) {
+		if (findings.length > 0) {
 			return {
 				outcome: "NOT_MET",
 				reason: "Some new views lack representative previews or states.",
-				problems,
+				findings,
 			};
 		}
 		const uncertain = answers.flatMap(({ verdict }) =>

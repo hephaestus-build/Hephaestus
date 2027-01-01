@@ -1,6 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 /* oxlint-disable eslint/max-classes-per-file -- Both terminal errors belong to the host contract. */
-import type { Evidence, EvidenceQuote, Result } from "../lib/result.ts";
+import type { Evidence, EvidenceQuote, ReviewCheck } from "../lib/review-check.ts";
 /**
  * What the host of the workflows needs from outside: a server and agents. The review sandbox gives it the gateway of the
  * server and Pi sessions. A measurement gives it a folder and any function that calls a model.
@@ -80,7 +80,7 @@ export interface WorkflowPackage {
 	files: Readonly<Record<string, string>>;
 }
 
-/** What happened beside the results of one workflow call. People read it, and no outcome depends on it. */
+/** What happened beside the checks of one workflow call. People read it, and no outcome depends on it. */
 export interface Facts {
 	/**
 	 * For each source: "38 of 40". The unit is that of the source, such as files or messages. Read means that its text stood
@@ -99,7 +99,7 @@ export interface Facts {
 	notCaptured: readonly string[];
 }
 
-/** The exact place of an evidence value, the same form in the journal and in results. */
+/** The exact place of an evidence value, the same form in the journal and in checks. */
 export interface Place extends Evidence {
 	source: Source;
 	/** With `change: "removed"`, lines count in the old file. */
@@ -110,8 +110,8 @@ export interface Place extends Evidence {
 /** `refused` says that the quote was not found and gives the nearest text. */
 export type CheckedEvidence = { place: Place } | { refused: string };
 
-/** A result as `save` sends it: whose it is always stands in it. */
-export type SavedResult = Result & { practice: string; person: string | null };
+/** A check as `save` sends it: whose it is always stands in it. */
+export type SavedCheck = ReviewCheck & { practice: string; person: string | null };
 
 export type FailureReason =
 	| "NOT_CAPTURED"
@@ -162,7 +162,7 @@ export interface Answered {
 	tokens: number;
 	/** Of an agent: its tool calls as stored, so a replayed one counts as read what it opened. */
 	did?: CallEnd["did"];
-	/** Of a workflow: what it stored at its end, so a replayed one saves its results with the same facts. */
+	/** Of a workflow: what it stored at its end, so a replayed one saves its checks with the same facts. */
 	facts?: Facts;
 }
 export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
@@ -178,7 +178,7 @@ export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
 
 export interface Reader extends FeedbackReader {
 	readonly earlier?: readonly Json[];
-	readonly results: readonly Json[];
+	readonly checks: readonly Json[];
 	readonly said: readonly { at: string; text: string }[];
 }
 
@@ -199,12 +199,12 @@ export interface Server {
 	/** `POST …/review/evidence` with `{ call, values }`: the places in the order of the values. */
 	evidence: (call: string, values: readonly EvidenceQuote[]) => Promise<readonly CheckedEvidence[]>;
 	/**
-	 * `PUT …/review/results/{practice}`: stores all results of the practice in one transaction and ends it. A repeated
-	 * save of the same results does nothing, another one is refused (409). A refused value (422) gives the reason.
+	 * `PUT …/review/checks/{practice}`: stores all checks of the practice in one transaction and ends it. A repeated
+	 * save of the same checks does nothing, another one is refused (409). A refused value (422) gives the reason.
 	 */
 	save: (
 		practice: string,
-		end: { results: readonly SavedResult[]; facts: Facts } | { failure: Failure },
+		end: { reviewChecks: readonly SavedCheck[]; facts: Facts } | { failure: Failure },
 	) => Promise<void>;
 	readers: () => Promise<readonly Reader[]>;
 	checkFeedback: (reader: string, answer: Json) => Promise<string | undefined>;

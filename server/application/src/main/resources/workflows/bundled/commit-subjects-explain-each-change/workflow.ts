@@ -5,8 +5,8 @@ import {
 	type Person,
 	type Practice,
 	type Workflow,
-	problem,
-	type Result,
+	finding,
+	type ReviewCheck,
 	work,
 	z,
 } from "@hephaestus/workflow";
@@ -18,10 +18,10 @@ export const meta = {
 
 const verdict = z.discriminatedUnion("says", [
 	z.object({ says: z.literal("SPECIFIC") }),
-	z.object({ says: z.literal("VAGUE"), problem }),
+	z.object({ says: z.literal("VAGUE"), finding }),
 ]);
 
-async function check(practice: Practice, person: Person | null): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
 	const commits = await pr.commits({ excludeMerges: true });
@@ -49,14 +49,14 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 			tools: false,
 		},
 	);
-	const problems = checked.flatMap(({ verdict: answer }) =>
-		answer.says === "VAGUE" ? [answer.problem] : [],
+	const findings = checked.flatMap(({ verdict: answer }) =>
+		answer.says === "VAGUE" ? [answer.finding] : [],
 	);
-	return problems.length > 0
+	return findings.length > 0
 		? {
 				outcome: "NOT_MET",
-				reason: `${problems.length.toString()} of ${authored.length.toString()} commit subjects lack specific information.`,
-				problems,
+				reason: `${findings.length.toString()} of ${authored.length.toString()} commit subjects lack specific information.`,
+				findings,
 			}
 		: {
 				outcome: "MET",

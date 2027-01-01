@@ -6,7 +6,7 @@ const words = z.string().trim().min(1);
 /**
  * A place in the captured work. A model gives the path and the quote, and may give the line. The server looks for the
  * quote, and `agent()` returns the server's place with its facts. In any schema, an object with a `path` and a `quote` is
- * evidence. The object is not strict, because a place of the server comes back in a result; the server looks again.
+ * evidence. The object is not strict, because a place of the server comes back in a check; the server looks again.
  */
 export const quote = z.object({
 	path: words.describe("The path of the text, as the work or a tool names it"),
@@ -40,9 +40,9 @@ export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 
 const SUBJECT = "The first quote is what the sentence is about, the others are context";
 
-export const PROBLEM_DESCRIPTION = "A problem in the reviewed work.";
+export const FINDING_DESCRIPTION = "What the review found in the work.";
 
-export const problem = z
+export const finding = z
 	.strictObject({
 		evidence: z.array(evidence).min(1).describe(SUBJECT),
 		what: words.max(1000).describe("What is seen, in one sentence"),
@@ -59,10 +59,10 @@ export const problem = z
 			),
 		missing: words
 			.optional()
-			.describe("What is not there, if the problem is that something is missing"),
+			.describe("What is not there, if the finding is that something is missing"),
 	})
-	.describe(PROBLEM_DESCRIPTION);
-export type Problem = z.infer<typeof problem>;
+	.describe(FINDING_DESCRIPTION);
+export type Finding = z.infer<typeof finding>;
 
 /** Left out when there is only one it can be. */
 const about = {
@@ -82,9 +82,9 @@ const explanation = reason.describe(
 	"Write for the person who did the work. Say what happens in the work, where and why it matters. Use at most three short sentences.",
 );
 
-export const RESULT_DESCRIPTION = "The result of one practice, for one person or for the work.";
+export const CHECK_DESCRIPTION = "The check of one practice, for one person or for the work.";
 
-export const result = z
+export const reviewCheck = z
 	.discriminatedUnion("outcome", [
 		z.strictObject({
 			...about,
@@ -97,7 +97,7 @@ export const result = z
 			...about,
 			outcome: z.literal("NOT_MET"),
 			reason: explanation,
-			problems: z.array(problem).min(1),
+			findings: z.array(finding).min(1),
 		}),
 		z.strictObject({
 			...about,
@@ -115,5 +115,5 @@ export const result = z
 			evidence: z.array(evidence).optional(),
 		}),
 	])
-	.describe(RESULT_DESCRIPTION);
-export type Result = z.infer<typeof result>;
+	.describe(CHECK_DESCRIPTION);
+export type ReviewCheck = z.infer<typeof reviewCheck>;

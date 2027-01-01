@@ -24,19 +24,19 @@ const part = {
 	characters: 50,
 } as const;
 
-void test("an open issue and an unknown state need no model and give different results", async () => {
+void test("an open issue and an unknown state need no model and give different checks", async () => {
 	for (const state of ["OPEN", "UNKNOWN"]) {
-		const { result, calls } = await run({ primary: primary(state) });
+		const { reviewCheck, calls } = await run({ primary: primary(state) });
 		assert.equal(calls.length, 0);
-		assert.equal(result.outcome, state === "OPEN" ? "DOES_NOT_APPLY" : "COULD_NOT_DETERMINE");
-		assert.equal(result.evidence?.[0]?.quote, JSON.stringify(state));
+		assert.equal(reviewCheck.outcome, state === "OPEN" ? "DOES_NOT_APPLY" : "COULD_NOT_DETERMINE");
+		assert.equal(reviewCheck.evidence?.[0]?.quote, JSON.stringify(state));
 	}
 });
 
 void test("the closed state alone cannot account for an outcome but a later comment can", async () => {
 	const input = { primary: primary("CLOSED"), parts: [part] };
 	const rejected = await run({ ...input, reply: () => met });
-	assert.deepEqual(rejected.results, []);
+	assert.deepEqual(rejected.reviewChecks, []);
 	assert.match(rejected.corrections[0] ?? "", /body or discussion/u);
 	const comment = {
 		path: "context/comments.json#/2/body",
@@ -44,7 +44,7 @@ void test("the closed state alone cannot account for an outcome but a later comm
 		line: 1,
 		call: "read",
 	};
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		...input,
 		parts: [part, { ...part, title: "Discussion" }],
 		reply(options) {
@@ -58,8 +58,8 @@ void test("the closed state alone cannot account for an outcome but a later comm
 			return { ...met, evidence: [comment] };
 		},
 	});
-	assert.equal(result.outcome, "MET");
-	assert.deepEqual(result.evidence, [comment]);
+	assert.equal(reviewCheck.outcome, "MET");
+	assert.deepEqual(reviewCheck.evidence, [comment]);
 });
 
 void test("an unread discussion cannot support an omission", async () => {

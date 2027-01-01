@@ -2,7 +2,7 @@ import {
 	agent,
 	judge,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	type Person,
 	type Practice,
@@ -47,7 +47,7 @@ async function check(practice: Practice, person: Person | null) {
 		{
 			phase: "Match issue references to targets",
 			data,
-			schema: result,
+			schema: reviewCheck,
 			label: person?.name,
 		},
 	);

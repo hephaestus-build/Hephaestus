@@ -1,6 +1,6 @@
 ---
 title: Write a practice workflow
-description: Choose when to use code, read captured work and return a result for each person.
+description: Choose when to use code, read captured work and return a check for each person.
 page_type: how-to
 ---
 
@@ -9,14 +9,14 @@ For **Define a checkable outcome**, the default workflow can read the issue and 
 Use code when a record can settle a question or check a specific claim.
 For example, **Ask questions a teammate can answer** checks who wrote the first quote.
 
-## Return a result for each person
+## Return a check for each person
 
 Declare the sources in the [practice file](/user/practice-files#the-folder).
 Put a literal `meta` and an async default function in `workflow.ts`.
 This example uses `slack.conversation.thread` for a short thread.
 
 ```ts
-import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestus/workflow";
+import { agent, judge, perPerson, reviewCheck, work, type Workflow } from "@hephaestus/workflow";
 
 export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
 
@@ -27,7 +27,7 @@ export default (async ({ practices }) => {
     .filter((turn) => !turn.leftOut && turn.text?.trim())
     .map(({ by, evidence }) => ({ by, evidence }));
   return perPerson(practices, async (practice, person) =>
-    agent(judge(practice, person), { data: turns, schema: result }),
+    agent(judge(practice, person), { data: turns, schema: reviewCheck }),
   );
 }) satisfies Workflow;
 ```
@@ -38,10 +38,10 @@ Keep the turns in order and use `by` to identify a writer.
 An unknown writer can supply context.
 Never assign that turn to the person under review.
 
-`perPerson` labels each result with the practice key and person ID.
+`perPerson` labels each check with the practice key and person ID.
 It calls the check once with `null` for a practice about the work.
-If you return results directly, name the practice and person when there is a choice.
-See [result admission](./practice-review-pipeline.mdx#admit-results).
+If you return checks directly, name the practice and person when there is a choice.
+See [check admission](./practice-review-pipeline.mdx#admit-checks).
 
 ## Use captured work
 
@@ -105,7 +105,7 @@ const pairs = links?.flatMap(({ from, to }) =>
 Use `judge(practice, person)` for the criteria and outcomes.
 Pass parts in `work` and JSON values in `data`.
 Keep captured text out of the instructions.
-Use `schema: result` for a judgment or a Zod schema for other answers.
+Use `schema: reviewCheck` for a judgment or a Zod schema for other answers.
 In `check(answer)`, return a correction for the same agent or `undefined` to accept the answer.
 
 Set `models: []` in `meta` for code alone.
@@ -126,7 +126,7 @@ For example, skip a thread that clearly started after the merge.
 Keep ties, conflicting dates and the discussion that can lift a hold.
 
 Use `workflow(name, { practices, people, args })` to call another workflow in the package.
-Only the root `review.ts` can call `save(results)` to finish a practice early.
+Only the root `review.ts` can call `save(reviewChecks)` to finish a practice early.
 Use `budget.spent()` and `budget.remaining()` for the whole review.
 
 ## Test workflow decisions
@@ -134,6 +134,6 @@ Use `budget.spent()` and `budget.remaining()` for the whole review.
 Keep input order stable for replay.
 Avoid clocks and random values.
 Add a `*.workflow.test.ts` file with captured records and scripted answers.
-Test a failed read and two people with different results.
+Test a failed read and two people with different checks.
 Run `vp run test:agents` from the repository root.
 Inspect calls in the [call journal](./practice-script-runner.mdx).

@@ -31,7 +31,7 @@ const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const RESULTS = "docker/agents/practice-scripts/lib/result.ts";
+const RESULTS = "docker/agents/practice-scripts/lib/review-check.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
@@ -91,10 +91,10 @@ const RELEASE = new Map([
 	[
 		RESULTS,
 		`export const SEVERITIES = ["MAJOR"] as const;
-export type Result = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
+export type ReviewCheck = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
 `,
 	],
-	[ENTRY, 'export function agent() {}\nexport { type Result, SEVERITIES } from "./result.ts";\n'],
+	[ENTRY, 'export function agent() {}\nexport { type ReviewCheck, SEVERITIES } from "./review-check.ts";\n'],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 ]);
