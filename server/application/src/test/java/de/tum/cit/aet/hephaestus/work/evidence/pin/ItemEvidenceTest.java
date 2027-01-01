@@ -570,7 +570,7 @@ class ItemEvidenceTest {
         when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
         when(bindings.shared(1, 2, "note", "3"))
                 .thenReturn(new ItemReaders.Destination(left.reader(), ADDRESS.at("v1")));
-        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock());
         var url = "https://notes7.example/9?v1#paragraph";
         var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
         assertThat(tools.readableLinks(1, 3, 2, links)).containsExactly(url);
