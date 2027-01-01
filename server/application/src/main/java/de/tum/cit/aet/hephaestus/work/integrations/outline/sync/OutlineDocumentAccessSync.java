@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -35,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class OutlineDocumentAccessSync {
-    private final GitProviderRegistry providers;
     private final Removals removals;
     private final OutlineMembershipRepository memberships;
     private final ConnectionLocks locks;
@@ -78,8 +76,6 @@ class OutlineDocumentAccessSync {
             long expectedVersion,
             EventSteps steps) {
         if (comments.isEmpty() && revisions.isEmpty()) return;
-        var provider = providers.findProviderId("OUTLINE", grant.serverUrl());
-        if (provider.isEmpty()) return;
         var people = new HashSet<String>();
         comments.ifPresent(page -> page.forEach(comment -> {
             people.add(comment.author());
@@ -87,7 +83,7 @@ class OutlineDocumentAccessSync {
         }));
         revisions.ifPresent(page -> page.forEach(revision -> people.add(revision.author())));
         if (!removals.holdForWrite(people.stream()
-                .map(subject -> new PersonIdentity(provider.get(), subject, grant.teamId()))
+                .map(subject -> new PersonIdentity(grant.serverId(), subject, grant.teamId()))
                 .toList())) return;
         if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
         fence.check();

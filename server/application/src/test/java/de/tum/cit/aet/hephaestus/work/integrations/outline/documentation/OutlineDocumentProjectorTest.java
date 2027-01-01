@@ -85,7 +85,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         lenient().when(sources.recorded(WORKSPACE_ID, 7L)).thenReturn(Optional.of(activeConnection()));
         lenient().when(sources.active(WORKSPACE_ID)).thenReturn(List.of(activeConnection()));
         lenient()
-                .when(identityResolver.resolveAccountId(anyLong(), anyString(), any(), anyString()))
+                .when(identityResolver.resolveAccountId(anyLong(), anyLong(), any(), anyString()))
                 .thenReturn(Optional.empty());
         lenient()
                 .when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE_ID))
@@ -257,7 +257,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         OutlineDocument doc = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
         when(documentRepository.recentForReader(eq(WORKSPACE_ID), eq(activeConnection()), any(), any(Pageable.class)))
                 .thenReturn(List.of(doc));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.of(555L));
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID, 15L);
@@ -285,7 +285,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
 
         projector.documentsForWorkspace(WORKSPACE_ID, 15L);
 
-        verify(identityResolver, times(1)).resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user");
+        verify(identityResolver, times(1)).resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "0aa1bb2c-user");
     }
 
     @Test
@@ -294,7 +294,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         OutlineDocument doc = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
         when(documentRepository.recentForReader(eq(WORKSPACE_ID), eq(activeConnection()), any(), any(Pageable.class)))
                 .thenReturn(List.of(doc));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.empty());
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID, 15L);
@@ -313,7 +313,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
                 .thenReturn(List.of(authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace")));
 
         assertThat(projector.documentsForWorkspace(WORKSPACE_ID, 15L)).isEmpty();
-        verify(identityResolver, never()).resolveAccountId(anyLong(), anyString(), any(), anyString());
+        verify(identityResolver, never()).resolveAccountId(anyLong(), anyLong(), any(), anyString());
     }
 
     @Test
@@ -323,16 +323,23 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         second.setId(12L);
         second.setConnectionId(8L);
         String other = "https://other.example.com";
-        var otherConnection = OutlineClientFixture.server(8L, WORKSPACE_ID, true, other, other, "other-team");
+        var otherConnection = new Server(
+                OutlineClientFixture.server(8L, WORKSPACE_ID, true, other, other, "other-team")
+                        .connection(),
+                true,
+                other,
+                other,
+                null,
+                32L);
         when(sources.recorded(WORKSPACE_ID, 8L)).thenReturn(Optional.of(otherConnection));
         when(sources.active(WORKSPACE_ID)).thenReturn(List.of(activeConnection(), otherConnection));
         when(documentRepository.recentForReader(eq(WORKSPACE_ID), eq(activeConnection()), any(), any(Pageable.class)))
                 .thenReturn(List.of(first));
         when(documentRepository.recentForReader(eq(WORKSPACE_ID), eq(otherConnection), any(), any(Pageable.class)))
                 .thenReturn(List.of(second));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "same-subject"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "same-subject"))
                 .thenReturn(Optional.of(555L));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, "https://other.example.com", "other-team", "same-subject"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 32L, "other-team", "same-subject"))
                 .thenReturn(Optional.of(556L));
         var firstCollection = registeredCollection("col-uuid-1", "First collection");
         var secondCollection = registeredCollection("col-uuid-1", "Second collection");
@@ -345,9 +352,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         assertThat(projected)
                 .extracting(ProjectedDocument::collectionName)
                 .containsExactly("First collection", "Second collection");
-        verify(identityResolver).resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "same-subject");
-        verify(identityResolver)
-                .resolveAccountId(WORKSPACE_ID, "https://other.example.com", "other-team", "same-subject");
+        verify(identityResolver).resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "same-subject");
+        verify(identityResolver).resolveAccountId(WORKSPACE_ID, 32L, "other-team", "same-subject");
     }
 
     @Test
@@ -357,9 +363,9 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         doc.setCollaboratorSubjects(List.of("0aa1bb2c-user", "9dd8ee7f-user", "0aa1bb2c-user"));
         when(documentRepository.recentForReader(eq(WORKSPACE_ID), eq(activeConnection()), any(), any(Pageable.class)))
                 .thenReturn(List.of(doc));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.of(555L));
-        when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "9dd8ee7f-user"))
+        when(identityResolver.resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "9dd8ee7f-user"))
                 .thenReturn(Optional.empty());
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID, 15L);
@@ -377,7 +383,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
             assertThat(projected.collaborators().get(1).accountId()).isNull();
         });
         // The memo covers collaborators too: the shared subject resolves once for author + collaborator slots.
-        verify(identityResolver, times(1)).resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user");
+        verify(identityResolver, times(1)).resolveAccountId(WORKSPACE_ID, 31L, TEAM_ID, "0aa1bb2c-user");
     }
 
     @Test
