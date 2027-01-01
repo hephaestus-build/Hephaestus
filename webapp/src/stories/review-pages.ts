@@ -70,7 +70,7 @@ export const reviewPages = [
 			["integrations/figma/components/WorkPage", "A FigJam board with its notes by section."],
 			[
 				"areas/mentoring/feedback/PracticeProfilePage",
-				"The practice profile: the feedback on the developer's own work.",
+				"The practice profile: how the reader's own work stands in each practice group, and the feedback on it.",
 			],
 			[
 				"areas/reviews/practices-across-the-workspace/PracticesAcrossTheWorkspacePage",
@@ -84,7 +84,10 @@ export const reviewPages = [
 				"areas/mentoring/activity/HephaestusActivityPage",
 				"Hephaestus activity: what Hephaestus did for the member, with its conversations, notes and tools.",
 			],
-			["areas/workspaces/people/PeopleDirectory", "People: find a person and open their roles."],
+			[
+				"areas/workspaces/people/PeopleDirectory",
+				"People: find a person by name or account, or open an organization, a group or a team of a connected tool.",
+			],
 			["areas/workspaces/people/PersonPage", "One person: their connected accounts and roles."],
 			[
 				"areas/accounts/settings/SettingsDialog",
@@ -98,7 +101,7 @@ export const reviewPages = [
 	},
 	{
 		reader: "A workspace admin",
-		hint: "The pages under Admin in the sidebar of a workspace.",
+		hint: "The pages under Admin in the sidebar of a workspace, and the pages where an admin confirms a connection, a client or a passkey.",
 		pages: [
 			[
 				"areas/workspaces/create-workspace/GitHubInstallationSetupPage",
@@ -110,7 +113,7 @@ export const reviewPages = [
 			],
 			[
 				"areas/workspaces/admin/members/WorkspaceMembersPage",
-				"Members: invite people, set roles and organize teams.",
+				"Members: invite people, set roles, remove a member and choose who is visible.",
 			],
 			[
 				"areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage",
@@ -122,11 +125,11 @@ export const reviewPages = [
 			],
 			[
 				"areas/ai/admin/workspace-llm/ModelAssignmentsPage",
-				"Models: which model does which task in this workspace.",
+				"AI models: which model runs practice reviews and which answers in conversations.",
 			],
 			[
 				"areas/ai/admin/usage/WorkspaceLlmUsagePage",
-				"Usage: the model spend and usage of this workspace.",
+				"Usage and budget: the model spend of this workspace beside its caps, by use and by day.",
 			],
 			[
 				"areas/practices/admin/practices/WorkspaceCatalogUpdatesPage",
@@ -138,18 +141,18 @@ export const reviewPages = [
 			],
 			[
 				"areas/reviews/admin/practice-reviews/PracticeReviewOverviewPage",
-				"The home of practice reviews: whether reviews can run, the queue and what the reviews found.",
+				"The home of practice reviews: what stops reviews, if something does, then the queue, what the reviews did, the delivery and the practices.",
 			],
 			["areas/reviews/admin/practice-reviews/ReviewsPage", "All reviews, with filters."],
 			["areas/reviews/admin/practice-reviews/ChecksListPage", "The Checks of all reviews."],
 			["areas/reviews/admin/practice-reviews/ProblemsListPage", "The Problems that reviews found."],
 			[
 				"areas/reviews/admin/practice-reviews/FeedbackListPage",
-				"The feedback that Hephaestus sent.",
+				"The feedback that Hephaestus composed: delivered, waiting or withheld.",
 			],
 			[
 				"areas/reviews/admin/workflows/WorkflowPage",
-				"One workflow: its source, its versions and its tests.",
+				"One Workflow: its source, its versions and its tests.",
 			],
 			["areas/mentoring/admin/plans/MentoringPlansPage", "Each Mentoring Plan of the workspace."],
 			[
@@ -177,7 +180,7 @@ export const reviewPages = [
 			],
 			[
 				"areas/operations/admin/research/InstanceResearchPage",
-				"Research: release a dataset of the research program.",
+				"Research: export a dataset for the research organization, then the open datasets and the reserved days.",
 			],
 		],
 	},
@@ -185,7 +188,10 @@ export const reviewPages = [
 		reader: "A visitor",
 		hint: "The pages that need no workspace: the public site, sign-in and the legal pages.",
 		pages: [
-			["areas/site/landing/LandingPage", "The landing page."],
+			[
+				"areas/site/landing/LandingPage",
+				"The landing page: what Hephaestus is, how the feedback works and the questions that people ask.",
+			],
 			["areas/site/about/AboutPage", "What Hephaestus is, who makes it and how to take part."],
 			["areas/accounts/auth/LoginPage", "Sign-in as a page of its own."],
 			[

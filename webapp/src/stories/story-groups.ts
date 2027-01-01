@@ -11,7 +11,7 @@ export const productAreas = [
 	{
 		id: "workspaces",
 		name: "Workspaces",
-		task: "Invite members, set roles and organize teams.",
+		task: "Invite members, set roles and choose who is visible.",
 		example: "admin-members-WorkspaceMembersPage",
 		link: "Workspace members",
 	},
