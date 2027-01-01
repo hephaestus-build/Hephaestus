@@ -279,7 +279,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         }
 
         // Another transaction of the shared database server can hold the wait for a moment longer.
-        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+        Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             accountPurger.purge(accountId);
             assertErased(accountId, sid);
         });

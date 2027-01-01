@@ -803,10 +803,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         var dataset = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS))
                 .disclosure()
                 .getId();
-        var journalStore = TestDataOwner.contributors(personDataCatalogs).stream()
+        var journalStore = personDataSteps.of(TestDataOwner.contributors(personDataCatalogs).stream()
                 .filter(store -> store.store().equals("privacy_journal"))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow());
         var scope = new PersonScope(participant, List.of(), List.of());
         var preview = journalStore.select(scope);
         assertThat(PersonDataBundles.records(journalStore, preview, scope))

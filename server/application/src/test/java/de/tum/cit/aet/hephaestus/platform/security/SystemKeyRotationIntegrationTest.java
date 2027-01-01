@@ -143,7 +143,7 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl("https://" + registrationId + ".example.com");
-        provider.setServerId(servers.resolveServerId("GITLAB", provider.getBaseUrl()));
+        provider.setServerId(fixtureSql.asCaller(servers).resolveServerId("GITLAB", provider.getBaseUrl()));
         provider.setClientId("client-id");
         provider.setScopes("read_user");
         provider.setEnabled(false);

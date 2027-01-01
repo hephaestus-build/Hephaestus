@@ -2585,9 +2585,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstDerived.jobId(),
                 firstCheck.getId(),
                 onWork.getId());
-        allStores.seed(subject, itemIndex);
         long otherId = Objects.requireNonNull(otherAccount.getId());
-        allStores.seedRuntime(subject, otherId);
+        OrganizationJobs.workspace(firstWorkspace).run(() -> {
+            allStores.seed(subject, itemIndex);
+            allStores.seedRuntime(subject, otherId);
+        });
         var author = new PersonIdentity(
                 Objects.requireNonNull(other.getServerId()), other.getNativeId().toString(), null);
         var otherCases = targetDerived.stream()

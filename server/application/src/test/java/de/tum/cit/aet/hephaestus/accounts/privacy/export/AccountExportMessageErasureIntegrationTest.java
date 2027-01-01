@@ -240,8 +240,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);
 
-        assertThat(fixtureRows.update(
-                        "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding))
+        assertThat(OrganizationJobs.workspace(check.getWorkspaceId())
+                        .call(() -> fixtureRows.update(
+                                "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding)))
                 .isOne();
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
