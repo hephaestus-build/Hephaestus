@@ -12,7 +12,7 @@ import type { Cause } from "#src/contract/review.ts";
 
 import type { Draft, Together } from "./contract.ts";
 import type { Address, Id, Ref, Role, Source, Until } from "./forms.ts";
-import { ownerText, pictureText, quote, refText, taskWords } from "./render.ts";
+import { ownerText, pictureText, refText, taskWords } from "./render.ts";
 
 /** What the tools need from the session that carries them. */
 export interface Seat<C = ToolExecutionApi> {

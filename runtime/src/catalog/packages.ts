@@ -29,15 +29,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"default",
 		{
-			source: "8c0edba10f59446c24b8259825f087add780265d16db71926dca9ebe8bbe06ef",
-			executable: "d63c0f4911d78da3e3c6a8511f6f97d6c6aaa12d3bb44c8cef4d0e78eb459003",
+			source: "f3181f1771209eb42776f6a2bc4859a4641811eae8f1eb62bce7f7e516eea2f2",
+			executable: "bbc62860a612f681953fbb50436d680eff9dda5105a2ae3e21e46ac5aad97517",
 		},
 	],
 	[
 		"asks-answerable-questions",
 		{
-			source: "4daa0d5bc5bc2f500d6914686bf422bedb19a30389a790689e602aa355c829b4",
-			executable: "0b0bde2c817ebefb4d870af71670192ea981c46fcbdad26f0cd37d2892dd8d7b",
+			source: "a89c0e33572c6f2671b5c67cfef9208d7fd297d2ddd366f4b581f9925d463b22",
+			executable: "f65fd16855e470edb790109941960b3514af9b43665d044c74383b1840aa6617",
 		},
 	],
 	[
@@ -50,22 +50,22 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"closed-issue-outcome-recorded",
 		{
-			source: "2c6f1c13bebff55ea8178f955f68a6f88dffd966e6fd124fea853aa187e66f80",
-			executable: "545e313c5a99e6996f6e9d6d6caa78b1d9d010cc5369f01a8f075306f3a57d1a",
+			source: "a084e8fd313faed2277924f7cc10fa2c222257325a4557c948086b1bf0178891",
+			executable: "d7c47a3554f11eb6e2ea151a6ec8cedbb2fa6d000b82e31f996b7b9850ed9881",
 		},
 	],
 	[
 		"commit-subjects-explain-each-change",
 		{
-			source: "69be04098bce20623422bd6a2e69609b97e48ca3ccea019a5afce5e5819cf19a",
-			executable: "7b9be4071a30aece11afa4e26f2758096f1a5d38cfb16afc002a816fc63f0195",
+			source: "08530a51960be44d80d4364d1882485e8930616315050425fcaff6e481542aac",
+			executable: "753770c7676345055f28bf0ef8c7831440dfb31e8d3e804784f961bcd88ead4f",
 		},
 	],
 	[
 		"commits-are-atomic-and-cohesive",
 		{
-			source: "8a63d44120f0f42e6d7a6b927e6f60bd6a5ea9875ea0a6770fc3bfa74e5e3980",
-			executable: "81bb031334cd2c407526981fdf34014f30472848426e7bb83cdd184dae0b2f98",
+			source: "04b32eda4771097ba9a6360f023cab6cc716bf2fc1e163a4b24f33a4520d8074",
+			executable: "21d8d7ad4b0bd9448c71cf08fbf3e3276419428b769e83a4b3836ba13ec8b29d",
 		},
 	],
 	[
@@ -92,15 +92,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "0636053ab964a3935177e3c0daa42adfbce7e047f2d86b303979563f0a1b40a8",
-			executable: "6d2616135e668acd658ac555c2e44dc16a4f0a0f51f19fa1f3a23f4c8f7960d5",
+			source: "df7c4351dab1da3689857ce5c87c23941e7d4c606d703cf90cf94fd4a83b8911",
+			executable: "15f15a2dcad99463505cdcb813d60273572cd39733a781f770eefb6e2fe805a1",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "9a0b6a90f3f8e5cf39282794bd5fdc0b25f9b1ca24fccfe03b9d35854c6f9c01",
-			executable: "746e1ac3d58231613cfad36115ed18980709060ee59c4c70c3baaadad12457f3",
+			source: "f3e2c42bc6fefce6a77d74bf02b0a329442e69ea060c7ba8f8f3c3167f8212c8",
+			executable: "efef24c61be35b12b994d9e8c89c750e2402c4ecf4c2be184f088d6c1dbfe05d",
 		},
 	],
 	[
@@ -113,22 +113,22 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"published-decisions-name-the-alternatives",
 		{
-			source: "bd952bc434123e30f25a4487916f5db8c87436999c596669debfb5a82d706103",
-			executable: "1972dd9ce235b3e6c991041d283f82132b2cbc29e87067965dc04c883b489f18",
+			source: "9d10b8b67f060be55f7a31168e1689813d4052dc74f5687080d9f68928118f6e",
+			executable: "bda8de75ed5e4c933bc0e67362bc5d40a43c61e35c26d680b74e93f234696b51",
 		},
 	],
 	[
 		"ships-a-preview-with-each-new-view",
 		{
-			source: "ef71487a0f7aaf2c9d5e9177437b606f5d50d759d1a18525cf2bede4c089f24f",
-			executable: "0a5e030c3ea9c84616a9cf8eb3a89716ccb3c3b128127277b59eb194ed1bcbb7",
+			source: "d6780598ed00d26a51b748fe50aeb5b338a3fc221dba5079fd4be98b1ec75af0",
+			executable: "3b734c314ffdd6cb334744275b6907146e53d285a0a38f694a97b5b2172f06da",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
-			source: "27884b96acd19de658875d8066fdaf7b2491816543c32e4daa5df4016bdbdff7",
-			executable: "6dbe612d0f3b818262029e479885f43183d462203ad2cb1109ddaeeb80913336",
+			source: "3c727f81469989311ebf6b95afe73570b6fab0957822ec203bee0c34837215ed",
+			executable: "3b2ff9c1f69669b08460e3d39046d8d3e7683ddc5ab141cda0c7c62c06ea8b75",
 		},
 	],
 ]);

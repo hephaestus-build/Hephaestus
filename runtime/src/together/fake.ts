@@ -636,7 +636,7 @@ export class Database {
 			})
 			.toReversed();
 	}
-	private person({ session, item: id, person }: Request<"person">): PersonPicture {
+	private person({ item: id, person }: Request<"person">): PersonPicture {
 		const item = this.item(id);
 		const readers = this.people({ item: id });
 		const entries = Object.entries(item.entries).filter(([, entry]) => entry.person === person);

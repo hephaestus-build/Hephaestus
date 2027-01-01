@@ -33,6 +33,16 @@ function pinOf(body: ReviewStart | TextStart): Pin | undefined {
 	return body.mode === "text" ? undefined : body.pin;
 }
 
+function invalidSignal(pin: Pin | undefined, s: Signal) {
+	return (
+		!pin ||
+		s.event.pin.work !== pin.work ||
+		Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
+		Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
+		(s.event.kind === "revision") === (pin.revision === s.event.pin.revision)
+	);
+}
+
 type Arrival = Signal & { receivedAt: number };
 
 export class Run extends Erasable<Env> {
@@ -60,7 +70,7 @@ export class Run extends Erasable<Env> {
 			return null;
 		});
 	}
-	private moments() {
+	private async moments() {
 		return this.ctx.storage.list<Subscription>({ prefix: "moment:" });
 	}
 	private async schedule(pin: Pin) {
@@ -84,13 +94,7 @@ export class Run extends Erasable<Env> {
 				return refused("denied");
 			}
 			const { pin } = saved;
-			if (
-				!pin ||
-				s.event.pin.work !== pin.work ||
-				Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
-				Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
-				(s.event.kind === "revision") === (pin.revision === s.event.pin.revision)
-			) {
+			if (invalidSignal(pin, s)) {
 				return refused("invalid");
 			}
 			const identity = `cause:${await sha(JSON.stringify([s.cause.source, s.cause.id]))}`;
@@ -204,7 +208,7 @@ export class Run extends Erasable<Env> {
 					const moments = await this.moments();
 					const signals = await storage.list<Arrival>({ prefix: "event:" });
 					for (const moment of due(moments.values(), at)) {
-						const signal = Array.from(signals.values()).find(
+						const signal = [...signals.values()].find(
 							(candidate) => candidate.receivedAt <= moment.until && matches(candidate, moment),
 						);
 						await this.deliver(instance, moment, signal?.event ?? { kind: "timeout" });

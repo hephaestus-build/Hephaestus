@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { Database } from "./fake.ts";
 import type { Address, Source } from "./forms.ts";
-import { inboxText, internalIds, isEmpty, personText, readOf } from "./render.ts";
+import { inboxText, internalIds, isEmpty, readOf } from "./render.ts";
 import { mentorOnly, type Seat, together } from "./tools.ts";
 
 // One turn of a session, as the session class would give it to the tools.

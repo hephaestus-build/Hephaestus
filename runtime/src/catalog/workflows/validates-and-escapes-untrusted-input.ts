@@ -6,7 +6,7 @@ import type {
 	Page,
 	Quote,
 	Claim,
-	Problem,
+	Finding,
 	Branch,
 } from "@hephaestus/workflow";
 
@@ -72,7 +72,7 @@ export default (async (kit) => {
 			if (!Array.isArray(value)) {
 				throw new Error("INVALID_ANSWER");
 			}
-			return value.map((item: unknown): Problem => {
+			return value.map((item: unknown): Finding => {
 				if (!object(item) || typeof item.statement !== "string" || !item.statement.trim()) {
 					throw new Error("INVALID_ANSWER");
 				}
@@ -142,13 +142,13 @@ export default (async (kit) => {
 								tools: {},
 							},
 						);
-						if (result.kind === "result" && result.judgment.outcome === "NOT_MET") {
+						if (result.kind === "check" && result.judgment.outcome === "NOT_MET") {
 							return {
-								kind: "result",
+								kind: "check",
 								judgment: {
 									outcome: "NOT_MET",
 									summary: result.judgment.summary,
-									problems: [flow],
+									findings: [flow],
 								},
 							};
 						}
@@ -162,7 +162,7 @@ export default (async (kit) => {
 
 		const summary = "No added line lets outside input reach such an operation.";
 		return combine(results, {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "DOES_NOT_APPLY",
 				summary,
@@ -199,7 +199,7 @@ function object(value: unknown): value is Record<string, unknown> {
 function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const gaps: Read["receipt"]["omitted"][number][] = [];
 	const claims: Claim[] = [];
-	const problems: Problem[] = [];
+	const findings: Finding[] = [];
 	let uncertain: Answer | undefined;
 	// A statement can be longer than a summary.
 	let met: string | undefined;
@@ -216,7 +216,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 		} else if (answer.kind === "checked") {
 			gaps.push({ reason: "INVALID_ANSWER" });
 		} else if (answer.judgment.outcome === "NOT_MET") {
-			problems.push(...answer.judgment.problems);
+			findings.push(...answer.judgment.findings);
 		} else if (answer.judgment.outcome === "COULD_NOT_DETERMINE") {
 			uncertain ??= answer;
 		} else if (answer.judgment.outcome === "MET") {
@@ -224,11 +224,11 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 			met ??= answer.judgment.summary;
 		}
 	}
-	const [first, ...rest] = problems;
+	const [first, ...rest] = findings;
 	if (first) {
 		return {
-			kind: "result",
-			judgment: { outcome: "NOT_MET", summary: first.statement, problems: [first, ...rest] },
+			kind: "check",
+			judgment: { outcome: "NOT_MET", summary: first.statement, findings: [first, ...rest] },
 		};
 	}
 	const [gap, ...other] = gaps;
@@ -241,7 +241,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const [claim, ...others] = claims;
 	return claim && met !== undefined
 		? {
-				kind: "result",
+				kind: "check",
 				judgment: { outcome: "MET", summary: met, evidence: [claim, ...others] },
 			}
 		: fallback;

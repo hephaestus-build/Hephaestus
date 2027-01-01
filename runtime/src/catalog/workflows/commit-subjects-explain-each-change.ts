@@ -6,7 +6,7 @@ import type {
 	Page,
 	Quote,
 	Claim,
-	Problem,
+	Finding,
 	Branch,
 } from "@hephaestus/workflow";
 
@@ -81,7 +81,7 @@ export default (async (kit) => {
 		}
 		if (commits.length === 0) {
 			return {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "DOES_NOT_APPLY",
 					summary: "The series contains no authored commits.",
@@ -107,7 +107,7 @@ export default (async (kit) => {
 					target,
 					evidence: [{ receipt: commit.receipt, pages: [commit.page] }],
 					check: (value) =>
-						value.kind === "result" && ["MET", "NOT_MET"].includes(value.judgment.outcome)
+						value.kind === "check" && ["MET", "NOT_MET"].includes(value.judgment.outcome)
 							? undefined
 							: "Give a judgment for this commit.",
 				},
@@ -118,7 +118,7 @@ export default (async (kit) => {
 }) satisfies Workflow;
 function combine(checks: readonly Branch<Answer>[]): Answer {
 	const missing: Read["receipt"]["omitted"][number][] = [];
-	const problems: Problem[] = [];
+	const findings: Finding[] = [];
 	const claims: Claim[] = [];
 	for (const check of checks) {
 		if (!check.ok) {
@@ -126,22 +126,22 @@ function combine(checks: readonly Branch<Answer>[]): Answer {
 			continue;
 		}
 		const result = check.value;
-		if (result.kind === "result" && result.judgment.outcome === "NOT_MET") {
-			problems.push(...result.judgment.problems);
-		} else if (result.kind === "result" && result.judgment.outcome === "MET") {
+		if (result.kind === "check" && result.judgment.outcome === "NOT_MET") {
+			findings.push(...result.judgment.findings);
+		} else if (result.kind === "check" && result.judgment.outcome === "MET") {
 			claims.push(...result.judgment.evidence);
 		} else {
 			missing.push({ reason: "INVALID_ANSWER" });
 		}
 	}
-	const [problem, ...others] = problems;
+	const [problem, ...others] = findings;
 	if (problem) {
 		return {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				outcome: "NOT_MET",
 				summary: "Some commit subjects lack specific information.",
-				problems: [problem, ...others],
+				findings: [problem, ...others],
 			},
 		};
 	}
@@ -154,7 +154,7 @@ function combine(checks: readonly Branch<Answer>[]): Answer {
 		return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 	}
 	return {
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome: "MET",
 			summary: "Each authored subject names a specific change.",

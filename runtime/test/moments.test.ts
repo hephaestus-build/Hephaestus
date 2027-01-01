@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { due, nextMoment } from "../src/moments.ts";
+import { due, nextMoment } from "#src/moments.ts";
 
 await test("live delivery and replay choose the same steps over six weeks", () => {
 	const week = 7 * 86_400_000;
@@ -15,7 +15,7 @@ await test("live delivery and replay choose the same steps over six weeks", () =
 	}));
 	const pending = new Set(moments);
 	const order = [];
-	while (pending.size) {
+	while (pending.size > 0) {
 		const at = nextMoment(pending, Infinity);
 		const ready = due(pending, at);
 		assert.ok(ready.length);

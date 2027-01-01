@@ -16,7 +16,7 @@ export function nextMoment(moments: Iterable<Moment>, limit: number) {
 }
 
 export function due<T extends Moment>(moments: Iterable<T>, at: number) {
-	return Array.from(moments)
+	return [...moments]
 		.filter((moment) => moment.until <= at)
-		.sort((a, b) => a.until - b.until || a.step.localeCompare(b.step));
+		.toSorted((a, b) => a.until - b.until || a.step.localeCompare(b.step));
 }
