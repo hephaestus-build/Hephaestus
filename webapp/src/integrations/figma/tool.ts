@@ -6,4 +6,5 @@ export const tool = {
 	name: "Figma",
 	mark: Mark,
 	order: 4,
+	generalSettings: ["FigJam", "board reviews"],
 } satisfies Tool;

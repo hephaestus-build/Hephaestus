@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/integrations")({
 		status: connectResultSearch.status,
 		connectionId: z.int().positive().optional().catch(undefined),
 		reason: connectResultSearch.reason,
-		kind: z.enum(["GITHUB", "SLACK", "FIGMA"]).optional().catch(undefined),
+		kind: z.enum(["GITHUB", "SLACK"]).optional().catch(undefined),
 		workspaceSlug: z
 			.string()
 			.regex(/^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$/u)
