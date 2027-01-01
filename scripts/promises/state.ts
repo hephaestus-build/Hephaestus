@@ -881,7 +881,7 @@ export async function makeRunReadable(
 		await query(
 			`WITH saved AS (
 				INSERT INTO artifact (organization_id, workspace_id, id, review_id, request_key, state, created_at, unreferenced_at, object_key, metadata)
-				SELECT organization_id, id, $2, $3, $4, 'pending', now(), now(), $5, $6 FROM workspace WHERE id = $1
+				VALUES ((SELECT organization_id FROM workspace WHERE id = $1), $1, $2, $3, $4, 'pending', now(), now(), $5, $6)
 				RETURNING workspace_id, id
 			)
 			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
