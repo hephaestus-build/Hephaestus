@@ -79,13 +79,17 @@ final class FigmaDeliveries implements WebhookSignatureVerifier, SubjectParser, 
                     .put("timestamp",at.toString()).put("hook",hook.toString());
             if (name.equals("FILE_COMMENT")) clean.put("comment_id",number(event,"comment_id"));
             String subject = "figma."+nativeId+"."+name;
-            String dedup = "figma-"+CanonicalDigest.sha256Hex(clean.toString());
+            String dedup = key(hook,file,name,name.equals("FILE_COMMENT") ? number(event,"comment_id") : at.toString());
             return new VerificationResult.Verified(() -> dedup, body -> new VerifiedEvent(subject,
-                    new VerifiedEvent.Subscription(nativeId,route),name.equals("FILE_DELETE"),List.of(file)),
+                    new VerifiedEvent.Subscription(nativeId,route),false,List.of(file)),
                     () -> json.writeValueAsBytes(clean),true);
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException malformed) {
             return new VerificationResult.Invalid("invalid-delivery");
         }
+    }
+
+    static String key(UUID hook,String file,String event,String change) {
+        return "figma-"+new CanonicalDigest().add(hook.toString()).add(file).add(event).add(change).hex();
     }
 
     private static String number(JsonNode node,String field) {

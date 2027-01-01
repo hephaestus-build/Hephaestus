@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaTransport;
 import java.net.URI;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -314,5 +316,31 @@ class FigmaCourseTest {
                         FigmaApi.Failure.class,
                         failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
         assertThat(calls).hasSize(3);
+    }
+
+    @Test
+    void shouldRecheckTheFolderBeforeFollowingAFileAfterAMissedMove() {
+        var client = connected();
+        answer("""
+                {"name":"Checkout","files":[{"key":"abc123"}]}
+                """);
+        var metadata = """
+                {"file":{"name":"Pay","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
+                """;
+        answer(metadata);
+        var page = client.send(FigmaApi.LIST,new SyncRun.FullPageRequest("figma.file",
+                new SyncRun.ListKey(UUID.randomUUID().toString(),"folder:987"),Optional.empty()));
+        assertThat(page.ids()).containsExactly("folder:987/abc123");
+        assertThat(page.content()).extracting(FigmaCatalog.File::version).containsExactly("41");
+        answer("""
+                {"name":"Checkout","files":[]}
+                """);
+        assertThat(client.send(FigmaApi.RECHECK,page.ids().getFirst()))
+                .isEqualTo(new SyncRun.Gone<FigmaCatalog.File>("folder:987/abc123"));
+        assertThat(calls).extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me","/v2/folders/987/files","/v1/files/abc123/meta","/v2/folders/987/files");
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertThatThrownBy(() -> client.send(FigmaApi.RECHECK,page.ids().getFirst()))
+                .isInstanceOfSatisfying(FigmaApi.Failure.class,failure -> assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED));
     }
 }

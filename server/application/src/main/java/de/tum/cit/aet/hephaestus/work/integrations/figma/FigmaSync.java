@@ -17,6 +17,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
+import java.time.Instant;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaRecovery;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +30,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaSync(JdbcClient jdbc, ItemImports imports)
+record FigmaSync(JdbcClient jdbc, ItemImports imports,FigmaRecovery recovery)
         implements FigmaScopes, IntegrationSync<File,List<File>> {
     static final String KIND = "figma.file";
 
@@ -93,9 +96,40 @@ record FigmaSync(JdbcClient jdbc, ItemImports imports)
             var id = UUID.fromString(entry.getKey().container());
             for (var file : entry.getValue()) {
                 if (run.handle().stopsHere()) return;
-                run.write(file, value -> save(run.version(),source,id,value));
+                if (run.write(file, value -> save(run.version(),source,id,value))!=Saved.STALE)
+                    recover(run.client(),id,file);
             }
         }
+    }
+
+    private record Check(long item,Instant since,Instant start,String reported) {}
+
+    private void recover(ConnectionClient client,UUID selection,File file) {
+        var receiver = client.receiver();
+        var subscription = recovery.subscription(receiver,selection,file.scope(),file.key());
+        if (subscription.isEmpty()) return;
+        var check = jdbc.sql("""
+                SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
+                FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
+                JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
+                WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.version=? AND i.native_id=? AND s.workspace_visible
+                """).params(receiver.workspaceId(),receiver.connectionId(),selection,file.version(),file.key())
+                .query((row,index) -> new Check(row.getLong(1),row.getTimestamp(2).toInstant(),row.getTimestamp(3).toInstant(),row.getString(4))).optional();
+        if (check.isEmpty()) return;
+        var window = check.orElseThrow();
+        var sink = subscription.orElseThrow();
+        if (!window.reported().equals(file.version())) sink.version(file.version(),file.touched());
+        var messages = FigmaFileComments.read(client,file.key());
+        for (var message : messages.messages()) {
+            var at = Instant.parse(FigmaFileContent.required(message,"created_at"));
+            if (!at.isBefore(window.since()) && at.isBefore(window.start()))
+                sink.comment(FigmaFileContent.required(message,"id"),at);
+        }
+        jdbc.sql("""
+                UPDATE figma.file SET comments_checked_at=?
+                WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND comments_checked_at=?
+                """).params(Timestamp.from(window.start()),receiver.workspaceId(),receiver.connectionId(),selection,
+                        window.item(),Timestamp.from(window.since())).update();
     }
 
     Saved save(ConnectionVersion version, WorkspaceConnectionRef source, UUID selection, File file) {
@@ -105,15 +139,15 @@ record FigmaSync(JdbcClient jdbc, ItemImports imports)
                 .params(workspace,connection,selection,file.scope()).query(UUID.class).optional().isEmpty()) return Saved.STALE;
         var item = imports.supply(source,version,new ItemKind(KIND),file.key(),null);
         int changed = jdbc.sql("""
-                INSERT INTO figma.file AS f(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,last_touched_at,revision)
-                VALUES (?,?,?,?,?,?,?,?,1)
+                INSERT INTO figma.file AS f(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,last_touched_at,revision,comments_checked_at,reported_version)
+                VALUES (?,?,?,?,?,?,?,?,1,statement_timestamp(),?)
                 ON CONFLICT (workspace_id,connection_id,item_id) DO UPDATE
                    SET name=excluded.name,editor_type=excluded.editor_type,version=excluded.version,
                        last_touched_at=excluded.last_touched_at,revision=f.revision+1
                  WHERE f.selection_id=excluded.selection_id AND f.last_touched_at<=excluded.last_touched_at
                    AND (f.name,f.editor_type,f.version,f.last_touched_at)
                        IS DISTINCT FROM (excluded.name,excluded.editor_type,excluded.version,excluded.last_touched_at)
-                """).params(workspace,connection,item.itemId(),selection,file.name(),file.editor(),file.version(),Timestamp.from(file.touched())).update();
+                """).params(workspace,connection,item.itemId(),selection,file.name(),file.editor(),file.version(),Timestamp.from(file.touched()),file.version()).update();
         if (changed > 0) return Saved.STORED;
         var current = jdbc.sql("SELECT selection_id,version FROM figma.file WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace,connection,item.itemId()).query((row,index) -> Map.entry(row.getObject(1,UUID.class),row.getString(2))).single();

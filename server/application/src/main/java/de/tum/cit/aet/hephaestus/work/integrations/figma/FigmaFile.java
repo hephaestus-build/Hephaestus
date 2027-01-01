@@ -40,6 +40,12 @@ class FigmaFile {
     @Column(nullable = false)
     private String version;
 
+    @Column(name = "comments_checked_at",nullable = false)
+    private Instant commentsCheckedAt;
+
+    @Column(name = "reported_version",nullable = false)
+    private String reportedVersion;
+
     @Column(name = "last_touched_at", nullable = false)
     private Instant lastTouchedAt;
 

@@ -2,6 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import org.springframework.beans.factory.ObjectProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
@@ -67,5 +74,26 @@ class FigmaDeliveriesTest {
             assertThat(notice.selection()).isEqualTo(selection);
         });
         assertThat(verifier.prove(1L,event)).isNull();
+    }
+
+    @Test void scheduledAndDelayedCommentShareTheInboxKeyAndRequireTheSameSelection() {
+        var request = delivery("FILE_COMMENT",passcode,hook);
+        var verified = (VerificationResult.Verified) verifier.verify(request);
+        var event = verified.event().apply(json.readTree(Objects.requireNonNull(verified.content()).get()));
+        var subscription = new WebhookSet.Hook(hook,null,"22",null,selection+"/file:abc/FILE_COMMENT");
+        var updates = new WebhookSet.Hook(UUID.randomUUID(),null,"23",null,selection+"/file:abc/FILE_UPDATE");
+        var stored = new WebhookSet(registration,WebhookSet.Target.SUBSCRIPTION,route,List.of(subscription,updates));
+        when(webhooks.find(1L,12L)).thenReturn(stored);
+        var inbox = mock(ProviderEventReceiver.class);
+        ObjectProvider<ProviderEventReceiver> receivers = mock();
+        when(receivers.getObject()).thenReturn(inbox);
+        var sync = new FigmaMissedEvents(webhooks,json,receivers);
+        var receiver = new Receiver(1,12);
+        assertThat(sync.subscription(receiver,UUID.randomUUID(),"file:abc","abc")).isEmpty();
+        assertThat(sync.subscription(receiver,selection,"file:other","other")).isEmpty();
+        sync.subscription(receiver,selection,"file:abc","abc").orElseThrow().comment("32",Instant.EPOCH);
+        verify(inbox).receive(eq(IntegrationKind.FIGMA),eq(event),eq(verified.deliveryKey().get()),any(byte[].class));
+        when(webhooks.find(1L,12L)).thenReturn(WebhookSet.NONE);
+        assertThat(sync.subscription(receiver,selection,"file:abc","abc")).isEmpty();
     }
 }

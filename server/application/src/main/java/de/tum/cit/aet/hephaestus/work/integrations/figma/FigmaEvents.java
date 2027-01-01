@@ -93,6 +93,17 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
         var version = Optional.of(file.version());
         if (notice.comment().isEmpty()) {
             if (notice.event().equals("FILE_DELETE")) return Optional.empty();
+            // FILE_UPDATE names no version. A delayed webhook and a sync can discover the same revision.
+            String step = "version."+file.version();
+            if (!Boolean.TRUE.equals(transactions.execute(status -> {
+                if (steps.completed(step)) return true;
+                int changed = jdbc.sql("""
+                        UPDATE figma.file SET reported_version=version
+                        WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND version=? AND reported_version<>version
+                        """).params(receiver.workspaceId(),receiver.connectionId(),notice.selection(),
+                                after.orElseThrow().item(),file.version()).update();
+                return changed==1 && steps.claim(step);
+            }))) return Optional.empty();
             var update = new Observation(Observation.Kind.VERSION,item,"file",version,Optional.empty(),Optional.empty(),
                     Optional.empty(),Actor.UNKNOWN,Optional.empty(),Optional.of(notice.at()),Address.SHARED);
             return Optional.of(new FigmaEvent(notice,List.of(update)));
