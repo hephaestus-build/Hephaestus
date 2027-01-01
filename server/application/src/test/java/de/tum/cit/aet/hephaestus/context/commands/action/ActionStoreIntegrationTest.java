@@ -1012,8 +1012,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
-     * EXECUTING because only a claim takes the next epoch. A restore check can end an admitted action as uncertain.
-     * This table uses an action with no pending check.
+     * EXECUTING because only a claim takes the next epoch. A restore check can end an admitted action as uncertain,
+     * and a look at the provider can end an uncertain one. This table uses an action with neither.
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
@@ -1030,13 +1030,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 }
                 assertThat(accepted)
                         .as("%s -> %s", from, to)
-                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING && !restoreOnly(from, to));
+                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING && !needsACheck(from, to));
             }
         }
     }
 
-    private static boolean restoreOnly(ActionState from, ActionState to) {
-        return from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
+    private static boolean needsACheck(ActionState from, ActionState to) {
+        return from == ActionState.UNCERTAIN
+                || (from == ActionState.ADMITTED && (to == ActionState.DONE || to == ActionState.UNCERTAIN));
     }
 
     /** A repeated message is the row of the first one with a higher revision, so nothing about the first one is lost. */

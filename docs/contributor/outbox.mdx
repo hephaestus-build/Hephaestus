@@ -133,10 +133,14 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. Withdrawal ends the action as `CANCELLED` with `WITHDRAWN`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
 | `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
+| `UNCERTAIN` | `DONE`, `FAILED` | A workspace admin had the provider looked up again, and the provider proved the effect or its absence. The trigger allows it only for the kind `INTEGRATION`. |
 
 The table is for one revision. Only a new revision takes an ended action back to `ADMITTED` ([Send an effect again](#send-an-effect-again)).
 
 An ended action keeps no payload.
+The exception is an uncertain `INTEGRATION` action, except a message to one person.
+It keeps its payload for 30 days, so that `UnconfirmedActions` can look up its effect.
+The lookup only reads. An action without its effect ends `FAILED` with `ABSENT`, and nothing sends it again.
 An uncertain write on the work can record its resolution once. Its original outcome stays in the row.
 Each path that deletes feedback and keeps its actions records `ERASED` in the same transaction, because no later check can prove the write.
 Every ended action has a `stop_reason`.

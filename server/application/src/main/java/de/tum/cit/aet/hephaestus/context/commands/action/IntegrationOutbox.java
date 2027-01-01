@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectMessagePermission;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
@@ -561,9 +562,27 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         private static final long serialVersionUID = 1L;
     }
 
+    /** Empty when this server runs without the tool, or this release does not declare the action. */
+    Optional<Operation> operation(Source source) {
+        return providers.stream()
+                .filter(provider -> provider.provider().equals(source.owner().integration()))
+                .flatMap(provider -> provider.actions().stream())
+                .filter(act -> act.binding().name().equals(source.action()))
+                .map(Act::operation)
+                .findFirst();
+    }
+
     @Override
     public CheckResult check(ActionCheck check) {
-        var payload = ActionCheck.decode(() -> payload(check.workspaceId(), check.payload()));
+        return look(ActionCheck.decode(() -> payload(check.workspaceId(), check.payload())));
+    }
+
+    /** Only reads. {@code Found} says that what the action wanted is true, also for a removal. */
+    CheckResult.Decision look(long workspaceId, String raw) {
+        return look(payload(workspaceId, mapper.readTree(raw)));
+    }
+
+    private CheckResult.Decision look(Payload payload) {
         var source = payload.source();
         var dispatcher = dispatcher(source);
         var result = dispatcher.find(action(payload, dispatcher), client(source));

@@ -134,6 +134,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               CASE WHEN state = 'DONE' THEN readback_ref END AS "receipt"
             """;
 
+    /**
+     * What an uncertain action keeps, so that an admin can look at the provider once more. A message to one person keeps
+     * nothing, because no admin may see it.
+     */
+    String UNPROVEN_PAYLOAD =
+            "CASE WHEN kind = 'INTEGRATION' AND action_source->'source'->>'targetAccount' IS NULL THEN payload END";
+
     String ENDED = """
             SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey",
               wanted AS "wanted", state AS "state", stop_reason AS "stopReason", readback_ref AS "readbackRef" FROM ended
@@ -937,7 +944,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
-                 SET state = :state, stop_reason = :reason, seen = :seen, payload = NULL, leased_until = NULL,
+                 SET state = :state, stop_reason = :reason, seen = :seen, leased_until = NULL,
+                     payload = CASE WHEN :state = 'UNCERTAIN' THEN\s""" + UNPROVEN_PAYLOAD + """
+                       END,
                      readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
                      restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'FOUND' ELSE restore_outcome END,
                      check_after = NULL, check_leased_until = NULL, check_token = NULL,
@@ -1029,6 +1038,58 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("atMostOnce") Collection<String> atMostOnceKinds,
             @Param("kinds") Collection<String> kinds,
             @Param("limit") int limit);
+
+    interface UnprovenRow {
+        UUID getId();
+
+        String getIdempotencyKey();
+
+        String getSource();
+
+        String getPayload();
+
+        Instant getEndedAt();
+    }
+
+    String UNPROVEN = """
+            SELECT id AS "id", idempotency_key AS "idempotencyKey", CAST(action_source->'source' AS text) AS "source",
+              CAST(payload AS text) AS "payload", ended_at AS "endedAt"
+            FROM agent_action
+            WHERE workspace_id = :workspaceId AND kind = 'INTEGRATION' AND state = 'UNCERTAIN' AND payload IS NOT NULL
+              AND action_source->'source'->'owner'->>'connection' = CAST(:connectionId AS text)
+            """;
+
+    /** The uncertain actions of one connection that an admin can still look up, oldest first. Ids are in time order. */
+    @Query(value = UNPROVEN + """
+              AND (CAST(:after AS uuid) IS NULL OR id > CAST(:after AS uuid)) ORDER BY id LIMIT :limit
+            """, nativeQuery = true)
+    List<UnprovenRow> unproven(long workspaceId, long connectionId, @Nullable UUID after, int limit);
+
+    @Query(value = UNPROVEN + " AND id = :id", nativeQuery = true)
+    Optional<UnprovenRow> unproven(long workspaceId, long connectionId, UUID id);
+
+    /** Records what a later look at the provider proved. Empty when another look was faster or the payload is gone. */
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action SET state = :state, stop_reason = :reason, payload = NULL,
+                     seen = CASE WHEN :state = 'DONE' THEN wanted WHEN wanted = 'GONE' THEN 'PRESENT' ELSE 'NOTHING' END,
+                     readback_ref = CAST(:ref AS varchar), updated_at = clock_timestamp()
+               WHERE workspace_id = :workspaceId AND id = :id AND kind = 'INTEGRATION' AND state = 'UNCERTAIN'
+                 AND payload IS NOT NULL
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+            """ + ENDED, nativeQuery = true)
+    Optional<SettledRow> prove(long workspaceId, UUID id, String state, String reason, @Nullable String ref);
+
+    /** After the usual retention, nobody can look up an uncertain action. Its key stays, so it is never sent again. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("The retention sweep clears the payloads of every workspace")
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action SET payload = NULL, updated_at = clock_timestamp()
+             WHERE kind = 'INTEGRATION' AND state = 'UNCERTAIN' AND payload IS NOT NULL
+               AND ended_at < clock_timestamp() - make_interval(days => :days)
+            """, nativeQuery = true)
+    int clearUnprovenBefore(@Param("days") int retentionDays);
 
     /** Waits for an in-flight settlement before checking which scoped outcomes can be forgotten. */
     @Query(

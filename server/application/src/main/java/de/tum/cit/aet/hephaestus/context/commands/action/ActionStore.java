@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -529,9 +530,37 @@ class ActionStore {
         actions.deleteEndedByKeys(workspaceId, keys);
     }
 
+    /**
+     * Records what a look at the provider proved about an uncertain action, and tells its owner. Nothing sends it again:
+     * without its effect it ends {@link ActionState#FAILED}.
+     */
+    @Transactional
+    public Optional<Settled> prove(ActionRef action, CheckResult.Decision proof, ActionOwners owners) {
+        long workspaceId = Objects.requireNonNull(action.workspaceId());
+        owners.hold(action);
+        var row = switch (proof) {
+            case CheckResult.Found found ->
+                actions.prove(
+                        workspaceId,
+                        action.id(),
+                        ActionState.DONE.name(),
+                        ActionStopReason.COMPLETED.name(),
+                        found.readbackRef());
+            case CheckResult.Absent _ ->
+                actions.prove(
+                        workspaceId, action.id(), ActionState.FAILED.name(), ActionStopReason.ABSENT.name(), null);
+            case CheckResult.Located _, CheckResult.Unprovable _, CheckResult.Unknown _ ->
+                Optional.<AgentActionRepository.SettledRow>empty();
+        };
+        Optional<Settled> settled = row.map(one -> settled(one, registry));
+        settled.flatMap(Settled::ended).ifPresent(owners::ended);
+        return settled;
+    }
+
     /** Deletes what ended more than {@code retention} ago. */
     @Transactional
     public int deleteEnded(Duration retention) {
+        actions.clearUnprovenBefore((int) retention.toDays());
         return actions.deleteEndedBefore((int) retention.toDays());
     }
 

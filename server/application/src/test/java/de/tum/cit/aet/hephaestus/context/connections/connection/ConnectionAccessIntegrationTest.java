@@ -102,6 +102,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     WORKSPACE + "/integration-apps",
                     "{\"kind\": \"NONE\", \"serverUrl\": \"https://example.org\", \"clientId\": \"1\", \"clientSecret\": \"1\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0}"),
+            read(CONNECTION + "/unconfirmed-actions"),
+            write(HttpMethod.POST, CONNECTION + "/unconfirmed-actions/{actionId}/checks", null),
             read(WORKSPACE + "/failed-events"),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
@@ -231,7 +233,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
     private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
-            + "(context\\.(connections|sync)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
+            + "(context\\.(connections|sync|commands\\.action)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
 
     @Autowired
     private WebTestClient webTestClient;
@@ -440,6 +442,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
                 + operation.query();
+                        .replace("{actionId}", UNKNOWN_ID)
         var request = webTestClient.method(operation.method()).uri(uri).headers(caller);
         String body = operation.body();
         var response = body == null

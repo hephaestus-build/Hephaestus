@@ -2347,6 +2347,17 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'only an unresolved work copy accepts a resolution' USING ERRCODE='55000';
  END IF;
+ -- An uncertain action keeps its payload for one more look at the provider. The look or the retention clears it.
+ IF OLD.kind = 'INTEGRATION' AND OLD.state = 'UNCERTAIN' AND OLD.payload IS NOT NULL AND NEW.payload IS NULL
+    AND NEW.wanted_revision = OLD.wanted_revision THEN
+  IF (to_jsonb(OLD) - ARRAY['payload','updated_at']) = (to_jsonb(NEW) - ARRAY['payload','updated_at'])
+     OR ((NEW.state = 'DONE' OR (NEW.state = 'FAILED' AND NEW.stop_reason = 'ABSENT'))
+       AND (to_jsonb(OLD) - ARRAY['payload','updated_at','state','stop_reason','seen','readback_ref'])
+         = (to_jsonb(NEW) - ARRAY['payload','updated_at','state','stop_reason','seen','readback_ref'])) THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'a look at the provider only proves or disproves the effect' USING ERRCODE='55000';
+ END IF;
  IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted <> 'GONE' AND NEW.wanted = 'GONE'
     AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
   IF NEW.state = 'ADMITTED' AND NEW.attempts = 0 AND NEW.expires_at IS NOT NULL
@@ -5934,7 +5945,8 @@ CREATE TABLE public.agent_action (
     CONSTRAINT ck_agent_action_lease CHECK ((((state)::text = 'EXECUTING'::text) = (leased_until IS NOT NULL))),
     CONSTRAINT ck_agent_action_native_recipient_shape CHECK (((native_recipient IS NULL) OR (jsonb_typeof(native_recipient) = 'object'::text))),
     CONSTRAINT ck_agent_action_operation CHECK (((operation)::text = ANY ((ARRAY['POST'::character varying, 'EDIT'::character varying, 'READBACK'::character varying, 'RETRACT'::character varying])::text[]))),
-    CONSTRAINT ck_agent_action_payload CHECK (((ended_at IS NULL) = (payload IS NOT NULL))),
+    CONSTRAINT ck_agent_action_payload CHECK (CASE WHEN ended_at IS NULL THEN payload IS NOT NULL
+        ELSE payload IS NULL OR (kind = 'INTEGRATION' AND state = 'UNCERTAIN') END),
     CONSTRAINT ck_agent_action_payload_shape CHECK (((payload IS NULL) OR (jsonb_typeof(payload) = 'object'::text))),
     CONSTRAINT ck_agent_action_restore CHECK (((restore_outcome IS NULL) = (restore_barrier_at IS NULL))),
     CONSTRAINT ck_agent_action_restore_outcome CHECK (((restore_outcome IS NULL) OR ((restore_outcome)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('FOUND'::character varying)::text, ('LOCATED'::character varying)::text, ('ABSENT'::character varying)::text, ('REPEATS'::character varying)::text, ('SUPPRESSED'::character varying)::text, ('UNPROVEN'::character varying)::text, ('NOT_DECODED'::character varying)::text])))),

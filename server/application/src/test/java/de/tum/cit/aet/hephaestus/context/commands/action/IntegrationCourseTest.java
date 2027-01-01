@@ -401,8 +401,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var source = source("comment", false);
         assertThatThrownBy(() -> send(source, false)).hasMessage("Response lost");
         assertThat(send(source, true)).isInstanceOf(ActionResult.Done.class);
+        var later = mapper.writeValueAsString(new IntegrationOutbox.Payload(
+                source, mapper.valueToTree(new Message("7", Optional.empty(), "comment", COMMENT, "text")), false));
+        assertThat(actions.look(1, later)).isInstanceOf(CheckResult.Found.class);
         remote.clear();
         assertThat(send(source, true)).isInstanceOf(ActionResult.Uncertain.class);
+        assertThat(actions.look(1, later)).isInstanceOf(CheckResult.Unprovable.class);
+        assertThatThrownBy(() -> actions.look(2, later)).isInstanceOf(SecurityException.class);
         assertThat(writes).isOne();
     }
 

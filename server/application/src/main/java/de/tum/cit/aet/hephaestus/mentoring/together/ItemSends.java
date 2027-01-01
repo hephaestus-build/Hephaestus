@@ -379,12 +379,15 @@ public class ItemSends {
         }
     }
 
-    /** The tool refused the send and wrote nothing. Its entries are free again, with the reason. */
+    /**
+     * The tool refused the send and wrote nothing. Its entries are free again, with the reason. A later look at the tool
+     * can also prove this of a send that was uncertain.
+     */
     @Transactional
     public long failed(long workspaceId, long itemId, String key, String reason) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent intent = intentRows.find(workspaceId, itemId, key).orElse(null);
-        if (intent == null || !intent.open()) {
+        if (intent == null || !(intent.open() || intent.getState() == Intent.State.UNCERTAIN)) {
             return step.n();
         }
         step.release(intent);
