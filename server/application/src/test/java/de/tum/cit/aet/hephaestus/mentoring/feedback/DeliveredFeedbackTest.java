@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -20,15 +20,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardDTO;
-import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Delivery;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,11 +46,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import tools.jackson.databind.node.ObjectNode;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class DeliveredFeedbackTest extends BaseUnitTest {
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
@@ -62,8 +62,8 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final SessionComments comments = mock(SessionComments.class);
     private final CommentRemovals removals = mock(CommentRemovals.class);
-    private final DeliveredFeedback feedback = new DeliveredFeedback(developer, plans, Optional.of(sessions),
-            comments, items, checks, visibility, json, removals);
+    private final DeliveredFeedback feedback = new DeliveredFeedback(
+            developer, plans, Optional.of(sessions), comments, items, checks, visibility, json, removals);
 
     @Test
     void shouldNeverReadAnotherPersonsTranscript() {
@@ -74,7 +74,9 @@ class DeliveredFeedbackTest extends BaseUnitTest {
 
     @Test
     void shouldBatchByReceiptAndDropUnconfirmedAnswersAndWithdrawalsDuringReadback() {
-        var deliveries = IntStream.range(0, 51).mapToObj(i -> delivery(UUID.randomUUID().toString())).toList();
+        var deliveries = IntStream.range(0, 51)
+                .mapToObj(i -> delivery(UUID.randomUUID().toString()))
+                .toList();
         var first = deliveries.getFirst();
         var withdrawn = deliveries.getLast();
         open(deliveries, deliveries.subList(0, 50));
@@ -97,9 +99,14 @@ class DeliveredFeedbackTest extends BaseUnitTest {
             return transcript;
         });
         var check = check();
-        when(checks.support(2, List.of(first.finding(), withdrawn.finding()))).thenReturn(Map.of(
-                first.finding(), new CheckFactsQuery.Support(check.id(), first.key().problem()),
-                withdrawn.finding(), new CheckFactsQuery.Support(check.id(), withdrawn.key().problem())));
+        when(checks.support(2, List.of(first.finding(), withdrawn.finding())))
+                .thenReturn(Map.of(
+                        first.finding(),
+                                new CheckFactsQuery.Support(
+                                        check.id(), first.key().problem()),
+                        withdrawn.finding(),
+                                new CheckFactsQuery.Support(
+                                        check.id(), withdrawn.key().problem())));
         permit(check);
         assertThat(feedback.read(2, 7)).extracting(DeliveredFeedback.Card::id).containsExactly(first.finding());
         assertThat(batches).containsExactly(50, 1);
@@ -116,9 +123,14 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         transcript.putArray("entries").add(answer(receipt));
         when(sessions.inspect(eq(2L), eq(7L), any())).thenReturn(transcript);
         var check = check();
-        when(checks.support(eq(2L), anyCollection())).thenReturn(Map.of(
-                first.finding(), new CheckFactsQuery.Support(check.id(), first.key().problem()),
-                second.finding(), new CheckFactsQuery.Support(UUID.randomUUID(), second.key().problem())));
+        when(checks.support(eq(2L), anyCollection()))
+                .thenReturn(Map.of(
+                        first.finding(),
+                                new CheckFactsQuery.Support(
+                                        check.id(), first.key().problem()),
+                        second.finding(),
+                                new CheckFactsQuery.Support(
+                                        UUID.randomUUID(), second.key().problem())));
         permit(check);
         assertThat(feedback.read(2, 7)).isEmpty();
     }
@@ -136,22 +148,40 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         var source = new IntegrationActions.Source(
                 new Principal(2, 3, 4, "notebook", "team", "bot"),
                 new Cause(new Receiver(2, 3), Optional.empty(), "question", Instant.EPOCH),
-                "session", "answer", "5", Optional.empty(),
+                "session",
+                "answer",
+                "5",
+                Optional.empty(),
                 new Integration.State("v1", "readers", "last", "open"),
-                "comment", "answer", false, List.of(findings));
+                "comment",
+                "answer",
+                false,
+                List.of(findings));
         var original = new IntegrationActions.Original(source, new Location(point.receipt(), "5"), findings);
-        var intent = new Intent("answer", "shared:5", Intent.Kind.TELL, List.of(entry), List.of(List.of("summary")),
-                List.of(), 3, Intent.State.CONFIRMED, null, point.receipt());
-        var comment = new SessionComments.Comment(point.receipt(), "Look at the missing branch.", original, intent, true);
+        var intent = new Intent(
+                "answer",
+                "shared:5",
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(List.of("summary")),
+                List.of(),
+                3,
+                Intent.State.CONFIRMED,
+                null,
+                point.receipt());
+        var comment =
+                new SessionComments.Comment(point.receipt(), "Look at the missing branch.", original, intent, true);
         when(comments.delivered(2, 5)).thenReturn(List.of(comment));
-        when(checks.support(2, List.of(id))).thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
+        when(checks.support(2, List.of(id)))
+                .thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
         var workspace = mock(WorkspaceContext.class);
         when(workspace.id()).thenReturn(2L);
         var cards = new FeedbackCardController(feedback, developer);
         assertThat(cards.getFeedbackCard(workspace, id).getBody())
                 .isInstanceOfSatisfying(FeedbackCardDTO.Posted.class, card -> {
                     assertThat(card.copies()).hasSize(1);
-                    assertThat(card.problems()).extracting(FeedbackCardDTO.CardProblemDTO::problemId)
+                    assertThat(card.problems())
+                            .extracting(FeedbackCardDTO.CardProblemDTO::problemId)
                             .containsExactly(entry.problem());
                 });
         var card = feedback.read(2, 7).getFirst();
@@ -175,17 +205,35 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         when(plans.delivered(2, 7)).thenReturn(before).thenReturn(after);
         var reference = mock(ProviderReference.Visible.class);
         when(reference.availability()).thenReturn("AVAILABLE");
-        when(items.items(2, List.of(5L))).thenReturn(Map.of(5L, new ItemRefDTO("5", "github.pull_request", null, null, reference)));
+        when(items.items(2, List.of(5L)))
+                .thenReturn(Map.of(5L, new ItemRefDTO("5", "github.pull_request", null, null, reference)));
     }
 
     private ObjectNode answer(String receipt) {
-        return json.createObjectNode().put("id", receipt).put("kind", "ANSWER").put("surface", "APP")
-                .put("text", "Hello").put("createdAt", Instant.EPOCH.toString()).put("deleted", false);
+        return json.createObjectNode()
+                .put("id", receipt)
+                .put("kind", "ANSWER")
+                .put("surface", "APP")
+                .put("text", "Hello")
+                .put("createdAt", Instant.EPOCH.toString())
+                .put("deleted", false);
     }
 
     private static CheckFacts check() {
-        return new CheckFacts(UUID.randomUUID(), 2, UUID.randomUUID(), 3L, 4L, 5L, "v1", About.account(7, "author"),
-                CheckOutcome.NOT_MET, "Summary", Instant.EPOCH, true, List.of("description"));
+        return new CheckFacts(
+                UUID.randomUUID(),
+                2,
+                UUID.randomUUID(),
+                3L,
+                4L,
+                5L,
+                "v1",
+                About.account(7, "author"),
+                CheckOutcome.NOT_MET,
+                "Summary",
+                Instant.EPOCH,
+                true,
+                List.of("description"));
     }
 
     private static Delivery delivery(String receipt) {

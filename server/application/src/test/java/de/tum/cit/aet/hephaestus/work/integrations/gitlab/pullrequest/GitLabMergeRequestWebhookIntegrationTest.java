@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -922,7 +922,14 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
     private GitLabMergeRequestEventHandler handler(GitLabDiscussionSyncService discussionReader) {
         return new GitLabMergeRequestEventHandler(
-                processor, readiness, contexts, closingIssues, readinessReader, discussionReader, transactions, mock(GitLabDeliveries.class));
+                processor,
+                readiness,
+                contexts,
+                closingIssues,
+                readinessReader,
+                discussionReader,
+                transactions,
+                mock(GitLabDeliveries.class));
     }
 
     private GitLabDiscussionSyncService discussionSync(Supplier<ClientGraphQlResponse> answer) {

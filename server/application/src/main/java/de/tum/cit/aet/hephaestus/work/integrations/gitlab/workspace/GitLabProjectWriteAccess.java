@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;

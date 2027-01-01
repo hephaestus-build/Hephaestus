@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTable;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
@@ -159,54 +159,182 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
     private static IntegrationTable.Part nativeRole(
             Map<String, PersonDataCatalog.Store> stores, String name, String... columns) {
         var step = Objects.requireNonNull(stores.get(name));
-        return IntegrationTable.custom("The native user key is checked against the frozen erasure selection.",
-                List.of(step), columns);
+        return IntegrationTable.custom(
+                "The native user key is checked against the frozen erasure selection.", List.of(step), columns);
     }
 
     @Override
     public List<IntegrationTable> tables() {
         var byName = rows.stream().collect(Collectors.toMap(PersonDataContributor::store, Function.identity()));
         return List.of(
-                IntegrationTable.child("gitlab.group_member",
+                IntegrationTable.child(
+                        "gitlab.group_member",
                         nativeRole(byName, "gitlab.group_member", "user_id"),
-                        IntegrationTable.internal("access_level", "expires_at", "from_group_native_id", "group_id", "origin")),
-                IntegrationTable.child("gitlab.project_member",
+                        IntegrationTable.internal(
+                                "access_level", "expires_at", "from_group_native_id", "group_id", "origin")),
+                IntegrationTable.child(
+                        "gitlab.project_member",
                         nativeRole(byName, "gitlab.project_member", "user_id"),
-                        IntegrationTable.internal("access_level", "expires_at", "from_group_native_id", "origin", "project_id")),
-                IntegrationTable.child("gitlab.issue_assignee",
+                        IntegrationTable.internal(
+                                "access_level", "expires_at", "from_group_native_id", "origin", "project_id")),
+                IntegrationTable.child(
+                        "gitlab.issue_assignee",
                         nativeRole(byName, "gitlab.issue_assignee", "user_id"),
                         IntegrationTable.internal("issue_id")),
-                IntegrationTable.child("gitlab.merge_request_assignee",
+                IntegrationTable.child(
+                        "gitlab.merge_request_assignee",
                         nativeRole(byName, "gitlab.merge_request_assignee", "user_id"),
                         IntegrationTable.internal("merge_request_id")),
-                IntegrationTable.child("gitlab.reviewer",
+                IntegrationTable.child(
+                        "gitlab.reviewer",
                         nativeRole(byName, "gitlab.reviewer", "user_id"),
                         nativeRole(byName, "gitlab.reviewer_requester", "requested_by_id"),
                         IntegrationTable.internal("merge_request_id", "requested_at", "state", "state_changed_at")),
-                IntegrationTable.child("gitlab.approval",
+                IntegrationTable.child(
+                        "gitlab.approval",
                         nativeRole(byName, "gitlab.approval", "user_id"),
                         IntegrationTable.internal("approved_at", "id", "merge_request_id", "withdrawn_at")),
-                IntegrationTable.item("gitlab.issue",
+                IntegrationTable.item(
+                        "gitlab.issue",
                         nativeRole(byName, "gitlab.issue_closer", "closed_by_id"),
                         nativeRole(byName, "gitlab.issue", "author_id", "title", "description", "web_url"),
-                        IntegrationTable.internal("authored_text_erased", "child_items_closed", "child_items_total", "closed_as_duplicate", "closed_at", "confidential", "created_at", "deleted_at", "discussions_observed_at", "discussions_read_whole", "discussions_unstored_notes", "id", "iid", "last_sync_at", "milestone_id", "native_id", "parent_issue_id", "project_id", "provider_id", "read_whole_at", "state", "state_observed_at", "type", "updated_at", "user_notes_count")),
-                IntegrationTable.item("gitlab.merge_request",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "child_items_closed",
+                                "child_items_total",
+                                "closed_as_duplicate",
+                                "closed_at",
+                                "confidential",
+                                "created_at",
+                                "deleted_at",
+                                "discussions_observed_at",
+                                "discussions_read_whole",
+                                "discussions_unstored_notes",
+                                "id",
+                                "iid",
+                                "last_sync_at",
+                                "milestone_id",
+                                "native_id",
+                                "parent_issue_id",
+                                "project_id",
+                                "provider_id",
+                                "read_whole_at",
+                                "state",
+                                "state_observed_at",
+                                "type",
+                                "updated_at",
+                                "user_notes_count")),
+                IntegrationTable.item(
+                        "gitlab.merge_request",
                         nativeRole(byName, "gitlab.merge_request_closer", "closed_by_id"),
                         nativeRole(byName, "gitlab.merge_request_merger", "merge_user_id"),
-                        nativeRole(byName, "gitlab.merge_request", "author_id", "title", "description", "web_url", "head_pipeline"),
-                        IntegrationTable.internal("additions", "approved", "authored_text_erased", "base_sha", "changed_files", "changes_requested", "closed_at", "closing_issues_listed", "closing_issues_read_for", "commits", "commits_read_head", "commits_unlisted_head", "created_at", "deleted_at", "deletions", "detailed_merge_status", "discussions_observed_at", "discussions_read_whole", "discussions_unstored_notes", "draft", "head_pipeline_observed_at", "head_pipeline_sha", "head_pipeline_status", "head_sha", "id", "iid", "last_sync_at", "merge_commit_sha", "merged_at", "milestone_id", "native_id", "project_id", "provider_id", "read_whole_at", "reviewers_observed_at", "source_branch", "start_sha", "state", "state_observed_at", "target_branch", "updated_at", "user_notes_count")),
-                IntegrationTable.child("gitlab.discussion",
+                        nativeRole(
+                                byName,
+                                "gitlab.merge_request",
+                                "author_id",
+                                "title",
+                                "description",
+                                "web_url",
+                                "head_pipeline"),
+                        IntegrationTable.internal(
+                                "additions",
+                                "approved",
+                                "authored_text_erased",
+                                "base_sha",
+                                "changed_files",
+                                "changes_requested",
+                                "closed_at",
+                                "closing_issues_listed",
+                                "closing_issues_read_for",
+                                "commits",
+                                "commits_read_head",
+                                "commits_unlisted_head",
+                                "created_at",
+                                "deleted_at",
+                                "deletions",
+                                "detailed_merge_status",
+                                "discussions_observed_at",
+                                "discussions_read_whole",
+                                "discussions_unstored_notes",
+                                "draft",
+                                "head_pipeline_observed_at",
+                                "head_pipeline_sha",
+                                "head_pipeline_status",
+                                "head_sha",
+                                "id",
+                                "iid",
+                                "last_sync_at",
+                                "merge_commit_sha",
+                                "merged_at",
+                                "milestone_id",
+                                "native_id",
+                                "project_id",
+                                "provider_id",
+                                "read_whole_at",
+                                "reviewers_observed_at",
+                                "source_branch",
+                                "start_sha",
+                                "state",
+                                "state_observed_at",
+                                "target_branch",
+                                "updated_at",
+                                "user_notes_count")),
+                IntegrationTable.child(
+                        "gitlab.discussion",
                         nativeRole(byName, "gitlab.discussion", "resolved_by_id"),
-                        IntegrationTable.internal("created_at", "id", "issue_id", "merge_request_id", "native_id", "provider_id", "resolution_changed_at", "resolved", "resolved_at", "updated_at")),
-                IntegrationTable.child("gitlab.note",
+                        IntegrationTable.internal(
+                                "created_at",
+                                "id",
+                                "issue_id",
+                                "merge_request_id",
+                                "native_id",
+                                "provider_id",
+                                "resolution_changed_at",
+                                "resolved",
+                                "resolved_at",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "gitlab.note",
                         nativeRole(byName, "gitlab.note", "author_id", "body"),
-                        IntegrationTable.internal("authored_text_erased", "commit_sha", "created_at", "discussion_id", "id", "issue_id", "line_range", "merge_request_id", "native_id", "new_line", "new_path", "old_line", "old_path", "provider_id", "updated_at", "web_url")),
-                IntegrationTable.child("gitlab.milestone",
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "commit_sha",
+                                "created_at",
+                                "discussion_id",
+                                "id",
+                                "issue_id",
+                                "line_range",
+                                "merge_request_id",
+                                "native_id",
+                                "new_line",
+                                "new_path",
+                                "old_line",
+                                "old_path",
+                                "provider_id",
+                                "updated_at",
+                                "web_url")),
+                IntegrationTable.child(
+                        "gitlab.milestone",
                         nativeRole(byName, "gitlab.milestone", "creator_id", "title", "description", "web_url"),
-                        IntegrationTable.internal("authored_text_erased", "created_at", "due_on", "group_id", "id", "iid", "last_sync_at", "native_id", "project_id", "provider_id", "state", "updated_at")),
-                IntegrationTable.child("gitlab.project_access",
-                        IntegrationTable.custom("The provider keys are rechecked against the frozen identities.",
-                                List.of(new ProjectAccessPersonDataStore(jdbc, mapper)), "reader_native_id"),
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "created_at",
+                                "due_on",
+                                "group_id",
+                                "id",
+                                "iid",
+                                "last_sync_at",
+                                "native_id",
+                                "project_id",
+                                "provider_id",
+                                "state",
+                                "updated_at")),
+                IntegrationTable.child(
+                        "gitlab.project_access",
+                        IntegrationTable.custom(
+                                "The provider keys are rechecked against the frozen identities.",
+                                List.of(new ProjectAccessPersonDataStore(jdbc, mapper)),
+                                "reader_native_id"),
                         IntegrationTable.internal("connected_project_id", "provider_id", "workspace_id")));
     }
 

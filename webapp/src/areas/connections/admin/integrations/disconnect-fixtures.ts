@@ -10,12 +10,12 @@ export function exampleDisconnectTarget(provider: string, title: string) {
 	};
 }
 const SCM_EFFECTS = {
-	erased: ["WORK", "REPOSITORIES", "TEAMS", "ACTIVITY", "PRACTICE_RESULTS", "FEEDBACK", "ANSWERS"],
+	erased: ["WORK", "REPOSITORIES", "TEAMS", "ACTIVITY", "PRACTICE_CHECKS", "FEEDBACK", "ANSWERS"],
 	kept: [
 		"PROVIDER_CONTENT",
 		"WORKSPACE",
 		"CONVERSATIONS",
-		"OTHER_RESULTS",
+		"OTHER_CHECKS",
 		"REVIEW_RECORDS",
 		"CONNECTION_HISTORY",
 		"SHARED_WORK",
@@ -33,7 +33,7 @@ export const DISCONNECT_EFFECTS: Readonly<Record<DisconnectTool, DisconnectEffec
 			"CHANNELS",
 			"DIRECT_MESSAGES",
 			"CONTEXT_PERMISSIONS",
-			"PRACTICE_RESULTS",
+			"PRACTICE_CHECKS",
 			"FEEDBACK",
 			"ANSWERS",
 		],
@@ -43,19 +43,31 @@ export const DISCONNECT_EFFECTS: Readonly<Record<DisconnectTool, DisconnectEffec
 			"CONVERSATIONS",
 			"MESSAGE_CHOICES",
 			"CHANNEL_HISTORY",
-			"OTHER_RESULTS",
+			"OTHER_CHECKS",
+			"REVIEW_RECORDS",
+			"CONNECTION_HISTORY",
+		],
+		atProvider: ["REMOVE_APP"],
+	},
+	FIGMA: {
+		erased: ["WORK", "CONTEXT_PERMISSIONS", "PRACTICE_CHECKS", "FEEDBACK", "ANSWERS"],
+		kept: [
+			"PROVIDER_CONTENT",
+			"WORKSPACE",
+			"CONVERSATIONS",
+			"OTHER_CHECKS",
 			"REVIEW_RECORDS",
 			"CONNECTION_HISTORY",
 		],
 		atProvider: ["REMOVE_APP"],
 	},
 	OUTLINE: {
-		erased: ["DOCUMENTS", "COLLECTIONS", "PRACTICE_RESULTS", "FEEDBACK", "ANSWERS"],
+		erased: ["DOCUMENTS", "COLLECTIONS", "PRACTICE_CHECKS", "FEEDBACK", "ANSWERS"],
 		kept: [
 			"PROVIDER_CONTENT",
 			"WORKSPACE",
 			"CONVERSATIONS",
-			"OTHER_RESULTS",
+			"OTHER_CHECKS",
 			"REVIEW_RECORDS",
 			"CONNECTION_HISTORY",
 		],

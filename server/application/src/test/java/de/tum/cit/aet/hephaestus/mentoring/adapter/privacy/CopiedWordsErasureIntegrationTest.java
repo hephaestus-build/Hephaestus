@@ -870,7 +870,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         copied(other, SUBJECT);
         UUID piece = feedback();
 
-
         erase(person());
 
         assertThat(count("SELECT count(*) FROM review_check WHERE id=?", other.getId()))

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -88,9 +88,11 @@ class GitLabGraphQlTest extends BaseUnitTest {
         var client = owner.bind().call(() -> calls.ofWorkspace(1L).graphQl(LONGEST));
         var observed = new CopyOnWriteArrayList<OrganizationContext>();
         doAnswer(call -> {
-            OrganizationContext.current().ifPresent(observed::add);
-            return null;
-        }).when(problems).observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
+                    OrganizationContext.current().ifPresent(observed::add);
+                    return null;
+                })
+                .when(problems)
+                .observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
         other.bind().run(() -> read(client, LABELS));
         assertThat(observed).containsExactly(owner);
     }

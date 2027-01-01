@@ -189,7 +189,8 @@ public class ProviderEventDispatch {
         boolean handled = false;
         try {
             Long workspace = claimed.workspaceId();
-            handled = workspace == null ? handle(handler, context, null, connection)
+            handled = workspace == null
+                    ? handle(handler, context, null, connection)
                     : OrganizationJobs.workspace(workspace).call(() -> handle(handler, context, workspace, connection));
         } catch (RejectedWriteException refused) {
             // The check below also catches a handler that contained the refusal.

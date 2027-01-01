@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
@@ -79,7 +79,8 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
             GitLabClosingIssueClient closingIssueClient,
             GitLabMergeRequestReadinessReader readinessReader,
             GitLabDiscussionSyncService discussionSyncService,
-            TransactionTemplate transactionTemplate, GitLabDeliveries deliveries) {
+            TransactionTemplate transactionTemplate,
+            GitLabDeliveries deliveries) {
         this.deliveries = deliveries;
         this.mergeRequestProcessor = mergeRequestProcessor;
         this.readiness = readiness;

@@ -781,7 +781,8 @@ class OwnerFunctionsDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(NativeOrganization.jdbcUrl(database), database.username(), database.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 
     private static JdbcTemplate jdbc(Connection connection) {

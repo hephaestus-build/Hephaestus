@@ -426,7 +426,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                         .when(index.parentId(item))
                         .thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
             }
-            lenient().when(index.find(item.workspaceId(), item.itemId()))
+            lenient()
+                    .when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         }
     }

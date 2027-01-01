@@ -42,20 +42,31 @@ public final class GitLabWorkRequests {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Refs(@JsonProperty("base_sha") @Nullable String base,
-            @JsonProperty("start_sha") @Nullable String start, @JsonProperty("head_sha") @Nullable String head) {}
+    public record Refs(
+            @JsonProperty("base_sha") @Nullable String base,
+            @JsonProperty("start_sha") @Nullable String start,
+            @JsonProperty("head_sha") @Nullable String head) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Revision(long id, @JsonProperty("project_id") long projectId, int iid, @Nullable String state,
-            @Nullable String sha, boolean draft, boolean confidential,
-            @JsonProperty("discussion_locked") boolean locked, @JsonProperty("updated_at") @Nullable Instant updated,
-            @JsonProperty("changes_count") @Nullable String count, @JsonProperty("diff_refs") @Nullable Refs refs) {
+    public record Revision(
+            long id,
+            @JsonProperty("project_id") long projectId,
+            int iid,
+            @Nullable String state,
+            @Nullable String sha,
+            boolean draft,
+            boolean confidential,
+            @JsonProperty("discussion_locked") boolean locked,
+            @JsonProperty("updated_at") @Nullable Instant updated,
+            @JsonProperty("changes_count") @Nullable String count,
+            @JsonProperty("diff_refs") @Nullable Refs refs) {
         public boolean matches(Subject subject, long nativeId) {
             return nativeId == id && projectId == subject.project() && iid == subject.iid() && !confidential;
         }
 
         public Optional<String> version(boolean mergeRequest) {
-            return mergeRequest ? Optional.ofNullable(sha).filter(s -> !s.isBlank())
+            return mergeRequest
+                    ? Optional.ofNullable(sha).filter(s -> !s.isBlank())
                     : Optional.ofNullable(updated).map(Instant::toString);
         }
     }
@@ -67,8 +78,12 @@ public final class GitLabWorkRequests {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Diff(@JsonProperty("new_path") String path, @JsonProperty("old_path") String oldPath, @Nullable String diff,
-            boolean collapsed, @JsonProperty("too_large") boolean tooLarge) {
+    public record Diff(
+            @JsonProperty("new_path") String path,
+            @JsonProperty("old_path") String oldPath,
+            @Nullable String diff,
+            boolean collapsed,
+            @JsonProperty("too_large") boolean tooLarge) {
         @Override
         public String toString() {
             return "GitLab diff";

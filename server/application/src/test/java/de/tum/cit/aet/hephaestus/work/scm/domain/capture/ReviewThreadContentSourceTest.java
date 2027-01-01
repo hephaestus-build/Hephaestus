@@ -262,7 +262,8 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(provider.sourceKinds()).containsExactly(ReviewThreadContentSource.KIND);
 
         assertThat(reviewerPractices).hasSize(3).allSatisfy(practice -> {
-            assertThat(practice.kind()).isEqualTo(PracticeKind.of(reviewItem.pinned().item().kind()));
+            assertThat(practice.kind())
+                    .isEqualTo(PracticeKind.of(reviewItem.pinned().item().kind()));
             var reads = practice.definition().reads().sources();
             assertThat(reads).anySatisfy(read -> {
                 assertThat(read.source()).isEqualTo(ReviewThreadContentSource.KIND);

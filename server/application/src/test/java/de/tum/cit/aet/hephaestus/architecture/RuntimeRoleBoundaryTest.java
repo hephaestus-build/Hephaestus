@@ -370,8 +370,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
         var statement = classes.get("de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementService");
         assertThat(statement.getConstructors())
                 .singleElement()
-                .satisfies(constructor -> assertThat(constructor.getRawParameterTypes())
-                        .contains(classes.get(AccountRoleHold.class)));
+                .satisfies(constructor ->
+                        assertThat(constructor.getRawParameterTypes()).contains(classes.get(AccountRoleHold.class)));
         var provider = classes.get("de.tum.cit.aet.hephaestus.accounts.auth.AccountRoleHoldService");
         assertThat(provider.isAssignableTo(AccountRoleHold.class)).isTrue();
         for (var bean : List.of(statement, provider)) {

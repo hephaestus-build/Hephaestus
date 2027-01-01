@@ -30,7 +30,9 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
     LastChangeReviewRepository changes;
 
     @ParameterizedTest
-    @EnumSource(value = FoundBy.class, names = {"WEBHOOK", "SYNC"})
+    @EnumSource(
+            value = FoundBy.class,
+            names = {"WEBHOOK", "SYNC"})
     void followsThePublishedDocumentOfTheSelectedOutlineConnection(FoundBy foundBy) {
         databaseTestUtils.cleanDatabase();
         long ws = data.scenario().workspace().getId();
@@ -38,8 +40,7 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
         long connection = WorkFixtures.active(ws, kind);
         var document = WorkFixtures.supply(ws, connection, kind, "document-id", null);
         var published = new ItemEventName("outline.document.published");
-        items.record(new ItemEventInput(
-                ws, document.itemId(), published, "first", Instant.now(), foundBy, null, null));
+        items.record(new ItemEventInput(ws, document.itemId(), published, "first", Instant.now(), foundBy, null, null));
         var last = changes.last(ws, connection).orElseThrow();
         assertThat(last.itemId()).isEqualTo(document.itemId());
         assertThat(last.event()).isEqualTo(published.value());

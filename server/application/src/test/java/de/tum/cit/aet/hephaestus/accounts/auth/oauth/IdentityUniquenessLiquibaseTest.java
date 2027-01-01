@@ -133,6 +133,7 @@ class IdentityUniquenessLiquibaseTest {
     }
 
     private static Connection newConnection() throws Exception {
-        return DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

@@ -58,7 +58,9 @@ public class OwnerScope {
      */
     public void keepWorkspaceJob(long workspace) {
         requireTransaction();
-        Long bound = jdbc.queryForObject("SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint", Long.class);
+        Long bound = jdbc.queryForObject(
+                "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
+                Long.class);
         if (bound == null || bound != workspace) bindWorkspace(workspace);
     }
 
@@ -70,7 +72,9 @@ public class OwnerScope {
      */
     public void inWorkspaceJob(long workspace, Runnable step) {
         requireTransaction();
-        Long previous = jdbc.queryForObject("SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint", Long.class);
+        Long previous = jdbc.queryForObject(
+                "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
+                Long.class);
         if (previous != null) {
             if (previous != workspace) throw new IllegalStateException("Cannot switch workspaces in a transaction.");
             step.run();
@@ -79,10 +83,7 @@ public class OwnerScope {
         bindWorkspace(workspace);
         step.run();
         // A failed step rolls the transaction back, and the setting with it.
-        jdbc.queryForObject(
-                "SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)",
-                String.class,
-                "");
+        jdbc.queryForObject("SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)", String.class, "");
     }
 
     /**

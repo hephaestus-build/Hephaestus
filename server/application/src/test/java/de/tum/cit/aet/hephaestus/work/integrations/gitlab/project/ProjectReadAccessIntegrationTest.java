@@ -144,7 +144,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsExactly(Long.toString(linked.itemId()));
         StoredWorkFixtures.change(jdbc, issue, Map.of("confidential", true));
         assertThat(view.follow(follow).items()).isEmpty();
-        assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page)).items()).isEmpty();
+        assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
+                        .items())
+                .isEmpty();
         listed(workspace, project);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);

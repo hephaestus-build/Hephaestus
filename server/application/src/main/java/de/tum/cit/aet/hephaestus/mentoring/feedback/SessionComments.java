@@ -114,7 +114,8 @@ class SessionComments {
                 .toList();
     }
 
-    record Comment(String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
+    record Comment(
+            String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
 
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
     List<Comment> delivered(long workspace, long item) {
@@ -130,10 +131,17 @@ class SessionComments {
                 var original = actions.confirmedMessage(current.owner(), Long.toString(item), edit.name(), intent.key())
                         .orElse(null);
                 if (original == null || original.findings().isEmpty()) continue;
-                actions.preview(client, original, current.seen()).ifPresent(text -> result.add(new Comment(
-                        Objects.requireNonNull(intent.receipt()), text, original, intent,
-                        current.offers().stream().anyMatch(offer -> offer.name().equals(original.source().action())
-                                && offer.reversible()))));
+                actions.preview(client, original, current.seen())
+                        .ifPresent(text -> result.add(new Comment(
+                                Objects.requireNonNull(intent.receipt()),
+                                text,
+                                original,
+                                intent,
+                                current.offers().stream()
+                                        .anyMatch(offer -> offer.name()
+                                                        .equals(original.source()
+                                                                .action())
+                                                && offer.reversible()))));
             }
         }
         return result;
@@ -143,12 +151,23 @@ class SessionComments {
         var source = comment.original().source();
         var now = clock.instant();
         var withdrawal = new IntegrationActions.Source(
-                source.owner(), new Cause(source.cause().receiver(), Optional.empty(), decision, now),
-                source.authority(), decision, source.item(), source.thread(), source.seen(),
-                source.action(), source.key(), true, source.findings());
-        actions.enqueue(withdrawal,
+                source.owner(),
+                new Cause(source.cause().receiver(), Optional.empty(), decision, now),
+                source.authority(),
+                decision,
+                source.item(),
+                source.thread(),
+                source.seen(),
+                source.action(),
+                source.key(),
+                true,
+                source.findings());
+        actions.enqueue(
+                withdrawal,
                 new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
-                null, null, now.plus(Duration.ofMinutes(30)));
+                null,
+                null,
+                now.plus(Duration.ofMinutes(30)));
     }
 
     private static List<Input> inputs(Offered offer) {

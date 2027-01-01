@@ -64,9 +64,7 @@ class CheckConstraintDatabaseTest {
         assertRefused(database, NativePracticeFixture.insertCheck("NOT_MET", "NULL"), "invalid problem count");
         assertRefused(database, NativePracticeFixture.insertCheck("MET", "'[]'"), "ck_check_facts_type");
         assertRefused(
-                database,
-                NativePracticeFixture.insertCheck("COULD_NOT_DETERMINE", "NULL"),
-                "ck_result_open_questions");
+                database, NativePracticeFixture.insertCheck("COULD_NOT_DETERMINE", "NULL"), "ck_result_open_questions");
         var problem = NativePracticeFixture.insertProblem(PROBLEM, 0, "MINOR", "{}", "Retry");
         assertRefused(
                 database,

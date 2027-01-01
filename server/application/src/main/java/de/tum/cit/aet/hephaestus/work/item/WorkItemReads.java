@@ -270,7 +270,10 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     @Override
     default Directory directory(long workspaceId, @Nullable Set<String> kinds, int page, int size) {
-        var found = directory(workspaceId, kinds == null, kinds == null ? new String[0] : kinds.toArray(String[]::new),
+        var found = directory(
+                workspaceId,
+                kinds == null,
+                kinds == null ? new String[0] : kinds.toArray(String[]::new),
                 PageRequest.of(page, size));
         return new Directory(found.getContent(), found.getTotalElements());
     }

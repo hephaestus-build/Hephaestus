@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -81,7 +81,8 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
                 transactions,
                 mock(),
                 mock(),
-                new GitLabConnectionReads(stops, connected), owners);
+                new GitLabConnectionReads(stops, connected),
+                owners);
     }
 
     @Test

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage;
@@ -13,6 +11,8 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -351,7 +351,13 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void review(Workspace workspace, UUID id) {
         var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        long item = WorkFixtures.supply(workspace.getId(), WorkFixtures.active(workspace.getId(), selectedKind), selectedKind, Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)), null).itemId();
+        long item = WorkFixtures.supply(
+                        workspace.getId(),
+                        WorkFixtures.active(workspace.getId(), selectedKind),
+                        selectedKind,
+                        Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        null)
+                .itemId();
         jdbc.update(
                 "INSERT INTO"
                         + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,version_kind,audience)"

@@ -3,33 +3,33 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.work.ItemMembers;
-import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
+import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import java.time.Instant;
-import java.util.stream.Collectors;
-import java.util.ArrayList;
-import java.sql.SQLException;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -84,8 +84,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             String title,
             String body,
             Set<PersonIdentity> writers,
-            @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
-            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor, @Nullable String base) {
+            @Nullable String state,
+            @Nullable Instant createdAt,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            @Nullable Boolean mergedByAuthor,
+            @Nullable String base) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -154,8 +158,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                             author == null
                                     ? Set.of()
                                     : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
-                            row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
-                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class), row.getString("base_sha"));
+                            row.getString("state"),
+                            instant(row, "created_at"),
+                            instant(row, "closed_at"),
+                            instant(row, "merged_at"),
+                            row.getObject("merged_by_author", Boolean.class),
+                            row.getString("base_sha"));
                 })
                 .list();
     }
@@ -218,10 +226,13 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
 
     List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
         if (keys.isEmpty()) return List.of();
-        return rows(access.parameters(), visible(access, false, """
+        return rows(
+                access.parameters(),
+                visible(access, false, """
                 AND i.id<>? AND (lower(r.name_with_owner) || '#' || w.number)=ANY(?)
                 ORDER BY i.id LIMIT ? OFFSET ?
-                """).params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
+                """)
+                        .params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
     }
 
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
@@ -246,7 +257,9 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                  WHERE p.id=? AND p.head_sha=? AND v.state<>'PENDING' AND NOT v.authored_text_erased
                     AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
                  ORDER BY v.submitted_at NULLS LAST, v.native_id LIMIT 501
-                 """).params(work.row(), work.version()).query((row, index) -> {
+                 """)
+                .params(work.row(), work.version())
+                .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
                     var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
                     Member.field(fields, "state", row.getString("state"));
@@ -260,7 +273,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                     Member.field(fields, "sha", row.getString("sha"));
                     Member.field(fields, "body", row.getString("body"));
                     return new Member(row.getString("member"), fields, Set.of(author)).authored(author, submitted);
-                }).list();
+                })
+                .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
         return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
     }
@@ -268,7 +282,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     Map<String, Times> times(Work work) {
-        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind()) ? jdbc.sql("""
+        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind())
+                ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
                 FROM github.comment c WHERE c.pull_request_id=? AND NOT c.authored_text_erased
                 UNION ALL
@@ -276,12 +291,16 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
                   AND t.pull_request_id=c.pull_request_id
                 WHERE c.pull_request_id=? AND NOT c.authored_text_erased
-                """).params(work.row(), work.row()) : jdbc.sql("""
+                """).params(work.row(), work.row())
+                : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
                 FROM github.comment c WHERE c.issue_id=? AND NOT c.authored_text_erased
                 """).param(work.row());
-        return query.query((row, index) -> Map.entry(row.getString("member"),
-                        new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
-                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return query
+                .query((row, index) -> Map.entry(
+                        row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 }

@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Dis
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.OnNote;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Write;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -48,7 +48,8 @@ public class GitLabActions {
                         Set.of(GitLabNotes.COMMENT),
                         Set.of(GitLabNotes.REMOVE),
                         new Usage<>(
-                                "Start a discussion. Use path#Lnumber for a new line in the merge request.", Target::of)),
+                                "Start a discussion. Use path#Lnumber for a new line in the merge request.",
+                                Target::of)),
                 new Act<>(
                         Operation.REPLY,
                         reply,
@@ -167,13 +168,16 @@ public class GitLabActions {
 
     private static List<Discussion> discussions(ReadClient client, Work work, Optional<String> thread) {
         return client.send(GitLabNotes.DISCUSSIONS, work.subject()).stream()
-                .filter(d -> d.visible(work.nativeId()) && thread.map(d.id()::equals).orElse(true)).toList();
+                .filter(d ->
+                        d.visible(work.nativeId()) && thread.map(d.id()::equals).orElse(true))
+                .toList();
     }
 
     private static Optional<Note> note(ReadClient client, Work work, Location location) {
         return discussions(client, work, Optional.of(location.place())).stream()
                 .flatMap(d -> d.notes().stream())
-                .filter(n -> n.location(location.place()).equals(location)).findFirst();
+                .filter(n -> n.location(location.place()).equals(location))
+                .findFirst();
     }
 
     @RequiredArgsConstructor
@@ -191,21 +195,25 @@ public class GitLabActions {
                 return Failure.REFUSED;
             var thread = target.thread();
             if (operation == GitLabNotes.COMMENT && thread.isPresent()) return Failure.REFUSED;
-            if (operation == GitLabNotes.REPLY && (thread.isEmpty()
-                    || discussions(client, work, thread).size() != 1)) return Failure.REFUSED;
+            if (operation == GitLabNotes.REPLY
+                    && (thread.isEmpty() || discussions(client, work, thread).size() != 1)) return Failure.REFUSED;
             if (target.message().isPresent()) {
                 var location = target.location();
                 if (thread.isPresent() && !thread.get().equals(location.place())) return Failure.REFUSED;
                 var found = note(client, work, location).orElse(null);
-                if (found == null || (operation == GitLabNotes.EDIT && !found.by(client.principal().account())))
-                    return Failure.REFUSED;
+                if (found == null
+                        || (operation == GitLabNotes.EDIT
+                                && !found.by(client.principal().account()))) return Failure.REFUSED;
                 thread = Optional.of(location.place());
             }
             var destination = thread;
-            var body = operation == GitLabNotes.REACT ? target.emoji() : target.text() + "\n\n" + marker(action.marker());
-            var location = client.sendAtTransport(operation, guard -> new Write(
-                    work.subject(), destination, target.message(), body, position, guard));
-            if (location.isEmpty() || (operation == GitLabNotes.EDIT && !location.get().equals(target.location())))
+            var body =
+                    operation == GitLabNotes.REACT ? target.emoji() : target.text() + "\n\n" + marker(action.marker());
+            var location = client.sendAtTransport(
+                    operation,
+                    guard -> new Write(work.subject(), destination, target.message(), body, position, guard));
+            if (location.isEmpty()
+                    || (operation == GitLabNotes.EDIT && !location.get().equals(target.location())))
                 return Failure.UNKNOWN;
             return new Performed(List.of(location.get()));
         }
@@ -221,15 +229,19 @@ public class GitLabActions {
                 if (note(client, work, target.location()).isEmpty()) return Failure.REFUSED;
                 var on = new OnNote(work.subject(), target.location().object());
                 for (var award : client.send(GitLabNotes.AWARDS, on)) {
-                    if (award.user() != null && account.equals(Long.toString(award.user().id()))
-                            && target.emoji().equals(award.name())) return new Performed(List.of(award.location(on.note())));
+                    if (award.user() != null
+                            && account.equals(Long.toString(award.user().id()))
+                            && target.emoji().equals(award.name()))
+                        return new Performed(List.of(award.location(on.note())));
                 }
             } else {
                 for (var discussion : discussions(client, work, target.thread())) {
                     for (var note : discussion.notes()) {
                         var location = note.location(discussion.id());
                         if (operation == GitLabNotes.EDIT && !location.equals(target.location())) continue;
-                        if (note.by(account) && note.body() != null && note.body().endsWith(marker(action.marker())))
+                        if (note.by(account)
+                                && note.body() != null
+                                && note.body().endsWith(marker(action.marker())))
                             return new Performed(List.of(location));
                     }
                 }
@@ -239,9 +251,12 @@ public class GitLabActions {
 
         @Override
         public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
-            if (address.thread().isPresent() && !address.thread().get().equals(location.place())) return Optional.empty();
-            return work(client, address.item()).flatMap(work -> note(client, work, location))
-                    .filter(note -> note.by(client.principal().account())).map(Note::body)
+            if (address.thread().isPresent() && !address.thread().get().equals(location.place()))
+                return Optional.empty();
+            return work(client, address.item())
+                    .flatMap(work -> note(client, work, location))
+                    .filter(note -> note.by(client.principal().account()))
+                    .map(Note::body)
                     .map(body -> body.split("<!-- hephaestus", 2)[0].stripTrailing());
         }
 
@@ -256,17 +271,24 @@ public class GitLabActions {
             if (operation == GitLabNotes.REACT) {
                 if (!target.location().object().equals(location.place())) return UndoResult.REFUSED;
                 var on = new OnNote(work.subject(), location.place());
-                if (client.send(GitLabNotes.AWARDS, on).stream().noneMatch(award -> award.user() != null
-                        && account.equals(Long.toString(award.user().id())) && location.equals(award.location(on.note()))))
-                    return UndoResult.UNDONE;
+                if (client.send(GitLabNotes.AWARDS, on).stream()
+                        .noneMatch(award -> award.user() != null
+                                && account.equals(Long.toString(award.user().id()))
+                                && location.equals(award.location(on.note())))) return UndoResult.UNDONE;
             } else {
                 var current = note(client, work, location).orElse(null);
                 if (current == null) return UndoResult.UNDONE;
                 if (!current.by(account)) return UndoResult.REFUSED;
             }
-            client.sendAtTransport(GitLabNotes.REMOVE, guard -> new Write(work.subject(),
-                    operation == GitLabNotes.REACT ? Optional.empty() : Optional.of(location.place()),
-                    Optional.of(location), "", Optional.empty(), guard));
+            client.sendAtTransport(
+                    GitLabNotes.REMOVE,
+                    guard -> new Write(
+                            work.subject(),
+                            operation == GitLabNotes.REACT ? Optional.empty() : Optional.of(location.place()),
+                            Optional.of(location),
+                            "",
+                            Optional.empty(),
+                            guard));
             return UndoResult.UNDONE;
         }
     }

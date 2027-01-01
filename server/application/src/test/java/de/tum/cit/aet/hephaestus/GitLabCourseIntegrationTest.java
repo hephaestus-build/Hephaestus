@@ -31,8 +31,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("e2e")
 class GitLabCourseIntegrationTest {
 
-    private static final ApplicationCourse COURSE =
-            new ApplicationCourse("gitlab", Set.of("gitlab.com"));
+    private static final ApplicationCourse COURSE = new ApplicationCourse("gitlab", Set.of("gitlab.com"));
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry) {

@@ -41,15 +41,18 @@ public class PracticePageFeedbackService {
         long reader = currentDeveloperLookup.currentDeveloperIdElseThrow();
         var cards = delivered.read(workspaceId, reader);
         if (cards.isEmpty()) return List.of();
-        var practices = basis.practices(workspaceId, cards.stream().map(DeliveredFeedback.Card::check).toList());
+        var practices = basis.practices(
+                workspaceId, cards.stream().map(DeliveredFeedback.Card::check).toList());
         var evidence = cards.stream().collect(Collectors.toMap(DeliveredFeedback.Card::id, c -> List.of(c.check())));
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, cards, changed, clock.instant());
-        var references = items.items(workspaceId, resolutions.values().stream()
-                .flatMap(resolution -> resolution.cleanWork().stream())
-                .map(work -> work.itemId())
-                .distinct()
-                .toList());
+        var references = items.items(
+                workspaceId,
+                resolutions.values().stream()
+                        .flatMap(resolution -> resolution.cleanWork().stream())
+                        .map(work -> work.itemId())
+                        .distinct()
+                        .toList());
         var answers = responses.findCurrentForFeedbackIds(workspaceId, evidence.keySet()).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         List<PracticePageCardDTO> page = new ArrayList<>();
@@ -86,13 +89,18 @@ public class PracticePageFeedbackService {
                     resolution.cleanWork().stream()
                             .filter(work -> references.containsKey(work.itemId()))
                             .map(work -> new PracticePageCleanWorkDTO(
-                                    work.checkId(), work.reviewId(), Objects.requireNonNull(references.get(work.itemId())), work.at()))
+                                    work.checkId(),
+                                    work.reviewId(),
+                                    Objects.requireNonNull(references.get(work.itemId())),
+                                    work.at()))
                             .toList(),
                     closure == null ? null : closure.at(),
                     closure == null ? null : closure.by(),
                     answer,
                     false,
-                    card.onWork() ? new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, card.removable()) : null));
+                    card.onWork()
+                            ? new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, card.removable())
+                            : null));
         }
         return List.copyOf(page);
     }

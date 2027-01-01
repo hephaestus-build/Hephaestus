@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
@@ -59,7 +59,8 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             ApplicationEventPublisher events,
-            MeterRegistry meters, GitLabDeliveries deliveries) {
+            MeterRegistry meters,
+            GitLabDeliveries deliveries) {
         this.deliveries = deliveries;
         this.parents = parents;
         this.notes = notes;

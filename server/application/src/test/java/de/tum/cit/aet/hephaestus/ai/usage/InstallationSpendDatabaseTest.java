@@ -33,7 +33,8 @@ class InstallationSpendDatabaseTest {
     void shouldChargeOnlyTheCallsOfEachPurseWhenTheMonthIncludesCallsWithoutAWorkspace() throws Exception {
         var db = TestDatabaseCleanup.createMigratedDatabase("installation_spend");
         NativeOrganization.seed(db);
-        try (var connection = DriverManager.getConnection(NativeOrganization.jdbcUrl(db), db.username(), db.password())) {
+        try (var connection =
+                DriverManager.getConnection(NativeOrganization.jdbcUrl(db), db.username(), db.password())) {
             var jdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
             boolean timed = Boolean.getBoolean("heph.measure.spend");
             int batches = timed ? 5_000 : 200;

@@ -56,7 +56,10 @@ class GitHubDiscussion {
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
-                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0) {
+                if (message.id() <= 0
+                        || message.body() == null
+                        || message.user() == null
+                        || message.user().id() <= 0) {
                     incomplete = true;
                     continue;
                 }
@@ -64,9 +67,11 @@ class GitHubDiscussion {
                 if (removals.isRemoved(server, author, null)) continue;
                 var writer = new PersonIdentity(server, author, null);
                 var fields = new ArrayList<ItemContent.Part>();
-                Member.field(fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
+                Member.field(
+                        fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
                 Member.field(fields, "author", author);
-                if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
+                if (!work.writers().isEmpty())
+                    Member.field(fields, "byAuthor", work.writers().contains(writer));
                 var dates = times.get(member);
                 if (dates != null) {
                     Member.field(fields, "createdAt", dates.createdAt());
@@ -77,7 +82,8 @@ class GitHubDiscussion {
                         .authored(writer, dates == null ? null : dates.createdAt()));
             }
         }
-        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
+        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject)))
+            throw new IllegalStateException("The selected work changed");
         return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
@@ -90,8 +96,11 @@ class GitHubDiscussion {
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
+        return failure instanceof SecurityException
+                        || failure instanceof WebClientResponseException.Forbidden
+                        || failure instanceof WebClientResponseException.Unauthorized
+                ? Gap.REFUSED
+                : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {
