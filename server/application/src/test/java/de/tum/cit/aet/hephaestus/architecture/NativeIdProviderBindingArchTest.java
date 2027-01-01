@@ -69,11 +69,6 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("0f36fe07224301c3a0e8afb4a84a6ae2918421c55b0d3ba6a288016f242c795d");
 
-    // The guard binds the server, team and document. Pin it so that each change gets a review.
-    private static final String OUTLINE_PERSON_GUARD = normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD);
-    private static final boolean REVIEWED_OUTLINE_PERSON_GUARD = fingerprint(OUTLINE_PERSON_GUARD)
-            .equals("8affa6be371c34e6678f6ac31b3f815833569a26b9a7295ff36b08a9b8a51860");
-
     private record Violation(Path file, long line, String predicate, String statement) {
 
         @Override
@@ -194,27 +189,20 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         assertThat(violations).hasSize(1);
     }
 
+    /** The rule reads the server itself. The pin covers the team and the document, which the rule does not know. */
     @Test
-    void shouldRecognizeTheOutlinePersonGuardOnlyWithItsTeamAndServer() {
-        assertThat(REVIEWED_OUTLINE_PERSON_GUARD)
-                .as("the pinned Outline person guard")
-                .isTrue();
+    void shouldReadTheServerOfTheOutlinePersonGuardAndPinTheRest() {
+        assertThat(fingerprint(normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD)))
+                .as("Review that the guard binds the server, the team, the connection and the document, then pin it")
+                .isEqualTo("8affa6be371c34e6678f6ac31b3f815833569a26b9a7295ff36b08a9b8a51860");
         List<Violation> violations = new ArrayList<>();
         String query = "SELECT d.id FROM outline.document d WHERE d.workspace_id = :workspaceId "
                 + OutlineDocumentRepository.PERSON_PROJECTION_GUARD;
         scan(Path.of("fixture"), 1, query, violations);
         assertThat(violations).isEmpty();
 
-        for (String binding : List.of(
-                "p.server_id=:#{#source.serverId()}",
-                "p.provider_team_id=:#{#source.providerTeamId()}",
-                "a.workspace_id=d.workspace_id",
-                "a.connection_id=d.connection_id",
-                "a.document_id=d.id")) {
-            violations.clear();
-            scan(Path.of("fixture"), 1, query.replace(binding, "TRUE"), violations);
-            assertThat(violations).as(binding).isNotEmpty();
-        }
+        scan(Path.of("fixture"), 1, query.replace("p.server_id=:#{#source.serverId()}", "TRUE"), violations);
+        assertThat(violations).isNotEmpty();
     }
 
     private static String normalized(String sql) {
@@ -346,7 +334,6 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         String sql = normalized(raw);
         String predicates = sql;
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
-        if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");
         var scopes = new ArrayDeque<Position>();
         scopes.push(new Position(new Scope(null, false), 0, null));
         var matches = new ArrayList<Match>();

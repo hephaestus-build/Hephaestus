@@ -529,7 +529,7 @@ await test("no ServiceAccount mounts an API token by default", () => {
 			assert.match(account, /automountServiceAccountToken: false/u, name);
 		}
 	}
-	assert.match(source("server.yaml"), /automountServiceAccountToken: \{\{ \$api \}\}/u);
+	assert.match(source("server.yaml"), /automountServiceAccountToken: \{\{ \$backups \}\}/u);
 });
 
 await test("chart list inputs require arrays of non-empty strings without commas", () => {

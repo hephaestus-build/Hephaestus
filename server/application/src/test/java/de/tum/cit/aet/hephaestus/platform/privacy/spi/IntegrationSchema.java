@@ -50,7 +50,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                 """
                 SELECT a.attname, a.atttypid::regtype::text,
                     a.attidentity<>'' AND EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid
-                        AND k.contype='p' AND k.conkey=ARRAY[a.attnum]),
+                        AND k.contype IN ('p','u') AND k.conkey=ARRAY[a.attnum]),
                     EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid AND k.contype='f'
                         AND a.attnum=ANY(k.conkey)),
                     EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid AND k.contype='f'
