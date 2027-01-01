@@ -35,7 +35,6 @@ public final class Notebook {
                     Star.BINDING,
                     Set.of(Star.PUT),
                     Set.of(Star.DELETE),
-                    false,
                     new Usage<>(
                             "Star this note.",
                             (input, seen) -> new Address(
@@ -45,7 +44,6 @@ public final class Notebook {
                     Archive.BINDING,
                     Set.of(Archive.ARCHIVE),
                     Set.of(),
-                    false,
                     new Usage<>(
                             "Archive this note.",
                             (input, seen) -> new Address(

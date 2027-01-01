@@ -29,7 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
+public record NotebookProvider(Map<String, Note> stored)
         implements Integration.Connect,
                 Integration.Listen<String>,
                 Integration.Read<Note, List<Note>, Visibility>,
@@ -106,7 +106,6 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                                 comment,
                                 Set.of(COMMENT),
                                 Set.of(REMOVE),
-                                false,
                                 new Usage<>("Comment on one paragraph.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REPLY,
@@ -114,7 +113,6 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                                         "reply", Message.class, Absence.INCONCLUSIVE, new Post(REPLY)),
                                 Set.of(REPLY),
                                 Set.of(),
-                                false,
                                 new Usage<>("Reply in this thread.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.EDIT,
@@ -122,7 +120,6 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                                         "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), comment),
                                 Set.of(EDIT),
                                 Set.of(),
-                                false,
                                 new Usage<>("Correct your own comment.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.RESOLVE,
@@ -130,7 +127,6 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                                         "resolve", Message.class, Absence.INCONCLUSIVE, new Post(RESOLVE)),
                                 Set.of(RESOLVE),
                                 Set.of(),
-                                false,
                                 new Usage<>("Resolve a thread after checking the note.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REACT,
@@ -138,9 +134,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                                         "react", Message.class, Absence.PROVES_NO_EFFECT, new Post(REACT)),
                                 Set.of(REACT),
                                 Set.of(REMOVE),
-                                false,
-                                new Usage<>("React to one message.", NotebookProvider::message))),
-                tables);
+                                new Usage<>("React to one message.", NotebookProvider::message))));
     }
 
     @Override

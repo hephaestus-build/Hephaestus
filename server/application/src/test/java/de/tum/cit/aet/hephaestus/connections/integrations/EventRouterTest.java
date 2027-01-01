@@ -75,19 +75,6 @@ class EventRouterTest {
     }
 
     @Test
-    void shouldTakeSharedReviewsToTheItemFirstAndPrivateDraftsOnlyToTheirAuthor() {
-        var facts = facts(false, Set.of());
-        var shared = event(Actor.SELF, Address.SHARED);
-        assertThat(EventRouter.decide(shared, facts)).isEmpty();
-        assertThat(EventRouter.reviewed(shared, facts))
-                .extracting(EventRouter.Route::to)
-                .containsExactly(Destination.SHARED, Destination.PERSONAL);
-        assertThat(EventRouter.reviewed(event(Actor.SELF, Address.PRIVATE_DRAFT), facts))
-                .extracting(EventRouter.Route::to)
-                .containsExactly(Destination.PERSONAL);
-    }
-
-    @Test
     void shouldAskWhichFindingWhenSeveralWereWrittenTogether() {
         var reply = event(Actor.PERSON, Address.REPLY_TO_US);
         var first = new Finding("check", "first", "version");
