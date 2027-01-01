@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -677,7 +678,9 @@ class PinnedReadTest {
                             q.equals(open) ? List.of(WRITER) : List.of()));
             assertThat(check.verifies(closure)).isEqualTo(args.equals(input));
             if (args.equals(input))
-                assertThat(check.cited().get(page.required("source").asString()).writers())
+                assertThat(Objects.requireNonNull(check.cited()
+                                        .get(page.required("source").asString()))
+                                .writers())
                         .containsExactly(WRITER);
         }
         quote.put("quote", "never read");

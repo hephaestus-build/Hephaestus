@@ -8,11 +8,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +59,8 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
     private long provider;
     private long workspace;
     private long otherWorkspace;
+    private long root;
+    private final Map<Long, Long> selections = new HashMap<>();
 
     @BeforeEach
     void storeWorkOfAnErasedPersonAndOfAnother() {
@@ -73,6 +78,9 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
         seed.insert(
                 "github.repository",
                 Map.of("id", repository, "provider_id", provider, "native_id", repository, "name", "source"));
+        monitorRepositoryAt(workspace, github.getServerUrl());
+        root = StoredWorkFixtures.selectPlace(workspace, base + workspace, repository)
+                .itemId();
         work(erasedIssue, false, erased);
         work(otherIssue, false, other);
         work(erasedPull, true, erased);
@@ -93,38 +101,43 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 .as("the stored work names the erased person no more")
                 .isEqualTo(2);
 
-        assertThat(sources.suppressed(workspace, "scm.issue", List.of(erasedIssue, otherIssue)))
-                .containsExactly(erasedIssue);
-        assertThat(sources.suppressed(workspace, "scm.pull_request", List.of(erasedPull, otherPull)))
-                .containsExactly(erasedPull);
+        assertThat(sources.suppressed(workspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue), item(otherIssue))))
+                .containsExactly(item(erasedIssue));
         assertThat(sources.suppressed(
-                        workspace, "scm.pull_request_review", List.of(reviewOfErasedPull, erasedReview, otherReview)))
+                        workspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull), item(otherPull))))
+                .containsExactly(item(erasedPull));
+        assertThat(sources.suppressed(
+                        workspace,
+                        ItemKind.GITHUB_PULL_REQUEST_REVIEW,
+                        List.of(item(reviewOfErasedPull), item(erasedReview), item(otherReview))))
                 .as("a review is withheld for its own author and for the author of its pull request")
-                .containsExactlyInAnyOrder(reviewOfErasedPull, erasedReview);
+                .containsExactlyInAnyOrder(item(reviewOfErasedPull), item(erasedReview));
     }
 
     @Test
     void shouldAnswerForNoWorkThatTheWorkspaceDoesNotHold() {
-        assertThat(sources.suppressed(otherWorkspace, "scm.issue", List.of(erasedIssue)))
+        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue))))
                 .isEmpty();
-        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request", List.of(erasedPull)))
+        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull))))
                 .isEmpty();
-        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request_review", List.of(erasedReview)))
+        assertThat(sources.suppressed(otherWorkspace, ItemKind.GITHUB_PULL_REQUEST_REVIEW, List.of(item(erasedReview))))
                 .isEmpty();
     }
 
     @Test
-    void shouldWithholdWorkWithoutAnItemOnlyWhereTheWorkspaceIsConnectedToItsServer() {
+    void shouldNotAcceptAnotherWorkspacesItemEvenWhenMonitoringTheSameRepository() {
         monitorRepositoryAt(
                 otherWorkspace, providers.findById(provider).orElseThrow().getServerUrl());
         long elsewhere = workspace();
         monitorRepositoryAt(elsewhere, "https://" + UUID.randomUUID() + ".example.test");
 
-        assertThat(sources.suppressed(otherWorkspace, "scm.issue", List.of(erasedIssue, otherIssue)))
-                .containsExactly(erasedIssue);
-        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request", List.of(erasedPull, otherPull)))
-                .containsExactly(erasedPull);
-        assertThat(sources.suppressed(elsewhere, "scm.issue", List.of(erasedIssue)))
+        assertThat(sources.suppressed(
+                        otherWorkspace, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue), item(otherIssue))))
+                .isEmpty();
+        assertThat(sources.suppressed(
+                        otherWorkspace, ItemKind.GITHUB_PULL_REQUEST, List.of(item(erasedPull), item(otherPull))))
+                .isEmpty();
+        assertThat(sources.suppressed(elsewhere, ItemKind.GITHUB_ISSUE, List.of(item(erasedIssue))))
                 .as("a repository with the same number at another server is another repository")
                 .isEmpty();
     }
@@ -195,7 +208,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         id - base,
                         "state",
                         "OPEN"));
-        hold(pullRequest ? "scm.pull_request" : "scm.issue", id);
+        selections.put(id, StoredWorkFixtures.selectWork(workspace, root, id).itemId());
     }
 
     private void review(long id, long pull, long author) {
@@ -214,15 +227,11 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         author,
                         "state",
                         "APPROVED"));
-        hold("scm.pull_request_review", id);
+        selections.put(
+                id, StoredWorkFixtures.selectReview(workspace, item(pull), id).itemId());
     }
 
-    private void hold(String kind, long source) {
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,?,?,?)",
-                workspace,
-                kind,
-                WorkspaceTestFixtures.toolOf(kind),
-                source);
+    private long item(long nativeId) {
+        return Objects.requireNonNull(selections.get(nativeId));
     }
 }

@@ -152,6 +152,7 @@ export function useConnectionRepositories({
 			nativeId: repository.nativeId,
 			name: repository.name,
 			state: repository.state,
+			acting: repository.acting,
 			reason: readerNote(repository),
 			updatedAt: repository.updatedAt,
 			historySince: repository.historySince,

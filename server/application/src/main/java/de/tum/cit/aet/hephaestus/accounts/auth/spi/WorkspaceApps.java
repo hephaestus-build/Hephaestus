@@ -1,0 +1,21 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.spi;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Credentials for server-side exchanges after the caller has authorized the workspace operation. */
+public interface WorkspaceApps {
+    /** Start authorization with the closest unambiguous registration. */
+    Optional<Registration> select(long workspaceId, IntegrationKind kind);
+
+    /** A callback or refresh must use the registration recorded at authorization, even if a closer one now exists. */
+    Optional<Registration> find(long workspaceId, IntegrationKind kind, UUID appId);
+
+    record Registration(UUID appId, String clientId, String clientSecret, String scopes) {
+        @Override
+        public String toString() {
+            return "Registration[appId=" + appId + "]";
+        }
+    }
+}

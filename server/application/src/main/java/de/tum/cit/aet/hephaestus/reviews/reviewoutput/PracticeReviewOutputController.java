@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.review.ChangeReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CheckMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CreateCheckMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.RemoveCheckMarkRequestDTO;
@@ -69,7 +69,8 @@ public class PracticeReviewOutputController {
     @Operation(operationId = "getLastChangeReview", summary = "Show what happened to the last change on a connection")
     @ApiResponse(responseCode = "200", description = "The change and its review or the reason it did not start")
     public LastChangeReviewDTO lastChange(WorkspaceContext ws, @PathVariable @Min(1) long connectionId) {
-        return changes.last(ws.id(), connectionId, SecurityUtils.getCurrentAccountId().orElseThrow());
+        return changes.last(
+                ws.id(), connectionId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @RateLimited(RateLimit.WORK_READ)

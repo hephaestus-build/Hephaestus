@@ -15,6 +15,10 @@ INSERT INTO connection_public_address (id, public_address, provider_changes_held
 VALUES (1, 'https://source.example.org', FALSE)
 ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
 
+WITH probe AS (
+    INSERT INTO organization(host, name) VALUES ('restore-probe.example.org', 'Restore probe') RETURNING id
+)
+SELECT set_config('hephaestus.organization_id', id::text, true) FROM probe;
 INSERT INTO workspace(account_login, account_type, display_name, slug, status)
 VALUES ('restore-probe', 'USER', 'Restore probe', 'restore-probe', 'ACTIVE');
 

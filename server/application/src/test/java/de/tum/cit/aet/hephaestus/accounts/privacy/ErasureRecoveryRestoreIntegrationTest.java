@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -2137,12 +2138,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long plannedItem() {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                .queryForObject(
-                        "INSERT INTO item(workspace_id,kind,submission_id) VALUES (?,'design.board',?) RETURNING id",
-                        Long.class,
-                        workspace.getId(),
-                        System.nanoTime()));
+        long work = BoardRows.board(workspace.getId());
+        items.submit(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), work);
+        return items.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, work)
+                .orElseThrow()
+                .itemId();
     }
 
     /**

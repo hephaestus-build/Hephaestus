@@ -54,6 +54,7 @@ function serveRoleChanges(earlierAccounts: AdminAccountView[] = [], failFirstCha
 		displayName: "Ada Lovelace",
 		primaryEmail: "ada@example.com",
 		appRole: "USER",
+		organizationAdmin: false,
 		status: "ACTIVE",
 	};
 	const reads: AdminAccountView["appRole"][] = [];
@@ -87,8 +88,20 @@ function serveRoleChanges(earlierAccounts: AdminAccountView[] = [], failFirstCha
 describe("instance users route", () => {
 	it("keeps the same Retry focused while the next page loads again", async () => {
 		const held = deferred<Response>();
-		const ada = { id: 7, displayName: "Ada Lovelace", appRole: "USER", status: "ACTIVE" };
-		const grace = { id: 8, displayName: "Grace Hopper", appRole: "USER", status: "ACTIVE" };
+		const ada = {
+			id: 7,
+			displayName: "Ada Lovelace",
+			appRole: "USER",
+			organizationAdmin: false,
+			status: "ACTIVE",
+		};
+		const grace = {
+			id: 8,
+			displayName: "Grace Hopper",
+			appRole: "USER",
+			organizationAdmin: false,
+			status: "ACTIVE",
+		};
 		const replies = [
 			HttpResponse.json(accountPage([ada], 0, 2)),
 			HttpResponse.json({ status: 503 }, { status: 503 }),
@@ -159,6 +172,7 @@ describe("instance users route", () => {
 							displayName: "Ada Lovelace",
 							primaryEmail: "ada@example.com",
 							appRole: "USER",
+							organizationAdmin: false,
 							status: "ACTIVE",
 						},
 					]),
@@ -196,6 +210,7 @@ describe("instance users route", () => {
 					displayName: `Other account ${index}`,
 					primaryEmail: `other-${index}@example.com`,
 					appRole: "USER",
+					organizationAdmin: false,
 					status: "ACTIVE",
 				}) satisfies AdminAccountView,
 		);
@@ -242,7 +257,7 @@ describe("instance users route", () => {
 			http.get("*/user", () =>
 				HttpResponse.json({
 					...currentUser,
-					linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+					linkedProviders: [{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
 				}),
 			),
 		);
@@ -287,6 +302,7 @@ describe("instance users route", () => {
 			displayName: "Ada Lovelace",
 			primaryEmail: "ada@example.com",
 			appRole: "USER",
+			organizationAdmin: false,
 			status: "ACTIVE",
 		};
 		const changes: unknown[] = [];
@@ -420,6 +436,7 @@ describe("instance users list lifecycle", () => {
 				displayName: "Lifecycle match Ada",
 				primaryEmail: "lifecycle-0@example.com",
 				appRole: "USER",
+				organizationAdmin: false,
 				status: "ACTIVE",
 			} satisfies AdminAccountView,
 			...Array.from(
@@ -430,6 +447,7 @@ describe("instance users list lifecycle", () => {
 						displayName: `Lifecycle account ${index + 1}`,
 						primaryEmail: `lifecycle-${index + 1}@example.com`,
 						appRole: "USER",
+						organizationAdmin: false,
 						status: "ACTIVE",
 					}) satisfies AdminAccountView,
 			),
@@ -439,6 +457,7 @@ describe("instance users list lifecycle", () => {
 			displayName: "Lifecycle match Grace",
 			primaryEmail: "lifecycle-grace@example.com",
 			appRole: "USER",
+			organizationAdmin: false,
 			status: "ACTIVE",
 		} satisfies AdminAccountView;
 		const continuation = deferred<Response>();
@@ -518,6 +537,7 @@ describe("instance users list lifecycle", () => {
 			displayName: "Lifecycle Ada",
 			primaryEmail: "lifecycle-ada@example.com",
 			appRole: "USER",
+			organizationAdmin: false,
 			status: "ACTIVE",
 		} satisfies AdminAccountView;
 		const freshAccount = {
@@ -525,6 +545,7 @@ describe("instance users list lifecycle", () => {
 			displayName: "Lifecycle Grace",
 			primaryEmail: "lifecycle-grace@example.com",
 			appRole: "USER",
+			organizationAdmin: false,
 			status: "ACTIVE",
 		} satisfies AdminAccountView;
 		let response: Response = HttpResponse.json(accountPage([oldAccount]));
@@ -635,6 +656,7 @@ const coldAccount = {
 	displayName: "Cold Grace",
 	primaryEmail: "cold-grace@example.com",
 	appRole: "USER",
+	organizationAdmin: false,
 	status: "ACTIVE",
 } satisfies AdminAccountView;
 

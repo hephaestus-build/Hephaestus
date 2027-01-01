@@ -233,8 +233,7 @@ class ItemEvidenceTest {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new EvidenceService(
-                null, index, objects, fence, clock, new Retention(24, 90), org.mockito.Mockito.mock());
+        var service = new EvidenceService(null, index, objects, fence, clock, new Retention(24, 90), mock());
         var scan = new EvidenceText(index, service, clock);
         var author = new TextErasure.Request(
                 UUID.randomUUID(), 1, new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
@@ -433,7 +432,7 @@ class ItemEvidenceTest {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
         when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
-        var kind = provider.kinds().get("note");
+        var kind = Objects.requireNonNull(provider.kinds().get("note"));
         doReturn(Map.of(
                         "note",
                         new Kind(
