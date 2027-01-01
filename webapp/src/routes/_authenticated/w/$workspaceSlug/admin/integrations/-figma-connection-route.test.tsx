@@ -127,7 +127,12 @@ function serveFigma(entry: IntegrationCatalogEntry, included: FigmaSelection[] =
 		}),
 		http.post("*/workspaces/:workspaceSlug/connections/7/figma/selections", async ({ request }) => {
 			await record(request);
-			const added = { id: "0f7d2c", scope: `file:${NEW_KEY}`, workspaceVisible: true };
+			const added = {
+				id: "0f7d2c",
+				name: "Payment",
+				scope: `file:${NEW_KEY}`,
+				workspaceVisible: true,
+			};
 			selections.push(added);
 			return HttpResponse.json(added);
 		}),

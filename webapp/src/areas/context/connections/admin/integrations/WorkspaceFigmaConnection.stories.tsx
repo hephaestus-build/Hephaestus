@@ -28,11 +28,13 @@ const figma = levelTool("FIGMA", ACCOUNT, setup.scope, SETUP);
 
 const paymentFile = {
 	id: "6c1f2a9e-0d5b-4f0e-9a57-2f6f6f1c8a11",
+	name: "Payment",
 	scope: `file:${FILE_KEY}`,
 	workspaceVisible: true,
 } satisfies FigmaSelection;
 const researchFolder = {
 	id: "b0a1c7d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+	name: "Research",
 	scope: "folder:104829371",
 	workspaceVisible: false,
 } satisfies FigmaSelection;
@@ -219,7 +221,7 @@ function IncludeThatStores(args: Level) {
 						current.status === "checked" ? { ...current, saving: true } : current,
 					);
 					void standInRequest().then(() => {
-						setSelections([{ id: "7d2c", scope, workspaceVisible }]);
+						setSelections([{ id: "7d2c", name: "Payment", scope, workspaceVisible }]);
 						setOpen(false);
 					});
 				},
