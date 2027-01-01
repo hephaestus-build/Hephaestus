@@ -112,7 +112,7 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record DirectMessage(long accountId, Observed source) {
+    public record DirectMessage(long accountId, Observed source, DirectInput input) {
         public long workspaceId() {
             return source.workspaceId();
         }
