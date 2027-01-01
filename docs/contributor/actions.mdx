@@ -50,6 +50,25 @@ Notices sends email and lists connection problems for workspace admins. There is
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
 
+## Notifications
+
+Notifications owns email preferences, delivery, export and erasure, while Mentoring owns `person_quiet` and `QuietHours` because they control when Hephaestus starts a conversation.
+
+| Part | Responsibility |
+| --- | --- |
+| `notifications.subscriptions` | Read or change the choices of the signed-in account. Check the subscription again before delivery. |
+| `notifications.delivery` | Select recipients, prepare messages and send email through the outbox. |
+| `notifications.privacy` | Export choices without unsubscribe tokens and erase the subscriptions of an account. |
+
+A connection problem can affect several administrators.
+The transaction that records the problem publishes a request for each eligible recipient.
+The listener checks membership, the verified address and the subscription again.
+If a person turns a subscription off and on, a request from before the new start time stays canceled.
+
+The link in an email opens a confirmation page.
+Only a POST request can turn off a subscription.
+See [Email settings](../user/user-settings.mdx#email-notifications) for the choices and [Set up email](../admin/set-up-email.mdx) for the relay.
+
 ## Who uses Actions
 
 A session uses `IntegrationActions` in `context.commands.spi` to request a change in a connected tool.
