@@ -26,12 +26,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Destination;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
@@ -229,9 +229,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var github = connected(ws, IdentityProviderType.GITHUB, 56);
         var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
-        var issues = List.of("10", "20", "30").stream().map(key -> open(github, kind, key, repository))
-                .map(item -> new Address(kind.value(), Long.toString(item.itemId()), "description",
-                        Optional.empty(), Optional.of("v1")))
+        var issues = List.of("10", "20", "30").stream()
+                .map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(
+                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
                 .toList();
         var first = issues.getFirst();
         var second = issues.get(1);
@@ -241,23 +242,99 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var reader = relationReader(ws, connection, first, Set.of(first, second, destination));
         var page = new Page(0, 10);
         OrganizationJobs.workspace(ws).run(() -> {
-            assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third))).isEqualTo(2);
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third)))
+                    .isEqualTo(2);
             writer.blocker(ws, connection, second, first, true);
             var incoming = new Follow(second, "blocks", true, page);
-            assertThat(writer.follow(reader, incoming).items()).extracting(Located::address).containsExactly(first);
+            assertThat(writer.follow(reader, incoming).items())
+                    .extracting(Located::address)
+                    .containsExactly(first);
             writer.blocker(ws, connection, second, first, false);
             assertThat(writer.follow(reader, incoming).items()).isEmpty();
-            assertThat(writer.replaceIssues(ws, connection, third, Inventory.BLOCKING, List.of())).isOne();
+            assertThat(writer.replaceIssues(ws, connection, third, Inventory.BLOCKING, List.of()))
+                    .isOne();
 
-            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of(first))).isOne();
-            assertThat(writer.replaceIssues(ws, connection, first, Inventory.RELATED, List.of(second))).isZero();
-            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items())
-                    .extracting(Located::address).containsExactly(destination);
-            assertThat(writer.follow(reader, new Follow(second, "related", false, page)).items())
-                    .extracting(Located::address).containsExactly(first);
-            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of())).isOne();
-            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items()).isEmpty();
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of(first)))
+                    .isOne();
+            assertThat(writer.replaceIssues(ws, connection, first, Inventory.RELATED, List.of(second)))
+                    .isZero();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page))
+                            .items())
+                    .extracting(Located::address)
+                    .containsExactly(destination);
+            assertThat(writer.follow(reader, new Follow(second, "related", false, page))
+                            .items())
+                    .extracting(Located::address)
+                    .containsExactly(first);
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of()))
+                    .isOne();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page))
+                            .items())
+                    .isEmpty();
         });
+    }
+
+    @Test
+    void searchesOnlyTheCurrentTextOfTheBoundImport(@Autowired ItemMentions mentions) {
+        long ws = workspace();
+        var source = connected(ws, IdentityProviderType.GITHUB, 57);
+        var other = connected(ws, IdentityProviderType.GITHUB, 58);
+        var repository = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var a = open(source, issue, "123", open(source, repository, "root", null));
+        var b = open(other, issue, "123", open(other, repository, "root", null));
+        assertThat(a.itemId()).isEqualTo(b.itemId());
+        var jdbc = new JdbcTemplate(dataSource);
+        String find = "SELECT public.matching_items(?,?,?)";
+        OrganizationJobs.workspace(ws)
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    mentions.stored(
+                            a,
+                            "description",
+                            "v1",
+                            List.of(),
+                            Map.of("title", "Login", "body", "Überprüfung required"));
+                    mentions.stored(b, "description", "v1", List.of(), Map.of("title", "Login"));
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "LOGIN überprüfung"))
+                            .containsExactly(a.itemId());
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Überprüfung"))
+                            .isEmpty();
+                    mentions.stored(a, "description", "v2", List.of(), Map.of("body", "Changed decision"));
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "Überprüfung"))
+                            .isEmpty();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
+                            .containsExactly(a.itemId());
+                    mentions.clear(a, "description");
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
+                            .isEmpty();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
+                            .containsExactly(b.itemId());
+                    assertThat(imports.withdraw(other.toRef(), b.itemId())).isTrue();
+                    assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
+                            .isEmpty();
+                }));
+    }
+
+    @Test
+    void refusesToSearchOutsideTheBoundWorkspace() {
+        var item = root(workspace());
+        var jdbc = new JdbcTemplate(dataSource);
+        for (String bound : List.of("", Long.toString(workspace()))) {
+            transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.queryForObject("SELECT set_config('hephaestus.owner_workspace',?,true)", String.class, bound);
+                assertThatThrownBy(() -> jdbc.queryForList(
+                                "SELECT public.matching_items(?,?,?)",
+                                Long.class,
+                                item.workspaceId(),
+                                item.connectionId(),
+                                "secret"))
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                failure -> assertThat(failure.getSQLState()).isEqualTo("42501"));
+            });
+        }
     }
 
     @Test
@@ -483,7 +560,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                                 Map.of(address.part(), "Read the description."),
                                 Map.of())));
         when(parts.visibility(any(), any()))
-                .thenAnswer(call -> visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
+                .thenAnswer(call ->
+                        visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new AccessRule.Reader(
