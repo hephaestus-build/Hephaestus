@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -30,9 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ItemReadersAdapter implements ItemReaders {
-    private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
-
     private final WorkItems work;
+    private final ItemRepository repository;
     private final RepositoryReadAccess access;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
@@ -48,7 +47,9 @@ class ItemReadersAdapter implements ItemReaders {
         wanted.add(placeItemId);
         var located = locate(workspaceId, wanted);
         var place = located.get(placeItemId);
-        if (place == null || !PLACES.contains(place.item().kind())) return Set.of();
+        if (place == null) return Set.of();
+        var kind = new ItemKind(place.item().kind());
+        if (!kind.isChange() && !kind.isIssue()) return Set.of();
 
         var candidates = itemIds.stream()
                 .distinct()
@@ -78,13 +79,24 @@ class ItemReadersAdapter implements ItemReaders {
             Long repository = work.repositoryItemId(workspaceId, id);
             if (repository != null) repositoryItems.put(id, repository);
         }
-        var parents = present(workspaceId, Set.copyOf(repositoryItems.values()));
+        if (repositoryItems.isEmpty()) return Map.of();
+        var parents = repository.findByWorkspaceIdAndIdIn(workspaceId,
+                repositoryItems.values().stream().distinct().toList());
         var located = new HashMap<Long, Located>();
-        repositoryItems.forEach((id, repository) -> {
-            var parent = parents.get(repository);
-            if (parent != null && parent.sourceId() != null)
-                located.put(id, new Located(Objects.requireNonNull(items.get(id)), parent.sourceId()));
-        });
+        for (var parent : parents) {
+            var server = parent.getServerId();
+            var nativeId = parent.getNativeId();
+            if (server == null || parent.getRemovedAt() != null || !parent.getKind().isRepository()
+                    || nativeId == null || !nativeId.matches("[1-9][0-9]{0,17}")) continue;
+            var storedId = stored.repositoryId(server, Long.parseLong(nativeId));
+            if (storedId.isEmpty()) continue;
+            for (var item : items.values()) {
+                if (parent.getId().equals(repositoryItems.get(item.id()))
+                        && Objects.equals(new ItemKind(item.kind()).sourceTool(), parent.getSourceTool())
+                        && item.connectionId() != null)
+                    located.put(item.id(), new Located(item, storedId.get()));
+            }
+        }
         return located;
     }
 
