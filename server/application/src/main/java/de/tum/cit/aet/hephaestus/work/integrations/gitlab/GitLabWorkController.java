@@ -135,7 +135,7 @@ public class GitLabWorkController {
             @PathVariable String itemId,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         if (!parameters.isEmpty()) throw new InvalidInputException("A single item takes no filters.");
-        return page(workspace, itemId, ScmItemEvents.PULL_REQUEST);
+        return page(workspace, itemId, ScmItemEvents.MERGE_REQUEST);
     }
 
     @GetMapping("/insights")
@@ -183,7 +183,7 @@ public class GitLabWorkController {
             @PathVariable String itemId,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         if (!parameters.isEmpty()) throw new InvalidInputException("A single item takes no filters.");
-        return page(workspace, itemId, ScmItemEvents.ISSUE);
+        return page(workspace, itemId, ScmItemEvents.WORK_ITEM);
     }
 
     /** A merge request at the address of an issue is not there, and an issue at the address of a merge request neither. */

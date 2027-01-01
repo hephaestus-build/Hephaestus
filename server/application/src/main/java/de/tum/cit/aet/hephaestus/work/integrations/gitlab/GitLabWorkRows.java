@@ -36,7 +36,7 @@ class GitLabWorkRows implements ToolWorkRows {
 
     @Override
     public Optional<Work> work(ItemKind kind, long sourceId) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST)
+        return kind.equals(ScmItemEvents.MERGE_REQUEST)
                 ? rows.findChange(sourceId).map(this::work)
                 : rows.findIssue(sourceId).map(GitLabWorkRows::work);
     }
@@ -185,7 +185,7 @@ class GitLabWorkRows implements ToolWorkRows {
     }
 
     static String type(ItemKind kind) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST) ? "PULL_REQUEST" : "ISSUE";
+        return kind.equals(ScmItemEvents.MERGE_REQUEST) ? "PULL_REQUEST" : "ISSUE";
     }
 
     @Override

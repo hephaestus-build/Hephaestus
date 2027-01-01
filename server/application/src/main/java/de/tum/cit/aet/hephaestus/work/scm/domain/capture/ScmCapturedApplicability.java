@@ -40,7 +40,7 @@ public class ScmCapturedApplicability implements CapturedApplicability {
     @Override
     public List<AppliesWhenCheck.Clause> evaluate(
             ItemKind kind, List<Condition> conditions, List<SourceCapture> sources, Map<String, byte[]> staged) {
-        if (!kind.value().equals("scm.pull_request") && !kind.value().equals("scm.pull_request_review"))
+        if (!kind.isChange() && !kind.value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW))
             return List.of();
         Map<SourceKind, SourceCapture> captures = new HashMap<>();
         sources.forEach(capture -> captures.put(capture.kind(), capture));

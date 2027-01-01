@@ -65,7 +65,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     @Override
     public Optional<ItemKind> monitoredKind() {
-        return Optional.of(ScmItemEvents.REPOSITORY);
+        return Optional.of(ScmItemEvents.PROJECT);
     }
 
     @Override
