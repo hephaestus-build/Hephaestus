@@ -95,13 +95,13 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         for (ReviewCheck gone : new ReviewCheck[] {ofDeleted, ofExpired, ofRemovedBoard}) {
-            assertThat(rows("check", "id", gone.getId())).isZero();
+            assertThat(rows("review_check", "id", gone.getId())).isZero();
             assertThat(rows("finding", "check_id", gone.getId())).isZero();
             assertThat(rows("review_item", "review_id", gone.getReviewId())).isZero();
             assertThat(rows("review", "id", gone.getReviewId())).isOne();
         }
         for (ReviewCheck kept : new ReviewCheck[] {ofAvailable, theirCheck, ofWork}) {
-            assertThat(rows("check", "id", kept.getId())).isOne();
+            assertThat(rows("review_check", "id", kept.getId())).isOne();
             assertThat(rows("review_item", "review_id", kept.getReviewId())).isOne();
         }
         assertThat(runs("success")).isEqualTo(successes + 1);
@@ -110,7 +110,7 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
 
         sweeper.sweepNow();
 
-        assertThat(rows("check", "id", ofAvailable.getId())).isOne();
+        assertThat(rows("review_check", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
         assertThat(affectedRows()).isEqualTo(afterCleanup);
     }
@@ -131,7 +131,7 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         for (ReviewCheck kept : new ReviewCheck[] {namesNoId, namesPartOfAnId})
-            assertThat(rows("check", "id", kept.getId())).isOne();
+            assertThat(rows("review_check", "id", kept.getId())).isOne();
         assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
     }
 
@@ -166,13 +166,13 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
 
         sweeper.sweepNow();
 
-        assertThat(rows("check", "id", check.getId())).isOne();
+        assertThat(rows("review_check", "id", check.getId())).isOne();
         assertThat(runs("incomplete")).as("the sweep says that work remains").isEqualTo(incomplete + 1);
 
         transactions.executeWithoutResult(status -> termination.cancel(workspace, review));
         sweeper.sweepNow();
 
-        assertThat(rows("check", "id", check.getId())).isZero();
+        assertThat(rows("review_check", "id", check.getId())).isZero();
     }
 
     private record BoardWork(Scenario scenario, long boardId) {}

@@ -243,7 +243,8 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 transactions,
                 jdbc,
                 () -> fixtureRows.queryForList("SELECT id FROM account WHERE id = ? FOR UPDATE", adminId),
-                () -> fixtureRows.update("UPDATE silent_mode SET reason = NULL WHERE id = 1"));
+                () -> fixtureRows.update(
+                        "UPDATE silent_mode SET reason = NULL WHERE organization_id = current_organization()"));
 
         var on = CompletableFuture.runAsync(() -> silentMode.turnOn("Incident", adminId));
         other.commitAfter(on);

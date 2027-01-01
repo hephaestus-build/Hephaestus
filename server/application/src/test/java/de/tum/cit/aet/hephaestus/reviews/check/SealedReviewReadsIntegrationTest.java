@@ -185,7 +185,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                         + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
                 request,
                 state,
-                "{\"check\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
+                "{\"review_check\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
                         + "\"}}]}}");
 
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
@@ -319,7 +319,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                         + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
                         + " '{}', '{}')",
                 UUID.randomUUID(),
-                "{\"check\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
+                "{\"review_check\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
                         + "\"}}]}}");
 
         assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
