@@ -50,8 +50,11 @@ class ConnectionReadersTest {
         assertThat(audience.covers(3, target, "full", false, true)).isTrue();
         assertThat(audience.covers(3, target, "full", false, true)).isFalse();
         assertThat(audience.covers(3, target, "full", false, true)).isFalse();
-        when(origin.visibility(destination)).thenReturn(Optional.of("workspace"));
+        when(two.visibility(target)).thenReturn(Optional.of("full"));
         assertThat(audience.covers(3, target, "full", true, false)).isTrue();
+        when(origin.audience(destination)).thenReturn(Optional.empty());
+        when(origin.visibility(destination)).thenReturn(Optional.of("workspace"));
+        assertThat(audience.covers(3, target, "full", true, false)).isFalse();
         assertThat(audience.covers(3, target, "full", false, false)).isFalse();
     }
 
@@ -102,7 +105,7 @@ class ConnectionReadersTest {
         assertThat(reader.covers(body.at("v2"))).isFalse();
         assertThat(audience.covers(3, body, "same", false, false)).isFalse();
         doReturn(true).when(provider).workspaceVisible(any(), any());
-        assertThat(reader.covers(other)).isTrue();
+        assertThat(reader.covers(other)).isFalse();
         assertThat(reader.covers(internal)).isFalse();
         assertThat(reader.open(internal)).isEqualTo(Gap.REFUSED);
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(thread));

@@ -202,7 +202,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     private Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> slack;
 
     @Test
-    void shouldRequireCurrentMembershipAndConsentForEveryRead() {
+    void shouldRequireCurrentMembershipAndConsentForEveryRead(@Autowired SlackAccess access) {
         long workspace = newWorkspace();
         var team = "T" + workspace;
         var source = slackConnections.findActive(workspace).orElseThrow().connection();
@@ -256,6 +256,29 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 connection);
         assertThat(reader.count(request)).isOne();
         assertThat(reader.get(request, id)).isPresent();
+        var destination = new SlackAccess.Selection(
+                item.itemId(),
+                providers.resolveProviderId("SLACK", "https://slack.com"),
+                team,
+                "C1",
+                root,
+                root,
+                false,
+                true);
+        assertThat(access.audience(workspace, connection, destination, "BOT").accounts())
+                .contains(Set.of(account));
+        for (boolean guest : List.of(true, false)) {
+            WorkspaceTestFixtures.inWorkspace(
+                    fixtureRows,
+                    workspace,
+                    bound -> bound.update(
+                            "UPDATE slack.team_member SET guest=? WHERE workspace_id=? AND connection_id=?",
+                            guest,
+                            workspace,
+                            connection));
+            assertThat(access.audience(workspace, connection, destination, "BOT").accounts().isEmpty())
+                    .isEqualTo(guest);
+        }
         WorkspaceTestFixtures.inWorkspace(
                 fixtureRows,
                 workspace,

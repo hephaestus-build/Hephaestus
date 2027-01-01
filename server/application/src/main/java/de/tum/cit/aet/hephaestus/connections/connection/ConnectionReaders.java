@@ -111,10 +111,9 @@ class ConnectionReaders implements ItemReaders {
                     && destination.kind().equals(address.kind())
                     && destination.item().equals(address.item())
                     && origin.visibleToItemReaders(destination, address, projection)) return true;
-            if (workspace && origin.visibility(destination).isPresent()) return true;
+            if (!(workspace || members)) return false;
             var audience = origin.audience(destination);
             if (audience.isEmpty()) return false;
-            if (!(workspace || members)) return false;
             for (long account : audience.get()) {
                 var member = readers.bind(origin.workspaceId(), connection, account, Purpose.VIEW);
                 if (!member.visibility(address).equals(Optional.of(projection))) return false;
