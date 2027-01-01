@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -2109,6 +2110,57 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(problemOf(shared))
                 .as("a problem that the colleague is told keeps its place and its names")
                 .isEqualTo(sharedBefore);
+    }
+
+    /**
+     * A comment that a session is still sending can arrive after the erasure deleted its send, and then nothing names
+     * it. So the erasure of the person waits for the result of the send. A comment that arrived is a copy outside
+     * Hephaestus: an administrator removes it and confirms that.
+     */
+    @Test
+    void shouldWaitForACommentThatIsStillBeingSentAndListItWhenItArrived(@Autowired PeopleRegistryService people) {
+        long account = signedInMember(people, persistUser("erase-sending-" + System.nanoTime()));
+        long item = plannedItem();
+        var theirs = new PersonErasureAllStoresFixture(jdbc, 970500L);
+        theirs.seedFeedbackPlan(workspace.getId(), item, account);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=?",
+                workspace.getId(),
+                item);
+        long administrator = Objects.requireNonNull(
+                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        UUID request =
+                service.preview(administrator, account, List.of()).request().getId();
+
+        service.requestErasure(request, administrator, false, false);
+
+        var waiting = service.get(request).request();
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(waiting.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
+                .as("a Resume while the comment is still being sent")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(theirs.left("send_intent", mapper))
+                .as("the send stays while its comment can still arrive")
+                .isNotEmpty();
+
+        owner.update(
+                "UPDATE send_intent SET state='CONFIRMED',receipt='note-41' WHERE workspace_id=? AND item_id=?",
+                workspace.getId(),
+                item);
+        assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
+                .as("the comment arrived, and no confirmation covers it yet")
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        assertThat(service.get(request).externalDeliveries())
+                .as("the request lists the comment for the administrator")
+                .hasSize(1);
+
+        service.requestErasure(request, administrator, true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(theirs.left("send_intent", mapper)).isEmpty();
     }
 
     private void assertOnlyTheWorkIsLeft(PersonErasureAllStoresFixture theirs) {

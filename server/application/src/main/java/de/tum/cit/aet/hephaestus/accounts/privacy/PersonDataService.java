@@ -446,7 +446,8 @@ public class PersonDataService implements AccountErasure {
      */
     List<ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
         var frozen = selections(r);
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId()));
+        // The frozen rows can name a comment that was still being sent. Only the rebuilt ones tell whether it waits.
+        var shown = Snapshot.deliveries(ListedCopies.shown(registry, replies, frozen, r.getId()));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
