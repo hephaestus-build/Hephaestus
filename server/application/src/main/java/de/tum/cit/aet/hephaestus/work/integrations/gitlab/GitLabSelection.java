@@ -239,7 +239,10 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     public Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
         return jdbc.sql(SUBJECTS + """
-                AND i.kind='gitlab.merge_request' AND r.native_id=? AND w.native_id=? AND a.native_id=?
+                AND i.kind='gitlab.merge_request'
+                  AND r.provider_id=c.server_id AND r.native_id=?
+                  AND w.provider_id=c.server_id AND w.native_id=?
+                  AND a.provider_id=c.server_id AND a.native_id=?
                 """)
                 .params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
                 .query((row, index) -> new Merge(
@@ -256,7 +259,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + """
-                AND r.native_id=? AND w.native_id=? AND i.kind=? AND EXISTS (
+                AND r.provider_id=c.server_id AND r.native_id=?
+                AND w.provider_id=c.server_id AND w.native_id=? AND i.kind=? AND EXISTS (
                     SELECT FROM gitlab.note n JOIN public."user" writer
                         ON writer.id=n.author_id AND writer.provider_id=n.provider_id
                     WHERE n.provider_id=w.provider_id AND n.native_id=? AND writer.native_id=?

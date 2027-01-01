@@ -68,7 +68,7 @@ public final class ReadableItems {
     // Select the copy before asking for a page or count. Files must be readable on this very connection.
     public static final String JOINS = NATIVE_WORK + " JOIN " + ScmItemQueryRepository.PLACES + """
              place ON place.id=w.repository_id AND place.provider_id=w.provider_id
-            JOIN item root ON root.server_id=i.server_id AND root.workspace_id=i.workspace_id AND root.kind=place.kind
+            JOIN item root ON root.server_id=place.provider_id AND root.workspace_id=i.workspace_id AND root.kind=place.kind
                 AND root.native_id=CAST(place.native_id AS text) AND root.removed_at IS NULL
             JOIN LATERAL (
                 SELECT c.connection_id,CASE WHEN i.kind IN ('github.issue','gitlab.work_item')
