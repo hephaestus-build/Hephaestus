@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -272,6 +273,28 @@ class EvidenceServiceTest {
                 .entries()
                 .getFirst()
                 .text();
+    }
+
+    @Test
+    void recoversACompleteManifestAfterTheBucketLostItsReply() {
+        var pin = capture();
+        var row = stored.get().orElseThrow();
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), null, "pending", null, row.metadata())));
+        when(objects.recover(7L, row.id())).thenReturn(Optional.of("ver"));
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(SecurityException.class);
+        verify(objects, never()).recover(7L, row.id());
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
+        bytes.get()[0]++;
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(IllegalStateException.class);
+        verify(index).publish(7L, row.id(), "ver");
+        bytes.get()[0]--;
+        assertThat(evidence.pin(owner, review, 4, "a")).isEqualTo(pin);
+        verify(index, times(2)).publish(7L, row.id(), "ver");
+        verify(objects).put(eq(7L), eq(row.id()), any());
+        verify(sources).capture(owner.authority(), "4", "a");
     }
 
     @Test

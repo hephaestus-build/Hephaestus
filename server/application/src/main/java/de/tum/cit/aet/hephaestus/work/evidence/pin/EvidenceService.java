@@ -126,11 +126,25 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         try (var _ = fence.capture()) {
             var existing = index.find(workspace, key);
             if (existing.isPresent()) {
-                var metadata = permitted(access, authority, existing.orElseThrow());
+                var row = existing.orElseThrow();
+                var metadata = row.metadata();
+                if (metadata == null || !metadata.authority().equals(authority)) throw new SecurityException();
                 if (!input.equals(metadata.requestDigest()))
                     throw new IllegalStateException("Conflicting capture request");
-                open(access, authority, key, metadata.pin());
-                retain(access, existing.orElseThrow().id(), authority);
+                // The first object goes to the bucket last. A lost PUT response can leave the entire capture there.
+                boolean pending = row.state().equals("pending");
+                if (pending) {
+                    check(access, metadata);
+                    var version = storage()
+                            .recover(workspace, row.id())
+                            .orElseThrow(() -> new IllegalStateException("Capture pending"));
+                    row = new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", version, metadata);
+                }
+                open(access, authority, key, metadata.pin(), row);
+                check(access, metadata);
+                if (pending && !index.publish(workspace, row.id(), Objects.requireNonNull(row.version())))
+                    throw new SecurityException();
+                retain(access, row.id(), authority);
                 return metadata.pin();
             }
             var snapshot = (saved
@@ -383,7 +397,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     private <T> T use(
             PinnedSources.Access access, String authority, String key, JsonNode pin, Function<PinnedRead, T> read) {
         try (var _ = fence.capture()) {
-            var work = open(access, authority, key, pin);
+            var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
+            var work = open(access, authority, key, pin, row);
             T value = read.apply(work);
             var current = permitted(
                     access, authority, index.find(access.workspaceId(), key).orElseThrow(SecurityException::new));
@@ -392,8 +407,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         }
     }
 
-    private PinnedRead open(PinnedSources.Access access, String authority, String key, JsonNode pin) {
-        var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
+    private PinnedRead open(
+            PinnedSources.Access access, String authority, String key, JsonNode pin, ArtifactIndex.Stored row) {
         var metadata = permitted(access, authority, row);
         if (!pin.equals(metadata.pin())
                 || !row.id().toString().equals(pin.at("/manifest/id").asString())) throw new SecurityException();
