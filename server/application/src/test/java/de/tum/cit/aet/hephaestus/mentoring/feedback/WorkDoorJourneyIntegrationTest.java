@@ -40,8 +40,10 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -183,10 +185,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         widgets.connection = connection;
-        item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, 'scm.pull_request', 'GITHUB', 7001) RETURNING id",
-                Long.class,
-                ws));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        item = WorkFixtures.supply(ws, WorkFixtures.active(ws, selectedKind), selectedKind, "7001", null)
+                .itemId();
         entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(
                 ws,
