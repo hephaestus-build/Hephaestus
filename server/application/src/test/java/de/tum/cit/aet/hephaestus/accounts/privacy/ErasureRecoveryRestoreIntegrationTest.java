@@ -977,10 +977,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         address,
                         workspace.getId(),
                         ownerAccount);
-        var conversation = UUID.nameUUIDFromBytes(
-                (workspace.getId() + "/T-restore").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        var place = UUID.nameUUIDFromBytes(
-                        (conversation + "/D-restore/" + ts).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        var conversation = UUID.nameUUIDFromBytes((workspace.getId() + "/T-restore").getBytes(StandardCharsets.UTF_8));
+        var place = UUID.nameUUIDFromBytes((conversation + "/D-restore/" + ts).getBytes(StandardCharsets.UTF_8))
                 .toString();
         var held = new HashSet<>(Set.of(place));
         doAnswer(call -> {
