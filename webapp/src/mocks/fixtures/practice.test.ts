@@ -22,12 +22,20 @@ const catalog = z
 				kind: z.string(),
 				displayName: z.string(),
 				itemKinds: z.array(z.string()),
-				completeness: z.object({ supportsComplete: z.boolean() }),
+				supportsComplete: z.boolean(),
 				citation: z.object({ side: citationRequirement, commit: citationRequirement }),
 			}),
 		),
 	})
 	.parse(JSON.parse(readFileSync(catalogs[0], "utf8")));
+
+const nativeKinds = new Map([
+	["change", ["github.pull_request", "gitlab.merge_request"]],
+	["issue", ["github.issue", "gitlab.work_item"]],
+	["review", ["github.pull_request_review"]],
+	["conversation", ["chat.thread"]],
+	["document", ["docs.document"]],
+]);
 
 const needsOf = (supportsComplete: boolean | undefined) =>
 	supportsComplete === true ? ["REQUIRED", "COMPLETE", "OPTIONAL"] : ["REQUIRED", "OPTIONAL"];
@@ -41,11 +49,13 @@ describe("practice definition options fixture", () => {
 			for (const option of itemType.readSources) {
 				const source = catalog.sources.find((candidate) => candidate.kind === option.source);
 				expect(source, option.source).toBeDefined();
-				expect(source?.itemKinds, option.source).toContain(itemType.kind);
+				const kinds = nativeKinds.get(itemType.kind);
+				if (!kinds) throw new Error(`Missing native kinds for ${itemType.kind}`);
+				expect(source?.itemKinds, option.source).toEqual(expect.arrayContaining(kinds));
 				expect(option, option.source).toStrictEqual({
 					source: source?.kind,
 					label: source?.displayName,
-					needs: needsOf(source?.completeness.supportsComplete),
+					needs: needsOf(source?.supportsComplete),
 					citation: source?.citation,
 				});
 			}

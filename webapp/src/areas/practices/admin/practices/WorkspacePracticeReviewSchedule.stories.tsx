@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { WorkOptionsContext } from "@/lib/work-options";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
@@ -221,7 +222,7 @@ export const EditAndResume = meta.story({
 		await userEvent.click(keepChecking);
 		await userEvent.click(canvas.getByRole("button", { name: "Save schedule" }));
 		await expect(args.onReplace).toHaveBeenCalledWith(args.schedules[0], {
-			itemKind: "scm.pull_request",
+			itemKind: ITEM_KIND.pullRequest,
 			cadence: "DAILY",
 			lookbackDays: 2,
 			enabled: true,
@@ -235,7 +236,7 @@ export const EveryKindScheduled = meta.story({
 			schedule(),
 			schedule({
 				id: "33333333-3333-3333-3333-333333333333",
-				itemKind: "scm.issue",
+				itemKind: ITEM_KIND.issue,
 				cadence: "WEEKLY",
 				lookbackDays: 7,
 			}),
