@@ -507,7 +507,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(TestUserFactory.createUser(4243L, "restored-colleague", provider));
         long project = 996959L;
         long change = 996960L;
-        var rows = new SchemaRowSeeder(jdbc);
+        var rows = new SchemaRowSeeder(fixtureRows);
         rows.insert("gitlab.project", Map.of("id", project, "native_id", 776L, "server_id", serverId));
         rows.insert(
                 "gitlab.merge_request",
@@ -940,7 +940,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         boolean erasing = state.equals("ERASING");
         var stopped = stoppedErasure(growing, state, erasing ? null : RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR);
         resumable.add(stopped.request());
-        if (selectedAgain) ErasureFixtures.pastTheOpenWrites(jdbc, stopped.request());
+        if (selectedAgain) ErasureFixtures.pastTheOpenWrites(fixtureRows, stopped.request());
         store.add("after admission", null);
 
         recover(noFacts(), growing);

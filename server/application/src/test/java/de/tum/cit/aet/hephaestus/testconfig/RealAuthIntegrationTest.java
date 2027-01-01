@@ -67,8 +67,9 @@ public abstract class RealAuthIntegrationTest {
         private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context, boolean test)
                 throws Throwable {
             var instance = context.getRequiredTestInstance();
+            // Setup and cleanup stand in for callers. Only the test method is the entry point.
             if (context.getRequiredTestClass().isAnnotationPresent(UnboundEntryPoint.class)
-                    || context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class)) {
+                    || (test && context.getRequiredTestMethod().isAnnotationPresent(UnboundEntryPoint.class))) {
                 if (instance instanceof ServiceWorkspace)
                     throw new IllegalStateException(
                             "@UnboundEntryPoint cannot use ServiceWorkspace. The entry point must select its own workspace.");

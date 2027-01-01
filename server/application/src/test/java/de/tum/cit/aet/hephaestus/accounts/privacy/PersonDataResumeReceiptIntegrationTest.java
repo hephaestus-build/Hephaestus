@@ -364,7 +364,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         if (table.equals("github.review")) row.put("state", "COMMENTED");
         tx.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc).insert(table, row);
+            new SchemaRowSeeder(fixtureRows).insert(table, row);
         });
     }
 

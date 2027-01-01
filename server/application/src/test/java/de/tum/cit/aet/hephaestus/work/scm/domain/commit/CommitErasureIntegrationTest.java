@@ -603,7 +603,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID request() {
         UUID request = UUID.randomUUID();
-        new SchemaRowSeeder(jdbc).insert("person_data_request", Map.of("id", request, "state", "ERASING"));
+        new SchemaRowSeeder(fixtureRows).insert("person_data_request", Map.of("id", request, "state", "ERASING"));
         return request;
     }
 

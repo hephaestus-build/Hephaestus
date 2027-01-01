@@ -76,7 +76,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         restrict(provider, ERASED_NATIVE_ID);
         repository = StoredWorkFixtures.place(jdbc, gitHub, "erasure/commits", 961_890_002L, "PUBLIC")
                 .id();
-        new SchemaRowSeeder(jdbc).insert("git_commit", Map.of("id", COMMIT_ID, "repository_id", repository));
+        new SchemaRowSeeder(fixtureRows).insert("git_commit", Map.of("id", COMMIT_ID, "repository_id", repository));
     }
 
     /** GitHub's noreply address names the person's native ID, which the tombstone keeps. */
@@ -112,7 +112,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldClearAnErasedAuthorAndCommitterOnInsertAndKeepALiveOne() {
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "git_commit",
                         Map.of(
@@ -125,7 +125,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 fixtureRows.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", COMMIT_ID + 1);
         assertThat(row).containsEntry("author_id", null).containsEntry("committer_id", liveUser);
 
-        new SchemaRowSeeder(jdbc)
+        new SchemaRowSeeder(fixtureRows)
                 .insert(
                         "git_commit",
                         Map.of(

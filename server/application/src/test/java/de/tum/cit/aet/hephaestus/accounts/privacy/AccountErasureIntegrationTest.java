@@ -1686,7 +1686,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 fixtureRows.queryForObject("SELECT workspace_id FROM connection WHERE id=?", Long.class, connection));
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
-        ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
+        ErasureFixtures.pastTheOpenWrites(fixtureRows, requestId);
         var purge = HeldTransaction.holdIn(transactions, jdbc, () -> {
             fixtureRows.queryForObject("SELECT id FROM workspace WHERE id=? FOR UPDATE", Long.class, workspaceId);
             fixtureRows.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspaceId);

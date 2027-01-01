@@ -70,7 +70,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void storeWorkOfAnErasedPersonAndOfAnother() {
-        seed = new SchemaRowSeeder(jdbc);
+        seed = new SchemaRowSeeder(fixtureRows);
         var github = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example.test"));
         provider = Objects.requireNonNull(github.getId());
