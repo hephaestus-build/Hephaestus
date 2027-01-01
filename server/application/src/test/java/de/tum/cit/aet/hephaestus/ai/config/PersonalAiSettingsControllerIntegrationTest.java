@@ -100,6 +100,9 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     @BeforeEach
     void setUpAnAdminAndAPersonWhoAllowedIt() {
         assignments.deleteAll();
+        // Cleanup removes the singleton that the migration supplies for the settings lock.
+        jdbc.update(
+                "INSERT INTO instance_llm_settings (id, allow_workspace_connections) VALUES (1,true) ON CONFLICT (id) DO NOTHING");
         jdbc.update("UPDATE llm_budget SET monthly_usd = NULL," + " account_limit_usd = NULL WHERE purse = 'PERSONAL'");
         admin = accountId(persistUser("admin"));
         account = accountId(persistUser("testuser"));
