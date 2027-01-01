@@ -118,6 +118,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             {"token_type":"bearer","access_token":"member","expires_in":3600,"refresh_token":"again"}
                             """).build());
                 }
+                if (uri.getPath().equals("/v1/files/removed/meta"))
+                    return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
                 boolean personal = "Bearer member".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION));
                 if (personal && denied.get()) return Mono.just(ClientResponse.create(HttpStatus.FORBIDDEN).build());
                 if (!uri.getPath().equals("/v1/files/abc123/comments")) assertThat(request.method().name()).isEqualTo("GET");
@@ -166,6 +168,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long admin = accountId(owner);
         long member = accountId(other);
         assertThat(get(setup+"/check?scope=file:abc123",admin).path("name").asString()).isEqualTo("Checkout");
+        http.get().uri("/workspaces/figma-file"+setup+"/check?scope=file:removed")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-"+admin))
+                .exchange().expectStatus().isEqualTo(422);
         assertThat(get(setup+"/selections",admin).size()).isZero();
         assertThat(get(files,member).path("files").size()).isZero();
         var selection = Objects.requireNonNull(http.post().uri("/workspaces/figma-file"+setup+"/selections")
@@ -184,6 +189,11 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reader = reads.bind(workspace.getId(),connection.getId(),0,Purpose.WORK);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
         var target = reader.resolve(link).orElseThrow();
+        var location = get("/work/links/resolve?url="+link,member);
+        assertThat(location.path("itemId").asString()).isEqualTo(item);
+        assertThat(location.path("kind").asString()).isEqualTo("figma.file");
+        assertThat(location.path("place").asString()).isEqualTo("6:7");
+        assertThat(location.path("version").asString()).isEqualTo("41");
         assertThat(target.address().item()).isEqualTo(item);
         assertThat(reader.open(target.address())).isInstanceOfSatisfying(Content.class,content ->
                 assertThat(content.value().parts().getLast().content()).contains("Button"));
@@ -192,6 +202,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-"+admin))
                 .exchange().expectStatus().isNoContent();
         assertThat(reader.match(link)).isEmpty();
+        noLink(link,member);
         assertThat(get(files,member).path("files").size()).isZero();
         http.get().uri("/workspaces/figma-file"+path).headers(headers -> headers.setBearerAuth("mock-jwt-member-"+member))
                 .exchange().expectStatus().isNotFound();
@@ -285,6 +296,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String path = files+"/"+item+"?part=frame&member=6:7";
         assertThat(get(files,admin).path("files").size()).isZero();
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
+        noLink(link,admin);
+        assertThat(get("/work/links/resolve?url="+link,member).path("itemId").asString()).isEqualTo(item);
         assertThat(reads.bind(workspace.getId(),connection.getId(),0,Purpose.WORK).match(link)).isEmpty();
         Instant before = expiry(workspace.getId(),connection.getId());
         assertThat(get(path,member).at("/work/revision").asString()).isEqualTo("41");
@@ -307,6 +320,11 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         http.delete().uri(grant).headers(h -> h.setBearerAuth("mock-jwt-member-"+member))
                 .exchange().expectStatus().isNoContent();
         assertThat(get(files,member).path("files").size()).isZero();
+    }
+
+    private void noLink(URI link,long member) {
+        http.get().uri("/workspaces/figma-file/work/links/resolve?url="+link)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-"+member)).exchange().expectStatus().isNotFound();
     }
 
     private void confirm(String grant,long member) {
