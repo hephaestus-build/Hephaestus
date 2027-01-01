@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.nio.file.Path;
 import java.util.List;
@@ -8,6 +9,7 @@ import org.springframework.boot.test.http.server.LocalTestWebServer;
 import org.springframework.boot.webtestclient.autoconfigure.WebTestClientBuilderCustomizer;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
@@ -48,10 +50,11 @@ public class ApiWebTestClient {
             new AnswerComparison(new YAMLMapper().readTree(Path.of("..", "openapi.yaml")), COMPARED);
 
     @Bean
-    WebTestClientBuilderCustomizer apiBaseUri(ApplicationContext context) {
+    WebTestClientBuilderCustomizer apiBaseUri(ApplicationContext context, AuthProperties auth) {
         return builder -> builder.uriBuilderFactory(LocalTestWebServer.obtain(context)
                         .withPath(ApiPath.PREFIX)
                         .uriBuilderFactory())
+                .defaultHeader(HttpHeaders.HOST, auth.issuer().getHost())
                 .filter(COMPARISON);
     }
 
