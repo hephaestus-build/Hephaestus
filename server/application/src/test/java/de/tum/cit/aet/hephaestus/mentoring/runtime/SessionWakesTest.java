@@ -229,14 +229,15 @@ class SessionWakesTest {
         verifyNoInteractions(runtime, sessions, reviews);
     }
 
+    /** The runtime denies each call when the tokens of both sides differ. That says nothing about the question. */
     @Test
-    void endsAQuestionThatItsSessionCannotTake() {
+    void endsAQuestionOfAnErasedSessionButKeepsItWhileTheRuntimeDeniesTheCall() {
         var wake = objection();
         when(reviews.request(any(), any())).thenReturn(new AnotherLook.Answer.Refused("Not now."));
-        answer("{\"ok\":false,\"reason\":\"unknown\"}");
+        answer("{\"ok\":false,\"reason\":\"denied\"}");
         assertThatThrownBy(() -> wakes.wake(wake)).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(meters);
-        answer("{\"ok\":false,\"reason\":\"denied\"}");
+        answer("{\"ok\":false,\"reason\":\"gone\"}");
         wakes.wake(wake);
         verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
         verify(meters).ended(QuestionMeters.Outcome.WITHDRAWN, null);

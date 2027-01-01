@@ -111,19 +111,17 @@ public class SessionWakes {
 
     private void send(SessionWoken woken, String session, ObjectNode input) {
         String id = woken.id().toString();
-        try {
-            PersonalSessionOperations.value(runtime.post(
-                    "event",
-                    woken.workspaceId(),
-                    "session:" + session,
-                    "system",
-                    id,
-                    PersonalSessionOperations.envelope(session, "event", id, woken.cause(), woken.at(), input)));
-        } catch (ResponseStatusException failure) {
-            if (failure.getStatusCode().value() != 403) throw failure;
-            // The session is erased or may not open, so nobody waits for this.
+        var response = runtime.post(
+                "event",
+                woken.workspaceId(),
+                "session:" + session,
+                "system",
+                id,
+                PersonalSessionOperations.envelope(session, "event", id, woken.cause(), woken.at(), input));
+        // The session is erased, so nobody waits for this. Any other refusal is our own fault, and the wake repeats.
+        if (response.path("reason").asString("").equals("gone"))
             transactions.executeWithoutResult(status -> end(woken, QuestionMeters.Outcome.WITHDRAWN));
-        }
+        else PersonalSessionOperations.value(response);
     }
 
     private boolean recheck(SessionWoken wake, JsonNode input) {
