@@ -116,6 +116,34 @@ export const InvalidAt320Pixels = meta.story({
 	},
 });
 
+export const GitHubEnterprise = meta.story({
+	play: async ({ args }) => {
+		await userEvent.type(await screen.findByLabelText("Registration ID"), "engineering");
+		await userEvent.type(screen.getByLabelText("Instance base URL"), "https://gitlab.example.org");
+		await userEvent.type(screen.getByLabelText("Client secret"), "other-app");
+		await userEvent.click(screen.getByRole("combobox", { name: "Provider type" }));
+		await userEvent.click(await screen.findByRole("option", { name: /GitHub Enterprise Server/u }));
+		const address = screen.getByLabelText("Instance base URL");
+		await expect(address).toHaveValue("https://github.com");
+		await expect(screen.getByLabelText("Client secret")).toHaveValue("");
+		await expect(screen.getByText(/oauth2\/code\/engineering/u)).toBeVisible();
+		await userEvent.clear(address);
+		await userEvent.type(address, "https://github.example.org");
+		await userEvent.type(screen.getByLabelText("Client ID"), "engineering-app");
+		await userEvent.type(screen.getByLabelText("Client secret"), "secret");
+		await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
+		await expect(args.onCreate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				registrationId: "engineering",
+				type: "GITHUB",
+				baseUrl: "https://github.example.org",
+				clientId: "engineering-app",
+				clientSecret: "secret",
+			}),
+		);
+	},
+});
+
 export const CreateOutline = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("combobox", { name: "Provider type" }));
