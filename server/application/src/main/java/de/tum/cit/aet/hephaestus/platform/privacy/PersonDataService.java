@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseReferences;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
@@ -145,18 +144,6 @@ public class PersonDataService implements AccountErasure {
                 r.getSelectionsJson() == null
                         ? List.of()
                         : ListedCopies.shown(registry, replies, selections(r), r.getId()));
-    }
-
-    /**
-     * The preview's frozen records, in the caller's transaction, for the store tests. No route returns them: an
-     * organization admin never downloads a person's data (ADR 0164).
-     */
-    public Frozen previewRecords(UUID id) {
-        PersonDataRequest r = require(id);
-        requirePreview(r);
-        var selected = selections(r);
-        requireUnchanged(r, selected);
-        return new Frozen(scope(r), selected);
     }
 
     /**

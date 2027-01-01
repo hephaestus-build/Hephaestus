@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetChoice;
@@ -154,7 +155,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         seedEvent(workspace, null, UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED);
         seedEvent(workspace, "4.00", UsageFundingSource.WORKSPACE, UsagePricingState.PRICED);
 
-        workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycle, workspace.getWorkspaceSlug());
 
         var row = rollupFor(workspace);
         assertThat(row.instanceMonthlyBudgetUsd()).isNull();

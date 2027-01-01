@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
@@ -317,7 +318,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     @AfterEach
     void removeOnlyThisTestsLocalMirror() {
         for (long id : workspaceIds) {
-            lifecycle.purgeWorkspace(workspaces.findById(id).orElseThrow().getWorkspaceSlug());
+            purgeIdle(lifecycle, workspaces.findById(id).orElseThrow().getWorkspaceSlug());
         }
         for (long id : repositoryIds) projectRows.deleteById(id);
     }

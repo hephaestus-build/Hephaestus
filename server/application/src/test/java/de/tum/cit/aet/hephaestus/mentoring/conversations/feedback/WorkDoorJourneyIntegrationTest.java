@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -423,7 +424,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         say("w1");
         assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
 
-        lifecycle.purgeWorkspace("door");
+        purgeIdle(lifecycle, "door");
 
         assertThat(actionsLeft()).isZero();
         assertThat(unsettledComments()).isEqualTo(1);
@@ -462,8 +463,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldStartNoWriteAfterThePurgeReadWhichWritesStarted() {
         say("w1");
 
-        var met = meetings.meet(
-                Tx.stopping(() -> lifecycle.purgeWorkspace("door"), STARTED_WRITES), Tx.running(this::run));
+        var met = meetings.meet(Tx.stopping(() -> purgeIdle(lifecycle, "door"), STARTED_WRITES), Tx.running(this::run));
 
         assertThat(met.secondWaited()).as("the start waits for the purge").isTrue();
         assertThat(tool.writes).hasValue(0);
@@ -485,7 +485,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var met = meetings.meet(Tx.stopping(this::run, "UPDATE agent_action SET write_started_at"), Tx.running(() -> {
             try {
-                return catchThrowable(() -> lifecycle.purgeWorkspace("door"));
+                return catchThrowable(() -> purgeIdle(lifecycle, "door"));
             } finally {
                 asked.countDown();
             }
@@ -501,7 +501,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldDeleteAWaitingSendWithTheWorkspaceAndNeverSendIt() {
         say("w1");
 
-        lifecycle.purgeWorkspace("door");
+        purgeIdle(lifecycle, "door");
 
         assertThat(actionsLeft()).isZero();
         assertThat(run()).isEmpty();
@@ -545,7 +545,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldEndAWaitingCommentWithItsWorkspaceAndNeverSendIt() {
         say("w1");
 
-        lifecycle.purgeWorkspace(SLUG);
+        purgeIdle(lifecycle, SLUG);
 
         assertNothingIsLeftToSend();
         assertThat(tool.writes).hasValue(0);

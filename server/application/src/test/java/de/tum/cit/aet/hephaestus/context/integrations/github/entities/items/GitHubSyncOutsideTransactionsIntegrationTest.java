@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.ConnectedRepositoryFixtures.connectedRepository;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubTestEntities.confirm;
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -1115,7 +1116,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         deleteUnclaimedTeamsOnDay(40);
         assertThat(teamExists(team)).isTrue();
 
-        lifecycle.purgeWorkspace(workspaceSlug());
+        purgeIdle(lifecycle, workspaceSlug());
         deleteUnclaimedTeamsOnDay(41);
 
         assertThat(teamExists(team)).isFalse();

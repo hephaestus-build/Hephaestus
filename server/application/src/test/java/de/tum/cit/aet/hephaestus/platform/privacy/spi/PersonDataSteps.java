@@ -1,11 +1,20 @@
 package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -15,18 +24,47 @@ import tools.jackson.databind.JsonNode;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class PersonDataSteps {
+    private final ObjectProvider<PersonDataRegistry> registry;
+    private final ObjectProvider<PersonDataScopeResolver> scopes;
     private final ObjectProvider<PersonDataRows> rows;
     private final ObjectProvider<OwnerScope> owners;
     private final TransactionTemplate transactions;
 
     public PersonDataSteps(
+            ObjectProvider<PersonDataRegistry> registry,
+            ObjectProvider<PersonDataScopeResolver> scopes,
             ObjectProvider<PersonDataRows> rows,
             ObjectProvider<OwnerScope> owners,
             TransactionTemplate transactions,
             FixtureSql fixtureSql) {
+        this.registry = registry;
+        this.scopes = scopes;
         this.rows = rows;
         this.owners = owners;
         this.transactions = fixtureSql.asCaller(transactions);
+    }
+
+    /** A store test reads a fresh preview in the transaction that binds the verified person. */
+    public DataOwner.Frozen preview(PersonDataService service, UUID request) {
+        var row = service.findDelivery(request).orElseThrow();
+        if (row.getState() != PersonDataRequest.State.PREVIEW
+                || row.getExpiresAt().isBefore(Instant.now()))
+            throw new AssertionError("This test needs an open preview");
+        var person = service.scope(row);
+        var selected = service.selections(row);
+        var current = scopes.getObject().resolve(person.accountId(), person.identities());
+        owners.getObject().ofPerson(person.accountId(), person.identities());
+        if (!person.equals(current) || !registry.getObject().unchanged(person, selected))
+            throw new AssertionError("The test changed the person or selected rows after preview");
+        return new DataOwner.Frozen(person, selected);
+    }
+
+    public JsonNode previewFile(
+            ExportRunner exports, PersonDataService service, PlatformTransactionManager manager, UUID id) {
+        var read = new TransactionTemplate(manager);
+        read.setReadOnly(true);
+        read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(read.execute(status -> exports.render(preview(service, id), null)));
     }
 
     public List<PersonDataContributor> of(PersonDataCatalog catalog) {

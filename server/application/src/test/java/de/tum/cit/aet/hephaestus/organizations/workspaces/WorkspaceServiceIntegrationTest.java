@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -196,7 +197,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace resumed = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(resumed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
 
-        workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
         Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
 

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
@@ -388,7 +387,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, List.of(exact));
         // A document that the person created is their own work: the export carries its title and body.
-        assertThat(PersonDataBundles.of(
+        assertThat(personDataSteps
+                        .previewFile(
                                 exportRunner,
                                 persons,
                                 transactions,

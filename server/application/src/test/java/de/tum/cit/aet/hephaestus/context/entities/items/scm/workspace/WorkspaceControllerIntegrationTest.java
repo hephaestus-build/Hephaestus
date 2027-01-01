@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -775,7 +776,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProviderUser owner = persistUser("purged-owner");
         Workspace workspace = createWorkspace("purged-space", "Purged", "purged", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
         ProblemDetail problem = webTestClient
                 .patch()

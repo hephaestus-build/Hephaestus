@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -838,7 +839,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Boolean purge(Workspace workspace) {
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         return true;
     }
 

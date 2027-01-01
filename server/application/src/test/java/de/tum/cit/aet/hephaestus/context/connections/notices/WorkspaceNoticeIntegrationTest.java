@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.notices;
 
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
@@ -451,7 +452,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         report(slack, CREDENTIAL_REFUSED, false);
         assertThat(list()).hasSize(2);
         var race = meetings.meet(
-                refreshWithLocks(), Tx.running(() -> workspaces.purgeWorkspace(workspace.getWorkspaceSlug())));
+                refreshWithLocks(), Tx.running(() -> purgeIdle(workspaces, workspace.getWorkspaceSlug())));
         assertThat(race.secondWaited()).isTrue();
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();

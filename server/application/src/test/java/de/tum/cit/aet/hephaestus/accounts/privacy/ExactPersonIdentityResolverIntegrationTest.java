@@ -147,7 +147,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var snapshot = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, transactionManager, snapshot.request().getId());
         Set<String> exportedStores = new TreeSet<>();
         export.path("stores").propertyNames().forEach(exportedStores::add);

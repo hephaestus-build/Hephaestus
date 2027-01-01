@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.host;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient.problem;
 import static de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -840,9 +841,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         var met = meetings.meet(
                 Tx.stopping(
-                        () -> lifecycle
-                                .purgeWorkspace(course.getWorkspaceSlug())
-                                .getStatus(),
+                        () -> purgeIdle(lifecycle, course.getWorkspaceSlug()).getStatus(),
                         "person_row_sweep('WORKSPACE_PURGE'"),
                 Tx.running(() -> {
                     captures.delete(act, source);
@@ -864,7 +863,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         observed(submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED));
         assertThat(rows.versions(workspace())).isEqualTo(1);
 
-        lifecycle.purgeWorkspace(course.getWorkspaceSlug());
+        purgeIdle(lifecycle, course.getWorkspaceSlug());
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();

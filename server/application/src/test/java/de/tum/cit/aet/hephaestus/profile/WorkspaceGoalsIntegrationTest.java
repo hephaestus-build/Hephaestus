@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.profile;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -223,7 +224,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         if (wholeWorkspace)
             transactions.executeWithoutResult(status -> {
                 owners.ofWorkspaceJob(id(workspace));
-                lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+                purgeIdle(lifecycle, workspace.getWorkspaceSlug());
             });
         else owner.update("DELETE FROM learning_entry WHERE id IN (?, ?)", testing, reviews);
 

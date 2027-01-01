@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -321,7 +322,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(storesWithHistory(ws)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
 
-        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, removed.getWorkspaceSlug());
 
         assertThat(storesWithHistory(ws)).isEmpty();
         assertThat(nonces.tryConsume(nonce, binding)).isFalse();
@@ -404,7 +405,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
         }
 
-        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, removed.getWorkspaceSlug());
 
         var owner = PostgreSQLTestContainer.ownerJdbc();
         assertThat(stoppedBy(owner, removed)).isEmpty();
@@ -437,7 +438,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var source = sourceConnections.findActive(workspaceId).orElseThrow().fencingToken();
         var syncWaits = meetings.meet(
                 Tx.stopping(
-                        () -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()),
+                        () -> purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug()),
                         "delete from workspace_sync_state wss1_0 where"),
                 Tx.running(() -> {
                     syncStates.recordSynced(workspaceId, source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
@@ -459,7 +460,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace stoppedFirst = createGitLabWorkspaceWithData("stop-then-purge");
         var purgeWaits = meetings.meet(
                 Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO gitlab.stopped_project"),
-                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(stoppedFirst.getWorkspaceSlug())));
+                Tx.running(() -> purgeIdle(workspaceLifecycleService, stoppedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
         assertThat(purgeWaits.first()).isTrue();
@@ -469,7 +470,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-stop");
         var stopWaits = meetings.meet(
                 Tx.stopping(
-                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        () -> purgeIdle(workspaceLifecycleService, purgedFirst.getWorkspaceSlug()),
                         "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> stopProject(purgedFirst)));
 
@@ -483,7 +484,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
         var purgeWaits = meetings.meet(
                 Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into gitlab.connected_project"),
-                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
+                Tx.running(() -> purgeIdle(workspaceLifecycleService, syncedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
         assertThat(purgeWaits.first()).isTrue();
@@ -492,7 +493,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
         var syncWaits = meetings.meet(
                 Tx.stopping(
-                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        () -> purgeIdle(workspaceLifecycleService, purgedFirst.getWorkspaceSlug()),
                         "delete from gitlab.stopped_project sp1_0 where"),
                 Tx.running(() -> followAsASyncDoes(purgedFirst)));
 
@@ -747,7 +748,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         lateFailingContributor.setFail(true);
         try {
-            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
+            assertThatThrownBy(() -> purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("late purge failure");
         } finally {
@@ -776,7 +777,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     accountRepository.save(new Account("Product purge")).getId());
             UUID feedback = seedProductFeedback(workspaceId, accountId);
 
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
             assertThat(jdbcTemplate.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, feedback))
                     .isEmpty();
@@ -801,7 +802,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             workspaceSlugHistoryRepository.save(slugHistory);
 
             // Purge
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
             Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
             assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
@@ -829,11 +830,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Workspace workspace = createGitLabTokenWorkspace(
                     "idempotent-ws", "Idempotent Test", "idempotent-group", "glpat-idempotent-token", owner);
 
-            Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            Workspace first = purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
             assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
 
             // Second purge — should be no-op, no exception
-            Workspace second = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            Workspace second = purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
             assertThat(second.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
             assertThat(second.getId()).isEqualTo(first.getId());
         }
@@ -857,7 +858,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             job.setStatus(SyncJobStatus.RUNNING);
             syncJobRepository.saveAndFlush(job);
 
-            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
+            assertThatThrownBy(() -> purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug()))
                     .isInstanceOf(WorkspacePurgeBlockedException.class)
                     .hasMessageContaining("active integration sync");
 
@@ -881,7 +882,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "Guidance");
             startWritingAComment(ws, feedback.getId());
 
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
             assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.PURGED);
@@ -917,7 +918,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Workspace other = createGitLabWorkspaceWithData("org-protect-other");
             long kept = owner.queryForList(LINKED, Long.class, other.getId()).getFirst();
 
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
             assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
             assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(kept);
@@ -944,7 +945,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             && c.getState() == ConnectionState.ACTIVE
                             && c.getCredentialsEncrypted() != null);
 
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, workspace.getWorkspaceSlug());
 
             // Post-purge: every Connection is DISCONNECTED and its credential blob is null.
             var postPurge = connectionRepository.findByWorkspaceId(workspaceId);
@@ -1075,7 +1076,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             seedAggregates(a, "CA", "300.1");
             seedAggregates(b, "CB", "400.1");
 
-            workspaceLifecycleService.purgeWorkspace(a.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, a.getWorkspaceSlug());
 
             // A's Slack rows are empty; B's rows are untouched.
             assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
@@ -1101,7 +1102,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             DerivedConversation retained = seedDerivedConversation(retainedWorkspace, retainedThread);
             assertDerivedConversationExists(erased);
 
-            workspaceLifecycleService.purgeWorkspace(erasedWorkspace.getWorkspaceSlug());
+            purgeIdle(workspaceLifecycleService, erasedWorkspace.getWorkspaceSlug());
 
             assertDerivedConversationErased(erased);
             assertDerivedConversationExists(retained);

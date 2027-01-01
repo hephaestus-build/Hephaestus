@@ -173,7 +173,8 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(administrator.getId());
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
-        var export = PersonDataBundles.of(
+        var export = personDataSteps
+                .previewFile(
                         exportRunner,
                         service,
                         Objects.requireNonNull(transactions.getTransactionManager()),

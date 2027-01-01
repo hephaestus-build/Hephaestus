@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -182,7 +183,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM github.connected_repository WHERE workspace_id=? AND native_id=9001",
                 Long.class,
                 departingWorkspace);
-        if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+        if (purge) purgeIdle(workspaceLifecycleService, tenantA.getWorkspaceSlug());
         else
             repositoryMonitors.removeRepositoryMonitorsForInstallation(
                     departingWorkspace,
@@ -513,7 +514,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         tenantA.getId()))
                 .isEmpty();
 
-        workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
+        purgeIdle(workspaceLifecycleService, tenantA.getWorkspaceSlug());
 
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO))

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -166,9 +167,8 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
     @UnboundEntryPoint
     @Test
     void shouldStoreNothingWhenTheWorkspaceIsPurgedMeanwhile() {
-        beforeTheReview.set(() -> fixtureSql
-                .asCaller(lifecycle)
-                .purgeWorkspace(scenario.workspace().getWorkspaceSlug()));
+        beforeTheReview.set(() ->
+                purgeIdle(fixtureSql.asCaller(lifecycle), scenario.workspace().getWorkspaceSlug()));
 
         // The session can hear a refusal or an error: its store goes with the workspace.
         var _ = catchThrowable(() -> ask("call-1"));

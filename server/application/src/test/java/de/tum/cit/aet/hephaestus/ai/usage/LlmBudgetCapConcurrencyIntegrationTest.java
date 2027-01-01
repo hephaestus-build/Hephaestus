@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -62,7 +63,7 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
         race(
                 OrganizationJobs.workspace(removed.getId())::run,
                 removed,
-                ws -> lifecycle.purgeWorkspace(ws.getWorkspaceSlug()),
+                ws -> purgeIdle(lifecycle, ws.getWorkspaceSlug()),
                 ws -> assertThatThrownBy(() -> edit.accept(ws)).isInstanceOf(EntityNotFoundException.class));
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(

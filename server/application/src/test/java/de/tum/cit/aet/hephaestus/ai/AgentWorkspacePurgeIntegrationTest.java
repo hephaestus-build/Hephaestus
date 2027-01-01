@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
@@ -83,7 +84,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         UUID purgedUsage = seedAgentData(purgedWorkspace, "purge");
         UUID otherUsage = seedAgentData(otherWorkspace, "keep");
 
-        lifecycleService.purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
+        purgeIdle(lifecycleService, purgedWorkspace.getWorkspaceSlug());
 
         assertThat(bindingRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(modelRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();

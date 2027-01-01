@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -660,7 +661,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(preserved).hasSize(2).allSatisfy(rows -> assertThat(rows).hasSize(1));
 
         var request = personData.preview(operator, erased, List.of()).request().getId();
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), request);
         assertFigmaExport(export.path("stores"), "figma-42");
         personData.requestErasure(request, operator, true, false);
@@ -1081,7 +1082,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("practice_version"))
                 .singleElement()
@@ -1212,7 +1213,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         personData.requestErasure(requestId, administratorId, false, false);
         // The installation step runs while the workspace exists, then a later store fails.
         runStoppingAtTheAccountStep(requestId, targetId);
-        workspaceLifecycle.purgeWorkspace("stopped-kept");
+        purgeIdle(workspaceLifecycle, "stopped-kept");
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -1452,7 +1453,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("awaiting", 1L)
                 .containsEntry("erased", false);
 
-        workspaceLifecycle.purgeWorkspace("purged-later-install");
+        purgeIdle(workspaceLifecycle, "purged-later-install");
 
         var erased = namespace(connection);
         String erasedSlug = "erased-" + erased.get("id");
@@ -1507,7 +1508,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         fixtureRows.update(
                 "UPDATE connection SET root_native_id = 4951, root_type = 'USER',root_path = 'taken-over' WHERE id = ?",
                 connection);
-        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
+        purgeIdle(workspaceLifecycle, String.valueOf(namespace(connection).get("slug")));
 
         assertThat(namespace(connection))
                 .containsEntry("account_login", "taken-over")
@@ -1528,16 +1529,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         String settings = "SELECT config::text FROM connection WHERE id=?";
         assertThat(fixtureRows.queryForObject(settings, String.class, connection))
                 .contains("4747");
-        if (purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
+        if (purgedFirst) purgeIdle(workspaceLifecycle, slug);
         UUID requestId = previewErasure();
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("account_id").asString()).isEqualTo("4747"));
 
         eraseAndComplete(requestId);
-        if (!purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
+        if (!purgedFirst) purgeIdle(workspaceLifecycle, slug);
 
         assertThat(namespace(connection)).containsEntry("erased", true);
         assertThat(fixtureRows.queryForObject(settings, String.class, connection))
@@ -1561,14 +1562,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 connection);
         fixtureRows.update("UPDATE provider_user SET login='RENAMED_'||id WHERE native_number=4545");
         UUID requestId = previewErasure();
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("id").asLong()).isEqualTo(connection));
 
         eraseAndComplete(requestId);
-        workspaceLifecycle.purgeWorkspace("renamed-token-install");
+        purgeIdle(workspaceLifecycle, "renamed-token-install");
 
         assertThat(namespace(connection))
                 .containsEntry("connection_name", "Erased connection")
@@ -1602,7 +1603,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         token.setConfig(new GitHubPatConfig(null, 4242L));
         connections.saveAndFlush(token);
         UUID requestId = previewErasure();
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account")).isEmpty();
 
@@ -1626,7 +1627,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         again.setDisplayName("installed-again");
         long after = Objects.requireNonNull(connections.saveAndFlush(again).getId());
 
-        workspaceLifecycle.purgeWorkspace("installed-again-install");
+        purgeIdle(workspaceLifecycle, "installed-again-install");
 
         assertThat(fixtureRows.queryForList(
                         "SELECT display_name FROM connection WHERE id IN (?, ?)", String.class, before, after))
@@ -1646,7 +1647,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 connection);
 
         try {
-            var export = PersonDataBundles.of(
+            var export = personDataSteps.previewFile(
                     exportRunner,
                     personData,
                     Objects.requireNonNull(transactions.getTransactionManager()),
@@ -1675,7 +1676,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        workspaceLifecycle.purgeWorkspace("deleted-connection-install");
+        purgeIdle(workspaceLifecycle, "deleted-connection-install");
 
         assertThat(fixtureRows.queryForMap(
                         "SELECT account_login, namespace_erased_at IS NOT NULL AS erased FROM workspace WHERE id=?",
@@ -1716,7 +1717,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldKeepTheLoginWhenNoErasureLeftTheNamespaceForThePurge() {
         long connection = installation("kept-namespace", "kept-namespace", AccountType.USER);
 
-        workspaceLifecycle.purgeWorkspace("kept-namespace");
+        purgeIdle(workspaceLifecycle, "kept-namespace");
 
         assertThat(namespace(connection))
                 .containsEntry("account_login", "kept-namespace")
@@ -2862,7 +2863,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         doReturn(SharedTestDoubles.runtimeState("canceled"))
                 .when(runtime)
                 .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/erase"), any());
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
         assertThat(counts)
@@ -2936,7 +2937,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // Before the runner the download serialized each store's projection directly, including empty arrays.
         // Compare every field and the order of the rows against that projection on the populated inventory.
         transactions.executeWithoutResult(status -> {
-            var request = personData.previewRecords(requestId);
+            var request = personDataSteps.preview(personData, requestId);
             var file =
                     mapper.createObjectNode().put("schemaVersion", "1.0").put("generatedAt", Instant.EPOCH.toString());
             file.set("scope", mapper.valueToTree(request.scope()));
@@ -3416,7 +3417,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(scope.names())
                 .as("the request keeps the names, because the restriction removes the profile")
                 .contains("target");
-        var export = PersonDataBundles.of(
+        var export = personDataSteps.previewFile(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.toString())
                 .doesNotContain("Result title", "Practice guidance for developer", "OTHER-REVIEW-MARK-CANARY");

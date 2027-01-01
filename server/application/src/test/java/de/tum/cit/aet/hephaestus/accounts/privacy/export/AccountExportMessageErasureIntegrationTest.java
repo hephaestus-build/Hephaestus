@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -153,7 +154,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long otherExport = readyExport(other);
         assertThat(payload(memberExport, member)).contains(SessionStores.UNRELATED);
 
-        lifecycle.purgeWorkspace(deleted.workspace().getWorkspaceSlug());
+        purgeIdle(lifecycle, deleted.workspace().getWorkspaceSlug());
 
         var expired = read(memberExport, member);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);

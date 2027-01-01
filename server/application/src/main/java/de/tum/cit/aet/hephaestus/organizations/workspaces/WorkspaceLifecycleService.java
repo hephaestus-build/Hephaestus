@@ -161,15 +161,9 @@ public class WorkspaceLifecycleService {
         return workspace;
     }
 
-    /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
-    public Workspace purgeWorkspace(String workspaceSlug) {
-        long workspaceId = workspaceRepository
-                .findByWorkspaceSlug(workspaceSlug)
-                .map(Workspace::getId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
-        return OrganizationJobs.workspace(workspaceId)
-                .call(() -> Objects.requireNonNull(
-                        transactions.execute(status -> purgeWorkspaceInTransaction(workspaceSlug))));
+    /** Provider cleanup must finish before this transaction can erase the connection credentials. */
+    Workspace purgeAfterProviderCleanup(long workspaceId, String slug) {
+        return purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
     }
 
     private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
@@ -311,9 +305,7 @@ public class WorkspaceLifecycleService {
     public boolean purgeWorkspace(WorkspaceContext workspaceContext, long actingAccountId) {
         String slug = requireSlug(workspaceContext);
         Workspace found = Objects.requireNonNull(transactions.execute(status -> {
-            var workspace = workspaceRepository
-                    .findByWorkspaceSlug(slug)
-                    .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+            var workspace = requireWorkspace(slug);
             // Here too, because a guard can end the next transaction before it confirms the request.
             if (workspace.getDeletionRequestedAt() != null)
                 journal.confirmPending(
@@ -327,7 +319,7 @@ public class WorkspaceLifecycleService {
                     workspaceId, workspace -> ownerDeletes(workspace, actingAccountId), this::requestDeletion);
             requested |= started;
             if (started) removeAtProviders(workspaceId, () -> true);
-            purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
+            purgeAfterProviderCleanup(workspaceId, slug);
             return true;
         } catch (RuntimeException failure) {
             if (!requested) throw failure;
@@ -452,8 +444,7 @@ public class WorkspaceLifecycleService {
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
      * disconnect and send their removals at a provider, each in its own transaction. The workspace is suspended by then,
-     * so the look for its unsettled comments starts no new one. A purge without it
-     * ({@link #purgeWorkspace(String)}) leaves each removal recorded for authorization instead.
+     * so the look for its unsettled comments starts no new one. Without this step each removal stays recorded for authorization.
      */
     private void removeAtProviders(long workspaceId, BooleanSupplier stillRemoving) {
         // First, because a look needs the connection.
@@ -479,10 +470,13 @@ public class WorkspaceLifecycleService {
      * @throws EntityNotFoundException if workspace does not exist
      */
     public WorkspaceStatus getWorkspaceStatus(String workspaceSlug) {
-        Workspace workspace = workspaceRepository
+        return requireWorkspace(workspaceSlug).getStatus();
+    }
+
+    Workspace requireWorkspace(String workspaceSlug) {
+        return workspaceRepository
                 .findByWorkspaceSlug(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
-        return workspace.getStatus();
     }
 
     public WorkspaceStatus getWorkspaceStatus(WorkspaceContext workspaceContext) {

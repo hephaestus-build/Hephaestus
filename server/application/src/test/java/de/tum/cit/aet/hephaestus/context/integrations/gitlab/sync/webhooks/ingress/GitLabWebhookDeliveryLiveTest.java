@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -260,8 +261,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     void removeOnlyThisTestsLocalMirror() {
         Long workspace = workspaceId;
         if (workspace != null)
-            lifecycle.purgeWorkspace(
-                    workspaces.findById(workspace).orElseThrow().getWorkspaceSlug());
+            purgeIdle(lifecycle, workspaces.findById(workspace).orElseThrow().getWorkspaceSlug());
         Long project = projectId;
         if (project != null) projectRows.deleteById(project);
     }

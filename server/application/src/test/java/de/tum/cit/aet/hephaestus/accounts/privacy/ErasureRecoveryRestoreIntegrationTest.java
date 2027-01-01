@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -585,7 +586,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @EnumSource(names = {"WORKSPACE_PURGED", "WORKSPACE_DELETION_REQUESTED"})
     void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack(PrivacyJournalKind kind) throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         assertThat(status()).isEqualTo("PURGED");
 
         backup.restore();
@@ -618,7 +619,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEraseAgainTheNamespaceThatAnAdminErasedAfterTheBackup() throws Exception {
         String login = personalLogin();
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         var backup = Backup.of(jdbc, workspace.getId());
         eraseNamespace("[" + connection.getId() + "]");
         assertThat(namespaceNames()).noneMatch(name -> name.contains(login));
@@ -643,7 +644,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldEraseAgainTheNamespaceOfAWorkspaceThatWasPurgedAfterTheBackup() throws Exception {
         String login = personalLogin();
         var backup = Backup.of(jdbc, workspace.getId());
-        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
         eraseNamespace("[]");
         String manifest = recordedAfter(backup);
 
