@@ -1,10 +1,13 @@
 import type { Setup } from "@/integrations/setup";
 import { selectForReview } from "@/integrations/setup-words";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";
 import { tool } from "./tool";
 import { project, mergeRequest, group } from "./vocabulary";
 
 const scm = {
+	changeKind: ITEM_KIND.mergeRequest,
+	scopeKind: ITEM_KIND.project,
 	kind: "GITLAB",
 	name: tool.name,
 	setup: "Choose a GitLab group and the projects to monitor.",

@@ -54,15 +54,7 @@ export function ChangeRoleDialog({
 					</AlertDialogMedia>
 					<AlertDialogTitle>{action}?</AlertDialogTitle>
 					<AlertDialogDescription>
-						<strong>{name}</strong>{" "}
-						{scope === "organization"
-							? granting
-								? "can manage people, sign-in methods and settings for this organization."
-								: "loses organization admin access and must sign in again."
-							: granting
-								? "gets the Instance admin role and can manage the installation."
-								: "loses instance admin access."}{" "}
-						Workspace roles stay the same.
+						<strong>{name}</strong> {roleEffect(scope, granting)} Workspace roles stay the same.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				{hasText(errorMessage) && (
@@ -84,4 +76,15 @@ export function ChangeRoleDialog({
 			</AlertDialogContent>
 		</AlertDialog>
 	);
+}
+
+function roleEffect(scope: AdminScope, granting: boolean) {
+	if (scope === "organization") {
+		return granting
+			? "can manage people, sign-in methods and settings for this organization."
+			: "loses organization admin access and must sign in again.";
+	}
+	return granting
+		? "gets the Instance admin role and can manage the installation."
+		: "loses instance admin access.";
 }
