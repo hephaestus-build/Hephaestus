@@ -45,9 +45,6 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     private IdentityProviderRepository providers;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
