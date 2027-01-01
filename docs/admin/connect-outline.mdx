@@ -23,6 +23,14 @@ A public link to a document does not give a member access to it in Hephaestus.
 | Read document users, collection memberships and group members | Check who can read each document and which collection details they can see |
 | Read comments and revisions | Show discussions and the revision history in **Work** |
 | Manage webhook subscriptions | Receive changes between syncs and restore a missing subscription |
+| Create comments | Reply in a thread or comment on a passage that occurs once in the document |
+| Update and delete comments | Correct or remove a comment that Hephaestus wrote |
+| Add and remove reactions | React to a comment or remove that reaction |
+| Resolve and reopen comments | Resolve or reopen a thread when Outline permits it |
+
+The API key can give more permissions than the workspace needs.
+A new connection allows no actions by default.
+Hephaestus can use an action only if an admin allows it for that connection and Outline permits the request.
 
 A connection check reads the account and team. If Outline lets the key read its own details, the check also reads the expiry date.
 The check does not post a comment or create a subscription.
