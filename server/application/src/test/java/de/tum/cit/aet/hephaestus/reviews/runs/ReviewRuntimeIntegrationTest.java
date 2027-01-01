@@ -215,16 +215,13 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
 
     private void exercise(ReviewAudience audience, ReviewIntegrationData.Scenario scenario) throws IOException {
         fixtureRows.update(
-                "UPDATE github.pull_request SET title='A late read no longer fails the check', body=? WHERE id=?",
+                "UPDATE github.pull_request SET title='A late read no longer fails the check', body=?,"
+                        + " node_id='PR_' || id WHERE id=?",
                 DESCRIPTION,
                 StoredWorkFixtures.mirrorId(
                         jdbc, scenario.workspace().getId(), scenario.item().getId()));
         long workspace = scenario.workspace().getId();
-        fixtureRows.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                        + " public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
-                workspace);
+        giveRepositoryAccess(workspace);
         long author = Objects.requireNonNull(scenario.account().getId());
         long item = scenario.item().getId();
         var first = scenario.practice();
@@ -377,9 +374,15 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         if (audience == ReviewAudience.OPERATIONAL) {
             var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), null, () -> true);
+            fixtureRows.update(
+                    "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,"
+                            + " public_observation_at=NULL, proof_connection_id=NULL, proof_access_generation=NULL"
+                            + " WHERE workspace_id=?",
+                    workspace);
             assertThat(details.detailForRequester(workspace, review, author).runs())
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+            giveRepositoryAccess(workspace);
             var previous = SecurityContextHolder.getContext();
             var actor = SecurityContextHolder.createEmptyContext();
             actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
@@ -463,6 +466,14 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 SecurityContextHolder.setContext(previous);
             }
         }
+    }
+
+    private void giveRepositoryAccess(long workspace) {
+        fixtureRows.update(
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
+                        + " public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                workspace);
     }
 
     private JsonNode publish(long workspace, long author) {
