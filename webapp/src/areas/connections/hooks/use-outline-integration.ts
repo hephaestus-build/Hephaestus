@@ -74,7 +74,8 @@ export function useOutlineIntegration(
 	const isConnectionActive =
 		outlineConnection?.state === "ACTIVE" &&
 		catalogEntry?.connectionState === "ACTIVE" &&
-		catalogEntry.noActionReason !== "NOT_ENABLED";
+		catalogEntry.noActionReason !== "NOT_ENABLED" &&
+		catalogEntry.noActionReason !== "APP_UNAVAILABLE";
 	const connectionId = outlineConnection?.id;
 
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.
@@ -256,13 +257,16 @@ export function useOutlineIntegration(
 			nextAction: catalogEntry?.nextAction,
 			noActionReason: catalogEntry?.noActionReason,
 			onConnect: handleConnect,
-			disconnectTarget: isConnectionActive
-				? {
-						connectionId: outlineConnection.id,
-						reference: outlineConnection.reference,
-						etag: outlineConnection.etag,
-					}
-				: undefined,
+			disconnectTarget:
+				isConnectionActive ||
+				(outlineConnection?.state === "ACTIVE" &&
+					catalogEntry?.noActionReason === "APP_UNAVAILABLE")
+					? {
+							connectionId: outlineConnection.id,
+							reference: outlineConnection.reference,
+							etag: outlineConnection.etag,
+						}
+					: undefined,
 			disconnectEffects: catalogEntry?.disconnectEffects,
 			onDisconnect: handleDisconnect,
 			replaceTokenPending: replaceToken.isPending,

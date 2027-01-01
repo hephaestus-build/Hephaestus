@@ -13366,12 +13366,27 @@ CREATE TABLE public.integration_app (
         OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
 );
 
+ALTER TABLE public.integration_server ADD COLUMN installation_app_id uuid
+    REFERENCES public.integration_app(id) ON DELETE SET NULL;
+CREATE INDEX idx_server_installation_app ON public.integration_server(installation_app_id)
+    WHERE installation_app_id IS NOT NULL;
+
 ALTER TABLE public.login_provider
     ADD CONSTRAINT fk_login_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
     ADD CONSTRAINT fk_login_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 
 CREATE FUNCTION public.check_app_server() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_TABLE_NAME='integration_server' THEN
+        IF NEW.installation_app_id IS NOT NULL AND (NEW.workspace_id IS NOT NULL OR NOT EXISTS (
+            SELECT FROM public.integration_app a WHERE a.id=NEW.installation_app_id
+                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url
+        )) THEN RAISE EXCEPTION 'Choose an installation app for this organization server.' USING ERRCODE='23503'; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.organization_id IS NULL AND
+        (NEW.organization_id,NEW.type,NEW.server_url) IS DISTINCT FROM (OLD.organization_id,OLD.type,OLD.server_url)
+    THEN RAISE EXCEPTION 'Register a new installation app to change its server.' USING ERRCODE='23503'; END IF;
     IF NEW.server_id IS NOT NULL AND NOT EXISTS (
         SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
             AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
@@ -13384,6 +13399,9 @@ END $$;
 
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+    ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
@@ -14349,6 +14367,16 @@ ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
 
 -- A restore or an emergency stop holds delivery for all organizations in the same transaction.
 -- An organization without a row is already silent.
+-- Only the owner of the stop function may record a change for another organization.
+CREATE FUNCTION public.audit_silent_stop(org bigint, stopped_at timestamptz, actor bigint, stop_reason text)
+    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
+    VALUES (org, stopped_at, actor, 'SILENT_MODE_CHANGED', 'SUCCESS',
+            json_build_object('engaged', true, 'reason', stop_reason)::text)
+    RETURNING id
+$$;
+REVOKE ALL ON FUNCTION public.audit_silent_stop(bigint,timestamptz,bigint,text) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
     RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE changed integer;
@@ -14374,11 +14402,8 @@ BEGIN
         WHERE NOT engaged OR renew
         RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
     )
-    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
-    SELECT organization_id, stopped_at, changed_by_account_id, 'SILENT_MODE_CHANGED', 'SUCCESS',
-           json_build_object('engaged', true, 'reason', stop_reason)::text
-    FROM stopped WHERE NOT already_silent;
-    GET DIAGNOSTICS changed = ROW_COUNT;
+    SELECT count(public.audit_silent_stop(organization_id, stopped_at, changed_by_account_id, stop_reason))
+    INTO changed FROM stopped WHERE NOT already_silent;
     RETURN changed;
 END $$;
 

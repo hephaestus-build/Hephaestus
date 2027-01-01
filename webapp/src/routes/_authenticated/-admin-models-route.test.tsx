@@ -58,7 +58,6 @@ async function renderModelsRoute() {
 	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 }
 
-/** The card of the instance's other model settings has a button of the same name. */
 function saveButton() {
 	const form = screen.getByRole("form", { name: "Questions outside a workspace" });
 	return within(form).getByRole("button", { name: "Save settings" });
@@ -964,6 +963,16 @@ describe("instance AI models route", () => {
 	});
 
 	describe("questions outside a workspace", () => {
+		beforeAll(async () => loadRouteCode("/admin/personal-ai"), ROUTE_RENDER_WAIT.timeout);
+		async function renderPersonalAiRoute() {
+			queryClient = renderRouteAt("/admin/personal-ai");
+			return screen.findByRole(
+				"heading",
+				{ name: "Questions outside a workspace" },
+				ROUTE_RENDER_WAIT,
+			);
+		}
+
 		const PERSON_BUDGET = "Monthly budget for each person (USD)";
 
 		async function clearPersonBudgetAndSave(user: ReturnType<typeof userEvent.setup>) {
@@ -989,7 +998,7 @@ describe("instance AI models route", () => {
 					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 
@@ -1021,7 +1030,7 @@ describe("instance AI models route", () => {
 					});
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 			await user.clear(
 				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
 			);
@@ -1033,16 +1042,31 @@ describe("instance AI models route", () => {
 			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
 		});
 
-		it("keeps the form and its edit when a later read fails", async () => {
+		it("removes the form when the person loses organization access", async () => {
+			mockPage();
+			await renderPersonalAiRoute();
+			await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT);
+			server.use(
+				http.get("*/admin/llm/personal", () =>
+					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+				),
+			);
+			await act(async () => queryClient?.refetchQueries());
+			await waitFor(() =>
+				expect(screen.queryByRole("form", { name: "Questions outside a workspace" })).toBeNull(),
+			);
+		});
+
+		it("keeps the form and its edit when a later read fails temporarily", async () => {
 			const user = userEvent.setup();
 			mockPage();
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 			await user.clear(
 				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
 			);
 			server.use(
 				http.get("*/admin/llm/personal", () =>
-					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+					HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
 				),
 			);
 
@@ -1077,7 +1101,7 @@ describe("instance AI models route", () => {
 					return HttpResponse.json({ ...paused, personMonthlyBudgetUsd: undefined, etag: '"3"' });
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 
@@ -1118,7 +1142,7 @@ describe("instance AI models route", () => {
 
 			// A failed assertion must still answer the held save, or cleanup waits on it.
 			try {
-				await renderModelsRoute();
+				await renderPersonalAiRoute();
 				await clearPersonBudgetAndSave(user);
 				await waitFor(() => expect(from).toStrictEqual(['"1"']));
 				await user.type(personBudget(), "9");
@@ -1152,7 +1176,7 @@ describe("instance AI models route", () => {
 
 			// A failed assertion must still answer the held requests, or cleanup waits on them.
 			try {
-				await renderModelsRoute();
+				await renderPersonalAiRoute();
 				await clearPersonBudgetAndSave(user);
 				await waitFor(() => expect(from).toStrictEqual(['"1"']));
 				// This read starts before the save commits, so it brings back the settings from before it.
@@ -1194,7 +1218,7 @@ describe("instance AI models route", () => {
 					),
 				),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 

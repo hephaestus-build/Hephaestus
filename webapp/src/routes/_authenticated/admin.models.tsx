@@ -20,7 +20,6 @@ import {
 	adminGetLlmSettingsQueryKey,
 	adminGetNewWorkspaceLlmBudgetOptions,
 	adminGetNewWorkspaceLlmBudgetQueryKey,
-	adminGetPersonalAiSettingsOptions,
 	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
 	adminListIncompleteLlmModelPricesQueryKey,
@@ -38,7 +37,6 @@ import {
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
 	adminUpdateNewWorkspaceLlmBudgetMutation,
-	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
@@ -61,10 +59,6 @@ import {
 } from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
 import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import {
-	PersonalAiSettingsCard,
-	type PersonalAiSettingsState,
-} from "@/areas/ai/admin/instance-llm/PersonalAiSettingsCard";
-import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
 	saveAdminLlmModelSafely,
@@ -78,12 +72,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
-import {
-	problemDetailOf,
-	problemStatusOf,
-	type StepUpChallenge,
-	stepUpChallengeOf,
-} from "@/lib/problem-detail";
+import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {
 	const { AdminLlmModelCacheRatesDialog: Dialog } =
@@ -501,8 +490,6 @@ function AdminLlmPage() {
 
 			<NewWorkspaceBudgetSection />
 
-			<PersonalAiSettingsSection />
-
 			<AdminLlmConnectionFormDialog
 				open={connectionDialog !== null}
 				onOpenChange={(open) => {
@@ -691,47 +678,6 @@ function CacheRatesDialog({
 			/>
 		</LoadOnOpen>
 	);
-}
-
-function PersonalAiSettingsSection() {
-	const queryClient = useQueryClient();
-	const personalQuery = useQuery(adminGetPersonalAiSettingsOptions());
-	const updatePersonal = useMutation({
-		...adminUpdatePersonalAiSettingsMutation(),
-		onSuccess: async (saved) => {
-			// A read that started before the save ended can hold the old settings: it must not land after these.
-			await queryClient.cancelQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			queryClient.setQueryData(adminGetPersonalAiSettingsQueryKey(), saved);
-			toast.success("Settings saved");
-		},
-		onError: (error) => {
-			// A newer version (412) or a model that changed (409): the form shows what is saved now, beside the edit.
-			void queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() });
-			toast.error("We could not save settings", {
-				description:
-					problemStatusOf(error) === 412
-						? "They changed since you opened them. Your changes are still in the form."
-						: problemDetailOf(error),
-			});
-		},
-	});
-
-	let personalState: PersonalAiSettingsState = { status: "loading" };
-	if (personalQuery.data) {
-		personalState = {
-			status: "ready",
-			settings: personalQuery.data,
-			pending: updatePersonal.isPending,
-			refreshFailure: personalQuery.isError
-				? { error: personalQuery.error, ...readRetry(personalQuery) }
-				: undefined,
-			onSave: (body, etag) => updatePersonal.mutate({ headers: { "If-Match": etag }, body }),
-		};
-	} else if (personalQuery.isError) {
-		personalState = { status: "error", error: personalQuery.error, ...readRetry(personalQuery) };
-	}
-
-	return <PersonalAiSettingsCard state={personalState} />;
 }
 
 function NewWorkspaceBudgetSection() {

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
+import { IntegrationApps } from "@/routes/_authenticated/-IntegrationApps";
 
 import {
 	getIntegrationCatalogOptions,
@@ -215,6 +216,9 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 				</div>
 			)}
 			{state.status === "ready" && <WorkspaceConnectionList tools={tools} />}
+			{state.status === "ready" && (
+				<IntegrationApps scope="workspace" key={workspaceSlug} workspaceSlug={workspaceSlug} />
+			)}
 
 			{install && (
 				<Suspense>
