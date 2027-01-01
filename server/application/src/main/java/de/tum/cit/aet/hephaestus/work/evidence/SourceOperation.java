@@ -34,17 +34,6 @@ record SourceOperation(
         Map<SourceKind, SourceContract> outputs,
         SourceOperationManifest.Reader reader) {
     private static final Logger log = LoggerFactory.getLogger(SourceOperation.class);
-    private static final Set<String> SCOPES = Set.of(
-            "record",
-            "discussion",
-            "decisions",
-            "issues",
-            "commits",
-            "change",
-            "repository",
-            "tests",
-            "document",
-            "answer");
     private static final int MAX_ENTRIES = 50_000;
     private static final int MAX_TEXT_BYTES = 64 * 1024 * 1024;
 
@@ -79,14 +68,13 @@ record SourceOperation(
 
     /** Refusals carry no data. An omitted or withdrawn section cannot prove that the source was empty. */
     Optional<List<Section>> admit(long workspace, List<Section> sections) {
-        if (sections.size() > SCOPES.size()) return refuse(workspace, "TOO_MANY_SECTIONS", null, null);
         var scopes = new HashSet<String>();
         var occurrences = new HashSet<String>();
         var admitted = new ArrayList<Section>();
         int remaining = MAX_TEXT_BYTES;
         for (var section : sections) {
             var scope = section.scope();
-            if (!SCOPES.contains(scope) || !scopes.add(scope)) {
+            if (!SourceSections.validName(scope) || !scopes.add(scope)) {
                 return refuse(workspace, "SCOPE_UNKNOWN_OR_REPEATED", scope, null);
             }
             switch (section.status()) {
