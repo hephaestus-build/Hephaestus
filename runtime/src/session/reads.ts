@@ -6,7 +6,7 @@ import { readResult } from "#src/schema.ts";
 import { sha } from "#src/transport.ts";
 import type { Java } from "./java.ts";
 
-import { descriptions, readNames } from "#src/reads.ts";
+import { descriptions, readNames, readText } from "#src/reads.ts";
 
 export const results = {
 	find: readResult("find"),
@@ -39,10 +39,10 @@ export function workTools(
 			replay: "safe",
 			structuredOutputSchema: readResults[op],
 			execute: async (input, api) => {
-				const result = z.json().parse(await call(op, input, api));
-				const text = JSON.stringify(result);
+				const result = results[op].parse(await call(op, input, api));
+				const text = readText(result);
 				return {
-					structuredOutput: result,
+					structuredOutput: z.json().parse(result),
 					output: [
 						{
 							type: "text",

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
 import { conversation, investigate } from "#src/investigate.ts";
-import { answer, assess } from "#src/schema.ts";
+import { answer, assess, read } from "#src/schema.ts";
 
 const pin = {
 	work: "work",
@@ -1209,4 +1209,49 @@ void test("a decision keeps the observation with an exact quote and never the on
 			quotes: [{ source: "source-2", revision: "r", from: 1, to: 1, quote: exact }],
 		},
 	]);
+});
+
+void test("only the displayed attribution reaches the model in either Review prompt", async () => {
+	const byline = {
+		providerId: "hidden-provider",
+		subject: "hidden-subject",
+		teamId: "hidden-team",
+		accountId: "hidden-account",
+		name: "Nia",
+		time: "2026-01-01T00:00:00Z",
+		version: "comment-v2",
+	};
+	const { quote, ...evidencePage } = page;
+	const attributed = { ...change, pages: [{ ...evidencePage, author: byline.accountId, byline }] };
+	const saved = read.parse(attributed);
+	assert.deepEqual(saved.pages[0]?.byline, byline);
+	assert.equal(saved.pages[0].author, byline.accountId);
+	assert.ok(
+		!read.safeParse({ ...change, pages: [{ ...evidencePage, byline: { ...byline, time: "bad" } }] })
+			.success,
+	);
+	for (const short of [true, false]) {
+		await investigate(
+			{ ...options, tools: short ? false : {} },
+			[saved],
+			async () => assert.fail(),
+			async (messages) => {
+				const content = messages[0]?.content ?? "";
+				assert.doesNotMatch(content, /hidden-/u);
+				for (const visible of [byline.name, byline.time, byline.version]) {
+					assert.ok(content.includes(visible));
+				}
+				return say(
+					short
+						? {
+								outcome: "MET",
+								summary: "Checked.",
+								observations: [{ page: 1, quote: quote.split("\n")[0], statement: "Checked." }],
+							}
+						: good,
+				);
+			},
+			{ ...changeTarget, about: { kind: "account", role: "reviewer", id: byline.accountId } },
+		);
+	}
 });

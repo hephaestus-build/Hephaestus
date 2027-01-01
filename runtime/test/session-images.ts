@@ -53,6 +53,8 @@ for (const imageTokens of [undefined, 4096]) {
 	});
 	const prompt = world.prompts.at(-1)?.raw ?? "";
 	assert.ok(prompt.includes(sha256));
+	assert.ok(prompt.includes("Pat") && prompt.includes("message-v2"));
+	assert.ok(!prompt.includes("hidden-"));
 	assert.equal(prompt.includes("the model cannot read images"), imageTokens === undefined);
 	assert.equal(prompt.includes(`data:image/png;base64,${data}`), imageTokens !== undefined);
 	assert.ok(!world.stored().includes(data));

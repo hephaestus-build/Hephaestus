@@ -79,6 +79,17 @@ const candidates = obj({
 	gap: opt(gap),
 	completeAt: opt(str()),
 });
+const value = str({ minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
+export const byline = obj({
+	providerId: value,
+	subject: value,
+	teamId: opt(value),
+	name: opt(value),
+	time: str({ pattern: String.raw`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$` }),
+	version: value,
+	accountId: opt(value),
+});
+export type Byline = Static<typeof byline>;
 const opened = obj({
 	state: lit("opened"),
 	...item,
@@ -94,6 +105,7 @@ const opened = obj({
 	content: arr(
 		obj({
 			place: str(),
+			byline: opt(byline),
 			kind: oneOf(["text", "code", "table", "image", "file", "frame", "unreadable"]),
 			content: str(),
 		}),

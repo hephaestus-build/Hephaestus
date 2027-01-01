@@ -14,7 +14,7 @@ import type {
 	Version,
 } from "./review.ts";
 
-export type { ReadName, ReadInput, ReadResult } from "./work.ts";
+export type { Byline, ReadName, ReadInput, ReadResult } from "./work.ts";
 export type * from "./review.ts";
 export type Meta = Pick<Graph, "name" | "inputs" | "roles">;
 export type Branch<T> =

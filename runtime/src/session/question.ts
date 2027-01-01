@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
+import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
@@ -64,7 +65,7 @@ async function question(java: Java, { item, message, version, cause, turn }: Que
 	}
 	const { offers: available } = await java.call("offers", {}, offers);
 	if (available.some((offer) => offer.name === "reply")) {
-		return JSON.stringify(result);
+		return readText(result);
 	}
 }
 

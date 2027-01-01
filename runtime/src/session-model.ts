@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { withImages, type ImageInput } from "./images.ts";
+import { reference, withImages, type ImageInput } from "./images.ts";
 import { grant, imageBudget, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
-import { readResult } from "./schema.ts";
+import { id } from "./schema.ts";
 import {
 	boundedText,
 	imageInput,
@@ -122,7 +122,14 @@ export async function waitForGrant(
 }
 
 const tool = z.object({ role: z.literal("tool"), content: z.string() });
-const opened = readResult("open");
+const opened = z.object({
+	state: z.literal("opened"),
+	item: id,
+	part: id,
+	member: id.optional(),
+	version: id,
+	image: reference,
+});
 // Only tool output supplies a reference. A quote in a user or assistant message is never an instruction to fetch.
 function imageReads(messages: readonly unknown[]) {
 	const reads = [];
@@ -133,7 +140,7 @@ function imageReads(messages: readonly unknown[]) {
 		}
 		try {
 			const result = opened.safeParse(JSON.parse(message.data.content));
-			if (result.success && result.data.state === "opened" && result.data.image) {
+			if (result.success) {
 				const { item, part, member, version, image } = result.data;
 				reads.push({ image, input: { item, part, member, version } });
 			}
@@ -176,12 +183,12 @@ export function metered(
 		const images: ImageInput[] = [];
 		if (session === undefined || turn !== undefined) {
 			for (const { image, input: query } of imageReads(input.messages)) {
-				const id = await sha(JSON.stringify([binding.owner, turn, query, image.sha256]));
+				const imageKey = await sha(JSON.stringify([binding.owner, turn, query, image.sha256]));
 				const body =
 					session === undefined
-						? { owner, key: id, input: query }
+						? { owner, key: imageKey, input: query }
 						: { owner, turn, cause, input: query };
-				images.push(imageInput(env, binding, image, id, body));
+				images.push(imageInput(env, binding, image, imageKey, body));
 			}
 		}
 		const maxInput =

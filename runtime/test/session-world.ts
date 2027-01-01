@@ -88,7 +88,22 @@ const always = new Map<string, object>([
 			relations: {},
 			version: "A",
 			evidence: "e1",
-			content: [{ place: "comment", kind: "text", content: "Please add a test." }],
+			content: [
+				{
+					place: "comment",
+					kind: "text",
+					content: "Please add a test.",
+					byline: {
+						name: "Pat",
+						time: "2026-01-01T00:00:00Z",
+						version: "message-v2",
+						providerId: "hidden-provider",
+						subject: "hidden-subject",
+						teamId: "hidden-team",
+						accountId: "hidden-account",
+					},
+				},
+			],
 		},
 	],
 	["dispatch", { state: "send" }],
