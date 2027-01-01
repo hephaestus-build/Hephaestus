@@ -18,17 +18,17 @@ import {
 } from "@/areas/accounts/account/settings/LinkedAccountsSection";
 import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
-import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
+import { useDataExport } from "@/areas/accounts/privacy/hooks/use-data-export";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
+import { useConnectedAccounts } from "@/areas/accounts/account/hooks/use-connected-accounts";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
-import { useConnectedAccounts } from "./use-connected-accounts";
 
 export function AccountSettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();

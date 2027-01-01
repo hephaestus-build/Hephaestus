@@ -17,13 +17,13 @@ import {
 } from "@/domain/navigation/settings-pages";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
 
+import { useAvailableSettings } from "@/areas/accounts/privacy/hooks/use-available-settings";
 import { AccountSettings } from "./AccountSettings";
 import { AiSettings } from "./AiSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { PrivacySettings } from "./PrivacySettings";
 import { SecuritySettings } from "./SecuritySettings";
-import { useAvailableSettings } from "./use-available-settings";
 
 export interface SettingsContainerProps {
 	/** What the address asks for. Absent while the settings are closed. */

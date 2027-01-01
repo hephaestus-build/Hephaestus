@@ -23,7 +23,7 @@ import { toast } from "@/lib/toast";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
-import { useConnectedAccounts } from "./use-connected-accounts";
+import { useConnectedAccounts } from "@/areas/accounts/account/hooks/use-connected-accounts";
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];

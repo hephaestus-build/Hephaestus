@@ -6,11 +6,11 @@ import {
 	getConsentStatusOptions,
 	getProductFeedbackSharingOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
+import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
 import { SETTINGS, type SettingId } from "@/domain/navigation/settings-pages";
 import { hasText } from "@/lib/text";
 
-import { useConnectedAccounts } from "./use-connected-accounts";
+import { useConnectedAccounts } from "@/areas/accounts/account/hooks/use-connected-accounts";
 
 const SETTING_IDS = Object.keys(SETTINGS).filter((id): id is SettingId => id in SETTINGS);
 
