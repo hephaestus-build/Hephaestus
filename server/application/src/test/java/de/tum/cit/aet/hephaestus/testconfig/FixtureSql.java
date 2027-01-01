@@ -14,6 +14,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -61,7 +62,10 @@ public class FixtureSql {
         var proxy = new ProxyFactory(jdbc);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice((MethodInterceptor) call -> {
-            if (TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
+            // Spring initializes the bean before setup creates the first host.
+            var method = call.getMethod();
+            if (ReflectionUtils.findMethod(JdbcOperations.class, method.getName(), method.getParameterTypes()) == null
+                    || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
             return read(connection -> Optional.ofNullable(
                             ReflectionUtils.invokeMethod(call.getMethod(), connection, call.getArguments())))
                     .orElse(null);
