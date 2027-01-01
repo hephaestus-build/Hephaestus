@@ -15,8 +15,13 @@ public final class TwoOrganizations {
 
     /** The same bean with the aspect that runs each of its organization jobs once in each organization. */
     public static <T> T visitedBy(T bean) {
+        return visitedBy(bean, FIRST, SECOND);
+    }
+
+    /** The same for a job that a test builds itself, with the organizations of its database. */
+    public static <T> T visitedBy(T bean, OrganizationContext... organizations) {
         var beans = new DefaultListableBeanFactory();
-        beans.registerSingleton("jobs", GaugeFixtures.organizations(FIRST, SECOND));
+        beans.registerSingleton("jobs", GaugeFixtures.organizations(organizations));
         var proxy = new AspectJProxyFactory(bean);
         proxy.setProxyTargetClass(true);
         proxy.addAspect(new OrganizationJobAspect(beans.getBeanProvider(OrganizationJobs.class)));

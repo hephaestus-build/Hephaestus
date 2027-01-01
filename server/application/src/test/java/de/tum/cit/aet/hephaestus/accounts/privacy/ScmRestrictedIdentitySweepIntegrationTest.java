@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -383,6 +384,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships(organization, userId)).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountRepairedIdentitiesAndResetTheAgeOfTheLastPass() {
         var clock = MutableClock.atFixedInstant();
@@ -399,7 +401,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         restrict(nativeId, null);
 
-        int repaired = counted.repairAll();
+        int repaired = pass(counted);
 
         assertThat(tombstoned(userId)).isTrue();
         assertThat(repaired).isPositive();
@@ -408,6 +410,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(age(meters, gauges)).as("a finished pass resets the age").isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFailAPassThatLeftAStoreUnrepairedAndKeepTheAgeOfTheLastFinishedPass() {
         var clock = MutableClock.atFixedInstant();
@@ -425,7 +428,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         clock.advance(Duration.ofMinutes(20));
 
         try (var _ = new RefusingTrigger("github.organization_member", "DELETE", "user_id", userId)) {
-            assertThatThrownBy(counted::repairAll)
+            assertThatThrownBy(() -> pass(counted))
                     .as("a pass that left a store unrepaired fails")
                     .isInstanceOf(IllegalStateException.class);
             // Asserted while the store still refuses: the application's own sweep can run a pass at any time.
@@ -440,10 +443,15 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .as("only a finished pass resets the age")
                 .isEqualTo(1200.0);
 
-        counted.repairAll();
+        pass(counted);
 
         assertThat(memberships(organization, userId)).isZero();
         assertThat(age(meters, gauges)).isZero();
+    }
+
+    /** The schedule and a write run a pass in an organization. */
+    private int pass(ScmRestrictedIdentitySweep swept) {
+        return fixtureSql.first().bind().call(swept::repairAll);
     }
 
     private static double age(SimpleMeterRegistry meters, StoredGauges gauges) {
@@ -475,7 +483,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
         organization.setServerId(provider);
-        return Objects.requireNonNull(organizations.saveAndFlush(organization).getId());
+        return Objects.requireNonNull(fixtureSql
+                .read(rows -> organizations.saveAndFlush(organization))
+                .getId());
     }
 
     private void membership(long organization, long userId) {

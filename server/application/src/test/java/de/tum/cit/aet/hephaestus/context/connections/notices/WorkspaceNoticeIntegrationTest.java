@@ -87,9 +87,6 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionNotices updates;
 
     @Autowired
-    private NoticeUpdates listener;
-
-    @Autowired
     private NoticeRepository rows;
 
     @Autowired
@@ -291,8 +288,8 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         updates.refresh(workspace.getId());
         var closed = list().getFirst();
         assertThat(closed.closedAt()).isNotNull();
-        listener.onProblem(old);
-        listener.onProblem(old);
+        deliver(old);
+        deliver(old);
         assertThat(list()).containsExactly(closed);
         report(slack, CREDENTIAL_REFUSED, false);
         assertThat(list())
@@ -496,12 +493,12 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var closed = list().getFirst();
         assertThat(closed.closedAt()).isNotNull();
         var retry = new WorkspaceResumedEvent(workspace.getId());
-        listener.onResume(retry);
+        deliver(retry);
         assertThat(list()).containsExactly(closed);
 
         workspaces.suspendWorkspace(slug);
         report(slack, CREDENTIAL_REFUSED, false);
-        listener.onResume(retry);
+        deliver(retry);
         assertThat(list()).containsExactly(closed);
     }
 
@@ -515,6 +512,11 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(notices.list(space)).isEmpty();
         updates.refresh(space);
         assertThat(notices.list(space)).isEmpty();
+    }
+
+    /** As the publisher delivers it: after the commit, in the organization of the publisher. */
+    private void deliver(Object event) {
+        transactions.executeWithoutResult(tx -> events.publishEvent(event));
     }
 
     private Tx<Boolean> refreshWithLocks() {

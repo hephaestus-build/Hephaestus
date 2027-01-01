@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -195,6 +196,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSelectEveryPushedCommitAgainAfterTheInstallationRefusesTheBatch() {
         var first = sha();
@@ -205,12 +207,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .thenThrow(new InstallationRefusedException(17L, new IllegalStateException("fixture")))
                 .thenReturn(client);
 
-        transactional(new CommitEnrichmentEventListener(service)).onCommitCreated(pushed(firstId, first));
+        deliver(pushed(firstId, first));
 
         verify(clients).forScope(eq(SCOPE_ID), any());
         assertThat(state(firstId)).isEqualTo("PENDING");
         assertThat(state(secondId)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactlyInAnyOrder(first, second);
+        assertThat(pending()).containsExactlyInAnyOrder(first, second);
         answer(first, commitData(first));
         answer(second, commitData(second));
         sync();
@@ -218,6 +220,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(secondId)).isEqualTo("COMPLETED");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
         String sha = sha();
@@ -230,12 +233,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .thenThrow(new InstallationRefusedException(17L, new IllegalStateException("fixture")))
                 .thenReturn(client);
 
-        transactional(new CommitEnrichmentEventListener(service)).onCommitCreated(pushed(id, sha));
+        deliver(pushed(id, sha));
 
         verify(clients, times(2)).forScope(eq(SCOPE_ID), any());
         assertThat(contributors(id)).containsExactly(author);
         assertThat(state(id)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(sha);
+        assertThat(pending()).containsExactly(sha);
         pages.put("repository.object.authors/first", field(lastPage(List.of(Map.of("email", "next@example.com")))));
         sync();
         assertThat(state(id)).isEqualTo("COMPLETED");
@@ -243,6 +246,10 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     private long storePush(String sha) {
+        return fixtureSql.first().bind().call(() -> storedPush(sha));
+    }
+
+    private long storedPush(String sha) {
         var actor = new CommitObservation.Actor(null, author);
         var now = Instant.now();
         new CommitObservation(
@@ -262,14 +269,14 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
+    @UnboundEntryPoint
     @Test
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
         long commitId = commit(sha);
         answer(sha, commitData(sha));
-        var listener = transactional(new CommitEnrichmentEventListener(service));
 
-        listener.onCommitCreated(pushed(commitId, sha));
+        deliver(pushed(commitId, sha));
 
         assertThat(askedInTransaction).containsExactly(false);
         assertThat(authors(commitId)).isEqualTo(1);
@@ -540,6 +547,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(askedInTransaction).hasSize(11);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
         String sha = sha();
@@ -548,9 +556,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         data.put("authors", lastPage(List.of(Map.of("name", "No email"))));
         answer(sha, data);
         sync();
-        commits.recordMetadataState(repository.getId(), List.of(sha), Commit.MetadataState.FAILED);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> commits.recordMetadataState(repository.getId(), List.of(sha), Commit.MetadataState.FAILED));
         sync();
-        new CommitEnrichmentEventListener(service).onCommitCreated(pushed(id, sha));
+        deliver(pushed(id, sha));
         assertThat(state(id)).isEqualTo("COMPLETED");
         assertThat(contributors(id)).isEmpty();
         assertThat(askedInTransaction).hasSize(1);
@@ -669,7 +680,20 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     private void sync() {
-        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID));
+    }
+
+    private List<String> pending() {
+        return fixtureSql.read(rows -> commits.findShasForMetadata(repository.getId()));
+    }
+
+    /** The publisher delivers the event in its organization, after the commit. */
+    private void deliver(ScmDomainEvent.CommitCreated event) {
+        var listener = transactional(new CommitEnrichmentEventListener(service));
+        fixtureSql.first().bind().run(() -> listener.onCommitCreated(event));
     }
 
     private @Nullable String state(long id) {
@@ -751,6 +775,10 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     private long commit(Repository repository, String sha) {
+        return fixtureSql.first().bind().call(() -> storedCommit(repository, sha));
+    }
+
+    private long storedCommit(Repository repository, String sha) {
         Instant now = Instant.now();
         commits.upsertCommit(
                 sha,

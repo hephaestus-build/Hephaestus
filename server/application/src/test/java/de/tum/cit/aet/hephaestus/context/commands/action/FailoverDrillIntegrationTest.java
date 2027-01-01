@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -72,6 +74,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         recover();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRepeatNoWriteAndLoseNoReceiptWhenThePrimaryIsLostBetweenSendAndReceipt() throws SQLException {
         String lane = "failover:" + UUID.randomUUID();
@@ -86,7 +89,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
             }
         }));
 
-        ActionTestSupport.runLane(executor, jdbc, lane);
+        fixtureSql.first().bind().run(() -> ActionTestSupport.runLane(executor, jdbc, lane));
         assertThat(lost[0]).as("the outage refused the application role").isTrue();
         recover();
 
@@ -97,14 +100,15 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         // every lane of the shared database, so the live actions that other tests left wait meanwhile.
         var aside = jdbc.queryForList(
                 "SELECT id, next_attempt_at, leased_until FROM agent_action WHERE ended_at IS NULL AND id <> ?", id);
+        var scheduled = TwoOrganizations.visitedBy(executor, fixtureSql.first());
         try {
             jdbc.update(
                     "UPDATE agent_action SET next_attempt_at = now() + interval '1 day',"
                             + " leased_until = CASE WHEN state = 'EXECUTING' THEN now() + interval '1 day' ELSE leased_until END"
                             + " WHERE ended_at IS NULL AND id <> ?",
                     id);
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                executor.runDue();
+            await().pollInSameThread().atMost(Duration.ofSeconds(30)).until(() -> {
+                scheduled.runDue();
                 executor.awaitIdle(ActionExecutor.LEASE);
                 return "DONE".equals(state(id));
             });

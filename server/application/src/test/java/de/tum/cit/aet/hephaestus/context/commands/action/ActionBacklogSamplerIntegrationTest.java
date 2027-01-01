@@ -8,14 +8,13 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -37,9 +36,6 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private StoredGauges gauges;
 
@@ -50,6 +46,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
         actions = fixtureSql.asCaller(actions);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
         gauges.sample();
@@ -83,6 +80,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .value();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -107,6 +105,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 .isGreaterThanOrEqualTo(1200);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldMeasureADeferredActionFromItsAdmission() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
@@ -117,9 +116,9 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance.objectNode().put("n", 1),
                 new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
         // The trigger refuses a new admission time on a stored action.
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
+        fixtureSql.write(rows -> {
+            rows.execute("SET LOCAL session_replication_role = replica");
+            rows.update(
                     "UPDATE agent_action SET created_at = now() - interval '3 days',"
                             + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
                     id);

@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -129,6 +131,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"REVIEW_MODEL_UNBOUND,BACKFILL", "WORKSPACE_UNAVAILABLE,SCHEDULE"})
     void shouldRevisitAPrerequisitePauseWithoutBeingStarvedByAdministrativePauses(
@@ -142,19 +145,20 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var batch = paused(reason, origin, now);
         long workspaceId = scenario.workspace().getId();
         long itemId = scenario.item().getId();
-        targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId));
+        fixtureSql.read(rows -> targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId)));
         when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         when(submitter.offer(any(), eq(itemId))).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
-        driver(submitter, properties).tick();
+        TwoOrganizations.visitedBy(driver(submitter, properties), fixtureSql.first())
+                .tick();
 
-        var continued = batches.findById(batch.getId()).orElseThrow();
+        var continued = stored(batch);
         assertThat(continued.getStatus()).isEqualTo(ReviewBatchStatus.RUNNING);
         assertThat(continued.getPauseReason()).isNull();
         assertThat(continued.getSubmittedCount()).isOne();
         assertThat(continued.getCursorItemId()).isEqualTo(itemId);
         for (var paused : adminPauses) {
-            var stored = batches.findById(paused.getId()).orElseThrow();
+            var stored = stored(paused);
             assertThat(stored.getStatus()).isEqualTo(ReviewBatchStatus.PAUSED);
             assertThat(stored.getPauseReason()).isEqualTo(ReviewBatchPauseReason.PAUSED_BY_ADMIN);
         }
@@ -311,8 +315,12 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 mock(CaseRetention.class));
     }
 
+    private ReviewBatch stored(ReviewBatch batch) {
+        return fixtureSql.read(rows -> batches.findById(batch.getId()).orElseThrow());
+    }
+
     private ReviewBatch paused(ReviewBatchPauseReason reason, ReviewBatchOrigin origin, Instant at) {
-        return batches.saveAndFlush(ReviewBatch.builder()
+        return fixtureSql.read(rows -> batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .kind("github.pull_request")
@@ -324,6 +332,6 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 .startedAt(at)
                 .createdAt(at)
                 .updatedAt(at)
-                .build());
+                .build()));
     }
 }
