@@ -113,13 +113,13 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldKeepTheReasonOfSilentModeThatWasOnBeforeTheStop() {
-        fixtureRows.update("UPDATE silent_mode SET engaged = TRUE, reason = 'Earlier incident' WHERE id = 1");
+        fixtureRows.update("UPDATE silent_mode SET engaged = TRUE, reason = 'Earlier incident'");
         String beforeTheStop = silentTag();
 
         var on = body(send(HttpMethod.PUT, admin, null));
         body(send(HttpMethod.DELETE, admin, on.etag()));
 
-        assertThat(fixtureRows.queryForObject("SELECT reason FROM silent_mode WHERE id = 1", String.class))
+        assertThat(fixtureRows.queryForObject("SELECT reason FROM silent_mode", String.class))
                 .isEqualTo("Earlier incident");
         turnSilentModeOff(beforeTheStop).expectStatus().isEqualTo(412).expectBody(Void.class);
         assertThat(silentMode.isSilentModeEngaged()).isTrue();
@@ -217,7 +217,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private String silentTag() {
-        return "\"" + fixtureRows.queryForObject("SELECT revision FROM silent_mode WHERE id = 1", String.class) + "\"";
+        return "\"" + fixtureRows.queryForObject("SELECT revision FROM silent_mode", String.class) + "\"";
     }
 
     private WebTestClient.ResponseSpec turnSilentModeOff(String etag) {
