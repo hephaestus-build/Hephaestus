@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.Admission.Decision;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -45,8 +47,10 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 @NamedInterface(name = "admission", propagate = false)
+@OwnerScope.StoredOwnerOperation
 public class CriterionChecks {
     private final JdbcClient jdbc;
+    private final OwnerScope owners;
     private final JsonMapper json;
 
     /**
@@ -1055,10 +1059,17 @@ public class CriterionChecks {
     /**
      * Erases what the Reviews of these items found. A Check of other work that quotes one of them stays, without the
      * words: it is about that work. A Check that compares other work with a requirement of an erased item goes too.
+     * The caller can hold work of several workspaces, so each call binds its own.
      *
      * @return how many rows it erased or emptied, without those that go with them
      */
     public int erase(long workspace, List<Long> items) {
+        var erased = new AtomicInteger();
+        owners.inWorkspaceJob(workspace, () -> erased.set(eraseRows(workspace, items)));
+        return erased.get();
+    }
+
+    private int eraseRows(long workspace, List<Long> items) {
         int erased = 0;
         for (var sql : List.of(
                 "DELETE FROM reviews.finding WHERE workspace_id=:workspace AND item_id IN (:items)",
@@ -1077,8 +1088,10 @@ public class CriterionChecks {
 
     /** Before the Reviews of the workspace, which take their Checks with them. A Finding belongs to its item alone. */
     public void deleteFindings(long workspace) {
-        jdbc.sql("DELETE FROM reviews.finding WHERE workspace_id=:workspace")
-                .param("workspace", workspace)
-                .update();
+        owners.inWorkspaceJob(
+                workspace,
+                () -> jdbc.sql("DELETE FROM reviews.finding WHERE workspace_id=:workspace")
+                        .param("workspace", workspace)
+                        .update());
     }
 }
