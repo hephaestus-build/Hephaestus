@@ -26,8 +26,7 @@ import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles({"prod", "erasure-recovery"})
 @TestPropertySource(
         properties = {
+            RuntimeRole.SERVER_PROPERTY + "=true",
             "DATABASE_URL=postgresql://localhost:5432/test",
             "DATABASE_USERNAME=test",
             "DATABASE_PASSWORD=test",
@@ -61,8 +61,7 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private Environment environment;
 
-    @DynamicPropertySource
-    static void recoveryManifest(DynamicPropertyRegistry registry) throws Exception {
+    private static DynamicPropertyRegistrar restoredDatabase() throws Exception {
         var source = PostgreSQLTestContainer.createApplicationDatabase("before_erasure");
         var rows = PostgreSQLTestContainer.ownerJdbc(source);
         rows.update("""
@@ -114,13 +113,14 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         assertThat(restored.queryForObject(
                         "SELECT count(*) FROM account WHERE primary_email='same@example.org'", Long.class))
                 .isEqualTo(2L);
-        registry.add("spring.datasource.url", target::jdbcUrl);
         var directory = Files.createTempDirectory("erasure-recovery-startup-");
         directory.toFile().deleteOnExit();
         var manifest = Files.writeString(directory.resolve("manifest.json"), content);
         manifest.toFile().deleteOnExit();
-        registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
-        registry.add(RuntimeRole.SERVER_PROPERTY, () -> "true");
+        return registry -> {
+            registry.add("spring.datasource.url", target::jdbcUrl);
+            registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
+        };
     }
 
     @Test
@@ -163,6 +163,12 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Ordering {
+        // Register the restored database after the shared test context has registered its default database.
+        @Bean
+        static DynamicPropertyRegistrar recoveryDatabase() throws Exception {
+            return restoredDatabase();
+        }
+
         @Bean
         Observed observed() {
             return new Observed(new AtomicBoolean(), new AtomicBoolean(), new AtomicBoolean());

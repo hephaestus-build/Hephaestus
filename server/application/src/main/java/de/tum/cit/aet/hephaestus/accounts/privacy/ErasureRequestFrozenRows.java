@@ -15,6 +15,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -35,6 +36,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PersonIdentity> erased(IdentityProviderType type) {
         return jdbc.query(
                 """
