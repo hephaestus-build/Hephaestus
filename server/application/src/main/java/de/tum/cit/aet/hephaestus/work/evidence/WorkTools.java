@@ -187,8 +187,11 @@ public class WorkTools {
                 .filter(part -> !kind.independentVersions().contains(part))
                 .map(part -> new Address(name, item, part, Optional.empty(), Optional.of(revision)))
                 .toList();
-        boolean rootToken = item.equals(input.path("item").asString(""));
-        var args = rootToken && input instanceof ObjectNode fields
+        String token = input.path("item").asString("");
+        boolean bare = token.equals(item);
+        // A candidate can name the same item on a different connection. Only this import is the reviewed work.
+        boolean rootToken = bare || token.equals("item:" + item) || token.equals(reference(read.reader(), item));
+        var args = bare && input instanceof ObjectNode fields
                 ? fields.deepCopy().put("item", "item:" + item)
                 : input;
         if (rootToken
@@ -198,8 +201,9 @@ public class WorkTools {
                         input.path("part").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
         var writers = new ArrayList<PersonIdentity>();
-        var answer = invoke(read, fixed, operation, args, opened -> writers.addAll(opened.writers()));
-        if (rootToken && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
+        var answer = invoke(
+                read, rootToken ? fixed : List.of(), operation, args, opened -> writers.addAll(opened.writers()));
+        if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
         // Linked work must never inherit the selected item's permission to send feedback.
         if (rootToken && answer.path("state").asString("").equals("opened")) {
             var source = descriptors.openedSource(name, input.required("part").asString());
