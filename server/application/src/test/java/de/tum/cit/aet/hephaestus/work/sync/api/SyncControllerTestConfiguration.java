@@ -5,17 +5,19 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -27,7 +29,7 @@ public class SyncControllerTestConfiguration {
 
     @Bean
     SyncControllerTestDriver syncControllerTestDriver() {
-        return new SyncControllerTestDriver(mock(ConnectionSyncStateProvider.class), mock(IntegrationSyncRunner.class));
+        return new SyncControllerTestDriver(mock(ConnectionSyncStateProvider.class), mock());
     }
 
     @Bean
@@ -42,8 +44,8 @@ public class SyncControllerTestConfiguration {
             ConnectionActivityRepository connectionActivityRepository,
             SyncControllerTestDriver driver) {
         // The controller and the worker must see the same runner. Run the worker on the request thread.
-        when(driver.runner().kind()).thenReturn(IntegrationKind.GITHUB);
         when(driver.runner().schedule()).thenReturn("-");
+        var schedules = SyncTestSchedules.of(syncConnections, Map.of(IntegrationKind.GITHUB, driver.runner()));
         var syncRuns = new SyncRuns(
                 syncJobService,
                 rows,
@@ -52,7 +54,7 @@ public class SyncControllerTestConfiguration {
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                List.of(driver.runner()),
+                schedules,
                 new SimpleMeterRegistry());
         return new SyncStatusService(
                 syncConnections,
@@ -61,9 +63,9 @@ public class SyncControllerTestConfiguration {
                 syncJobRepository,
                 connectionActivityRepository,
                 List.of(driver.stateProvider()),
-                List.of(driver.runner()),
+                schedules,
                 mock(WorkReferences.class));
     }
 
-    public record SyncControllerTestDriver(ConnectionSyncStateProvider stateProvider, IntegrationSyncRunner runner) {}
+    public record SyncControllerTestDriver(ConnectionSyncStateProvider stateProvider, IntegrationSync<?, ?> runner) {}
 }
