@@ -6,6 +6,7 @@ import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
 import { noBusyAnnouncement } from "./rules/no-busy-announcement.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
+import { noDirectQuoteRead } from "./rules/no-direct-quote-read.ts";
 import { noFetchMock } from "./rules/no-fetch-mock.ts";
 import { noFlatQueryProps } from "./rules/no-flat-query-props.ts";
 import { noIchnaeaStatistics } from "./rules/no-ichnaea-statistics.ts";
@@ -38,6 +39,7 @@ export default definePlugin({
 		"ui-text-voice": uiTextVoice,
 		"new-tab-link-says-so": newTabLinkSaysSo,
 		"no-context-provider": noContextProvider,
+		"no-direct-quote-read": noDirectQuoteRead,
 		"no-fetch-mock": noFetchMock,
 		"no-flat-query-props": noFlatQueryProps,
 		"no-ichnaea-statistics": noIchnaeaStatistics,

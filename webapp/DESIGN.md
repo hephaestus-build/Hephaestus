@@ -793,8 +793,13 @@ Thus, read each answer that can hold a quote with `useEvidenceRead`, or `useEvid
   To read again, mount the part again with a `key`, such as the state of a Review that completes.
   After a write, invalidate the query.
 - A refused write also reads again: the answer can have changed.
+- Two parts that mount at different times make two requests for one answer.
+  If a page and a part inside it show the same answer, the page reads it.
+  The part takes the state as a prop.
 
 Do not spread the options of this policy by hand.
+`hephaestus/no-direct-quote-read` refuses each other read of such an answer.
+If a new operation answers with text from the work and no `quote` field, add it to the list in that rule.
 
 ### A value that arrives later
 
