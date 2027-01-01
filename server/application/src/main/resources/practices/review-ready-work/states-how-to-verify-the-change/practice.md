@@ -28,7 +28,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A reviewer who knows where to start, what to do and what to expect can check the change in minutes and trusts what they see. Without that, they either guess at a procedure, skip the check, or ask — and the change waits.
   whatGoodLooksLike: "A change to the filter sheet whose description says: open Discover, apply two types, relaunch — the filters are still applied; clear them — the default list is back. The steps name the screen, the action and what success looks like, and the linked issue's acceptance criteria say the same."

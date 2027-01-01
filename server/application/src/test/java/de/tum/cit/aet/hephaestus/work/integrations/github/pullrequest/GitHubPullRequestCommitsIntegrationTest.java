@@ -966,7 +966,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     private Account account(Person person) {
         User user = TestUserFactory.createUser(person.id(), person.login(), provider);
-        TestUserFactory.ensureAccountForUser(accounts, identities, users.saveAndFlush(user));
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, users.saveAndFlush(user));
         return identities
                 .findActiveByProviderSubject(Objects.requireNonNull(provider.getId()), Long.toString(person.id()), null)
                 .orElseThrow()

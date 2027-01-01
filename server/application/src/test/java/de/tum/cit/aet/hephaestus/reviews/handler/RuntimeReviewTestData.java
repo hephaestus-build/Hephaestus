@@ -47,7 +47,7 @@ public final class RuntimeReviewTestData {
                 31,
                 32,
                 DefinitionTestFixtures.withAbout(
-                        DefinitionTestFixtures.withLineNotes(
+                        DefinitionTestFixtures.withCommentAtPlace(
                                 DefinitionTestFixtures.withReviewOn(
                                         DefinitionTestFixtures.definition(
                                                 new ItemKind("outline.document"),

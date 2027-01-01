@@ -2471,7 +2471,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	const operations = sources.find((file) =>
 		file.endsWith("/mentoring/runtime/PersonalSessionOperations.java"),
 	);
-	assert.ok(operations);
+	assert.ok(operations !== undefined);
 	assert.ok(
 		clusterPaths.some((pattern) => minimatch(operations, pattern)),
 		operations,

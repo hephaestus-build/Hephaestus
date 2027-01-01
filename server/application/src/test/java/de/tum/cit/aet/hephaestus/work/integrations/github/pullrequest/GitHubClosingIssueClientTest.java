@@ -137,6 +137,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     @Test
     void shouldSkipANullPullRequestNode() {
         closingIssues().completeReferences(42L, null);
+        verifyNoInteractions(content);
     }
 
     private GitHubClosingIssueClient closingIssues() {

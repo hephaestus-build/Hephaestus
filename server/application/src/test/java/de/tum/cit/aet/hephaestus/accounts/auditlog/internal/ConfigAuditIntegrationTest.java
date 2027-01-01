@@ -693,7 +693,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static PracticeDefinition definition(String name, String criteria) {
-        return DefinitionTestFixtures.withLineNotes(
+        return DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(name, criteria), new ReviewOn(List.of(), Map.of())),
                 false);

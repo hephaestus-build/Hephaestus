@@ -73,7 +73,7 @@ export function workReader(item: CompositionCase): Reader {
 		place: "WORK",
 		checks: checksForReader(item).map((result, index) => ({
 			...result,
-			lineNotes:
+			commentAtPlace:
 				item.results[index]?.problems.some((problem) =>
 					problem.citations.some((citation) => citation.anchorable === true),
 				) ?? false,

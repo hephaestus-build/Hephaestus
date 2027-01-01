@@ -145,7 +145,7 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
         String name = "setup-" + UUID.randomUUID();
         var creator = persistUser(name);
         // Only a person who has signed in holds the role of an admin.
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, creator);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, creator);
         return createWorkspace(name, "Setups", name, AccountType.ORG, creator);
     }
 

@@ -488,11 +488,6 @@ public class FeedbackGate {
         }
 
         boolean deliverable(List<ReviewCheck> support, FeedbackDestination destination) {
-            var required = switch (destination) {
-                case ON_WORK -> CopyCapability.SUMMARY;
-                case PRACTICE_PAGE -> CopyCapability.PRACTICE_PAGE;
-                case CONVERSATION -> CopyCapability.CONVERSATION;
-            };
             var active = selected;
             var offered = active == null
                     ? declarations.selected(
@@ -501,7 +496,13 @@ public class FeedbackGate {
                     : active;
             for (var check : support) {
                 var declaration = offered.get(check.getItemId());
-                if (declaration == null || !declaration.destinations().contains(required)) return false;
+                if (declaration == null) return false;
+                boolean available = switch (destination) {
+                    case ON_WORK -> declarations.commentsOn(declaration.kind());
+                    case PRACTICE_PAGE -> declaration.destinations().contains(CopyCapability.PRACTICE_PAGE);
+                    case CONVERSATION -> declaration.destinations().contains(CopyCapability.CONVERSATION);
+                };
+                if (!available) return false;
             }
             var known = deliverable;
             if (known == null)

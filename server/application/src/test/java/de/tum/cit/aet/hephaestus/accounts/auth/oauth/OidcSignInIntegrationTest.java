@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -211,7 +211,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isCreated();
-        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var owner = RealAuthDatasource.ownerJdbc();
         long target = Objects.requireNonNull(
                 owner.queryForObject("SELECT id FROM organization WHERE host=?", Long.class, host));
         assertThat(owner.queryForList("SELECT id FROM account WHERE organization_id=?", Long.class, target))

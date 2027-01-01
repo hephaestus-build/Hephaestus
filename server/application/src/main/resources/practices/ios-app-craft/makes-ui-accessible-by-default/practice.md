@@ -26,7 +26,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A control a screen reader cannot name, a label that cannot grow with the user's text size, an image that says nothing — each locks a group of people out of the screen, and each is a line the author could have written when the view was made. Accessibility added later is the expensive kind.
   whatGoodLooksLike: Every icon-only control and meaningful image has a label; text uses semantic fonts so Dynamic Type works; nothing is fixed to a size that clips at larger text; colour is never the only way to convey a distinction.

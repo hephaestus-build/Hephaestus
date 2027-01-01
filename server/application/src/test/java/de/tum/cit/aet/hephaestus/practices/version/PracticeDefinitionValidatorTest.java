@@ -214,7 +214,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.lineNotes(),
+                original.commentAtPlace(),
                 original.guidance());
     }
 }

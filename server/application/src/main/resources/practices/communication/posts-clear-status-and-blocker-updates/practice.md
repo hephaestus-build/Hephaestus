@@ -15,7 +15,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: When work stalls quietly, the people depending on it keep waiting without knowing anything is wrong, and a blocker someone else could have cleared in minutes sits for days. A plain update on where things stand and what you need keeps the team moving.
   whatGoodLooksLike: An update that says where the work stands and, when you are stuck, names the blocker and what would unblock it, so teammates can plan around it or step in to help.

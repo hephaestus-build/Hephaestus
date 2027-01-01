@@ -22,6 +22,7 @@ import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
+import type { ReactNode } from "react";
 import {
 	listToolsOptions,
 	getWorkspaceOptions,
@@ -31,6 +32,7 @@ import type { WorkspaceListItem } from "@/api/types.gen";
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
 import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { adapters } from "@/integrations/registry";
 import {
 	isAppAdmin,
 	memberOnboardingGateOptions,
@@ -39,7 +41,16 @@ import {
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
 } from "@/runtime/auth/guard";
-import { designLink } from "./-DesignLink";
+
+function workLink(workspaceSlug: string, href: string, label: ReactNode) {
+	for (const adapter of adapters) {
+		const link = adapter.workLink?.(workspaceSlug, href, label);
+		if (link) {
+			return link;
+		}
+	}
+	return null;
+}
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
 // The gate answers on navigation only. A workspace revoked while a reader sits on one of its pages
@@ -184,7 +195,7 @@ function WorkspaceLayout() {
 					>
 						<WorkWorkspace value={member ? workspaceSlug : undefined}>
 							<MarkdownWorkLink
-								value={member ? (href, label) => designLink(workspaceSlug, href, label) : undefined}
+								value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
 							>
 								<OutlineComparisonProvider>
 									<SlackEarlierMessagesProvider>

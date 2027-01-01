@@ -64,7 +64,7 @@ public class PracticeFiles {
             "appliesWhen",
             "reads",
             "reviewedBy",
-            "lineNotes",
+            "commentAtPlace",
             "guidance");
     private static final Map<String, String> FIELD_LABELS = Map.of(
             "name", "Name",
@@ -147,7 +147,7 @@ public class PracticeFiles {
         if (definition.reviewedBy().humanReason() == null) reviewedBy.remove("humanReason");
         if (definition.reviewedBy().limits().isEmpty()) reviewedBy.remove("limits");
         front.set("reviewedBy", reviewedBy);
-        if (definition.lineNotes()) front.put("lineNotes", true);
+        if (definition.commentAtPlace()) front.put("commentAtPlace", true);
         var guidance = definition.guidance();
         var guidanceNode = json.createObjectNode();
         if (guidance.whyItMatters() != null) guidanceNode.put("whyItMatters", guidance.whyItMatters());
@@ -514,8 +514,8 @@ public class PracticeFiles {
         definition.put("criteria", criteria);
         definition.putNull("script");
         definition.set(
-                "lineNotes",
-                front.has("lineNotes") ? front.get("lineNotes") : JsonNodeFactory.instance.booleanNode(false));
+                "commentAtPlace",
+                front.has("commentAtPlace") ? front.get("commentAtPlace") : JsonNodeFactory.instance.booleanNode(false));
         var authored = front.path("guidance");
         var guidance = definition.putObject("guidance");
         for (var key : List.of("whyItMatters", "whatGoodLooksLike", "goingWell"))

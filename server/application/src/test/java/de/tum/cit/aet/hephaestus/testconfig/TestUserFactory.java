@@ -15,11 +15,17 @@ public final class TestUserFactory {
 
     private TestUserFactory() {}
 
-    public static User ensureUser(UserRepository repository, String login, long fallbackId) {
-        return repository.findByLogin(login).orElseGet(() -> repository.save(createUser(fallbackId, login)));
+    public static User ensureUser(
+            FixtureSql fixtures, UserRepository repository, String login, long fallbackId, IdentityProvider provider) {
+        return fixtures.read(jdbc -> ensureUser(repository, login, fallbackId, provider));
     }
 
-    public static User ensureUser(UserRepository repository, String login, long fallbackId, IdentityProvider provider) {
+    public static void ensureAccountForUser(
+            FixtureSql fixtures, AccountRepository accounts, IdentityRepository identities, User actor) {
+        fixtures.write(jdbc -> ensureAccountForUser(accounts, identities, actor));
+    }
+
+    static User ensureUser(UserRepository repository, String login, long fallbackId, IdentityProvider provider) {
         Long providerId = provider.getId();
         assertNotNull(providerId);
         return repository
@@ -28,7 +34,7 @@ public final class TestUserFactory {
     }
 
     /** Creates an active identity during setup; disabled links are not reactivated. */
-    public static void ensureAccountForUser(AccountRepository accounts, IdentityRepository identities, User actor) {
+    static void ensureAccountForUser(AccountRepository accounts, IdentityRepository identities, User actor) {
         Long providerId = actor.getProviderId();
         assertNotNull(providerId);
         String subject = actor.getNativeId().toString();

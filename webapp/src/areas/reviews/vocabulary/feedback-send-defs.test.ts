@@ -200,7 +200,7 @@ describe("withdrawalCorrection", () => {
 	});
 });
 
-/** A removal of two line notes that another account than the current one wrote. */
+/** A removal of two comments at specific places that another account than the current one wrote. */
 const ANOTHER_ACCOUNT = {
 	readback: null,
 	stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT",

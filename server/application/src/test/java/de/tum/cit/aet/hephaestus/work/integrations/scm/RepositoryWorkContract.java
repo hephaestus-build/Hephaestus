@@ -76,7 +76,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
 
     private User person(IdentityProvider provider, long nativeId, String login) {
         var user = userRepository.save(TestUserFactory.createUser(nativeId, login, provider));
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         return user;
     }
 

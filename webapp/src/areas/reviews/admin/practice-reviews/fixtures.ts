@@ -1988,7 +1988,7 @@ function sendsOf(spec: FeedbackSpec, copies: readonly FeedbackCopy[]): FeedbackS
 				state: "PENDING",
 				attemptCount: 2,
 				updatedAt: new Date(createdAt.getTime() + 2 * MINUTE),
-				lastError: "GitHub answered 422 for both line notes.",
+				lastError: "GitHub answered 422 for both comments at specific places.",
 			},
 		];
 	}
@@ -2163,7 +2163,7 @@ export const longFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"44444444-4444-4444-4444-444444444444",
 );
 
-/** The summary posted and both line notes failed: partly delivered. */
+/** The summary posted and both comments at specific places failed: partly delivered. */
 export const partialPackageFeedbackDetail = feedbackDetail("44444444-4444-4444-4444-555555555555");
 
 export const awaitingApprovalFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(

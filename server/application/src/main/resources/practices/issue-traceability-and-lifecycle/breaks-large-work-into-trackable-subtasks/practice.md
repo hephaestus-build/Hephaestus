@@ -19,7 +19,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A big ask written as one wall of text is either 0% or 100% done, with no way to see progress or split the load. Breaking it into checkable steps turns a daunting job into pieces people can pick up and finish one at a time.
   whatGoodLooksLike: A genuinely large issue split into a task list or linked sub-issues, such as 'design the schema', 'add the endpoint', and 'wire up the UI', so progress is visible and pieces can be worked in parallel.

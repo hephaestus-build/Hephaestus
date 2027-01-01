@@ -57,7 +57,10 @@ export const Route = createFileRoute("/_authenticated/admin/users")({
 });
 
 type DialogTarget = { user: AdminAccountView } | null;
-type RoleTarget = { user: AdminAccountView; scope: AdminScope };
+interface RoleTarget {
+	user: AdminAccountView;
+	scope: AdminScope;
+}
 
 function AdminUsersPage() {
 	const queryClient = useQueryClient();
@@ -175,7 +178,9 @@ function AdminUsersPage() {
 	const updateRole = useMutation({
 		mutationFn: async (target: RoleTarget) => {
 			const { user, scope } = target;
-			if (user.id == null) throw new Error("Missing account ID");
+			if (user.id == null) {
+				throw new Error("Missing account ID");
+			}
 			const path = { id: user.id };
 			const granted = !hasAdminRole(user, scope);
 			if (scope === "organization") {
@@ -314,7 +319,9 @@ function AdminUsersPage() {
 					}
 				}}
 				onConfirm={() => {
-					if (roleTarget?.user.id != null) updateRole.mutate(roleTarget);
+					if (roleTarget?.user.id != null) {
+						updateRole.mutate(roleTarget);
+					}
 				}}
 			/>
 

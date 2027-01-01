@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
 import java.util.Map;
@@ -58,7 +58,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRejectTheOtherHostsCredentials() throws Exception {
-        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+        JdbcTemplate owner = RealAuthDatasource.ownerJdbc();
         var first = firstHost(owner);
         var a = OrganizationProject.create(owner, first.id());
         owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
@@ -86,7 +86,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldCreateAnOrganizationOnASeparateHost() throws Exception {
-        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+        JdbcTemplate owner = RealAuthDatasource.ownerJdbc();
         var first = firstHost(owner);
         var a = OrganizationProject.create(owner, first.id());
         owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
@@ -144,7 +144,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldGrantAndRevokeOnlyTheOrganizationRoleAndEndTheOldSession() throws Exception {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var owner = RealAuthDatasource.ownerJdbc();
         var first = firstHost(owner);
         var a = OrganizationProject.create(owner, first.id());
         owner.update("UPDATE account SET app_role='APP_ADMIN', organization_admin=true WHERE id=?", a.account());
@@ -184,7 +184,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void oneAdminRemainsWhenBothAskToRemoveEachOtherAtTheSameTime() throws Exception {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var owner = RealAuthDatasource.ownerJdbc();
         var first = firstHost(owner);
         long sam = OrganizationProject.create(owner, first.id()).account();
         long lee = colleague(owner, first);

@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -706,7 +706,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(practice(use("mcp-refused", version, version))).isEqualTo(used);
         AuditedRequestCheck.acceptUnchanged(
                 Class.forName("de.tum.cit.aet.hephaestus.practices.practice.mcp.UsePracticeVersionTool"), "call");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT channel FROM practice_version_publication WHERE workspace_id=? AND practice_version_id=?",
                                 String.class,
@@ -797,7 +797,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 assertThat(conflict.path("currentVersionId").asString()).isEqualTo(two);
             });
         }
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM practice_version_publication WHERE workspace_id=? AND practice_version_id IN (?,?)",
                                 Long.class,
@@ -954,9 +954,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** Another choice about line notes. The check stays the same. */
     private static PracticeDefinition besideTheCheck() {
-        return DefinitionTestFixtures.withLineNotes(
+        return DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.definition(),
-                !DefinitionTestFixtures.definition().lineNotes());
+                !DefinitionTestFixtures.definition().commentAtPlace());
     }
 
     private Map<String, String> folderOf(PracticeDefinition definition) {
@@ -1076,10 +1076,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", "mcp-written",
                         "expectedVersionId", practice.path("expectedVersionId").asString(),
-                        "definition", Map.of("lineNotes", false))));
+                        "definition", Map.of("commentAtPlace", false))));
         assertThat(changed.path("versionNumber").asInt()).isEqualTo(2);
         assertThat(changed.path("proposedVersionId").isNull()).isTrue();
-        assertThat(changed.path("definition").path("lineNotes").asBoolean()).isFalse();
+        assertThat(changed.path("definition").path("commentAtPlace").asBoolean()).isFalse();
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
 
@@ -1310,9 +1310,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "expectedVersionId", live.path("expectedVersionId").asString(),
                         "definition",
                                 Map.of(
-                                        "lineNotes",
+                                        "commentAtPlace",
                                         !live.path("definition")
-                                                .path("lineNotes")
+                                                .path("commentAtPlace")
                                                 .asBoolean()))));
         assertThat(edited.path("proposedVersionId").isNull()).isTrue();
 
@@ -1476,7 +1476,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("slug", "mcp-foreign", "expectedVersionId", foreign, "files", draftFolder()));
         assertThat(problem(saved).path("status").asInt()).isEqualTo(404);
         assertThat(practiceState(other, "mcp-foreign")).isEqualTo("DRAFT");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
+        assertThat(RealAuthDatasource.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM practice_version_publication WHERE workspace_id IN (?,?)",
                                 Long.class,
@@ -1557,7 +1557,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", "mcp-stale",
                         "expectedVersionId", practice.path("expectedVersionId").asString(),
-                        "definition", Map.of("lineNotes", false))));
+                        "definition", Map.of("commentAtPlace", false))));
         JsonNode stale = call(
                 writeToken,
                 "update_practice",
@@ -1865,9 +1865,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "expectedVersionId", adopted.path("expectedVersionId").asString(),
                         "definition",
                                 Map.of(
-                                        "lineNotes",
+                                        "commentAtPlace",
                                         !adopted.path("definition")
-                                                .path("lineNotes")
+                                                .path("commentAtPlace")
                                                 .asBoolean()))));
         assertThat(customized.path("localEdits").size()).isPositive();
         var practice = practices.getPractice(context(), slug);

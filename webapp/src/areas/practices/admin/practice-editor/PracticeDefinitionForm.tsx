@@ -169,6 +169,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const [showTechnical, setShowTechnical] = useState(false);
 	const [guideView, setGuideView] = useState<PracticeGuideView>("write");
 	const itemType = itemTypeFor(definitionOptions, draft.kind);
+	const feedbackOnWork = itemType?.feedbackOnWork === true && draft.about === "AUTHOR";
 	const automated = draft.reviewedBy.by === "HEPHAESTUS";
 	// `useRef` takes no lazy initialiser, so the map is built on the first render and every later one
 	// is spared building a map to discard.
@@ -456,7 +457,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 										value={draft.settings}
 										onChange={(settings) => update({ settings })}
 										reviewedBy={draft.reviewedBy.by}
-										feedbackOnWork={itemType.feedbackOnWork && draft.about === "AUTHOR"}
+										feedbackOnWork={feedbackOnWork}
 										aboutADeveloper={draft.about !== null}
 										error={shown?.settings?.message}
 										errorFocusId={shown?.settings?.focusId}
@@ -518,7 +519,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 
 							<CollapsibleSection
 								title="Technical settings"
-								subtitle="Identifier and line notes"
+								subtitle={feedbackOnWork ? "Identifier and comment position" : "Identifier"}
 								open={showTechnical}
 								onOpenChange={setShowTechnical}
 							>
@@ -529,20 +530,22 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									error={fieldError(FIELD_IDS.slug)}
 									onChange={(slug) => update({ slug })}
 								/>
-								<Field orientation="horizontal">
-									<Switch
-										checked={draft.lineNotes}
-										disabled={formDisabled}
-										onCheckedChange={(lineNotes) => update({ lineNotes })}
-									/>
-									<FieldContent>
-										<FieldLabel>Line notes</FieldLabel>
-										<FieldDescription>
-											Show this practice’s feedback beside the lines it is about. Off keeps it in
-											the summary.
-										</FieldDescription>
-									</FieldContent>
-								</Field>
+								{feedbackOnWork && (
+									<Field orientation="horizontal">
+										<Switch
+											checked={draft.commentAtPlace}
+											disabled={formDisabled}
+											onCheckedChange={(commentAtPlace) => update({ commentAtPlace })}
+										/>
+										<FieldContent>
+											<FieldLabel>Comment at a place</FieldLabel>
+											<FieldDescription>
+												Hephaestus can comment on a line of code, a passage, a frame or a message.
+												Turn this off to comment on the whole item.
+											</FieldDescription>
+										</FieldContent>
+									</Field>
+								)}
 							</CollapsibleSection>
 						</div>
 					</fieldset>

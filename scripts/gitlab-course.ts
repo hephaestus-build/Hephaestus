@@ -118,7 +118,6 @@ function graph(raw: string) {
 		updatedAt: now,
 		mergeRequestEventType: "MERGED_RESULT",
 		path: "/course/queue/-/pipelines/99",
-		ref: "refs/merge-requests/12/merge",
 	};
 	const request = {
 		id: "gid://gitlab/MergeRequest/44",

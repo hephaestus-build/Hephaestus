@@ -148,7 +148,7 @@ describe("instance users route", () => {
 		renderRouteAt("/admin/users");
 		for (const action of ["Grant organization admin", "Revoke organization admin"]) {
 			const user = await chooseRowAction("Actions for Ada Lovelace", action);
-			const dialog = await screen.findByRole("alertdialog", { name: action + "?" });
+			const dialog = await screen.findByRole("alertdialog", { name: `${action}?` });
 			await user.click(within(dialog).getByRole("button", { name: action }));
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		}
