@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -31,7 +32,7 @@ public class GitLabDeliveries {
     private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w-])@hephaestus(?![\\w-])");
     private final GitLabSelection selection;
     private final Integration<?, ?, Change, ?> integration;
-    private final IntegrationEvents.Routing routing;
+    private final EventRouter.Routing routing;
     private final TransactionTemplate transactions;
 
     public void merge(Event event, GitLabMergeRequestEventDTO payload, StoredVersion stored, EventSteps steps) {

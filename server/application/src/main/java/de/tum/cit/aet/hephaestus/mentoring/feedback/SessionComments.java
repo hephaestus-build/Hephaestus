@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;

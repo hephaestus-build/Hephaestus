@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Resolution;
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 /** The outbox owns the lease and the write marker. A lost answer permits a lookup only. */
 @Service
 @RequiredArgsConstructor
-public class IntegrationActions implements ActionAdapter {
+class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     private static final ActionKind KIND =
             ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
     private static final Duration RETRY = Duration.ofMinutes(1);
@@ -55,107 +55,6 @@ public class IntegrationActions implements ActionAdapter {
     private final List<ActionDispatcher.Provider> providers;
     private final List<Authority> authorities;
     private final List<DirectMessagePermission> messages;
-    public static final String PERSONAL = "personal";
-
-    /** The owner of a session or Review checks the claim, access, audience and personal consent under lock. */
-    public interface Authority {
-        String name();
-
-        boolean hold(Source source);
-
-        ConnectionClient client(Principal owner);
-
-        /** False once a turn has ended, including cancellation, refusal, expiry and loss of its lease. */
-        boolean answering(Source source);
-    }
-
-    public record Source(
-            Principal owner,
-            Cause cause,
-            String authority,
-            String decision,
-            @Nullable String item,
-            Optional<String> thread,
-            @Nullable State seen,
-            String action,
-            String key,
-            boolean undo,
-            List<Set<Finding>> findings,
-            @Nullable Long targetAccount) {
-        public Source(
-                Principal owner,
-                Cause cause,
-                String authority,
-                String decision,
-                String item,
-                Optional<String> thread,
-                State seen,
-                String action,
-                String key,
-                boolean undo,
-                List<Set<Finding>> findings) {
-            this(owner, cause, authority, decision, item, thread, seen, action, key, undo, findings, null);
-        }
-
-        public Source {
-            findings = findings.stream().map(Set::copyOf).toList();
-            if (owner.workspace() != cause.receiver().workspaceId()
-                    || owner.connection() != cause.receiver().connectionId()
-                    || cause.run().isPresent())
-                throw new IllegalArgumentException("Only a live decision of this connection can write");
-            if (decision.isBlank() || key.isBlank() || findings.isEmpty())
-                throw new IllegalArgumentException("A delivery needs a decision, a key and at least one part");
-            if (targetAccount != null) {
-                if (targetAccount <= 0
-                        || !PERSONAL.equals(authority)
-                        || item != null
-                        || seen != null
-                        || thread.isPresent()
-                        || undo
-                        || !key.equals(decision)
-                        || findings.size() != 1)
-                    throw new IllegalArgumentException("A personal delivery needs one account and one receipt");
-            } else {
-                long work = Long.parseLong(Objects.requireNonNull(item));
-                if (work <= 0 || !Long.toString(work).equals(item) || seen == null || PERSONAL.equals(authority))
-                    throw new IllegalArgumentException("An item delivery needs the observed item");
-            }
-        }
-
-        public String requireItem() {
-            return Objects.requireNonNull(item);
-        }
-
-        public State requireState() {
-            return Objects.requireNonNull(seen);
-        }
-
-        Source withdrawal() {
-            return new Source(
-                    owner,
-                    cause,
-                    authority,
-                    decision,
-                    requireItem(),
-                    thread,
-                    requireState(),
-                    action,
-                    key,
-                    true,
-                    findings);
-        }
-
-        String id(boolean removal) {
-            return id(removal, key);
-        }
-
-        String id(boolean removal, String value) {
-            if (targetAccount != null)
-                return "integration:" + owner.workspace() + ":personal:" + targetAccount + ":" + decision;
-            return "integration:" + owner.workspace() + ":" + owner.connection() + ":" + (removal ? "undo:" : "do:")
-                    + value;
-        }
-    }
 
     record Payload(Source source, JsonNode target, boolean acknowledgement) {}
 
@@ -173,11 +72,8 @@ public class IntegrationActions implements ActionAdapter {
         }
     }
 
-    public record Changed(Source source, Optional<State> current) {}
-
-    public record Offered(String name, Operation operation, String instructions, boolean reversible) {}
-
     /** The session receives only actions the administrator and the current authenticated server both allow. */
+    @Override
     public List<Offered> available(ConnectionClient client) {
         var owner = client.principal();
         var provider = provider(owner);
@@ -196,6 +92,7 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     /** The executor also checks live server support before it sends. No network read under the event lock. */
+    @Override
     public Optional<String> reaction(Principal owner) {
         if (!permissions.enabled(owner).contains(Operation.REACT)) return Optional.empty();
         return provider(owner).actions().stream()
@@ -204,17 +101,15 @@ public class IntegrationActions implements ActionAdapter {
                 .findFirst();
     }
 
+    @Override
     public boolean installed(String provider) {
         return providers.stream().anyMatch(p -> p.provider().equals(provider));
     }
 
+    @Override
     public Optional<State> current(ConnectionClient client, String item, Optional<String> thread) {
         return provider(client.principal()).current(client, item, thread);
     }
-
-    public record Original(Source source, Location location, Set<Finding> findings) {}
-
-    public record Own(String key, String name, Instant at, Optional<String> thread, String text) {}
 
     private Optional<Original> original(Principal owner, String item, String editName, String value) {
         var receipt = mapper.readValue(value, Receipt.class);
@@ -238,6 +133,7 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     @Transactional(readOnly = true)
+    @Override
     public Optional<Original> confirmedMessage(Principal owner, String item, String editName, String key) {
         return rows.liveOriginal(
                         owner.workspace(), "integration:" + owner.workspace() + ":" + owner.connection() + ":do:" + key)
@@ -245,6 +141,7 @@ public class IntegrationActions implements ActionAdapter {
                 .filter(o -> o.source().key().equals(key));
     }
 
+    @Override
     public List<Own> own(ConnectionClient client, String item, String editName, State seen) {
         var owner = client.principal();
         boolean reply = provider(owner).actions().stream()
@@ -265,6 +162,7 @@ public class IntegrationActions implements ActionAdapter {
                 .toList();
     }
 
+    @Override
     public Optional<String> preview(ConnectionClient client, Original original, State seen) {
         var source = original.source();
         if (!client.principal().equals(source.owner()) || !source.authority().equals("session") || source.undo())
@@ -323,6 +221,7 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     @Transactional(readOnly = true)
+    @Override
     public Set<Finding> findings(long workspaceId, long connectionId, String item, MessageId message) {
         return rows.placements(workspaceId, connectionId, item, message.value()).stream()
                 .map(row -> mapper.readValue(row, Receipt.class))
@@ -333,6 +232,7 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     @Transactional
+    @Override
     public UUID enqueue(
             Source source,
             ActionInput input,
@@ -344,6 +244,7 @@ public class IntegrationActions implements ActionAdapter {
 
     /** A single confirmed app receipt can cover several private findings, even across items. */
     @Transactional
+    @Override
     public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
         var recipients = messages.stream()
                 .flatMap(rule -> rule.recipient(workspace, account).stream())
@@ -398,6 +299,7 @@ public class IntegrationActions implements ActionAdapter {
 
     /** Both rows commit together. The withdrawal waits in the same lane even if the answering process exits. */
     @Transactional
+    @Override
     public void acknowledge(
             Source source,
             ActionInput.React input,
@@ -591,19 +493,6 @@ public class IntegrationActions implements ActionAdapter {
             return source.undo() ? new CheckResult.Found(null) : new CheckResult.Absent();
         return new CheckResult.Unprovable("unconfirmed");
     }
-
-    public record Settling(
-            long workspaceId,
-            @ContentFree String authority,
-            @ContentFree String decision) {}
-
-    public record Settled(
-            long workspaceId,
-            @ContentFree String authority,
-            @ContentFree String decision,
-            ActionState state,
-            ActionStopReason reason,
-            @ContentFree Optional<String> nativeId) {}
 
     private Optional<Source> decision(@Nullable Long workspace, UUID id) {
         if (workspace == null) return Optional.empty();

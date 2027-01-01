@@ -8,8 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -71,7 +72,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final AgentActions queue = mock(AgentActions.class);
     private final DirectMessagePermission permission = mock(DirectMessagePermission.class);
     private final IntegrationActions.Authority personal = mock(IntegrationActions.Authority.class);
-    private final IntegrationActions actions = new IntegrationActions(
+    private final IntegrationOutbox actions = new IntegrationOutbox(
             queue,
             rows,
             permissions,
@@ -209,7 +210,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         when(rows.integrationDecision(1, id)).thenReturn(decision);
         when(rows.integrationDecision(2, id)).thenReturn(decision);
         var receipt = mapper.writeValueAsString(
-                new IntegrationActions.Receipt(source, List.of(new IntegrationActions.Part(COMMENT, Set.of(FINDING)))));
+                new IntegrationOutbox.Receipt(source, List.of(new IntegrationOutbox.Part(COMMENT, Set.of(FINDING)))));
         for (long workspace : List.of(2L, 1L)) {
             actions.holdOwner(new ActionRef(id, workspace, actions.kind(), source.id(false)));
             actions.ended(new ActionEnded(
@@ -257,7 +258,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private ActionResult send(Source source, boolean started, Message target) {
-        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+        var raw = mapper.valueToTree(new IntegrationOutbox.Payload(
                 source, mapper.valueToTree(target), source.action().equals("react")));
         return actions.execute(new ActionAttempt(
                 UUID.randomUUID(),

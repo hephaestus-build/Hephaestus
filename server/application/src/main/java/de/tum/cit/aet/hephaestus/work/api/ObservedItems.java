@@ -1,84 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.util.Locale;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 /** An item can remain after a connection stops supplying it. */
-@Repository
-@RequiredArgsConstructor
-public class ObservedItems {
-    private final JdbcClient jdbc;
-    private final ItemDescriptorRegistry descriptors;
+public interface ObservedItems {
+    record Selected(String provider, Optional<Long> connection) {}
 
-    public record Selected(String provider, Optional<Long> connection) {}
+    Optional<Selected> selected(long workspaceId, long itemId);
 
-    @Transactional(readOnly = true)
-    public Optional<Selected> selected(long workspaceId, long itemId) {
-        return jdbc.sql("""
-            SELECT source_tool, acting_connection_id FROM item
-            WHERE workspace_id=? AND id=? AND source_tool IS NOT NULL AND removed_at IS NULL
-            """)
-                .params(workspaceId, itemId)
-                .query((rs, n) -> new Selected(
-                        rs.getString(1).toLowerCase(Locale.ROOT), Optional.ofNullable(rs.getObject(2, Long.class))))
-                .optional();
-    }
+    Optional<Long> acting(long workspaceId, long itemId);
 
-    /** Local submissions have no provider. A provider item must have a selected connection. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Long> acting(long workspaceId, long itemId) {
-        return jdbc.sql("""
-            SELECT acting_connection_id FROM item WHERE workspace_id=? AND id=? AND removed_at IS NULL
-            AND (submission_id IS NOT NULL OR acting_connection_id IS NOT NULL) FOR SHARE
-            """)
-                .params(workspaceId, itemId)
-                .query((rs, n) -> Optional.ofNullable(rs.getObject(1, Long.class)))
-                .optional()
-                .orElseThrow(() -> new IllegalArgumentException("No acting connection for this work"));
-    }
+    boolean holdForAction(Principal owner, long itemId);
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdForAction(Principal owner, long itemId) {
-        return hold(owner, itemId, true).isPresent();
-    }
+    Optional<ItemDescriptor> actionTarget(Principal owner, long itemId);
 
-    /** The descriptor must come from the same locked item as the acting connection. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ItemDescriptor> actionTarget(Principal owner, long itemId) {
-        return hold(owner, itemId, true).flatMap(descriptors::descriptorFor);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ItemKind> hold(Principal owner, long itemId) {
-        return hold(owner, itemId, false);
-    }
-
-    private Optional<ItemKind> hold(Principal owner, long itemId, boolean writing) {
-        return jdbc.sql("""
-            SELECT i.kind FROM item i JOIN item_connection c
-              ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            WHERE i.workspace_id=? AND i.id=? AND c.connection_id=?
-              AND i.server_id=? AND i.source_tool=? AND i.removed_at IS NULL
-              AND (NOT ? OR i.acting_connection_id=c.connection_id)
-            FOR SHARE OF i,c
-            """)
-                .params(
-                        owner.workspace(),
-                        itemId,
-                        owner.connection(),
-                        owner.server(),
-                        owner.integration().toUpperCase(Locale.ROOT),
-                        writing)
-                .query((rs, n) -> new ItemKind(rs.getString(1)))
-                .optional();
-    }
+    Optional<ItemKind> hold(Principal owner, long itemId);
 }

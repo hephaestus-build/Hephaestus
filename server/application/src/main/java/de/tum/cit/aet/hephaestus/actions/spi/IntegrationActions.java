@@ -1,0 +1,180 @@
+package de.tum.cit.aet.hephaestus.actions.spi;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/** Actions that a session can offer, authorize and queue for delivery. */
+public interface IntegrationActions {
+    String PERSONAL = "personal";
+
+    /** The owner of a session or Review checks the claim, access, audience and personal consent under lock. */
+    interface Authority {
+        String name();
+
+        boolean hold(Source source);
+
+        ConnectionClient client(Principal owner);
+
+        /** False once a turn has ended, including cancellation, refusal, expiry and loss of its lease. */
+        boolean answering(Source source);
+    }
+
+    record Source(
+            Principal owner,
+            Cause cause,
+            String authority,
+            String decision,
+            @Nullable String item,
+            Optional<String> thread,
+            @Nullable State seen,
+            String action,
+            String key,
+            boolean undo,
+            List<Set<Finding>> findings,
+            @Nullable Long targetAccount) {
+        public Source(
+                Principal owner,
+                Cause cause,
+                String authority,
+                String decision,
+                String item,
+                Optional<String> thread,
+                State seen,
+                String action,
+                String key,
+                boolean undo,
+                List<Set<Finding>> findings) {
+            this(owner, cause, authority, decision, item, thread, seen, action, key, undo, findings, null);
+        }
+
+        public Source {
+            findings = findings.stream().map(Set::copyOf).toList();
+            if (owner.workspace() != cause.receiver().workspaceId()
+                    || owner.connection() != cause.receiver().connectionId()
+                    || cause.run().isPresent())
+                throw new IllegalArgumentException("Only a live decision of this connection can write");
+            if (decision.isBlank() || key.isBlank() || findings.isEmpty())
+                throw new IllegalArgumentException("A delivery needs a decision, a key and at least one part");
+            if (targetAccount != null) {
+                if (targetAccount <= 0
+                        || !PERSONAL.equals(authority)
+                        || item != null
+                        || seen != null
+                        || thread.isPresent()
+                        || undo
+                        || !key.equals(decision)
+                        || findings.size() != 1)
+                    throw new IllegalArgumentException("A personal delivery needs one account and one receipt");
+            } else {
+                long work = Long.parseLong(Objects.requireNonNull(item));
+                if (work <= 0 || !Long.toString(work).equals(item) || seen == null || PERSONAL.equals(authority))
+                    throw new IllegalArgumentException("An item delivery needs the observed item");
+            }
+        }
+
+        public String requireItem() {
+            return Objects.requireNonNull(item);
+        }
+
+        public State requireState() {
+            return Objects.requireNonNull(seen);
+        }
+
+        public Source withdrawal() {
+            return new Source(
+                    owner,
+                    cause,
+                    authority,
+                    decision,
+                    requireItem(),
+                    thread,
+                    requireState(),
+                    action,
+                    key,
+                    true,
+                    findings);
+        }
+
+        public String id(boolean removal) {
+            return id(removal, key);
+        }
+
+        public String id(boolean removal, String value) {
+            if (targetAccount != null)
+                return "integration:" + owner.workspace() + ":personal:" + targetAccount + ":" + decision;
+            return "integration:" + owner.workspace() + ":" + owner.connection() + ":" + (removal ? "undo:" : "do:")
+                    + value;
+        }
+    }
+
+    record Changed(Source source, Optional<State> current) {}
+
+    record Offered(String name, Operation operation, String instructions, boolean reversible) {}
+
+    record Original(Source source, Location location, Set<Finding> findings) {}
+
+    record Own(String key, String name, Instant at, Optional<String> thread, String text) {}
+
+    record Settling(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision) {}
+
+    record Settled(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision,
+            ActionState state,
+            ActionStopReason reason,
+            @ContentFree Optional<String> nativeId) {}
+
+    List<Offered> available(ConnectionClient client);
+
+    Optional<String> reaction(Principal owner);
+
+    boolean installed(String provider);
+
+    Optional<State> current(ConnectionClient client, String item, Optional<String> thread);
+
+    Optional<Original> confirmedMessage(Principal owner, String item, String editName, String key);
+
+    List<Own> own(ConnectionClient client, String item, String editName, State seen);
+
+    Optional<String> preview(ConnectionClient client, Original original, State seen);
+
+    Set<Finding> findings(long workspaceId, long connectionId, String item, MessageId message);
+
+    UUID enqueue(
+            Source source,
+            ActionInput input,
+            @Nullable Long account,
+            @Nullable PersonIdentity recipient,
+            Instant expiresAt);
+
+    void startMessage(long workspace, long account, UUID receipt, String text, Instant at);
+
+    void acknowledge(
+            Source source,
+            ActionInput.React input,
+            @Nullable Long account,
+            @Nullable PersonIdentity recipient,
+            Instant expiresAt);
+}
