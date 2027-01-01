@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +31,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Op
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Actor;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
@@ -39,6 +43,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAct
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineWebhookEvents.Payload;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineTestIntegration;
@@ -58,6 +63,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -246,6 +254,178 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         assertThat(route.source().event().version()).contains(new ProviderVersion("3"));
         assertThat(route.source().event().messageAddress()).contains(address.at("discussion"));
         assertThat(wiki.writes).isEmpty();
+    }
+
+    private static final String REPLY = "66666666-6666-4666-8666-666666666666";
+    private static final ItemParts.Address OPENED =
+            new ItemParts.Address("outline.document", "17", "comments", Optional.of(REPLY), Optional.empty());
+    private final ConnectionClients clients = mock(ConnectionClients.class);
+    private final ItemReaders readers = mock(ItemReaders.class);
+    private final PartReads<?> shared = mock();
+
+    private Optional<OutlineWebhookEvents.Delivery> observe(String event, String id, String model) {
+        var grant = OutlineClientFixture.access(
+                1, "team", SERVER, new ConnectionFencingToken(5, IntegrationKind.OUTLINE, 1, 1));
+        return new OutlineObservations(documents, clients, readers)
+                .refreshed(grant, JsonMapper.shared().readTree("""
+                        {"event":"%s","payload":{"id":"%s","model":%s}}
+                        """.formatted(event, id, model)))
+                .map(OutlineWebhookEvents.Delivery.class::cast);
+    }
+
+    /** A reply of a person to {@code parentAuthor}, in Outline and in the stored document, which the session can open. */
+    private OutlineDocumentRepository.Observed storedReply(String parentAuthor) {
+        wiki.comment(REPLY, DOCUMENT, QUESTION, PERSON, "Since March.");
+        var stored =
+                new OutlineDocumentRepository.Observed(17, 3, PERSON, PERSON, QUESTION, parentAuthor, "Since March.");
+        lenient().when(documents.observed(1, 5, DOCUMENT, REPLY)).thenReturn(Optional.of(stored));
+        lenient().when(clients.open(new Receiver(1, 5))).thenReturn(client);
+        lenient()
+                .when(readers.shared(1, 5, "outline.document", "17"))
+                .thenReturn(new ItemReaders.Destination(
+                        shared,
+                        new ItemParts.Address("outline.document", "17", "body", Optional.empty(), Optional.of("3"))));
+        lenient().when(shared.open(OPENED)).thenReturn(opened(Optional.empty()));
+        return stored;
+    }
+
+    private static ItemParts.Content opened(Optional<ItemParts.Gap> gap) {
+        return new ItemParts.Content(
+                new ItemContent(
+                        "17",
+                        "discussion",
+                        List.of(new ItemContent.Part(REPLY, ItemContent.Kind.TEXT, "Since March.", List.of()))),
+                Set.of(),
+                gap);
+    }
+
+    private static String replyModel() {
+        return """
+                {"documentId":"%s","parentCommentId":"%s"}""".formatted(DOCUMENT, QUESTION);
+    }
+
+    @Test
+    void shouldNameTheWriterAndWhomANewReplyAnswers() {
+        storedReply(BOT);
+        assertThat(observe("comments.create", REPLY, replyModel())).hasValueSatisfying(delivery -> {
+            assertThat(delivery.itemId()).isEqualTo(17);
+            assertThat(delivery.subject()).contains(PERSON);
+            assertThat(delivery.actor()).isEqualTo(Actor.PERSON);
+            assertThat(delivery.address()).isEqualTo(Address.REPLY_TO_US);
+            assertThat(delivery.messageAddress()).contains(OPENED.at("discussion"));
+        });
+
+        storedReply(PERSON);
+        assertThat(observe("comments.create", REPLY, replyModel()))
+                .hasValueSatisfying(delivery -> assertThat(delivery.address()).isEqualTo(Address.SHARED));
+        // An edit asks nobody again.
+        storedReply(BOT);
+        assertThat(observe("comments.update", REPLY, replyModel())).hasValueSatisfying(delivery -> {
+            assertThat(delivery.subject()).isEmpty();
+            assertThat(delivery.actor()).isEqualTo(Actor.UNKNOWN);
+            assertThat(delivery.address()).isEqualTo(Address.SHARED);
+        });
+    }
+
+    @Test
+    void shouldIgnoreACommentThatOutlineNoLongerHasAsStored() {
+        storedReply(BOT);
+        assertThat(observe("comments.create", REPLY, """
+                {"documentId":"%s"}""".formatted(DOCUMENT)))
+                .as("the event names another parent")
+                .isEmpty();
+
+        wiki.comment(REPLY, DOCUMENT, QUESTION, PERSON, "Since April.");
+        assertThat(observe("comments.create", REPLY, replyModel())).as("text").isEmpty();
+        wiki.comment(REPLY, DOCUMENT, QUESTION, BOT, "Since March.");
+        assertThat(observe("comments.create", REPLY, replyModel())).as("writer").isEmpty();
+        wiki.comment(REPLY, DOCUMENT, ELSEWHERE, PERSON, "Since March.");
+        assertThat(observe("comments.create", REPLY, replyModel())).as("parent").isEmpty();
+        wiki.comment(REPLY, ELSEWHERE, QUESTION, PERSON, "Since March.");
+        assertThat(observe("comments.create", REPLY, replyModel()))
+                .as("document")
+                .isEmpty();
+        wiki.rows.remove(REPLY);
+        assertThat(observe("comments.create", REPLY, replyModel()))
+                .as("deleted")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreACommentThatTheSharedSessionCannotOpen() {
+        storedReply(BOT);
+        when(shared.open(OPENED)).thenReturn(ItemParts.Gap.UNAVAILABLE);
+        assertThat(observe("comments.create", REPLY, replyModel())).isEmpty();
+        when(shared.open(OPENED)).thenReturn(opened(Optional.of(ItemParts.Gap.UNAVAILABLE)));
+        assertThat(observe("comments.create", REPLY, replyModel())).isEmpty();
+        when(readers.shared(1, 5, "outline.document", "17")).thenThrow(new SecurityException("refused"));
+        assertThat(observe("comments.create", REPLY, replyModel())).isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreACommentWhoseDocumentChangesDuringTheRead() {
+        var stored = storedReply(BOT);
+        when(documents.observed(1, 5, DOCUMENT, REPLY))
+                .thenReturn(Optional.of(stored))
+                .thenReturn(Optional.of(
+                        new OutlineDocumentRepository.Observed(17, 4, PERSON, PERSON, QUESTION, BOT, "Since March.")));
+        assertThat(observe("comments.create", REPLY, replyModel())).isEmpty();
+    }
+
+    @Test
+    void shouldReportADeletedCommentOnlyOnceItIsGone() {
+        var stored = storedReply(BOT);
+        assertThat(observe("comments.delete", REPLY, replyModel())).isEmpty();
+        when(documents.observed(1, 5, DOCUMENT, REPLY))
+                .thenReturn(Optional.of(new OutlineDocumentRepository.Observed(
+                        stored.itemId(), stored.revision(), PERSON, null, null, null, null)));
+        assertThat(observe("comments.delete", REPLY, replyModel())).hasValueSatisfying(delivery -> {
+            assertThat(delivery.actor()).isEqualTo(Actor.UNKNOWN);
+            assertThat(delivery.messageAddress()).isEmpty();
+        });
+        // An edit of a comment that this document does not hold says nothing.
+        assertThat(observe("comments.update", REPLY, replyModel())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "documents.update, true",
+        "documents.publish, true",
+        "documents.title_change, true",
+        "documents.restore, true",
+        "documents.unarchive, true",
+        "documents.archive, false",
+        "documents.move, false"
+    })
+    void shouldNameTheEditorOnlyForAnEventThatAnEditorCauses(String event, boolean named) {
+        when(documents.observed(1, 5, DOCUMENT, DOCUMENT))
+                .thenReturn(Optional.of(new OutlineDocumentRepository.Observed(17, 3, PERSON, null, null, null, null)));
+        assertThat(observe(event, DOCUMENT, "{\"revision\":3}")).hasValueSatisfying(delivery -> {
+            assertThat(delivery.revision()).isEqualTo(3);
+            assertThat(delivery.subject()).isEqualTo(named ? Optional.of(PERSON) : Optional.empty());
+            assertThat(delivery.actor()).isEqualTo(named ? Actor.PERSON : Actor.UNKNOWN);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"{}", "{\"revision\":2}", "{\"revision\":\"3\"}", "{\"revision\":3.5}", "{\"revision\":1e30}"})
+    void shouldIgnoreADocumentEventOfAnotherRevision(String model) {
+        when(documents.observed(1, 5, DOCUMENT, DOCUMENT))
+                .thenReturn(Optional.of(new OutlineDocumentRepository.Observed(17, 3, PERSON, null, null, null, null)));
+        assertThat(observe("documents.update", DOCUMENT, model)).isEmpty();
+    }
+
+    @Test
+    void shouldReadNoDocumentForAnEventThatNamesNone() {
+        assertThat(observe("documents.add_user", DOCUMENT, "{\"revision\":3}")).isEmpty();
+        assertThat(observe("collections.update", DOCUMENT, "{}")).isEmpty();
+        assertThat(observe("documents.update", "", "{\"revision\":3}")).isEmpty();
+        assertThat(observe("comments.create", REPLY, "{}")).isEmpty();
+        verify(documents, never()).observed(anyLong(), anyLong(), any(), any());
+
+        // The document is not selected, or its readers changed.
+        assertThat(observe("documents.update", DOCUMENT, "{\"revision\":3}")).isEmpty();
     }
 
     @Test
