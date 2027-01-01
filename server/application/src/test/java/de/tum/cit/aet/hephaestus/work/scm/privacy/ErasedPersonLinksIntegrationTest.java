@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -20,6 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -35,8 +36,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -64,7 +68,6 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -153,6 +156,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider gitHub;
     private Repository repository;
     private Workspace workspace;
+
+    @Autowired
+    private ScmPersonSourceIdentityContributor people;
 
     @BeforeEach
     void setUp() {
@@ -834,7 +840,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "id",
                                 UUID.randomUUID(),
                                 "name",
-                                "scm.pull_request.merged",
+                                "github.pull_request.merged",
                                 "found_by",
                                 "WEBHOOK",
                                 "item_version",
@@ -882,32 +888,35 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
         long pullRequest = 960_005L;
-        List<Long> imports = List.of(960_101L, 960_201L);
-        seedImportsOfAReview(pullRequest, other, erased, imports);
-        assertThat(peopleOf(imports))
-                .as("the author and the reviewer stand on both imports")
-                .containsExactly(other + " AUTHOR", other + " AUTHOR", erased + " REVIEWED", erased + " REVIEWED");
+        seedReview(pullRequest, other, erased);
+        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second-review"));
+        var imports = List.of(selectPull(workspace.getId(), pullRequest), selectPull(second.getId(), pullRequest));
+        var author = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(OTHER_ID), null);
+        var reviewer = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
+        for (var item : imports) assertThat(peopleOf(item)).containsExactlyInAnyOrder(author, reviewer);
 
         restrict(ERASED_ID);
         sweep.repairAll();
 
         assertThat(count("github.review", "author_id", erased)).isZero();
-        assertThat(peopleOf(imports))
-                .as("both imports keep their author after erasure")
-                .containsExactly(other + " AUTHOR", other + " AUTHOR");
+        for (var item : imports) {
+            assertThat(peopleOf(item)).containsExactly(author);
+            assertThat(peopleOf(selectPull(item.workspaceId(), pullRequest))).containsExactly(author);
+        }
     }
 
-    private List<@Nullable String> peopleOf(List<Long> items) {
-        return jdbc.queryForList(
-                "SELECT p.user_id || ' ' || p.role" + ReadableItems.NATIVE_WORK
-                        + " JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id CROSS JOIN "
-                        + ReadableItems.PARTICIPANTS + " p WHERE i.id=ANY(CAST(? AS bigint[])) ORDER BY p.role,i.id",
-                String.class,
-                new SqlArrayValue("bigint", items.toArray()));
+    private List<PersonIdentity> peopleOf(ItemRef item) {
+        return people.identitiesForSource(item.workspaceId(), item.kind().value(), item.itemId());
     }
 
-    /** One import of the repository and of its pull request for each item, each in a workspace of its own. */
-    private void seedImportsOfAReview(long pullRequest, long author, long reviewer, List<Long> items) {
+    private ItemRef selectPull(long workspaceId, long pullRequest) {
+        var root = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long connection = WorkFixtures.active(workspaceId, root);
+        var parent = StoredWorkFixtures.selectPlace(workspaceId, connection, repository.getId());
+        return StoredWorkFixtures.selectWork(workspaceId, parent.itemId(), pullRequest);
+    }
+
+    private void seedReview(long pullRequest, long author, long reviewer) {
         long provider = Objects.requireNonNull(gitHub.getId());
         long source = Objects.requireNonNull(repository.getId());
         transactions.executeWithoutResult(status -> {
@@ -941,36 +950,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                             reviewer,
                             "submitted_at",
                             Timestamp.from(CREATED)));
-            for (long item : items) {
-                // The number of the item also stands for its workspace and its connection.
-                rows.insert(
-                        "connection",
-                        Map.of(
-                                "id",
-                                item,
-                                "workspace_id",
-                                item,
-                                "kind",
-                                "GITHUB",
-                                "state",
-                                "ACTIVE",
-                                "server_url",
-                                "https://github.com",
-                                "origin",
-                                "https://github.com",
-                                "config",
-                                "{\"mode\":\"GITHUB_APP\"}"));
-                rows.insert("item", Map.of(
-                        "id", item + 1, "workspace_id", item, "kind", "github.repository",
-                        "server_id", provider, "native_id", Long.toString(repository.getNativeId()), "source_tool", "GITHUB"));
-                rows.insert("item", Map.of(
-                        "id", item, "workspace_id", item, "kind", "github.pull_request",
-                        "server_id", provider, "native_id", Long.toString(pullRequest), "source_tool", "GITHUB"));
-                rows.insert("item_connection", Map.of("item_id", item + 1, "workspace_id", item,
-                        "connection_id", item, "source_tool", "GITHUB", "server_id", provider));
-                rows.insert("item_connection", Map.of("item_id", item, "workspace_id", item,
-                        "connection_id", item, "source_tool", "GITHUB", "server_id", provider, "parent_item_id", item + 1));
-            }
         });
     }
 
@@ -1030,7 +1009,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "id",
                                 UUID.randomUUID(),
                                 "name",
-                                "scm.pull_request.merged",
+                                "github.pull_request.merged",
                                 "found_by",
                                 "WEBHOOK",
                                 "item_version",

@@ -2,7 +2,7 @@ import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
-	getMentorActivityInfiniteOptions,
+	getHephaestusActivityInfiniteOptions,
 	listNotesOptions,
 	listToolsOptions,
 	listConversationsOptions,
@@ -41,7 +41,7 @@ const chatSource = conversationSource("TOOL")?.source.name;
 function Activity() {
 	const path = Route.useParams();
 	const activity = useInfiniteQuery({
-		...getMentorActivityInfiniteOptions({ path }),
+		...getHephaestusActivityInfiniteOptions({ path }),
 		...personal,
 		initialPageParam: { path },
 		getNextPageParam: (page) =>

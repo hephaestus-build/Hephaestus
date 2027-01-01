@@ -645,24 +645,27 @@ await step("the model is not asked while the rows of now cannot be read", async 
 	assert.equal(world.prompts.length, before + 1);
 });
 
-await step("the personal session makes a goal once and changes it by the ID that it reads", async () => {
-	assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
-	assert.deepEqual(
-		world.goals.map((one) => one.state),
-		["active"],
-	);
-	assert.equal(await ask("I reached my goal"), "Saved in the profile.");
-	assert.deepEqual(
-		world.goals.map((one) => one.state),
-		["reached"],
-	);
-	world.goals.pop();
-	assert.equal(
-		await ask("I reached my goal, and I removed it"),
-		"Not saved. The person has removed this goal.",
-	);
-	assert.deepEqual(world.goals, []);
-});
+await step(
+	"the personal session makes a goal once and changes it by the ID that it reads",
+	async () => {
+		assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
+		assert.deepEqual(
+			world.goals.map((one) => one.state),
+			["active"],
+		);
+		assert.equal(await ask("I reached my goal"), "Saved in the profile.");
+		assert.deepEqual(
+			world.goals.map((one) => one.state),
+			["reached"],
+		);
+		world.goals.pop();
+		assert.equal(
+			await ask("I reached my goal, and I removed it"),
+			"Not saved. The person has removed this goal.",
+		);
+		assert.deepEqual(world.goals, []);
+	},
+);
 
 await step("erasure of a person ends what a session holds about them, with a receipt", async () => {
 	const erase = async () =>

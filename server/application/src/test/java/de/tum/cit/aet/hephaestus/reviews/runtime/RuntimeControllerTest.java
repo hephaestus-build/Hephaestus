@@ -32,7 +32,8 @@ class RuntimeControllerTest {
     private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeController controller = new RuntimeController(
             operations,
-            new SessionOperations(List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
+            new SessionOperations(
+                    List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
             new TextOperations(texts));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 

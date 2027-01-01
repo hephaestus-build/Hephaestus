@@ -409,6 +409,32 @@ async function timeout(step: string) {
 	});
 	assert.deepEqual(await response.json(), { ok: true, value: { position: 0 } });
 }
+function watch(body: object) {
+	assert.ok(
+		"step" in body &&
+			typeof body.step === "string" &&
+			"selector" in body &&
+			typeof body.selector === "string" &&
+			"until" in body &&
+			typeof body.until === "string" &&
+			"cause" in body,
+	);
+	const { step } = body;
+	watches.set(step, body.selector);
+	if (fault === "timeout") {
+		setTimeout(
+			() => {
+				void timeout(step);
+			},
+			Math.max(1, Date.parse(body.until) - Date.now()),
+		);
+	}
+}
+function writeReceipt(slot: string, body: object) {
+	return "attempt" in body && "call" in body
+		? JSON.stringify([slot, body.call, body.attempt])
+		: slot;
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -430,8 +456,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		return;
 	}
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
-	const receipt =
-		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
+	const receipt = writeReceipt(slot, body);
 	const prior = writes.get(receipt);
 	if (paid) {
 		if (await refused(op, res)) {
@@ -442,25 +467,13 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "watch": {
-			assert.ok(
-				"step" in body &&
-					typeof body.step === "string" &&
-					"selector" in body &&
-					typeof body.selector === "string" &&
-					"until" in body &&
-					typeof body.until === "string" &&
-					"cause" in body,
-			);
-			const { step } = body;
-			watches.set(step, body.selector);
-			if (fault === "timeout")
-				setTimeout(() => void timeout(step), Math.max(1, Date.parse(body.until) - Date.now()));
+			watch(body);
 			return ok({ registered: true });
 		}
 		case "reach": {
 			assert.ok("selector" in body);
 			return ok({
-				steps: Array.from(watches)
+				steps: [...watches]
 					.filter(([, selector]) => selector === body.selector || body.selector === "revision")
 					.map(([step]) => step),
 			});

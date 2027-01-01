@@ -1425,7 +1425,6 @@
 					"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 					"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
 					"https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required",
-					"https://docs.hephaestus.build/contributor/api-error-handling#capture-storage-full",
 					"https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch",
 					"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 					"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
@@ -1513,7 +1512,7 @@
 			},
 			"IdentityProviderView": {
 				"type": "object",
-				"description": "One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth\n instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a\n target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected\n accounts can match it to a linked identity's provider.\n\n <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin\n coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth\n host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never\n relies on the GitHub value. Do not treat this as an SCM API base URL.",
+				"description": "The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.",
 				"properties": {
 					"baseUrl": {
 						"type": "string"
@@ -1526,6 +1525,10 @@
 					},
 					"registrationId": {
 						"type": "string"
+					},
+					"serverId": {
+						"type": "integer",
+						"format": "int64"
 					},
 					"use": {
 						"$ref": "#/components/schemas/IdentityProviderUse"
@@ -1619,6 +1622,10 @@
 				"type": "object",
 				"description": "A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.",
 				"properties": {
+					"serverId": {
+						"type": "integer",
+						"format": "int64"
+					},
 					"serverUrl": {
 						"type": "string"
 					},

@@ -3,13 +3,19 @@ package de.tum.cit.aet.hephaestus.work.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -20,33 +26,27 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
-import org.springframework.context.ApplicationContext;
-import tools.jackson.databind.node.JsonNodeFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
-import java.util.Objects;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -89,21 +89,26 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @ParameterizedTest
-    @EnumSource(value = IdentityProviderType.class, names = {"GITHUB", "GITLAB"})
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
     void shouldKeepOneIdentityAndWithdrawOnlyTheSelectedCopy(IdentityProviderType tool) {
         long workspace = workspace();
         var first = connected(workspace, tool, 42);
         var second = connected(workspace, tool, 43);
         var elsewhere = connected(workspace(), tool, 42);
-        var root = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
-        var issue = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_ISSUE : ItemKind.GITLAB_WORK_ITEM);
-        var change = new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
+        var root = new ItemKind(
+                tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+        var issue =
+                new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_ISSUE : ItemKind.GITLAB_WORK_ITEM);
+        var change = new ItemKind(
+                tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
         var a = open(first, root, "root", null);
         var b = open(second, root, "root", null);
         var other = open(elsewhere, root, "root", null);
         assertThat(a.itemId()).isEqualTo(b.itemId()).isNotEqualTo(other.itemId());
         assertThat(a.connectionId()).isNotEqualTo(b.connectionId());
-        assertThat(writer.find(workspace,a.itemId()).orElseThrow().ref()).isEqualTo(a);
+        assertThat(writer.find(workspace, a.itemId()).orElseThrow().ref()).isEqualTo(a);
         assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
         var another = open(first, root, "another", null);
         long previous = 0;
@@ -121,17 +126,29 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(status -> {
                 assertThat(imports.withdraw(first.toRef(), left.itemId())).isTrue();
                 assertThat(imports.withdraw(first.toRef(), left.itemId())).isFalse();
-                assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace).orElseThrow().getRemovedAt()).isNull();
+                assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace)
+                                .orElseThrow()
+                                .getRemovedAt())
+                        .isNull();
                 assertThat(imports.withdraw(second.toRef(), right.itemId())).isTrue();
             });
-            assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace).orElseThrow().getRemovedAt()).isNotNull();
+            assertThat(items.findByIdAndWorkspaceId(left.itemId(), workspace)
+                            .orElseThrow()
+                            .getRemovedAt())
+                    .isNotNull();
         }
-        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
+        transactions.executeWithoutResult(status ->
+                assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
         assertThat(writer.imports(second.toRef())).contains(b.itemId());
-        assertThat(writer.find(workspace,b.itemId()).orElseThrow().ref().connectionId()).isNull();
+        assertThat(writer.find(workspace, b.itemId()).orElseThrow().ref().connectionId())
+                .isNull();
         assertThatThrownBy(() -> open(first, issue, "123", a)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> transactions.execute(status -> imports.supply(first.toRef(),
-                new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()), root, "root", null)))
+        assertThatThrownBy(() -> transactions.execute(status -> imports.supply(
+                        first.toRef(),
+                        new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()),
+                        root,
+                        "root",
+                        null)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -141,17 +158,28 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var repository = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
         var issue = open(source, new ItemKind(ItemKind.GITHUB_ISSUE), "123", repository);
         var payload = JsonNodeFactory.instance.objectNode();
-        var address = payload.putObject("source").put("item", Long.toString(issue.itemId())).put("undo", false);
-        address.putObject("owner").put("workspace", issue.workspaceId()).put("connection", source.getId().longValue());
+        var address = payload.putObject("source")
+                .put("item", Long.toString(issue.itemId()))
+                .put("undo", false);
+        address.putObject("owner")
+                .put("workspace", issue.workspaceId())
+                .put("connection", source.getId().longValue());
         String key = "integration:" + UUID.randomUUID();
-        UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(providerActions.kind(),
-                issue.workspaceId(), key, key, payload,
+        UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(
+                providerActions.kind(),
+                issue.workspaceId(),
+                key,
+                key,
+                payload,
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
         assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isPresent();
 
-        transactions.executeWithoutResult(status ->
-                assertThat(imports.withdraw(source.toRef(), repository.itemId())).isTrue());
-        assertThat(writer.find(issue.workspaceId(), issue.itemId()).orElseThrow().removed()).isTrue();
+        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))
+                .isTrue());
+        assertThat(writer.find(issue.workspaceId(), issue.itemId())
+                        .orElseThrow()
+                        .removed())
+                .isTrue();
         var reopened = open(source, repository.kind(), "root", null);
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
         assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
@@ -172,8 +200,12 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             servers.holdBeforeConnection();
             var server = Objects.requireNonNull(servers.ensure(connection.getKind(), connection.getConfig()));
             var stored = connections.saveAndFlush(connection);
-            new JdbcTemplate(dataSource).update(
-                    "UPDATE connection SET server_id=? WHERE workspace_id=? AND id=?", server, workspace, stored.getId());
+            new JdbcTemplate(dataSource)
+                    .update(
+                            "UPDATE connection SET server_id=? WHERE workspace_id=? AND id=?",
+                            server,
+                            workspace,
+                            stored.getId());
             return stored;
         }));
     }
@@ -232,7 +264,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(imports.withdraw(source.toRef(), removed.itemId())).isTrue();
         });
         var ids = Set.of(kept.itemId(), removed.itemId(), other.itemId());
-        assertThat(reads.items(workspace, ids)).extracting(WorkItems.Stored::id)
+        assertThat(reads.items(workspace, ids))
+                .extracting(WorkItems.Stored::id)
                 .containsExactlyInAnyOrder(kept.itemId(), removed.itemId());
         assertThat(reads.directory(workspace, kind.value(), 0, 1))
                 .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
@@ -241,8 +274,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.scopeItems(workspace, kind.value(), Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
                 .containsExactly(kept.itemId());
         assertThat(writer.findAll(workspace, ids)).containsOnlyKeys(kept.itemId(), removed.itemId());
-        assertThat(writer.find(workspace, kept.itemId()).orElseThrow().removed()).isFalse();
-        assertThat(writer.find(workspace, removed.itemId()).orElseThrow().removed()).isTrue();
+        assertThat(writer.find(workspace, kept.itemId()).orElseThrow().removed())
+                .isFalse();
+        assertThat(writer.find(workspace, removed.itemId()).orElseThrow().removed())
+                .isTrue();
         assertThat(writer.find(workspace, other.itemId())).isEmpty();
         var many = LongStream.rangeClosed(-65536, -1).boxed().collect(Collectors.toSet());
         many.addAll(ids);
@@ -256,24 +291,39 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var jdbc = new JdbcTemplate(dataSource);
         transactions.executeWithoutResult(status -> {
             status.setRollbackOnly();
-            jdbc.queryForObject("SELECT set_config('hephaestus.owner_workspace',?,true)",
-                    String.class, Long.toString(own.workspaceId()));
-            assertThat(jdbc.queryForList("SELECT item_id FROM item_connection WHERE item_id IN (?,?)",
-                    Long.class, own.itemId(), other.itemId())).containsExactly(own.itemId());
-            assertThat(jdbc.update("DELETE FROM item_connection WHERE item_id=?", other.itemId())).isZero();
+            jdbc.queryForObject(
+                    "SELECT set_config('hephaestus.owner_workspace',?,true)",
+                    String.class,
+                    Long.toString(own.workspaceId()));
+            assertThat(jdbc.queryForList(
+                            "SELECT item_id FROM item_connection WHERE item_id IN (?,?)",
+                            Long.class,
+                            own.itemId(),
+                            other.itemId()))
+                    .containsExactly(own.itemId());
+            assertThat(jdbc.update("DELETE FROM item_connection WHERE item_id=?", other.itemId()))
+                    .isZero();
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool)
                     VALUES (?,?,?,1,'GITHUB')
                     """, other.workspaceId(), other.connectionId(), other.itemId()))
-                    .rootCause().isInstanceOfSatisfying(SQLException.class,
+                    .rootCause()
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
                             failure -> assertThat(failure.getSQLState()).isEqualTo("42501"));
         });
-        assertThat(writer.find(other.workspaceId(), other.itemId()).orElseThrow().removed()).isFalse();
+        assertThat(writer.find(other.workspaceId(), other.itemId())
+                        .orElseThrow()
+                        .removed())
+                .isFalse();
     }
 
     private ItemRef root(long workspace) {
-        return open(connected(workspace, IdentityProviderType.GITHUB, 42),
-                new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
+        return open(
+                connected(workspace, IdentityProviderType.GITHUB, 42),
+                new ItemKind(ItemKind.GITHUB_REPOSITORY),
+                "root",
+                null);
     }
 
     private ItemRef open(Connection source, ItemKind kind, String key, @Nullable ItemRef parent) {
@@ -282,6 +332,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long workspace() {
-        return workspaces.save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID())).getId();
+        return workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()))
+                .getId();
     }
 }

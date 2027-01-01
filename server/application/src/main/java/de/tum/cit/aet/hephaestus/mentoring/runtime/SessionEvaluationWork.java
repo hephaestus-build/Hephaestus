@@ -57,7 +57,9 @@ class SessionEvaluationWork implements EvaluationWork.Outside {
                             "session:" + address,
                             "system",
                             "status",
-                            PersonalSessionOperations.body(address).put("op", "status").put("generation", 1));
+                            PersonalSessionOperations.body(address)
+                                    .put("op", "status")
+                                    .put("generation", 1));
             // An erased session has no store that can hold work.
             if ("gone".equals(reply.path("reason").asString(""))) return "canceled";
             return reply.path("value").path("state").asString("UNKNOWN");

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
 
 public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceId, Outline access) {
@@ -55,8 +56,8 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
         if (connection == null) return new EventHandler.Answer.Skipped();
         var steps = mock(EventSteps.class);
         when(steps.eventId()).thenReturn(1L);
-        org.mockito.Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
-        org.mockito.Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
+        Mockito.lenient().when(steps.claim(anyString())).thenReturn(true);
+        Mockito.lenient().when(steps.claimEvent()).thenReturn(true);
         return handler.handle(
                 new Event(
                         handler.tool(),

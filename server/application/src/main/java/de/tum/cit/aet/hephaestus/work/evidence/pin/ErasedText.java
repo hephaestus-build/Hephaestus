@@ -38,8 +38,11 @@ final class ErasedText implements UnaryOperator<String> {
             var sentence = tokens(original.substring(start, end));
             while (!sentence.isEmpty() && ".!?".contains(sentence.getLast().word())) sentence.removeLast();
             // Short acknowledgments and common fragments cannot identify a quotation.
-            if (sentence.stream().filter(token -> Character.isLetterOrDigit(token.word().codePointAt(0))).count() >= 4)
-                add(sentence);
+            if (sentence.stream()
+                            .filter(token ->
+                                    Character.isLetterOrDigit(token.word().codePointAt(0)))
+                            .count()
+                    >= 4) add(sentence);
         }
     }
 
@@ -63,12 +66,13 @@ final class ErasedText implements UnaryOperator<String> {
     }
 
     private static boolean addressBoundary(String text, int start, int end) {
-        if (start > 0 && (Character.isLetterOrDigit(text.codePointBefore(start))
-                || "._-+@".indexOf(text.charAt(start - 1)) >= 0)) return false;
+        if (start > 0
+                && (Character.isLetterOrDigit(text.codePointBefore(start))
+                        || "._-+@".indexOf(text.charAt(start - 1)) >= 0)) return false;
         if (end == text.length()) return true;
         char next = text.charAt(end);
-        return "_-+@".indexOf(next) < 0 && !(next == '.' && end + 1 < text.length()
-                && Character.isLetterOrDigit(text.codePointAt(end + 1)));
+        return "_-+@".indexOf(next) < 0
+                && !(next == '.' && end + 1 < text.length() && Character.isLetterOrDigit(text.codePointAt(end + 1)));
     }
 
     @Override
@@ -83,10 +87,12 @@ final class ErasedText implements UnaryOperator<String> {
             for (var phrase : phrases.getOrDefault(token.word(), List.of())) {
                 if (i + phrase.size() > tokens.size()) continue;
                 int j = 1;
-                while (j < phrase.size() && phrase.get(j).equals(tokens.get(i + j).word())) j++;
+                while (j < phrase.size()
+                        && phrase.get(j).equals(tokens.get(i + j).word())) j++;
                 if (j != phrase.size()) continue;
-                if (phrase.contains("@") && !addressBoundary(text, token.start(), tokens.get(i + j - 1).end()))
-                    continue;
+                if (phrase.contains("@")
+                        && !addressBoundary(
+                                text, token.start(), tokens.get(i + j - 1).end())) continue;
                 if (through < i) result.append(text, copied, token.start()).append(ERASED);
                 through = Math.max(through, i + j - 1);
                 copied = tokens.get(through).end();

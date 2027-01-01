@@ -52,6 +52,7 @@ class ObjectKeyTest {
         var version = key.put(store, 7, id, bytes);
         var rotated = ObjectKey.open(both, 7, id, sealed).seal(both, 7, id);
         assertThat(after.isSealedWithActiveKey(rotated)).isTrue();
-        assertThat(ObjectKey.open(after, 7, id, rotated).get(store, 7, id, version, bytes.length)).isEqualTo(bytes);
+        assertThat(ObjectKey.open(after, 7, id, rotated).get(store, 7, id, version, bytes.length))
+                .isEqualTo(bytes);
     }
 }

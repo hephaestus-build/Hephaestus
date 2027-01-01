@@ -11,7 +11,14 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "connection", propagate = false)
 public interface ItemReaders {
     @NamedInterface(name = "connection", propagate = false)
-    enum Purpose { WORK, REVIEW, SHARED, PERSONAL, VIEW, CASE }
+    enum Purpose {
+        WORK,
+        REVIEW,
+        SHARED,
+        PERSONAL,
+        VIEW,
+        CASE
+    }
 
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
 

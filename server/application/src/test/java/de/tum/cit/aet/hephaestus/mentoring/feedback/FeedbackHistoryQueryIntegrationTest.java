@@ -731,7 +731,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, proof.getPracticeId()));
     }
 
-
     @Test
     void shouldShowNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);

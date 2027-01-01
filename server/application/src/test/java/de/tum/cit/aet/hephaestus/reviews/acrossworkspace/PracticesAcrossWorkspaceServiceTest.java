@@ -23,13 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceSplitPartDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
-import de.tum.cit.aet.hephaestus.reviews.check.Freshness;
-import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
-import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
@@ -288,7 +281,6 @@ class PracticesAcrossWorkspaceServiceTest {
                 .isEqualTo(PracticeStanding.NOT_OBSERVED);
     }
 
-
     /** Which groups the page shows is a display choice: it changes the rows, never who is counted. */
     @Test
     void shouldCountADeveloperWhoseOnlyVerdictSitsInAGroupThePageDoesNotShow() {
@@ -326,17 +318,6 @@ class PracticesAcrossWorkspaceServiceTest {
             int daysAgo,
             CheckOutcome outcome,
             @Nullable FeedbackMode sealedFeedbackMode) {
-        check(practice, developer, item, daysAgo, outcome, sealedFeedbackMode, false);
-    }
-
-    private void check(
-            PracticeFacts practice,
-            long developer,
-            long item,
-            int daysAgo,
-            CheckOutcome outcome,
-            @Nullable FeedbackMode sealedFeedbackMode,
-            boolean earlierReview) {
         var base = ReviewTestData.view(
                 item,
                 UUID.randomUUID(),

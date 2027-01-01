@@ -2429,7 +2429,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // Withdrawal removes the pull request itself from the workspace index; it can still exist at the provider.
-        WorkFixtures.withdraw(prepared.item().workspaceId(), prepared.item().connectionId(), prepared.item().itemId());
+        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), prepared.item().itemId());
 
         offerAgain(prepared, occasion);
 
@@ -2626,7 +2626,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // The workspace stopped monitoring the repository; the pull request is still indexed and still exists.
-        WorkFixtures.withdraw(prepared.item().workspaceId(), prepared.item().connectionId(), writer.parentId(prepared.item()).orElseThrow());
+        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), writer.parentId(prepared.item()).orElseThrow());
 
         offerAgain(prepared, occasion);
 
@@ -4400,8 +4400,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldStateThatNothingWasRetainedForAnOccasionWhosePersonIsSuppressedWhenItIsRecorded() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
-                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
-                                                StoredWorkFixtures.mirrorId(prepared.item())))
+                        Objects.requireNonNull(pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
                                         .orElseThrow()
                                         .getAuthor())
                                 .getId())
@@ -4971,7 +4970,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(incompletePublications(pending)).isEmpty();
 
-        WorkFixtures.withdraw(prepared.item().workspaceId(), prepared.item().connectionId(), prepared.item().itemId());
+        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
         assertThat(pending.getRetryAt()).isNull();
         var beforeSweep = pending.getLastAttemptedAt();
@@ -5893,8 +5892,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldStartOneRequestedReviewWhenTheSameCommandNoteArrivesThreeTimes() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
-                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
-                                                StoredWorkFixtures.mirrorId(prepared.item())))
+                        Objects.requireNonNull(pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
                                         .orElseThrow()
                                         .getAuthor())
                                 .getId())
@@ -5915,8 +5913,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce() throws Exception {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
-                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
-                                                StoredWorkFixtures.mirrorId(prepared.item())))
+                        Objects.requireNonNull(pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
                                         .orElseThrow()
                                         .getAuthor())
                                 .getId())
@@ -6936,7 +6933,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 var offered = executor.submit(() -> offerAgain(prepared, older));
                 awaitLatch(read.reading());
                 // The window and first admission read the visible item. The second admission must read it again.
-                WorkFixtures.withdraw(item.workspaceId(), item.connectionId(), item.itemId());
+                WorkFixtures.withdraw(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId());
                 read.release().countDown();
                 offered.get(30, TimeUnit.SECONDS);
 
@@ -7128,7 +7125,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             item.workspaceId(),
                             older.getId(),
                             newer);
-            assertThat(WorkFixtures.withdraw(item.workspaceId(), item.connectionId(), writer.parentId(item).orElseThrow()))
+            assertThat(WorkFixtures.withdraw(item.workspaceId(), Objects.requireNonNull(item.connectionId()), writer.parentId(item).orElseThrow()))
                     .isTrue();
             assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
                             .orElseThrow()

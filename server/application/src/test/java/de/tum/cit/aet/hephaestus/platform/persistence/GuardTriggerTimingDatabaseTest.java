@@ -22,9 +22,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class GuardTriggerTimingDatabaseTest {
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
-            Map.entry(
-                    "account.account_authority",
-                    "raises the account generation by setting NEW.authority_generation"),
+            Map.entry("account.account_authority", "raises the account generation by setting NEW.authority_generation"),
             Map.entry(
                     "workspace.workspace_status_narrows_authority",
                     "raises the workspace generation by setting NEW.authority_generation"),

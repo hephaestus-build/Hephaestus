@@ -16,7 +16,9 @@ public final class SourceDependencies {
     /** Retire an import without enumerating the connection's items. */
     public static String connection(long workspaceId, long connectionId, String tool) {
         if (tool.isBlank()) throw new IllegalArgumentException("Missing source tool");
-        return key("connection", workspaceId, connectionId).add(tool.toLowerCase(Locale.ROOT)).hex();
+        return key("connection", workspaceId, connectionId)
+                .add(tool.toLowerCase(Locale.ROOT))
+                .hex();
     }
 
     /** A sender deletes all their versions of one board. Other senders keep theirs. */

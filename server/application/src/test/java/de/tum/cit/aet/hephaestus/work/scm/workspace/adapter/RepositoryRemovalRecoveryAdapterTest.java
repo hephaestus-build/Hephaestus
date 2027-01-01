@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.recorded;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,10 +19,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService.IndexedItem;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
@@ -48,8 +47,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final RecordedConnections connections = mock();
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
-    private final RepositoryRemovalRecoveryAdapter recovery =
-            new RepositoryRemovalRecoveryAdapter(monitors, work, items, selections, unused, stops, connections, providers, events);
+    private final RepositoryRemovalRecoveryAdapter recovery = new RepositoryRemovalRecoveryAdapter(
+            monitors, work, items, selections, unused, stops, connections, providers, events);
 
     private void differentServers() {
         when(connections.findAll(1L))
@@ -142,7 +141,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
     private void reads(long connectionId, ItemRef item) {
         when(selections.roots(1L, connectionId, new Long[] {4L}))
-                .thenReturn(List.of(new ScmItemQueryRepository.Selection(1L, connectionId, item.itemId(), item.kind().value())));
+                .thenReturn(List.of(new ScmItemQueryRepository.Selection(
+                        1L, connectionId, item.itemId(), item.kind().value())));
     }
 
     @Test

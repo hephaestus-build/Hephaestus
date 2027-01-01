@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -15,7 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -102,7 +101,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-        WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId());
+        WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
         mirrored.work().select(target.workspaceId(), target.connectionId());
         jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
@@ -184,8 +183,12 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         long otherConnection = WorkFixtures.active(otherId, repository.kind());
         var foreign = mirrored.work().select(otherId, otherConnection);
         assertThat(sourceAccess.permits(foreign, purpose)).isFalse();
-        var forged = WorkFixtures.supply(target.workspaceId(), target.connectionId(), new ItemKind(ItemKind.GITLAB_WORK_ITEM),
-                Long.toString(mirrored.work().nativeId()), repository.itemId());
+        var forged = WorkFixtures.supply(
+                target.workspaceId(),
+                Objects.requireNonNull(target.connectionId()),
+                new ItemKind(ItemKind.GITLAB_WORK_ITEM),
+                Long.toString(mirrored.work().nativeId()),
+                repository.itemId());
         assertThat(sourceAccess.permits(forged, purpose)).isFalse();
 
         WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId());

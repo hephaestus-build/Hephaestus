@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -10,8 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -94,7 +94,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repositoryItem = StoredWorkFixtures.selectPlace(id, first, repository).itemId();
         issueItem = StoredWorkFixtures.selectWork(id, repositoryItem, issue).itemId();
         StoredWorkFixtures.selectPlace(id, second, repository);
-        var copy = WorkFixtures.supply(id, second, new ItemKind(ItemKind.GITHUB_ISSUE), Long.toString(nativeId), repositoryItem);
+        var copy = WorkFixtures.supply(
+                id, second, new ItemKind(ItemKind.GITHUB_ISSUE), Long.toString(nativeId), repositoryItem);
         assertThat(copy.itemId()).isEqualTo(issueItem);
     }
 
@@ -164,14 +165,17 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldOnlyWithdrawAndSupplyCopiesInTheBoundWorkspace() {
         String slug = "other-" + UUID.randomUUID().toString().substring(0, 8);
-        long other = workspaces.save(Workspace.create(slug, "Other", slug, AccountType.ORG)).getId();
-        String withdraw = "DELETE FROM item_connection WHERE workspace_id=" + id
-                + " AND connection_id=" + second + " AND item_id=" + issueItem;
+        long other = workspaces
+                .save(Workspace.create(slug, "Other", slug, AccountType.ORG))
+                .getId();
+        String withdraw = "DELETE FROM item_connection WHERE workspace_id=" + id + " AND connection_id=" + second
+                + " AND item_id=" + issueItem;
         assertThat(bound(other, withdraw)).isZero();
         assertThat(bound(id, withdraw)).isOne();
-        String restore = "INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)"
-                + " SELECT workspace_id," + second + ",id,server_id,source_tool," + repositoryItem
-                + " FROM item WHERE workspace_id=" + id + " AND id=" + issueItem;
+        String restore =
+                "INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)"
+                        + " SELECT workspace_id," + second + ",id,server_id,source_tool," + repositoryItem
+                        + " FROM item WHERE workspace_id=" + id + " AND id=" + issueItem;
         assertThat(bound(other, restore)).isZero();
         assertThat(bound(id, restore)).isOne();
         assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();

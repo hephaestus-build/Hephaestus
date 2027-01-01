@@ -386,7 +386,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(edge -> assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSED_BY));
         assertThat(linked.related(pull, 73L, change, "d".repeat(40), 10)).isEmpty();
-        assertThat(WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId())).isTrue();
+        assertThat(WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId())).isTrue();
         assertThat(linked.related(pull, 73L, change, "e".repeat(40), 10)).isEmpty();
         assertThat(linked.resolve(workspace, 73L, requested))
                 .containsExactlyEntriesOf(Map.of(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false)));
@@ -550,7 +550,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         connectAs(fixture, fixture.repository().nativeId());
-        WorkFixtures.withdraw(root.workspaceId(), root.connectionId(), root.itemId());
+        WorkFixtures.withdraw(root.workspaceId(), Objects.requireNonNull(root.connectionId()), root.itemId());
         assertThat(monitored.repositories(workspaceId)).isEmpty();
         assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -666,7 +666,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     assertThat(linked.files().get(text.stagedPath())).isEqualTo(linkedWords);
                     assertThat(text.sha256()).isEqualTo(ScmVersion.contentHash(linkedWords));
                 });
-        var wrongKind = WorkFixtures.supply(holder.workspaceId(), holder.connectionId(), issueRef.kind(), Long.toString(pull.nativeId()), holder.itemId());
+        var wrongKind = WorkFixtures.supply(holder.workspaceId(), Objects.requireNonNull(holder.connectionId()), issueRef.kind(), Long.toString(pull.nativeId()), holder.itemId());
         assertThatThrownBy(() -> sources.pin(wrongKind, null))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class, e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
@@ -793,7 +793,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
         connectAs(fixture, fixture.repository().nativeId());
-        WorkFixtures.withdraw(pullRef.workspaceId(), pullRef.connectionId(), pullRef.itemId());
+        WorkFixtures.withdraw(pullRef.workspaceId(), Objects.requireNonNull(pullRef.connectionId()), pullRef.itemId());
         assertThat(mergeTimes.mergedAt(holder.workspaceId(), List.of(pullRef, reviewRef)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(pullRef.itemId(), mergedAt, reviewRef.itemId(), mergedAt));
         pull.select(holder.workspaceId(), holder.connectionId());
@@ -812,7 +812,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
         var spoof = new ItemRef(foreign.getId(), issueRef.itemId(), issueRef.kind(), null);
         assertUnavailable(spoof, ItemCaptureCode.ITEM_NOT_VISIBLE);
-        WorkFixtures.withdraw(issueRef.workspaceId(), issueRef.connectionId(), issueRef.itemId());
+        WorkFixtures.withdraw(issueRef.workspaceId(), Objects.requireNonNull(issueRef.connectionId()), issueRef.itemId());
         var removedLabel = Objects.requireNonNull(
                 sources.labels(holder.workspaceId(), List.of(issueRef)).get(issueRef.itemId()));
         assertThat(removedLabel.title()).isEqualTo("An issue");
@@ -2654,7 +2654,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
 
             // A removed index entry alone proves no deletion on the tool.
-            WorkFixtures.withdraw(workspaceId, item.connectionId(), item.itemId());
+            WorkFixtures.withdraw(workspaceId, Objects.requireNonNull(item.connectionId()), item.itemId());
             var removed = Objects.requireNonNull(
                     productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
             assertThat(removed.reference()).isEqualTo(ProviderReference.UNAVAILABLE);
@@ -2665,7 +2665,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                             .unreadReason())
                     .isEqualTo("ITEM_NOT_VISIBLE");
 
-            long unavailableId = WorkFixtures.supply(workspaceId, holder.connectionId(), item.kind(), Long.toString(Long.MAX_VALUE), holder.itemId()).itemId();
+            long unavailableId = WorkFixtures.supply(workspaceId, Objects.requireNonNull(holder.connectionId()), item.kind(), Long.toString(Long.MAX_VALUE), holder.itemId()).itemId();
             var unavailable = Objects.requireNonNull(
                     productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
             assertThat(unavailable.reference()).isEqualTo(ProviderReference.UNAVAILABLE);

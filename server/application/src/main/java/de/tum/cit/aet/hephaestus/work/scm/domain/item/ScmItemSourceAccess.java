@@ -147,9 +147,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         Set<ItemRef> withheld = new HashSet<>();
         byKind.forEach((kind, ofKind) -> {
             var people = contributors.changeSubjects(
-                    workspaceId,
-                    kind.value(),
-                    ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
+                    workspaceId, kind.value(), ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
             for (var ref : ofKind)
                 if (people.getOrDefault(items.rowId(ref), List.of()).stream()
                         .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
@@ -175,8 +173,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
         Map<Long, Set<Long>> items = new HashMap<>();
         contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
-            for(var selection:selections.selected(List.of(kind),ids.toArray(Long[]::new)))
-                items.computeIfAbsent(selection.workspaceId(),ignored -> new HashSet<>()).add(selection.itemId());
+            for (var selection : selections.selected(List.of(kind), ids.toArray(Long[]::new)))
+                items.computeIfAbsent(selection.workspaceId(), ignored -> new HashSet<>())
+                        .add(selection.itemId());
         });
         return items;
     }
@@ -259,15 +258,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private Optional<ItemReadRule.Repository> repository(Indexed source, Facts facts) {
-        return facts.repository(items.rowId(source.item()))
-                .map(row -> {
-                    // Monitoring or the connection can change between checks in the same batch.
-                    var item = source.item();
-                    var grant = access.authorize(
-                            item.workspaceId(), ScmItemAccess.connectionId(item), row, facts.provider(row));
-                    ScmItemAccess.requireOrigin(item, grant);
-                    return new ItemReadRule.Repository(source, true);
-                });
+        return facts.repository(items.rowId(source.item())).map(row -> {
+            // Monitoring or the connection can change between checks in the same batch.
+            var item = source.item();
+            var grant =
+                    access.authorize(item.workspaceId(), ScmItemAccess.connectionId(item), row, facts.provider(row));
+            ScmItemAccess.requireOrigin(item, grant);
+            return new ItemReadRule.Repository(source, true);
+        });
     }
 
     private Optional<WorkRow> work(Indexed source, Facts facts) {
@@ -275,8 +273,13 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         // A transfer can commit between checks of two items in the same read.
         return parentRepository(item, facts)
                 .flatMap(parent -> items.work(item.kind(), items.rowId(item))
-                        .filter(row -> Objects.equals(row.repositoryId(), items.rowId(parent.source().item())))
-                        .map(row -> new WorkRow(source, parent, row.deleted(), parent.source().item().itemId())))
+                        .filter(row -> Objects.equals(
+                                row.repositoryId(), items.rowId(parent.source().item())))
+                        .map(row -> new WorkRow(
+                                source,
+                                parent,
+                                row.deleted(),
+                                parent.source().item().itemId())))
                 .filter(row -> READS.workRefusal(row).isEmpty());
     }
 
@@ -287,8 +290,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         // The parent contributes its current row, not its authors.
         return work(parent, facts)
                 .flatMap(pull -> facts.review(items.rowId(item))
-                        .filter(review -> review.changeId()==items.rowId(parent.item()))
-                        .map(review -> new ItemReadRule.ReviewRow(source, pull, parent.item().itemId())))
+                        .filter(review -> review.changeId() == items.rowId(parent.item()))
+                        .map(review -> new ItemReadRule.ReviewRow(
+                                source, pull, parent.item().itemId())))
                 .filter(row -> READS.reviewRefusal(row).isEmpty())
                 .map(row -> new ItemReadRule.Review(row, writers(item, audience, facts)));
     }

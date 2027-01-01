@@ -1006,19 +1006,24 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> opened() {
-        return jdbc.queryForMap("""
+        return jdbc.queryForMap(
+                """
                 SELECT e.item_version, e.pending_fence FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
                 WHERE e.name = 'github.pull_request.opened' AND i.kind='github.pull_request' AND i.native_id=? AND i.server_id=?
-                """, Long.toString(stored().getNativeId()), stored().getProviderId());
+                """, Long.toString(Objects.requireNonNull(stored().getNativeId())), stored().getProviderId());
     }
 
     private long edits() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
                 SELECT count(*) FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
                 WHERE e.name = 'github.pull_request.edited' AND i.kind='github.pull_request' AND i.native_id=? AND i.server_id=?
-                """, Long.class, Long.toString(stored().getNativeId()), stored().getProviderId()));
+                """,
+                Long.class,
+                Long.toString(Objects.requireNonNull(stored().getNativeId())),
+                stored().getProviderId()));
     }
 
     private void assertCounts(int commits, int additions, int deletions, int changedFiles) {

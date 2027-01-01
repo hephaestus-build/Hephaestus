@@ -2414,5 +2414,33 @@
 		"operation": "DELETE /admin/settings/emergency-stop",
 		"access": "public",
 		"callers": ["operator", "webapp"]
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{id}/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections/{id}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/groups",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/groups/{id}/members",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/memberships",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /admin/users/{id}/organization-admin",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/connections/{id}/reviews",
+		"access": "internal"
 	}
 ]

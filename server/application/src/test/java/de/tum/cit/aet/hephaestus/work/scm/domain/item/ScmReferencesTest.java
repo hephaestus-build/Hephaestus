@@ -183,18 +183,15 @@ class ScmReferencesTest extends BaseUnitTest {
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of());
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
-        assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
         assertThat(resolver.resolve(4L, url, "8")).isEmpty();
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
-        assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
         var second = ScmItemRowFixtures.work(
                 ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.PULL_REQUEST, 51L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
-        assertThat(resolver.resolve(4L, url, "9"))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, "9")).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
     }
 
     private static ScmItemRows.Row repositoryRow(

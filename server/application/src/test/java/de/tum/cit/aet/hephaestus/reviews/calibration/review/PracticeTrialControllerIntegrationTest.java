@@ -13,16 +13,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
@@ -419,7 +419,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                     Objects.requireNonNull(jdbc.queryForObject(
                             "SELECT project_id FROM gitlab.merge_request WHERE id=?",
                             Long.class,
-                            StoredWorkFixtures.mirrorId(jdbc, scenario.workspace().getId(), scenario.item().getId()))));
+                            StoredWorkFixtures.mirrorId(
+                                    jdbc,
+                                    scenario.workspace().getId(),
+                                    scenario.item().getId()))));
         String connected =
                 type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(

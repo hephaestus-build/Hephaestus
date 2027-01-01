@@ -100,8 +100,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         String getBasis();
     }
 
-    @Query(
-            "SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds")
+    @Query("SELECT r.id FROM ReviewCheck r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds")
     List<UUID> findIdsOfItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
     /** The ones among {@code ids} that are still stored. */
@@ -214,8 +213,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
           AND r.about_account_id IS NOT DISTINCT FROM :aboutAccountId
           AND r.about_role IS NOT DISTINCT FROM CAST(:aboutRole AS varchar)
-          AND NOT\s""" + MARKED_INCORRECT + " AND NOT " + REPLACED
-                    + " ORDER BY r.recorded_at DESC, r.id",
+          AND NOT\s""" + MARKED_INCORRECT + " AND NOT " + REPLACED + " ORDER BY r.recorded_at DESC, r.id",
             nativeQuery = true)
     List<ReviewCheck> findHolding(
             @Param("workspaceId") long workspaceId,
@@ -267,15 +265,12 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
      * reads the work behind it, so the query leaves them out.
      */
     @Transactional
-    @Query(
-            value = """
+    @Query(value = """
         SELECT r.* FROM review_check r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
         WHERE r.workspace_id = :workspaceId AND r.about_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
            AND NOT\s""" + REPLACED + """
-           AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V
-                    + " ORDER BY r.recorded_at, r.id",
-            nativeQuery = true)
+           AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V + " ORDER BY r.recorded_at, r.id", nativeQuery = true)
     List<ReviewCheck> findLaterOpportunities(
             @Param("workspaceId") long workspaceId,
             @Param("developerIds") Long[] developerIds,

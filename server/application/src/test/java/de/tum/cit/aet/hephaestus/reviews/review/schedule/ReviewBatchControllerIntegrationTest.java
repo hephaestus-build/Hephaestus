@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -501,11 +501,12 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     private Item pullRequest(long workspaceId) {
         var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        var ref = WorkFixtures.supply(workspaceId, WorkFixtures.active(workspaceId, kind), kind,
-                Long.toString(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE)), null);
-        jdbc.sql("UPDATE item SET created_at=:created WHERE workspace_id=:workspace AND id=:item")
-                .param("created", Instant.now().minusSeconds(3600)).param("workspace", workspaceId)
-                .param("item", ref.itemId()).update();
+        var ref = WorkFixtures.supply(
+                workspaceId,
+                WorkFixtures.active(workspaceId, kind),
+                kind,
+                Long.toString(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE)),
+                null);
         return items.findByIdAndWorkspaceId(ref.itemId(), workspaceId).orElseThrow();
     }
 
