@@ -524,6 +524,30 @@ class EvidenceServiceTest {
                 runAccess, review, run, "open", pin, input.deepCopy().put("cursor", "25"));
         assertThat(last.at("/pages/0/text").asString()).isEqualTo("Note 26");
         assertThat(last.at("/receipt/status").asString()).isEqualTo("complete");
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "checked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "design");
+        step.putArray("receipts").add(opened.path("receipt")).add(last.path("receipt"));
+        step.set("omitted", opened.at("/receipt/omitted"));
+        var span = JSON.createObjectNode()
+                .put("source", last.at("/pages/0/source").asString())
+                .put("revision", "a")
+                .put("from", 1)
+                .put("to", 1);
+        step.putArray("read").add(span.deepCopy());
+        step.putArray("presented").add(span.deepCopy());
+        var quote = span.put("quote", "Note 26");
+        closure.putArray("evidence")
+                .addObject()
+                .put("kind", "observed")
+                .putArray("quotes")
+                .add(quote);
+        assertThat(evidence.verified(runAccess, review, run, closure)).isPresent();
+        quote.put("quote", "Note 25");
+        assertThat(evidence.verified(runAccess, review, run, closure)).isEmpty();
         var detail = SubmittedBoard.open(
                 runAccess,
                 new PinnedRead(pin, "binding", snapshot),
