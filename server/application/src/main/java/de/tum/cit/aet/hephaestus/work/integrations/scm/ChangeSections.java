@@ -72,6 +72,9 @@ public class ChangeSections {
         var result = new ArrayList<SourceOperations.Section>();
         result.add(commits(place, pinned, authors));
         result.addAll(change);
+        if (change.stream().noneMatch(section -> section.scope().equals("repository"))) {
+            result.add(noRepository(ScmVersion.reviewedHead(place.version())));
+        }
         return result;
     }
 

@@ -72,7 +72,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
-    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
+    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.MERGE_REQUEST, 5L);
     private static final Access ACCESS = new Access(1, 6, "personal", "conversation", 1, "PERSONAL");
     private static final String HOST = "https://gitlab.example.test";
     private final GitLabWorkRepository work = mock(GitLabWorkRepository.class);
@@ -412,8 +412,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                             .contains(List.of(section));
                 });
         var repository = sections.apply("repository");
-        assertThat(repository.status()).isEqualTo("partial");
-        assertThat(repository.omissions()).containsExactly("Files that the change does not touch");
+        assertThat(repository.status()).isEqualTo("unavailable");
+        assertThat(repository.omissions()).containsExactly("The repository at commit " + head);
 
         var whole = reader.standing(review, ITEM).orElseThrow();
 
