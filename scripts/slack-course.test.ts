@@ -29,7 +29,9 @@ void test("the model opens the decision for each question and finds it again in 
 	assert.match(answer("item:123 What size did we agree to ship?"), /"name":"open"/u);
 	assert.throws(() => answer("No access"));
 	assert.throws(() => answer(`${root}\n${JSON.stringify({ state: "refused" })}`));
-	assert.match(answer(root), /smaller package.*archives\/C0TURNROLL\/p1760000000000100/u);
+	const shared = answer(root);
+	assert.match(shared, /smaller package/u);
+	assert.doesNotMatch(shared, /https:/u);
 	assert.match(answer("item:123 What did we decide to leave out?"), /"name":"open"/u);
 	assert.match(answer(root), /example images/u);
 	assert.match(answer("Which decision did we make about the package?", "find"), /"name":"find"/u);

@@ -11,6 +11,9 @@ import static org.mockito.Mockito.when;
 import com.slack.api.SlackConfig;
 import com.slack.api.methods.SlackApiException;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
@@ -95,7 +98,12 @@ class SlackClientTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
         var location = new ActionHandler.Location(stamp, root);
         var posted = new ActionHandler.Performed(List.of(location));
-        var declarations = new SlackReplies(access, workspaceId -> Set.of()).declarations();
+        var teams = mock(MessageTeams.class);
+        var team = mock(MessageTeam.class);
+        when(team.teamId()).thenReturn("T1");
+        when(team.teamUrl()).thenReturn("https://turnroll.slack.com/");
+        when(teams.findUse(7, 42)).thenReturn(new MessageUse(team, false));
+        var declarations = new SlackReplies(access, workspaceId -> Set.of(".slack.com"), teams).declarations();
         var dispatcher = new ActionDispatcher(
                 declarations,
                 key -> Optional.of(new ActionDispatcher.Recorded(
@@ -113,7 +121,14 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
         assertThat(first.getBody()).isNotNull();
         assertThat(first.getBody().utf8())
-                .contains("thread_ts=" + root, "channel=C1", "receipt", "blocks=", "markdown");
+                .contains(
+                        "thread_ts=" + root,
+                        "channel=C1",
+                        "receipt",
+                        "blocks=",
+                        "markdown",
+                        "turnroll.slack.com",
+                        "p1790000000000001");
         var edit = new UnconfirmedAction<>(
                 client.principal(),
                 "slack.edit",

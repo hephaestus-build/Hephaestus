@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -34,6 +35,17 @@ import org.springframework.stereotype.Component;
 public class SlackReplies {
     private final SlackAccess access;
     private final LinkHosts hosts;
+    private final MessageTeams teams;
+
+    private String answer(ReadClient client, SlackRequests.ChannelThread thread, String text) {
+        var owner = client.principal();
+        return teams.findUse(owner.workspace(), owner.connection())
+                .allowed()
+                .filter(team -> owner.team().equals(team.teamId()))
+                .map(team -> SlackLinks.message(team, thread.channel(), thread.root(), thread.root()))
+                .map(link -> text + "\n\n" + link)
+                .orElse(text);
+    }
 
     public List<Act<?>> declarations() {
         var reply = new ReversibleAction<>("slack.reply", Post.class, Absence.INCONCLUSIVE, new Replies());
@@ -44,7 +56,7 @@ public class SlackReplies {
                         Set.of(SlackRequests.POST),
                         Set.of(SlackRequests.DELETE),
                         new Usage<>(
-                                "Answer the addressed question in its thread. Link to the work that supports your answer.",
+                                "Answer the question in its thread. Hephaestus adds the link to the thread.",
                                 (input, state) -> new Post(
                                         input.address().item(),
                                         input.address().thread(),
@@ -142,7 +154,10 @@ public class SlackReplies {
                             guard -> SlackConversationPosts.reply(
                                     destination,
                                     "",
-                                    action.target().text(),
+                                    answer(
+                                            action.client(),
+                                            destination,
+                                            action.target().text()),
                                     action.marker(),
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
@@ -192,7 +207,7 @@ public class SlackReplies {
                             guard -> SlackConversationPosts.reply(
                                     destination,
                                     target.location().object(),
-                                    target.text(),
+                                    answer(action.client(), destination, target.text()),
                                     "",
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
@@ -202,11 +217,12 @@ public class SlackReplies {
         @Override
         public FindResult find(Action<Correction, ConnectionClient> action) {
             var target = action.target();
-            return own(action.client(), address(action.client(), target), target.location())
+            var destination = address(action.client(), target);
+            return own(action.client(), destination, target.location())
                             .filter(m -> m.getBlocks() != null
                                     && !m.getBlocks().isEmpty()
                                     && SlackConversationPosts.answer(
-                                                    target.text(),
+                                                    answer(action.client(), destination, target.text()),
                                                     hosts.of(action.client()
                                                             .principal()
                                                             .workspace()))
