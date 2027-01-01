@@ -135,9 +135,9 @@ void test("the live adapter sends reader-specific input and keeps the served mod
 	const samples = result.samples?.cases;
 	assert.ok(samples);
 	for (const { case: name, attempts } of samples) {
-		for (const { place, results, earlier, said, input } of attempts) {
+		for (const { place, checks, earlier, said, input } of attempts) {
 			assert.ok(input);
-			assert.ok(input.prompt.includes(`"results":${JSON.stringify(results)}`));
+			assert.ok(input.prompt.includes(`"checks":${JSON.stringify(checks)}`));
 			if (name === "nothing-to-say") {
 				assert.equal(place, "WORK");
 				assert.equal(said?.length, 1);

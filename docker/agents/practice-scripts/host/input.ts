@@ -116,7 +116,7 @@ export const begun = z.object({ id: z.string().min(1), answer: answered.optional
 const readerData = {
 	id: text,
 	person: text,
-	reviewChecks: z.array(z.record(z.string(), z.json())),
+	checks: z.array(z.record(z.string(), z.json())),
 	said: z.array(z.object({ at: text, text })),
 };
 export const readers = z.array(
