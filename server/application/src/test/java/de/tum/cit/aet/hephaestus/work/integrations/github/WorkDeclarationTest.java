@@ -23,7 +23,7 @@ class WorkDeclarationTest extends BaseUnitTest {
     @Test
     void authoringAndDeliveryRequireTheSameConnectedKindPartAndDestination() {
         var subjects = mock(GitHubSubjects.class);
-        var read = new GitHubRead(mock(), subjects, mock(), mock());
+        var read = new GitHubRead(mock(), subjects, mock(), mock(), mock());
         var integration =
                 new GitHubIntegration().gitHubWork(read, mock(), new GitHubObservations(), new GitHubActions(subjects));
         var connections = mock(ItemReaders.class);
