@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -124,6 +126,20 @@ class GitLabDiffsTest extends BaseUnitTest {
     }
 
     @Test
+    void retriesAShortPageOnceBeforeUsingItForSearchAndOpen() {
+        var client = client();
+        when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision(HEAD, 1));
+        var page = new Diffs(MERGE.subject(), 1);
+        when(client.send(GitLabWorkRequests.DIFFS, page)).thenReturn(List.of()).thenReturn(List.of(file(1)));
+        GitLabDiffs.duringDelivery(() -> {
+            var result = changes.search(MERGE, new Search(ROOT, "", new Page(0, 100)));
+            assertThat(result.completeAt()).contains(HEAD);
+            assertThat(changes.open(MERGE, result.items().getFirst())).isInstanceOf(Content.class);
+        });
+        verify(client, times(2)).send(GitLabWorkRequests.DIFFS, page);
+    }
+
+    @Test
     void aShortPageIsNotEvidenceThatThereAreNoDiffs() {
         var client = client();
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision(HEAD, 1));
@@ -131,5 +147,6 @@ class GitLabDiffsTest extends BaseUnitTest {
                 .thenReturn(List.of());
         assertThat(changes.search(MERGE, new Search(ROOT, "", new Page(0, 100))).gap())
                 .contains(Gap.INCOMPLETE);
+        verify(client, times(2)).send(GitLabWorkRequests.DIFFS, new Diffs(MERGE.subject(), 1));
     }
 }
