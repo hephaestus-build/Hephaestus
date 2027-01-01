@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-A closed workspace of a personal GitHub account reopens when you install the Hephaestus GitHub App again on that account, as a workspace of an organization does. If you left the workspace, a new installation does not reopen it.
+A closed workspace no longer reopens when the GitHub App is installed again. The note `github-uninstall-closes-workspace` describes what an uninstall does.

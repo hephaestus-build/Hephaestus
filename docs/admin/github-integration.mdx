@@ -97,14 +97,18 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 You must administer the workspace and own the GitHub organization or personal account where you install the App.
 If these roles belong to different people, give a GitHub owner the [workspace admin role](/user/workspace#manage-members-and-roles) first.
 
-1. Sign in to Hephaestus and link the GitHub account that owns the installation.
+1. Sign in to Hephaestus.
 2. Open the workspace and go to **Admin → Integrations**.
 3. Start the GitHub connection. On GitHub, select the organization or your personal account.
 4. Choose the repositories and authorize the App.
-5. When GitHub returns you to Hephaestus, confirm the workspace.
+5. GitHub returns you to **Integrations** in the workspace. Make sure that the page shows the organization or personal account.
 
 Hephaestus checks the workspace role again before it saves the connection.
 The authorization code works once. If it expires, start the connection again.
+
+If you install the App from its page on GitHub, GitHub returns you to a page that lists the workspaces that you administer.
+For this procedure, first connect your GitHub account in [your settings](/user/user-settings#connected-accounts).
+Select the workspace, then select **Connect**.
 
 To review work from before the connection, use [**Review past work**](/user/practice-reviews#review-past-work), because connecting a repository does not review its past.
 
