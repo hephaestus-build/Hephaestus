@@ -36,6 +36,14 @@ export const workKindFilter = z
 	.optional()
 	.catch(undefined);
 
+/** A practice uses a common name, or the registered name of a custom kind. */
+export const practiceKindFilter = z
+	.string()
+	.max(64)
+	.regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?$/u)
+	.optional()
+	.catch(undefined);
+
 export function workKindChoices(options: readonly WorkOption[], selected?: string) {
 	const kinds = new Set(options.map((option) => option.kind));
 	if (selected !== undefined) {

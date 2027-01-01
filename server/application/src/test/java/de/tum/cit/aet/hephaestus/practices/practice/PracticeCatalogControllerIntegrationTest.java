@@ -1,5 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeItemTypeOptionDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionOptionsService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -74,6 +79,67 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    PracticeDefinitionOptionsService options;
+
+    @Autowired
+    ItemDescriptorRegistry descriptors;
+
+    @Autowired
+    ReviewPracticeQueries selection;
+
+    @Test
+    @WithAdminUser
+    void shouldSaveEveryOfferedKindAndSelectItForAllItsProviders() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("practice-kinds", "Kinds", "kinds-org", AccountType.ORG, owner);
+        long ws = workspace.getId();
+        var definition = new PracticeDefinition(
+                "Discuss team decisions",
+                new ReviewOn(List.of(), Map.of()),
+                null,
+                null,
+                new PracticeReads(List.of()),
+                new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()),
+                "Discuss decisions that affect the team.",
+                null,
+                false,
+                new PracticeGuidance(null, null, null, null, null));
+        var reviewable = descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
+        var kinds = options.options(ws).itemTypes().stream().map(PracticeItemTypeOptionDTO::kind).toList();
+        assertThat(kinds)
+                .contains("change")
+                .doesNotHaveDuplicates()
+                .containsExactlyInAnyOrderElementsOf(reviewable.stream()
+                        .map(item -> item.kind().common())
+                        .distinct()
+                        .toList());
+        for (String kind : kinds) {
+            String slug = "practice-" + kinds.indexOf(kind);
+            client.post()
+                    .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(new CreatePracticeRequestDTO(
+                            slug, kind, DefinitionTestFixtures.authoring(definition), null, null))
+                    .exchange()
+                    .expectStatus()
+                    .isCreated()
+                    .expectBody()
+                    .jsonPath("$.kind")
+                    .isEqualTo(kind);
+            var saved = practices.findByWorkspaceIdAndSlug(ws, slug).orElseThrow();
+            assertThat(saved.getKind().value()).isEqualTo(kind);
+            for (var item : reviewable) {
+                var selected = selection.inUseForKind(ws, item.kind()).stream()
+                        .anyMatch(practice -> practice.id() == saved.getId());
+                assertThat(selected)
+                        .as("%s for %s", kind, item.kind().value())
+                        .isEqualTo(kind.equals(item.kind().common()));
+            }
+        }
+    }
 
     @Test
     @WithAdminUser
