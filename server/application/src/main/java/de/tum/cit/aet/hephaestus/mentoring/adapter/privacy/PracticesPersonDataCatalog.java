@@ -322,15 +322,19 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,moment_id",
                                 "id,workspace_id",
                                 "created_by_account_id=NULL"),
-                        new FeedbackPersonDataStore(
+                        new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
-                                bindings,
                                 "feedback_response",
                                 "feedback_response",
-                                "t.feedback_id",
-                                FEEDBACK_IDS,
-                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at"),
+                                """
+                                EXISTS (SELECT 1 FROM finding f JOIN review_check c
+                                   ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+                                  WHERE f.workspace_id=t.workspace_id AND f.id=t.feedback_id AND c.about_account_id=:account)
+                                """,
+                                "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
+                                "id,workspace_id",
+                                ""),
                         new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
