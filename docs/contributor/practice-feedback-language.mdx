@@ -59,7 +59,7 @@ Use a review as one example of mentoring.
 
 1. **Start with a question or with your work.** You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.
 2. **Talk it through.** In the app, Hephaestus can draw on your goals, earlier conversations, recent work, and feedback.
-3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A practice review can show you what went well and suggest what to change.
+3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A review can show you what went well and suggest what to change.
 4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
 
 A workspace admin can test and revise practices and publish a mentoring plan. Each person can adapt their own milestones.
@@ -213,7 +213,6 @@ This table records only their retired names.
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
-| **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
 | **Workflow** | [Review glossary](./practice-review-glossary.mdx#review-terms) | practice script |
 | **Review call** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | review step |
 
@@ -266,66 +265,35 @@ Use these headings on a practice page.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Check** | What a review examined for one practice on one version of an item, and how it ended. | detection, verdict |
-| **Finding** | One thing the Check found. Each Finding has its own ID and can name a problem. | signal |
-| **Outcome** | The value of a Check: Met, Not met, Does not apply, or Could not determine. | presence, assessment, Not applicable, Undetermined |
-| **Problem** | The same issue across revisions of the work. Findings from different Checks can refer to it. | violation, lapse |
-| **Severity** | How much a problem weighs: Critical, Major, Minor, or Trivial. | Info, informational |
-| **Example** | An optional place in the work that a Check cites to show the practice done well. |  |
-| **Open question** | A question about the work that the evidence cannot answer. It is never feedback. |  |
-| **Not reviewed** | A selected item/practice pair that a closed review did not judge. It is not an outcome. |  |
-| **Withheld candidate** | A candidate Check that [admission](./practice-review-pipeline.mdx#admit-results) did not accept. It records the reason. |  |
-| **Withheld feedback** | Feedback that the server did not deliver. Its state is `WITHHELD` and its stop reason records why. |  |
-| **Unverified Check** | A Check that Hephaestus cannot check against the current work. Its note tells why. When its record exists, the label is "Cannot verify now", and the note gives the time of the work that it is based on. The [currentness reasons](./practice-review-glossary.mdx#currentness) define the cases. | unknown Check, unconfirmed, last verified |
-| **Mark** | An admin record that a Check is incorrect or accepted. Removing the mark reverses it. | invalidation |
-| **Marked incorrect** | A Check that a workspace admin marked as wrong when made. It remains in history. | invalidated, deleted, retracted |
-| **Accepted** | An admin record that excludes a Check from open-problem lists. It does not change its outcome or cancel an incorrect mark. |  |
-| **Person** | A human whom Hephaestus helps or whose work it reads. A Check concerns at most one person: the author, reviewer or other person whose work it reviews. Feedback based on that Check goes only to that person. Practice feedback and other screens about software development can say developer. | learner, mentee, individual |
-
-Use Check and Finding in the product, the API and the code.
-The table `review_check` stores the Check. The table `finding` stores each Finding.
-When a Check looks for a known problem and proves it absent, the server records that fact in `problem_absence`.
-A review that did not look for the problem gives no such proof.
-
-Review responses use `person`, and review filters use `personId`. A Check stores the account ID in `about_account_id`.
+| **Check** | The record of one question about a specific version of the work. It gives the answer or explains why there is none. | detection, verdict |
+| **Question** | What a criterion asks about the work. Use the question when you show a Check. | rule |
+| **Answer** | One of the options that the criterion defines, or a measurement. | grade, score |
+| **Finding** | A strength or problem in the work that the evidence supports. A Finding can explain several Checks or stand on its own. | signal |
+| **Strength** | A Finding that explains what the work does well. | praise |
+| **Problem** | A Finding that explains what needs to change and why. | violation, lapse |
+| **Severity** | How much a problem matters. | score |
+| **Also noticed** | The section for Findings that do not explain a Check. | extras |
+| **Not checked** | The review did not examine the work for this criterion. | failed Check |
+| **Withheld candidate** | A proposed result that did not pass [admission](./practice-review-pipeline.mdx#admit-results). | missing evidence |
+| **Withheld feedback** | Feedback that the server did not deliver. The stop reason says why. | missing evidence |
 
 ### Check outcomes
 
-A Check applies only within its recorded evidence boundary.
-It does not establish a developer's mastery or the correctness of a whole repository.
+A Check applies only to the work and evidence that the review examined.
+It cannot establish a person's mastery or the correctness of a whole repository.
 
-| Outcome | Label | Evidence requirement |
-| --- | --- | --- |
-| MET | Met | The work meets the practice. This outcome can include quotes. |
-| NOT_MET | Not met | The Check names at least one problem. Each problem has a quote. |
-| DOES_NOT_APPLY | Does not apply | The practice does not apply to the work. |
-| COULD_NOT_DETERMINE | Could not determine | Available evidence cannot answer at least one material question. |
+| Status | Meaning |
+| --- | --- |
+| **Answered** | The Check gives one answer with evidence. For example, a criterion can offer **Met**, **Partly met** and **Not met**. |
+| **Does not apply** | The question does not apply to this work. |
+| **Could not determine** | The review could not establish an answer. The Check explains why. |
 
-One Check has one outcome.
-A Not met Check has one or more problems.
-Other outcomes have no problems.
-A workflow gives each problem its severity.
-The most severe problem determines the severity of the Check.
-Other outcomes have no severity.
-
-With a problem and an unresolved question, the outcome is Not met.
-With no problem and a material unresolved question, the outcome is Could not determine.
-A model can make a mistake. Each quote from an agent leads to the call that produced it.
-
-The server can withhold a candidate Check at admission.
-A withheld candidate creates no Check row.
-It never becomes Met because its problems were refused.
-
-Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
-They create no Check.
-They are not open questions about the work.
+The last two states give no answer.
+Neither state is a problem in the work.
+A failed capture, a timeout or a script error is a failure of the review.
+Never use that failure as evidence against the work.
 
 ### Problems and severity
-
-A problem has a summary, an explanation, citations, a claim basis and a severity.
-It can have a stable script key and a next step.
-The next step states the change that the criteria require.
-An optional improvement is not a problem.
 
 | Severity | Meaning |
 | --- | --- |
@@ -334,36 +302,23 @@ An optional improvement is not a problem.
 | Minor | The problem matters but does not block the work. |
 | Trivial | The problem has a small effect. Address it when the cost is low. |
 
-Trivial is a real gap.
-It is not advice with no problem behind it.
+Only a problem has a severity.
+A later version of the work can resolve a problem.
+A withdrawal means that Hephaestus took back the Finding.
+A failed review cannot prove that the problem is gone.
 
-A problem belongs to its item, and it keeps its history over all revisions.
-Each review of the practice says if it saw the problem again.
-When every problem that a note on the work cites is Repaired or Withdrawn, Hephaestus resolves the note's thread.
-When a problem comes back, it is Open again, and Hephaestus can raise it in a new note.
-Feedback text does not show the state yet.
+### Evidence and disputes
 
-| Problem state | Meaning |
-| --- | --- |
-| Open | The newest review that looked for the problem saw it. |
-| Repaired | A review of a later revision does not see the problem any more. |
-| Withdrawn | Another review of the same revision does not see the problem. Thus the work did not repair it: the earlier review was wrong. |
+People who can read the work in the workspace can read its Review, Checks and Findings.
+Each source has its own access check.
+For example, someone who can read a pull request can see the answer even if a linked issue is private.
+Keep the quote from that issue private.
 
-A review that is incomplete, failed or could not determine an outcome changes no state.
-A Not met Check can leave out an earlier problem. That repairs the problem only when each text that it quoted is gone from the work.
-The [schema guide](./practice-feedback-schema.mdx#results-and-problems) has the rules for more than one workflow.
-
-### Examples and open questions
-
-An example has one citation and a short note.
-Only Met and Not met Checks can have an example.
-An example cannot cite a place that a problem of the same Check cites.
-It teaches the practice and is never delivered alone as praise.
-
-An open question states what the evidence cannot answer and what would settle it.
-Only Not met and Could not determine Checks can have open questions.
-Could not determine requires at least one.
-Hephaestus never sends an open question as feedback.
+**I disagree** starts a dispute about a Check or a Finding.
+For a Check, the reason can concern the answer, question or coverage.
+For a Finding, it can concern the claim or evidence.
+Tell the person before submission that everyone who can read the review can see their name and reason.
+A private conversation with Hephaestus stays private.
 
 ## Feedback
 
@@ -371,7 +326,7 @@ Hephaestus never sends an open question as feedback.
 | --- | --- | --- |
 | **Feedback** | Guidance that Hephaestus writes from Checks for a developer. | message, feedbacks |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
-| **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
+| **Destination** | Where feedback is intended to appear: on the work, on the profile, or in conversation. | channel, location, surface |
 | **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
 | **Copy** | A comment on the whole item, a comment at a place, or a conversation answer. | placement |
 | **Response** | The developer’s answer to feedback about a Finding. Resolution and usefulness are separate dimensions. |  |
@@ -383,7 +338,7 @@ Hephaestus never sends an open question as feedback.
 | Value | Label | Purpose |
 | --- | --- | --- |
 | ON_WORK | On the work | Guidance about the current work, at the provider that holds it. |
-| PRACTICE_PAGE | On the practice page | Private guidance about a pattern in the developer's work. |
+| PRACTICE_PAGE | On the profile | Private guidance about a pattern in the developer's work. |
 | CONVERSATION | In conversation | Feedback that Hephaestus offers in a private conversation. |
 
 A provider is a separate fact from a destination.
@@ -391,7 +346,7 @@ A Slack conversation and an app conversation have the same destination.
 A destination does not establish a scientific level of feedback.
 The [standard terms](./practice-review-glossary.mdx#standard-terms) explain the limits of that comparison.
 
-The practice page shows feedback that Hephaestus delivered in a private conversation or on the work.
+The profile shows feedback that Hephaestus delivered in a private conversation or on the work.
 The page checks the receipt and the current access to the work.
 A plan alone cannot supply the words.
 A private answer leaves the decision to comment on the work open.
@@ -555,26 +510,6 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |
 | **Browser assistant** | The assistant built into the person's browser. The setting of that name lets it use the page tools in this browser only. It is off by default. A person who chose No AI does not see it. | AI agent, WebMCP (in product text) | ADR 0170 |
-
-### Checks and Findings (planned)
-
-These terms name the screen parts for the Check and Finding model of issue #8396.
-The parts are in `webapp/src/areas/reviews/checks/`, and the opened Check is in `webapp/src/areas/reviews/runs/picture/`.
-No page shows them yet.
-When a page shows a part, its row moves to the table of its area.
-
-| Term | Meaning | Avoid for this concept |
-| --- | --- | --- |
-| **Question** | What a Check asks about the work. People read the question and its answer. The word "criterion" is only for the admin who edits a Workflow. | criterion (in a Check), rule |
-| **Answer** | What a Check says: one of the options of its question, or a measured value. **Does not apply** and **Could not determine** are not answers, and no screen shows them as a problem. | result, verdict, grade, score |
-| **Strength** | A Finding that says what the work does well. It opens its evidence as a problem does. | praise, positive finding |
-| **Also noticed** | The heading over the Findings of a review that explain no Check. They do not change the status of a criterion. | other findings, extras |
-| **I disagree** | The button on a Check or a Finding that starts a Disagreement. | dispute, report, flag |
-| **Open**, **Corrected**, **Withdrawn**, **Stands**, **Question was unclear** | The states of a Disagreement. While it is open, the record counts as before. A Check is corrected and never withdrawn. Only a Finding is withdrawn. | disputed, rejected, upheld |
-| **Resolved**, **Withdrawn** (of a Finding) | A Finding that is no longer active. **Resolved**: a later version of the work no longer shows it. **Withdrawn**: Hephaestus took it back, and it no longer counts. An active Finding has no label. | fixed, closed, dismissed |
-| The reason under **Could not determine** | One of four sentences, never free text. There was not enough evidence. The evaluations gave different answers. The answer was not sure enough to stand. The model declined to answer. | error, failed, unknown |
-| The role before the people of a Check | The role that the question names, such as **Author**, then the people in that role. A Check about the work only names nobody. A Finding without a Check names nobody. | responsible (as a label), owner, culprit |
-| **What each answer means**, **How this was answered** | Headings of the opened Check: the options with their descriptions, and the record of each evaluator with the rule that accepted the answer. | rubric (as a heading), reasoning, confidence |
 
 ### Member onboarding and AI choices
 
