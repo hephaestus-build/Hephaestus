@@ -40,6 +40,11 @@ public class SlackThreadRemoval {
                 .stream().toList();
     }
 
+    public List<Long> itemIds(long workspaceId,List<Long> threadIds) {
+        return threads.findPlaces(workspaceId,threadIds.toArray(Long[]::new)).stream()
+                .map(SlackThreadRepository.Place::getItemId).toList();
+    }
+
     public void remove(long workspaceId, List<Long> threadIds) {
         if (threadIds.isEmpty()) return;
         for (var thread : threads.findPlaces(workspaceId, threadIds.toArray(Long[]::new))) {

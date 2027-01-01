@@ -321,8 +321,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
             ItemRef item, long accountId, Visible reference, @Nullable String revision) {
         if (!IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 || !DocumentEvents.DOCUMENT.equals(item.kind())
-                || item.parentId() != null
-                || item.sourceId() == null
+                || item.connectionId() == null
                 || revision == null
                 || !"AVAILABLE".equals(reference.availability())
                 || !reference.id().equals(Long.toString(item.itemId()))

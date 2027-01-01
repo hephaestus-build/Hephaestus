@@ -78,7 +78,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     private boolean permitted(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
         if (!supports(item)) return false;
-        Long sourceId = item.sourceId();
+        Long sourceId = documents.mirrorId(item);
         if (sourceId == null || !owns(item, sourceId)) return false;
         // Processing keeps the check capture and context use; only the human read asks the typed one.
         boolean allowed = audience == SourceReadAudience.PROCESSING
@@ -112,14 +112,12 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
         record Document(long connectionId, long sourceId) {}
         var ids = new HashMap<Document, Long>();
-        for (var item : items) {
-            Long source = item.sourceId();
-            Long connection = item.connectionId();
-            if (supports(item)
-                    && item.workspaceId() == workspaceId
-                    && item.kind().equals(DocumentEvents.DOCUMENT)
-                    && source != null
-                    && connection != null) ids.put(new Document(connection, source), item.itemId());
+        var selected = items.stream().filter(item -> item.workspaceId()==workspaceId && supports(item))
+                .collect(java.util.stream.Collectors.toSet());
+        if(selected.isEmpty()) return Map.of();
+        for (var row:documents.bindings(workspaceId,selected.stream().map(ItemRef::itemId).toArray(Long[]::new))) {
+            if(selected.contains(new ItemRef(workspaceId,row.itemId(),DocumentEvents.DOCUMENT,row.connectionId())))
+                ids.put(new Document(row.connectionId(),row.id()),row.itemId());
         }
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
@@ -149,7 +147,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
      * or connection, and one this server may not read for its people or connection is not visible.
      */
     private long requireStored(ItemRef item) {
-        Long sourceId = item.sourceId();
+        Long sourceId = documents.mirrorId(item);
         if (!supports(item) || sourceId == null || !owns(item, sourceId)) throw notAvailable();
         if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
             if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), sourceId))
@@ -273,7 +271,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 throw new ItemCaptureException(
                         ItemCaptureCode.SOURCE_NOT_READY, "Captured document record must be an object");
             if (!Long.toString(pinned.item().itemId()).equals(record.path("id").asString())
-                    || !Objects.requireNonNull(pinned.item().sourceId())
+                    || !Objects.requireNonNull(documents.mirrorId(pinned.item()))
                             .toString()
                             .equals(record.path("sourceId").asString()))
                 throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
@@ -297,7 +295,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");
         if (!request.sources().contains(DocumentContentSource.SOURCE))
             return content.capture(request, pinned.version(), null, new byte[0], null, SourceAbsenceReason.NOT_FOUND);
-        Long sourceId = pinned.item().sourceId();
+        Long sourceId = documents.mirrorId(pinned.item());
         if (sourceId == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
         if (!owns(pinned.item(), sourceId) || !permission.permits(pinned.item().workspaceId(), sourceId))

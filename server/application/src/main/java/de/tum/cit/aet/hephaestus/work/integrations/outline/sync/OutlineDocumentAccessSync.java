@@ -45,7 +45,6 @@ class OutlineDocumentAccessSync {
     private final SyncRunFence fence;
     private final OutlineCollectionRepository collections;
     private final OutlineDocumentRepository documents;
-    private final ItemIndexService items;
     private final OutlineActivityService activity;
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -69,20 +68,6 @@ class OutlineDocumentAccessSync {
             if (ids.contains(doc.id()))
                 memberships.replaceUsers(workspace, grant.connectionId(), doc, requestedAt, readers, links);
         });
-        var known = items.idsOfSources(
-                        workspace,
-                        stamped.stream()
-                                .map(id -> new ItemIndexService.Source(
-                                        DocumentEvents.DOCUMENT.value(), id, grant.connectionId()))
-                                .toList())
-                .values();
-        var existing = new HashSet<>(known);
-        for (long id : stamped.stream().sorted().toList()) {
-            if (!existing.contains(
-                    new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), id, grant.connectionId())))
-                items.importRoot(
-                        new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null), grant.connectionId());
-        }
         return ids;
     }
 

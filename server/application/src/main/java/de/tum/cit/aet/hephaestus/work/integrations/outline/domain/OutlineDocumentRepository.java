@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -21,6 +22,45 @@ import org.springframework.data.repository.query.Param;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
+    record Binding(long id,long itemId,long connectionId) {}
+
+    @NativeQuery("""
+            SELECT id,item_id,connection_id FROM outline.document
+            WHERE workspace_id=:workspaceId AND item_id=ANY(CAST(:items AS bigint[]))
+            """)
+    List<Binding> bindings(long workspaceId,Long[] items);
+
+    @NativeQuery("""
+            SELECT id FROM outline.document
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND item_id=:itemId
+            """)
+    Optional<Long> document(long workspaceId,long connectionId,long itemId);
+
+    default @Nullable Long mirrorId(ItemRef item) {
+        if (!item.kind().isDocument() || item.connectionId()==null) return null;
+        return document(item.workspaceId(),item.connectionId(),item.itemId()).orElse(null);
+    }
+
+    @NativeQuery("""
+            SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=:id AND deleted_at IS NULL FOR SHARE
+            """)
+    Optional<Long> selected(long workspaceId,long connectionId,long id);
+
+    @NativeQuery("""
+            SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND item_id IS NOT NULL
+              ORDER BY item_id
+            """)
+    List<Long> itemIds(long workspaceId,long connectionId, Long[] ids);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET item_id=NULL WHERE workspace_id=:workspaceId
+              AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND deleted_at IS NOT NULL
+            """)
+    void detachDeleted(long workspaceId,long connectionId, Long[] ids);
+
     Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
     List<OutlineDocument> findByWorkspaceId(Long workspaceId);

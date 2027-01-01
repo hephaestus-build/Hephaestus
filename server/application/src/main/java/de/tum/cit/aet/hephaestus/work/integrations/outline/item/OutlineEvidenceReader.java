@@ -40,7 +40,7 @@ class OutlineEvidenceReader implements EvidenceReader.Checked {
     private Optional<Target> target(Request request) {
         var item = request.item();
         var connection = item.connectionId();
-        var document = item.sourceId();
+        var document = documents.mirrorId(item);
         if (connection == null || document == null || !supports(item.kind())) return Optional.empty();
         long workspace = item.workspaceId();
         var source = sources.recorded(workspace, connection).orElse(null);

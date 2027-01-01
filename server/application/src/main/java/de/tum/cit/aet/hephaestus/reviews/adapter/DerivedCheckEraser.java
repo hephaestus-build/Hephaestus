@@ -132,17 +132,9 @@ class DerivedCheckEraser {
         var origin = work.origin();
         if (origin != null) {
             if (ws != origin.workspaceId()) throw new IllegalArgumentException("Source belongs to another workspace");
-            return (sources == null ? items.imports(origin) : items.documentImports(origin, sources))
-                    .toArray(Long[]::new);
+            if (sources == null) return items.imports(origin).toArray(Long[]::new);
         }
-        if (sources == null || sources.isEmpty()) return new Long[0];
-        return items.idsOfSources(
-                        ws,
-                        sources.stream()
-                                .map(id -> new ItemIndexService.Source(work.kinds(), id))
-                                .toList())
-                .keySet()
-                .toArray(Long[]::new);
+        return sources == null ? new Long[0] : sources.toArray(Long[]::new);
     }
 
     private List<UUID> checkIds(long ws, ErasedWork work, Long[] itemIds) {

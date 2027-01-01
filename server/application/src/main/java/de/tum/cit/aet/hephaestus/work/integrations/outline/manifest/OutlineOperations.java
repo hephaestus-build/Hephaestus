@@ -66,7 +66,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
 
     private Optional<Admission> admitted(Access access, ItemRef item, @Nullable String revision) {
         long workspace = access.workspaceId();
-        Long mirrorId = item.sourceId();
+        Long mirrorId = documents.mirrorId(item);
         Long connection = item.connectionId();
         if (!access.isForItsPerson()
                 || item.workspaceId() != workspace
@@ -74,7 +74,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 || !IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 || mirrorId == null
                 || connection == null
-                || item.parentId() != null) return Optional.empty();
+) return Optional.empty();
         var source = sources.recorded(workspace, connection).filter(server -> server.connectionId() == connection);
         if (source.isEmpty()) return Optional.empty();
         var viewer = viewers.viewer(workspace, access.accountId(), source.get());

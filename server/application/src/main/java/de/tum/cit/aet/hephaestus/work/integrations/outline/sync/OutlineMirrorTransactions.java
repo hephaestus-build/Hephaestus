@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -63,6 +67,7 @@ public class OutlineMirrorTransactions {
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
     private final Outline access;
+    private final ItemImports imports;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -133,6 +138,11 @@ public class OutlineMirrorTransactions {
             // Losing the registration must also undo the inbox claim.
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return null;
+        }
+        if (doc.getItemId()==null && !doc.isDeleted()) {
+            var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE,workspaceId,grant.teamId(),connectionId);
+            var version = new ConnectionVersion(grant.grant().lifecycleGeneration(),grant.grant().credentialGeneration());
+            doc.setItemId(imports.supply(source,version,DocumentEvents.DOCUMENT,documentId,null).itemId());
         }
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }
