@@ -207,11 +207,11 @@ public final class StoredWorkFixtures {
     /** The table that holds the work with this id. One sequence gives the ids of all four tables. */
     public static String workTable(JdbcTemplate jdbc, long workId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT 'github.issue' FROM github.issue WHERE id = ?1
-                UNION ALL SELECT 'github.pull_request' FROM github.pull_request WHERE id = ?1
-                UNION ALL SELECT 'gitlab.issue' FROM gitlab.issue WHERE id = ?1
-                UNION ALL SELECT 'gitlab.merge_request' FROM gitlab.merge_request WHERE id = ?1
-                """.replace("?1", Long.toString(workId)), String.class));
+                SELECT 'github.issue' FROM github.issue w WHERE w.id = ?
+                UNION ALL SELECT 'github.pull_request' FROM github.pull_request w WHERE w.id = ?
+                UNION ALL SELECT 'gitlab.issue' FROM gitlab.issue w WHERE w.id = ?
+                UNION ALL SELECT 'gitlab.merge_request' FROM gitlab.merge_request w WHERE w.id = ?
+                """, String.class, workId, workId, workId, workId));
     }
 
     /** The row to edit in tests that simulate a later provider update. */
