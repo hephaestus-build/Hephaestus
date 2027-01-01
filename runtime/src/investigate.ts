@@ -451,10 +451,13 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 		initial.every(
 			({ receipt }) =>
 				(receipt.query.op === "open" ||
-					(receipt.query.op === "follow" && receipt.query.relation === "issues")) &&
+					(receipt.query.op === "follow" &&
+						receipt.query.part === "description" &&
+						receipt.query.relation === "closes" &&
+						receipt.query.incoming !== true)) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
-				["record", "commits", "change", "issues"].includes(receipt.scope),
+				["description", "commits", "change", "closes"].includes(receipt.scope),
 		) &&
 		(target.practice.required.includes("change") ||
 			target.practice.key === "describe-what-and-why") &&

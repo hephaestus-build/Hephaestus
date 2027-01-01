@@ -524,15 +524,11 @@ function proven(
 		c.search.matches === 0 &&
 		(q.op === "search" || q.op === "follow") &&
 		q.item === c.search.pin.work &&
-		q.part === c.scope &&
 		q.member === undefined &&
 		q.cursor === undefined &&
 		(q.op === "search"
-			? q.text === c.expected
-			: q.relation === "issues" &&
-				q.incoming !== true &&
-				q.part === "record" &&
-				c.expected === "issue reference") &&
+			? q.part === c.scope && q.text === c.expected
+			: q.incoming !== true && q.relation === c.scope && q.relation === c.expected) &&
 		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
 	);
 }
