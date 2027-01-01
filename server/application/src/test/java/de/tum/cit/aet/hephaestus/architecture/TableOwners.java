@@ -36,7 +36,6 @@ final class TableOwners {
             Map.entry("review_person", "reviews"),
             Map.entry("git_repository", "work"),
             Map.entry("github.pull_request_commit", "work"),
-            Map.entry("github.stopped_repository", "work"),
             Map.entry("github.workspace_team", "work"),
             Map.entry("outline.collection_group_membership", "work"),
             Map.entry("outline.collection_membership", "work"),

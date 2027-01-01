@@ -169,7 +169,6 @@ enum TableScope {
                         "thread_message",
                         "github.connected_repository",
                         "github.repository_access",
-                        "github.stopped_repository",
                         "github.workspace_organization",
                         "github.workspace_team",
                         "item",

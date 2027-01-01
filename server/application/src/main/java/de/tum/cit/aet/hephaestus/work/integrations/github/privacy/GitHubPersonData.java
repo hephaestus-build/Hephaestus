@@ -539,17 +539,6 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                         "state",
                                         "updated_at"))
                         .ownedBy(List.of("id"), List.of("pull_request_id")),
-                // The selection receipt is a UUID for the excluded path.
-                IntegrationTable.connection(
-                        "github.stopped_repository",
-                        IntegrationTable.internal(
-                                "workspace_id",
-                                "provider_id",
-                                "native_id",
-                                "receipt",
-                                "id",
-                                "connection_id",
-                                "included")),
                 // The slug and description belong to a team. Its people are in team_member.
                 IntegrationTable.child(
                                 "github.team",
