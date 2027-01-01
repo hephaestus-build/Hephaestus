@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class SlackRetentionPurger {
 
     private final SlackMessageRepository slackMessageRepository;
@@ -32,6 +34,7 @@ public class SlackRetentionPurger {
     private final SlackChannelLocks channelLocks;
     private final ConversationContextLocks context;
     private final List<ItemErasure> modules;
+    private final OwnerScope owners;
 
     /**
      * Prune everything for {@code workspaceId} older than {@code cutoff}, in a fresh transaction that commits (or
@@ -43,6 +46,8 @@ public class SlackRetentionPurger {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public long purgeWorkspaceBefore(long workspaceId, Instant cutoff) {
+        // Each module reads and deletes rows that open only inside their workspace.
+        owners.ofWorkspaceJob(workspaceId);
         String cutoffTs = SlackTs.ofInstant(cutoff);
         if (!slackThreadRepository.hasAgedThreads(workspaceId, cutoffTs)) return 0;
 
