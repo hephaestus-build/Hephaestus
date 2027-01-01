@@ -27,8 +27,16 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
     Answer body(Address address, URI origin, @Nullable String title, @Nullable String markdown) {
         if (markdown == null) return Gap.UNAVAILABLE;
         var references = OutlineLinks.references(origin, markdown);
-        if (address.part().equals("attachments"))
-            return select(address, revision, references.attachments(), writers, Optional.empty());
+        if (address.part().equals("attachments")) {
+            var files = references.attachments();
+            // The references identify the files, but do not supply their contents as evidence.
+            return select(
+                    address,
+                    revision,
+                    files,
+                    writers,
+                    files.isEmpty() ? Optional.empty() : Optional.of(Gap.UNAVAILABLE));
+        }
         var parts = new ArrayList<Part>();
         if (title != null) parts.add(text("title", title));
         parts.add(new Part("text", ItemContent.Kind.TEXT, markdown, references.links()));

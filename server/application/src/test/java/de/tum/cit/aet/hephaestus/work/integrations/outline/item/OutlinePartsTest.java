@@ -200,6 +200,18 @@ class OutlinePartsTest {
     }
 
     @Test
+    void anAttachmentReferenceDoesNotProveTheContentsOfAnImage() {
+        var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
+        var result = (Content) reads.open(address);
+        assertThat(result.value().parts())
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, FILE, List.of()));
+        assertThat(result.gap()).contains(Gap.UNAVAILABLE);
+        assertThat(reads.open(address.at("1"))).isEqualTo(Gap.REFUSED);
+        when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
+        assertThat(reads.open(address)).isEqualTo(Gap.REFUSED);
+    }
+
+    @Test
     void onlyNativeFileReferencesAreExposed() {
         var references = OutlineLinks.references(
                 URI.create(ORIGIN),

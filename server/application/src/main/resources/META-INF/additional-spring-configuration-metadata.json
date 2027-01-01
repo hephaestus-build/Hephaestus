@@ -135,7 +135,7 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineIntegrationSyncRunner"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
