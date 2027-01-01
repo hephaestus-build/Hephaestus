@@ -37,7 +37,9 @@ class SyncRunsTest extends BaseUnitTest {
                 new SyncConnections.Source(7, 13, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", 4, null);
         var replacement =
                 new SyncConnections.Source(7, 13, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "other", 4, null);
-        when(connections.findForSync(7, 13)).thenReturn(Optional.of(replacement), Optional.of(source));
+        when(connections.findForSync(7, 13))
+                .thenReturn(Optional.of(replacement))
+                .thenReturn(Optional.of(source));
         var passes = new ArrayList<SyncRun.Pass>();
         IntegrationSync<Void, Void> reader = run -> passes.add(run.pass());
         var schedules = SyncTestSchedules.of(connections, Map.of(source.kind(), reader));
