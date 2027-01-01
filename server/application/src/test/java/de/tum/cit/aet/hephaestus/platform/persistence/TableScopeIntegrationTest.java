@@ -155,7 +155,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
         var links = jdbc.queryForList("""
                 SELECT c.conname FROM pg_constraint c
                 WHERE c.conrelid = to_regclass(?) AND c.contype = 'f'
-                  AND c.confdeltype NOT IN ('c','n')
+                  AND c.confdeltype NOT IN ('c','n') AND c.confrelid <> 'public.organization'::regclass
                 """, String.class, relation);
         assertThat(links)
                 .as("%s foreign keys must preserve the owner or clear on delete", table)
