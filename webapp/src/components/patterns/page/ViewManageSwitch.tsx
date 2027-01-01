@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-control";
+import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-links";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 export interface ViewManageSwitchProps {
