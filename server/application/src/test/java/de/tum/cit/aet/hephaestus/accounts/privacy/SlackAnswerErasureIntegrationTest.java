@@ -10,16 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
@@ -27,11 +26,14 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,18 +59,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * What a person's erasure does with Hephaestus's answers in Slack. Hephaestus deletes each answer that Slack confirmed
  * and waits for Slack's reply. It lists an answer that Slack did not confirm, and the erasure waits for an
- * administrator to resolve it: all removed, or at least one not confirmed gone. A person's answers have a location from
- * the end of their send, and the upgrade gave the answers of earlier releases one. A feedback copy of an earlier
- * release names the answer that showed the feedback, also in a teammate's DM.
+ * administrator to resolve it. A single answer can name more than one person.
  */
 class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String WORDS = "Pin the base image by digest in the release workflow.";
     private static final String TEAM = "T0CLAIMED";
     private static final String CHANNEL = "D0CLAIMED";
     private static final AtomicLong SLACK_TS = new AtomicLong();
@@ -119,7 +117,11 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The locators that the deletes reached, in order. */
     private final List<String> deleted = new CopyOnWriteArrayList<>();
 
+    @Autowired
+    private ConnectionRepository connections;
+
     private Workspace workspace;
+    private @Nullable Long connection;
     private long developer;
     private long administrator;
 
@@ -127,7 +129,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     void setUpDeveloper() {
         User owner = persistUser("unconfirmed-copy-owner");
         workspace = createWorkspace("unconfirmed-copy", "Hephaestus", "unconfirmed-copy-org", AccountType.ORG, owner);
-        User user = persistUser("unconfirmed-copy-developer");
+        User user = persistUser("testuser");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         developer = accountId(user);
         administrator =
@@ -141,10 +143,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.externalDeliveries())
-                .containsExactly(new ExternalDelivery(
-                        workspace.getId(),
-                        "slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question="
-                                + asked.question()));
+                .containsExactly(new ExternalDelivery(workspace.getId(), unconfirmedAnswers(asked, 1)));
         UUID request = preview.request().getId();
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
@@ -206,17 +205,13 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     /**
-     * #5584: the feedback and its copy passed the retention, and the reply that showed them is still in a teammate's DM.
-     * Only the kept place names it, because an erasure finds the answers in the person's own DMs without a copy.
+     * The location still names a reply in a teammate's direct messages after retention runs.
      */
     @Test
-    void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
+    void shouldDeleteAReplyInAnotherConversationAfterRetention() {
         long mate = teammate();
         Asked asked = deliveredTo(mate, "D0RETAINED", developer);
         retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
-                .isZero();
 
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.copies())
@@ -517,7 +512,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         Asked later = delivered();
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        dropFromSelection(request, "feedback_copy", "id", copyOf(later));
         dropFromSelection(request, SlackReplyDeletion.STORE, "locator", postedReply(CHANNEL, later));
         // The location of the person's own answer names the reply too.
         dropFromSelection(request, "feedback_copy_location", "locator", postedReply(CHANNEL, later));
@@ -820,8 +814,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         fixtureRows.update(
-                "DELETE FROM feedback WHERE workspace_id=? AND id IN (SELECT feedback_id FROM feedback_copy"
-                        + " WHERE chat_locator=?)",
+                "DELETE FROM feedback_copy_location WHERE workspace_id=? AND locator=?",
                 workspace.getId(),
                 postedReply(CHANNEL, asked));
 
@@ -953,20 +946,16 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldListTheDmOfASelectedFeedbackCopyAlongsideItsReceipt() {
-        long mate = teammate();
-        Asked asked = deliveredTo(mate, "D0OTHER", developer);
-        fixtureRows.update(
-                "UPDATE feedback_copy SET chat_earlier=? WHERE chat_locator=?",
-                unconfirmedAnswers("D0OTHER", asked, 1),
-                postedReply("D0OTHER", asked));
+    void shouldListAnUnconfirmedAnswerAlongsideAConfirmedOne() {
+        var pending = sending("D0OTHER", Duration.ofDays(2));
+        Asked asked = deliveredTo(teammate(), "D0OTHER", developer);
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .containsExactlyInAnyOrder(
                         new ListedCopy(workspace.getId(), postedReply("D0OTHER", asked), CopyHandler.HEPHAESTUS),
                         new ListedCopy(
                                 workspace.getId(),
-                                "slack:" + TEAM + "/D0OTHER?after=" + asked.slackTs() + "&answers=1",
+                                unconfirmedAnswers("D0OTHER", pending, 1),
                                 CopyHandler.ADMINISTRATOR));
     }
 
@@ -1029,6 +1018,25 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertComplete(request);
         assertThat(deleted).containsExactly(postedReply(CHANNEL, sent));
+    }
+
+    @Test
+    void shouldWaitBeforeDisconnectingTheWorkspaceOrErasingItsOrganization(
+            @Autowired WorkspaceLifecycleService lifecycle, @Autowired SlackDeliveries deliveries) {
+        var pending = sending(CHANNEL, Duration.ZERO);
+        assertThat(deliveries.forAccount(administrator).sending()).isFalse();
+        assertThat(deliveries.forAccount(developer).sending()).isTrue();
+        assertThat(deliveries.sendingInWorkspace(workspace.getId())).isTrue();
+        assertThat(deliveries.sendingInOrganization()).isTrue();
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(workspace.getWorkspaceSlug()))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessageContaining("Slack");
+        var sent = confirmed(pending);
+        assertThat(deliveries.forAccount(developer))
+                .isEqualTo(new SlackDeliveries.Status(
+                        false, List.of(new ExternalDelivery(workspace.getId(), postedReply(CHANNEL, sent)))));
+        assertThat(deliveries.sendingInWorkspace(workspace.getId())).isFalse();
+        assertThat(deliveries.sendingInOrganization()).isFalse();
     }
 
     /** #5842: Slack never confirmed an answer that was on its way at the admission, so the administrator gets it. */
@@ -1351,7 +1359,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** #5842: the wait for a send has an end. A day after it was enqueued, the answer is listed as unconfirmed. */
     @Test
     void shouldListAnAnswerThatHasBeenOnItsWayForADayInsteadOfWaiting() {
-        Asked onItsWay = sending(CHANNEL, RunningActions.SLACK_SEND_LIMIT.plusMinutes(1));
+        Asked onItsWay = sending(CHANNEL, SlackDeliveries.SEND_LIMIT.plusMinutes(1));
         UUID request = previewId();
         assertThat(personData.get(request).copies())
                 .containsExactly(
@@ -1408,12 +1416,13 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
-                .containsExactly("slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question="
-                        + asked.question());
+                .containsExactly(unconfirmedAnswers(asked, 1));
         transactions.executeWithoutResult(tx -> practicesPurge.deleteWorkspaceData(workspace.getId()));
 
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM feedback WHERE workspace_id=?", Long.class, workspace.getId()))
+                        "SELECT count(*) FROM feedback_copy_location WHERE workspace_id=?",
+                        Long.class,
+                        workspace.getId()))
                 .isZero();
     }
 
@@ -1589,34 +1598,24 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    /** An answer of an earlier release that showed the developer's feedback and that Slack confirmed. */
+    /** A reply to the developer. */
     private Asked delivered() {
         return deliveredTo(developer, CHANNEL, developer);
     }
 
-    /**
-     * An answer to {@code owner} that showed feedback about each of {@code people}, as the upgrade leaves it: the copy
-     * of each piece names the reply, and the owner has its location.
-     */
+    /** The same reply can name another person. Each account owns its own location. */
     private Asked deliveredTo(long owner, String channel, long... people) {
         Asked asked = answered(owner, channel);
-        for (long person : people)
-            ConversationFeedbackRows.inSlack(
-                    jdbc, workspace.getId(), person, WORDS, postedReply(channel, asked), person == owner);
+        for (long person : people) {
+            if (person != owner)
+                transactions.executeWithoutResult(_ -> locations.keepSlackAnswer(
+                        workspace.getId(), person, UUID.randomUUID(), postedReply(channel, asked)));
+        }
         return asked;
     }
 
-    /** An answer of an earlier release that showed the developer's feedback and that Slack did not confirm. */
     private Asked unconfirmed() {
-        Asked asked = new Asked(UUID.randomUUID(), CHANNEL, nextSlackTs(), null);
-        ConversationFeedbackRows.inSlack(
-                jdbc,
-                workspace.getId(),
-                developer,
-                WORDS,
-                "slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question=" + asked.question(),
-                false);
-        return asked;
+        return sending(CHANNEL, Duration.ofDays(2));
     }
 
     /** An answer without feedback that Slack confirmed. */
@@ -1648,89 +1647,69 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** An answer to the developer whose send Slack has not answered yet, enqueued {@code age} ago. */
     private Asked sending(String channel, Duration age) {
-        Asked asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), null);
-        fixtureRows.update(
-                """
-                INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
-                    subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
-                    created_at,updated_at, wanted, seen)
-                VALUES (?,?,'SLACK_NOTICE',?,?,'v0:'||gen_random_uuid(),'EXECUTING',?::jsonb,?,1,8,1,
-                    now()+interval '1 hour',now(),now(),now()-make_interval(secs=>?),now(),'PRESENT','UNKNOWN')
-                """,
-                asked.question(),
-                workspace.getId(),
-                sendKey(asked),
-                sendKey(asked),
-                payload(asked).toString(),
-                developer,
-                age.toSeconds());
+        long ws = workspace.getId();
+        if (connection == null) {
+            var installed = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+            ConnectionFixtures.reachState(installed, ConnectionState.ACTIVE);
+            connection =
+                    Objects.requireNonNull(connections.saveAndFlush(installed).getId());
+        }
+        var asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), null);
+        var place = UUID.randomUUID();
+        WorkspaceTestFixtures.inWorkspace(fixtureRows, ws, rows -> {
+            rows.update("""
+                    INSERT INTO personal_message_place
+                        (id,workspace_id,account_id,connection_id,channel,sender,native_id,revision)
+                    VALUES (?,?,?,?,?,'UASKER',?,?)
+                    """, place, ws, developer, connection, channel, asked.slackTs(), asked.slackTs());
+            rows.update(
+                    """
+                    INSERT INTO personal_message_delivery
+                        (place_id,workspace_id,account_id,connection_id,channel,message_id,delivery_key,state,updated_at)
+                    VALUES (?,?,?,?,?,?,?,'sending',now()-make_interval(secs=>?))
+                    """,
+                    place,
+                    ws,
+                    developer,
+                    connection,
+                    channel,
+                    asked.question(),
+                    asked.question().toString(),
+                    age.toSeconds());
+        });
         return asked;
     }
 
     private Asked confirmed(Asked asked) {
         String ts = nextSlackTs();
-        var receipt =
-                mapper.createObjectNode().put("channelId", asked.channel()).put("ts", ts);
-        endSend(asked, new ActionResult.Done(receipt.toString(), ts));
+        endSend(asked, "confirmed", ts);
         return new Asked(asked.question(), asked.channel(), asked.slackTs(), ts);
     }
 
     private void unanswered(Asked asked) {
-        endSend(asked, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        endSend(asked, "sending", null);
     }
 
     private void refused(Asked asked) {
-        endSend(asked, new ActionResult.Failed(ActionStopReason.REJECTED));
+        endSend(asked, "refused", null);
     }
 
-    /** Ends the send of {@link #sending} through the real outbox, whose owner keeps the location of the answer. */
-    private void endSend(Asked asked, ActionResult check) {
-        ActionTestSupport.record(
-                context,
-                new ActionAttempt(
-                        asked.question(),
-                        workspace.getId(),
-                        SlackMessageAdapter.NOTICE,
-                        sendKey(asked),
-                        sendKey(asked),
-                        payload(asked),
-                        1,
-                        1,
-                        true,
-                        false,
-                        null,
-                        _ -> false,
-                        null),
-                check);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT ended_at IS NOT NULL FROM agent_action WHERE id=?", Boolean.class, asked.question()))
-                .isTrue();
-    }
-
-    private JsonNode payload(Asked asked) {
-        var payload =
-                mapper.createObjectNode().put("channelId", asked.channel()).put("messageTs", asked.slackTs());
-        payload.putObject("mentor").put("team", TEAM);
-        return payload;
-    }
-
-    private String sendKey(Asked asked) {
-        return "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + asked.channel() + ":" + asked.slackTs()
-                + ":mentor:" + developer + ":1:" + developer + "/1";
-    }
-
-    private String copyOf(Asked asked) {
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                        "SELECT id FROM feedback_copy WHERE chat_locator=?",
-                        UUID.class,
-                        postedReply(asked.channel(), asked)))
-                .toString();
+    private void endSend(Asked asked, String state, @Nullable String ts) {
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.update("""
+                UPDATE personal_message_delivery SET state=?, native_id=?,
+                       updated_at=CASE WHEN ?='sending' THEN now()-interval '25 hours' ELSE now() END
+                WHERE workspace_id=? AND account_id=? AND message_id=? AND state='sending'
+                """, state, ts, state, workspace.getId(), developer, asked.question()))
+                        .isOne());
     }
 
     /**
      * An answer in Slack.
      *
-     * @param question the action of its send, or the question of an earlier release
+     * @param question the identifier of the reply
      * @param slackTs the message that it answers
      */
     private record Asked(

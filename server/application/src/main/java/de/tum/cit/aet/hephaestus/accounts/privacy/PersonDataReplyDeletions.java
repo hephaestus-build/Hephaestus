@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
 
     private final JdbcTemplate jdbc;
     private final RunningActions actions;
+    private final SlackDeliveries deliveries;
     private final ErasureReplyRemovals slack;
     private final PrivacyJournal journal;
 
@@ -211,11 +213,11 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
     /**
      * Whether an answer may be on its way to the account's Slack DM now. The send was admitted before the erasure,
      * which refuses every later one, and its end says whether Slack has the answer. Such an answer is waited for at
-     * most {@link #LIMIT} after it was enqueued, and then listed as unconfirmed.
+     * most {@link SlackDeliveries#SEND_LIMIT} after the send starts. An answer without a receipt is then listed as unconfirmed.
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null && actions.sendingSlackMessage(account, RunningActions.SLACK_SEND_LIMIT);
+        return account != null && deliveries.forAccount(account).sending();
     }
 
     /**

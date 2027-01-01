@@ -1,8 +1,18 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-/** An erasure must leave the receipt in place until the send has a known outcome. */
+import java.time.Duration;
+import java.util.List;
+
+/** Direct replies for the erasure of their recipient, workspace or organization. */
 public interface SlackDeliveries {
-    boolean sendingInOrganization();
+    Duration SEND_LIMIT = Duration.ofHours(24);
+
+    record Status(boolean sending, List<ExternalDelivery> replies) {}
+
+    Status forAccount(long accountId);
 
     boolean sendingInWorkspace(long workspaceId);
+
+    /** The caller has bound the organization that it is erasing. */
+    boolean sendingInOrganization();
 }
