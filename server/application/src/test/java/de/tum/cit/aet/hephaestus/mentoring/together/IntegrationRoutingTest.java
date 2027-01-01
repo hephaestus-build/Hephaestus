@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;

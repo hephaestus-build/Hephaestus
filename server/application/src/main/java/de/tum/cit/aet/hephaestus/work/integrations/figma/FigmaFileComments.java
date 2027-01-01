@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -81,14 +82,14 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
         return new FigmaFileComments(server, List.of(root, message)).content(item, List.of(message));
     }
 
-    /** A file has no comments outside its threads. A resolved thread is no longer part of the talk. */
+    /** A file has no comments outside its threads. */
     ItemParts.Messages messages(String item) {
         var found = new ArrayList<ItemParts.Posted>();
         for (var message : messages) {
             String parent = text(message, "parent_id");
             var root = parent.isEmpty() ? message : get(parent).orElse(null);
             var byline = byline(server, message, revision());
-            if (root == null || byline == null || !text(root, "resolved_at").isEmpty()) continue;
+            if (root == null || byline == null) continue;
             found.add(new ItemParts.Posted(
                     item,
                     required(root, "id"),
@@ -97,9 +98,10 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                     byline.writer(),
                     byline.name(),
                     byline.time(),
-                    required(message, "message")));
+                    required(message, "message"),
+                    !text(root, "resolved_at").isEmpty()));
         }
-        return new ItemParts.Messages(found);
+        return new ItemParts.Messages(found, Set.of(item));
     }
 
     String revision() {

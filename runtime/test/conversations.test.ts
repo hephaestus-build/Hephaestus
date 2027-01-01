@@ -5,6 +5,7 @@ import {
 	failures,
 	Conversations,
 	longest,
+	toldItems,
 	steps,
 	undecided,
 	replyId,
@@ -802,4 +803,70 @@ await test("a corrected answer can depend on a later message in the same direct 
 		conversations.callbacks().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
 		[first, second],
 	);
+});
+await test("what was told ends when it is not so any more", () => {
+	const conversations = new Conversations(store(), "shared:42", standing);
+	const words = (id: string, text: string) => ({ item: "42", id, words: text });
+	conversations.tell([words("a", "old"), words("b", "same")]);
+	conversations.tell([words("a", "new")]);
+	assert.deepEqual(
+		conversations.told(),
+		[words("a", "old"), words("b", "same")],
+		"a transcript holds the first words also after it heard the new ones",
+	);
+	conversations.compared([]);
+	assert.equal(conversations.stale, undefined);
+	conversations.compared([words("a", "old")]);
+	assert.deepEqual(conversations.stale, [{ item: "42", id: "a" }]);
+	conversations.renew();
+	assert.equal(conversations.stale, undefined);
+	assert.deepEqual(conversations.told(), [], "no transcript and no note holds words any more");
+});
+await test("a turn compares a limited number of items, and the oldest make room", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T00:00:00Z") });
+	try {
+		const conversations = new Conversations(store(), "shared:42", standing);
+		for (let i = 0; i <= toldItems; i += 1) {
+			conversations.tell([{ item: `item${String(i)}`, id: "a", words: "x" }]);
+			mock.timers.tick(1000);
+		}
+		conversations.compared([]);
+		assert.deepEqual(conversations.stale, [{ item: "item0", id: "a" }]);
+	} finally {
+		mock.timers.reset();
+	}
+});
+await test("a deletion takes the notes that were written after the message was told", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T00:00:00Z") });
+	try {
+		const conversations = new Conversations(store(), "shared:42", standing);
+		const note = (id: string) => {
+			const at = new Date().toISOString();
+			conversations.memory.write(
+				{
+					id,
+					text: id,
+					sources: [],
+					about: [],
+					readers: standing.readers,
+					by: "session",
+					copied: { from: at, to: at, items: ["42"] },
+				},
+				null,
+			);
+			mock.timers.tick(1000);
+		};
+		const notes = () => conversations.memory.current().map(({ id }) => id);
+		note("before");
+		conversations.tell([{ item: "42", id: "a", words: "x" }]);
+		mock.timers.tick(1000);
+		note("after");
+		conversations.deleted("42", "never told");
+		assert.deepEqual(notes().toSorted(), ["after", "before"]);
+		conversations.deleted("42", "a");
+		assert.deepEqual(notes(), ["before"]);
+		assert.deepEqual(conversations.told(), []);
+	} finally {
+		mock.timers.reset();
+	}
 });

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
@@ -98,6 +99,25 @@ class SessionCallsTest {
         verify(tools, times(3)).shared(eq(11L), eq(5L), causes.capture(), any(), eq(input));
         var ids = causes.getAllValues();
         assertThat(ids.getFirst()).isEqualTo(ids.get(1)).isNotEqualTo(ids.getLast());
+    }
+
+    /** A channel has no item of its own, and its session can have read the work of several. */
+    @Test
+    void shouldSayWhichToldMessagesAreGoneWithoutTheirWords() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var start = new Told("5", "m1", "digest", 240);
+        var whole = new Told("6", "m2", "other", null);
+        when(tools.gone(11, 0, List.of(start, whole))).thenReturn(List.of(start));
+        var channel = new Binding(11, "session:shared:11/3/T1/C1", 0, 1, "OPERATIONAL");
+        var body = json.readTree("""
+                {"told":[{"item":"5","id":"m1","words":"digest","size":240},{"item":"6","id":"m2","words":"other"}]}
+                """);
+        assertThat(work.invoke(channel, "told", body)).isEqualTo(json.readTree("""
+                {"gone":[{"item":"5","id":"m1","words":"digest","size":240}]}
+                """));
+        assertThatThrownBy(() -> work.invoke(
+                        channel, "told", json.readTree("{\"told\":[{\"item\":\"x\",\"id\":\"m\",\"words\":\"\"}]}")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest

@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -36,6 +38,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -48,6 +52,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -271,6 +276,56 @@ public class WorkTools {
         }
     }
 
+    /**
+     * Which of these messages were deleted or have other words now. A message that nobody can read now is not among
+     * them. Each item can ask its tool, so this runs in no transaction.
+     *
+     * @param account the person of a personal session; 0 for a session that writes for every reader
+     */
+    public List<Told> gone(long workspace, long account, List<Told> told) {
+        var numbers = told.stream().map(one -> Long.valueOf(one.item())).collect(Collectors.toSet());
+        var stored = items.items(workspace, numbers).stream()
+                .filter(row -> row.removedAt() == null)
+                .collect(Collectors.toMap(row -> Long.toString(row.id()), Function.identity()));
+        var now = new HashMap<String, Map<String, Posted>>();
+        var complete = new HashSet<String>();
+        for (var item : new LinkedHashSet<>(told.stream().map(Told::item).toList())) {
+            var row = stored.get(item);
+            if (row == null) {
+                // The work itself is gone, with everything that people wrote there.
+                complete.add(item);
+                continue;
+            }
+            if (complete.contains(item)) continue;
+            var found = account == 0 ? discussion(workspace, row.id()) : discussion(workspace, account, row);
+            found.ifPresent(messages -> {
+                complete.addAll(messages.complete());
+                for (var message : messages.messages())
+                    now.computeIfAbsent(message.item(), _ -> new HashMap<>()).put(message.id(), message);
+            });
+        }
+        return told.stream()
+                .filter(one -> {
+                    var message = now.getOrDefault(one.item(), Map.of()).get(one.id());
+                    return message == null ? complete.contains(one.item()) : !one.stands(message);
+                })
+                .toList();
+    }
+
+    private Optional<ItemParts.Messages> discussion(long workspace, long account, WorkItems.Stored row) {
+        try {
+            var root = readers.personal(workspace, account);
+            return Stream.concat(Stream.of(root), readers.linked(root).stream())
+                    .filter(reader -> Objects.equals(reader.connectionId(), row.connectionId()))
+                    .findFirst()
+                    .flatMap(reader -> reader.discussionPart(row.kind())
+                            .flatMap(part -> reader.discussion(new Address(
+                                    row.kind(), Long.toString(row.id()), part, Optional.empty(), Optional.empty()))));
+        } catch (SecurityException denied) {
+            return Optional.empty();
+        }
+    }
+
     public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
         try {
             var root = selected(workspace, item).orElseThrow(SecurityException::new);
@@ -462,8 +517,14 @@ public class WorkTools {
                             case Gap reason -> gap(reason);
                         };
                     }
+                    boolean talk = Set.of("SHARED", "PERSONAL").contains(source.purpose())
+                            && source.discussionPart(kind).equals(Optional.of(part));
+                    // Before the part. So an edit between the two reads shows as a change, and never the other way.
+                    var said = talk ? source.discussion(address) : Optional.<ItemParts.Messages>empty();
                     var opened = prior.isPresent() ? work.open(bound, prior.get()) : work.open(bound, address);
-                    yield open(source, opened, page.offset(), token, onOpen);
+                    var answer = open(source, opened, page.offset(), token, onOpen);
+                    if (talk && answer instanceof ObjectNode shown) told(shown, address, said);
+                    yield answer;
                 }
                 case "search" ->
                     list(
@@ -497,6 +558,28 @@ public class WorkTools {
             return gap(Gap.REFUSED);
         } catch (NumberFormatException invalid) {
             return gap(Gap.UNSUPPORTED);
+        }
+    }
+
+    /** Names the messages that the opened part shows. Only the runtime reads this, to ask for them again later. */
+    private static void told(ObjectNode answer, Address address, Optional<ItemParts.Messages> said) {
+        if (!answer.path("state").asString("").equals("opened")) return;
+        var into = answer.putArray("told");
+        if (said.isEmpty()) {
+            // Nobody knows which messages these are. No message has this name, so the next comparison ends the copy.
+            into.addObject().put("item", address.item()).put("id", "unknown").put("words", "");
+            return;
+        }
+        var places = new HashSet<String>();
+        address.member().ifPresent(places::add);
+        answer.path("content").forEach(shown -> places.add(shown.path("place").asString("")));
+        for (var message : said.get().messages()) {
+            if (!message.item().equals(address.item())
+                    || places.stream()
+                            .noneMatch(place -> place.equals(message.id()) || place.startsWith(message.id() + ":")))
+                continue;
+            var one = Told.of(message, null);
+            into.addObject().put("item", one.item()).put("id", one.id()).put("words", one.words());
         }
     }
 

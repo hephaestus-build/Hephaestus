@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
@@ -69,8 +70,11 @@ public interface ItemParts<A extends AccessParameters> {
 
         Answer open(Address address);
 
-        /** What people wrote where this shared destination is discussed. Empty when the tool cannot say now. */
-        Optional<Messages> discussion(Address destination);
+        /** The part that holds what people wrote about an item of this kind. */
+        Optional<String> discussionPart(String kind);
+
+        /** What people wrote where this item is discussed. Empty when the tool cannot say now. */
+        Optional<Messages> discussion(Address address);
 
         ImageRead image(Address address);
     }
@@ -81,6 +85,7 @@ public interface ItemParts<A extends AccessParameters> {
      * @param item the item that the message belongs to. A channel holds more than one
      * @param thread the thread, as an event of this tool names it
      * @param top whether everybody in the place sees it without opening a thread
+     * @param resolved whether people closed its thread. It is then no part of the talk, and it still exists
      */
     @NamedInterface(name = "integrations", propagate = false)
     record Posted(
@@ -91,17 +96,50 @@ public interface ItemParts<A extends AccessParameters> {
             PersonIdentity writer,
             @Nullable String name,
             Instant at,
-            String text) {
+            String text,
+            boolean resolved) {
+        /** At most the first {@code size} characters, never half of one. */
+        public String start(int size) {
+            return text.length() <= size
+                    ? text
+                    : text.substring(0, text.offsetByCodePoints(0, text.codePointCount(0, size) - 1)) + "…";
+        }
+
         @Override
         public String toString() {
             return "Posted[redacted]";
         }
     }
 
+    /** @param complete the items whose messages are all here. Only there a missing message is a deleted one */
     @NamedInterface(name = "integrations", propagate = false)
-    record Messages(List<Posted> messages) {
+    record Messages(List<Posted> messages, Set<String> complete) {
         public Messages {
             messages = List.copyOf(messages);
+            complete = Set.copyOf(complete);
+        }
+    }
+
+    /**
+     * A message that a session was told. It holds no words.
+     *
+     * @param words the digest of what was shown
+     * @param size how many characters were shown at most; null for the whole message
+     */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Told(
+            String item, String id, String words, @Nullable Integer size) {
+        public static Told of(Posted message, @Nullable Integer size) {
+            return new Told(message.item(), message.id(), words(message, size), size);
+        }
+
+        /** Whether the message still begins with what was shown. */
+        public boolean stands(Posted now) {
+            return words.equals(words(now, size));
+        }
+
+        private static String words(Posted message, @Nullable Integer size) {
+            return CanonicalDigest.sha256Hex(size == null ? message.text() : message.start(size));
         }
     }
 

@@ -73,6 +73,7 @@ class PersonalCallbacks implements SessionCallbacks {
             case "profile" -> profile(b, caller, body);
             case "checks" -> held(b, () -> checks.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
+            case "told" -> held(b, () -> calls.gone(b.workspace(), b.account(), body));
             case "reply" -> held(b, () -> replies.reply(b.workspace(), b.account(), body));
             default -> calls.invoke(caller, op, body);
         };

@@ -11,6 +11,7 @@ import type {
 	Input,
 	Said,
 	Surface,
+	Told,
 } from "#src/contract/session.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Ref } from "#src/together/forms.ts";
@@ -23,6 +24,12 @@ import type { Inspection } from "./wire.ts";
 export const self = "hephaestus";
 export const rejected = refused;
 type Change<K extends Input["kind"]> = Extract<Input, { kind: K }>;
+type Gone = Pick<Told, "item" | "id">;
+// What the session was told about one item. `at`: when it was told last, and each message first.
+interface Known {
+	at: string;
+	messages: readonly (Told & { at: string })[];
+}
 // A call to Java that changes something. While the turn is open it keeps what was asked and
 // what came back, so a transcript that is built again continues the turn and repeats nothing.
 interface Call {
@@ -104,6 +111,8 @@ export const longest = 3_600_000;
 export const failures = 4;
 // After a release of the emergency stop, a shared session goes on within this time.
 const pause = 300_000;
+// A turn compares what was told about so many items. The one that was told longest ago makes room.
+export const toldItems = 50;
 const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 // The model answered and called no tool that ends a turn. Another turn would do the same again.
 export const undecided = "The turn ended without a decision.";
@@ -473,7 +482,11 @@ export class Conversations {
 		});
 	}
 	// Until the read returns, the set of items that can appear in the transcript is unknown.
-	async questionRead<T>(call: string, fetch: () => Promise<T>, items: (result: T) => string[]) {
+	async questionRead<T>(
+		call: string,
+		fetch: () => Promise<T>,
+		shows: (result: T) => { items: readonly string[]; told?: readonly Told[] },
+	) {
 		const marker = `pi:question:${call}`;
 		const from = this.kv.get<string>(marker) ?? new Date().toISOString();
 		this.kv.put(marker, from);
@@ -482,7 +495,8 @@ export class Conversations {
 			if (this.kv.get<string>(marker) === undefined) {
 				throw new Error("Source removed");
 			}
-			const shown = items(result);
+			const { items: shown, told = [] } = shows(result);
+			this.tell(told);
 			if (shown.length > 0) {
 				const name = "pi:copied:question";
 				this.kv.put(
@@ -490,7 +504,7 @@ export class Conversations {
 					both(this.kv.get<Copied>(name), {
 						from,
 						to: new Date().toISOString(),
-						items: shown,
+						items: [...shown],
 					}),
 				);
 			}
@@ -1029,12 +1043,89 @@ export class Conversations {
 			this.remove(named, true);
 		}
 	}
-	// A person changed or deleted a message of this item in a tool. Its old words can be anywhere in a transcript, also
-	// in a thought. So the transcripts go. What Hephaestus said stays, as the reply of a person would.
-	changed(item: string) {
-		const gone = { from: new Date(0).toISOString(), to: new Date().toISOString(), items: [item] };
-		if (this.lose(gone)) {
-			this.reset();
+	// Something shows these messages to a transcript now. The words that were told first stay: a transcript
+	// holds them also after it heard the new ones.
+	tell(told: readonly Told[]) {
+		const at = new Date().toISOString();
+		for (const [item, messages] of Map.groupBy(told, (one) => one.item)) {
+			const name = `told:${item}`;
+			const known = this.kv.get<Known>(name)?.messages ?? [];
+			const added = messages.filter(
+				({ id, size }) => !known.some((one) => one.id === id && one.size === size),
+			);
+			this.kv.put(name, { at, messages: [...known, ...added.map((one) => ({ ...one, at }))] });
+		}
+	}
+	// What a turn compares with the tools before it starts.
+	told() {
+		return this.rows<Known>("told:").flatMap(({ messages }) =>
+			messages.map(({ item, id, words, size }) => ({
+				item,
+				id,
+				words,
+				...(size === undefined ? {} : { size }),
+			})),
+		);
+	}
+	// What was told and is not so any more. No turn starts until it is gone from every transcript.
+	get stale() {
+		return this.kv.get<Gone[]>("stale");
+	}
+	compared(gone: readonly Gone[]) {
+		const oldest = [...this.kv.list<Known>({ prefix: "told:" })]
+			.toSorted(([, one], [, other]) => Date.parse(other.at) - Date.parse(one.at))
+			.slice(toldItems)
+			.flatMap(([, { messages }]) => messages);
+		const stale = [...gone, ...oldest].map(({ item, id }) => ({ item, id }));
+		if (stale.length > 0) {
+			this.kv.put("stale", stale);
+		}
+	}
+	renew() {
+		const { stale } = this;
+		if (stale) {
+			this.kv.delete("stale");
+			this.untell(stale);
+		}
+	}
+	// A tool reported that somebody deleted this message. Its words end at once, also those of a turn that runs.
+	deleted(item: string, id: string) {
+		const reading = [
+			...this.kv.list({ prefix: "pi:question:" }),
+			...this.kv.list({ prefix: "pi:looking:" }),
+		];
+		if (
+			reading.length > 0 ||
+			this.kv.get<Known>(`told:${item}`)?.messages.some((one) => one.id === id) === true
+		) {
+			this.untell([{ item, id }]);
+		}
+	}
+	// The old words can be anywhere in a transcript, also in a thought. So the transcripts go, with every note that was
+	// written after these words were told. What Hephaestus said stays, as the reply of a person would.
+	private untell(gone: readonly Gone[]) {
+		const to = new Date().toISOString();
+		for (const [item, ids] of Map.groupBy(gone, (one) => one.item)) {
+			const messages = this.kv.get<Known>(`told:${item}`)?.messages ?? [];
+			const named = messages.filter((one) => ids.some(({ id }) => id === one.id));
+			const from = named.map(({ at }) => at).toSorted()[0] ?? to;
+			this.lose({ from, to, items: [item] });
+			this.kv.put(`told:${item}`, {
+				at: to,
+				messages: messages.filter((one) => !named.includes(one)),
+			});
+		}
+		this.reset();
+		// Only a note can still rest on other messages.
+		const noted = this.memory.current().flatMap(({ copied }) => (copied ? [copied] : []));
+		for (const [name, { messages }] of this.kv.list<Known>({ prefix: "told:" })) {
+			const item = name.slice(5);
+			if (
+				messages.length === 0 ||
+				!noted.some(({ items }) => items === undefined || items.includes(item))
+			) {
+				this.kv.delete(name);
+			}
 		}
 	}
 	// Ends the notes and the copies in open turns. Returns whether anything can have held the source.

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -127,6 +128,29 @@ class SessionCalls {
                 });
             default -> throw new IllegalArgumentException("unsupported");
         };
+    }
+
+    /** The messages that a session was told, and that were deleted or have other words now. */
+    JsonNode gone(long workspace, long account, JsonNode body) {
+        var told = list(body.path("told")).stream()
+                .map(one -> new Told(
+                        text(one, "item"),
+                        text(one, "id"),
+                        one.path("words").asString(""),
+                        one.has("size") ? one.required("size").asInt() : null))
+                .toList();
+        if (told.stream()
+                .anyMatch(one -> !one.item().matches("[1-9][0-9]{0,17}") || (one.size() != null && one.size() < 1)))
+            throw new IllegalArgumentException("invalid");
+        var answer = JsonNodeFactory.instance.objectNode();
+        var gone = answer.putArray("gone");
+        tools.gone(workspace, account, told).forEach(one -> told(gone.addObject(), one));
+        return answer;
+    }
+
+    static void told(ObjectNode into, Told one) {
+        into.put("item", one.item()).put("id", one.id()).put("words", one.words());
+        if (one.size() != null) into.put("size", one.size());
     }
 
     void endTrace(long workspace, String session, JsonNode body) {

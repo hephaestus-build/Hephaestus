@@ -221,7 +221,7 @@ class OutlineParts implements ItemParts<Scope> {
         return Optional.of("comments");
     }
 
-    /** A document has no comments outside its threads. A resolved thread is no longer part of the talk. */
+    /** A document has no comments outside its threads. The stored comments are all that a session can have read. */
     @Override
     public Optional<Messages> discussion(ItemAccess<Scope> access, Address address) {
         var grant = grant(access, address).orElse(null);
@@ -236,18 +236,20 @@ class OutlineParts implements ItemParts<Scope> {
                 .filter(row -> row.resolved() != null)
                 .map(OutlineWorkRepository.Comment::id)
                 .collect(Collectors.toSet());
-        return Optional.of(new Messages(comments.stream()
-                .filter(row -> !resolved.contains(Objects.requireNonNullElse(row.parent(), row.id())))
-                .map(row -> new Posted(
-                        address.item(),
-                        Objects.requireNonNullElse(row.parent(), row.id()),
-                        row.id(),
-                        false,
-                        PersonIdentity.of(provider, row.author(), server.providerTeamId()),
-                        row.authorName(),
-                        row.created(),
-                        row.body()))
-                .toList()));
+        return Optional.of(new Messages(
+                comments.stream()
+                        .map(row -> new Posted(
+                                address.item(),
+                                Objects.requireNonNullElse(row.parent(), row.id()),
+                                row.id(),
+                                false,
+                                PersonIdentity.of(provider, row.author(), server.providerTeamId()),
+                                row.authorName(),
+                                row.created(),
+                                row.body(),
+                                resolved.contains(Objects.requireNonNullElse(row.parent(), row.id()))))
+                        .toList(),
+                Set.of(address.item())));
     }
 
     /** @param opens whether somebody reads this part now. A list of documents only asks whether the part is visible. */

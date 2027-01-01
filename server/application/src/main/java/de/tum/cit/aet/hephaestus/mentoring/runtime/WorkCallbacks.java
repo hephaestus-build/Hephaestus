@@ -93,17 +93,26 @@ class WorkCallbacks implements SessionCallbacks {
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
         String address = b.owner().substring(OWNER.length());
-        // A place that several items share is no board, so nobody in particular pays for it.
-        var held = address.indexOf('/') < 0
-                ? hold(b.workspace(), address)
-                : new Held(null, serving(b.workspace(), new Members.Nobody()));
-        return charge.apply(route(b.workspace(), held));
+        return charge.apply(route(b.workspace(), holdPlace(b.workspace(), address)));
+    }
+
+    /** A place that several items share is no board, so nobody in particular pays for it. */
+    private Held holdPlace(long workspace, String address) {
+        return address.indexOf('/') < 0
+                ? hold(workspace, address)
+                : new Held(null, serving(workspace, new Members.Nobody()));
     }
 
     @Override
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
+        if (op.equals("told")) {
+            // A session can have read more than its own work. The answer holds no words.
+            String address = b.owner().substring(OWNER.length());
+            transactions.executeWithoutResult(status -> holdPlace(workspace, address));
+            return calls.gone(workspace, 0, body);
+        }
         String session = session(b, body);
         if (op.equals("news")) return news(workspace, session, body);
         if (op.equals("receipt")) {
@@ -236,6 +245,8 @@ class WorkCallbacks implements SessionCallbacks {
             line(one.putObject("first"), other.first());
             line(one.putObject("last"), other.last());
         });
+        var told = answer.putArray("told");
+        news.told().forEach(one -> SessionCalls.told(told.addObject(), one));
         return answer;
     }
 

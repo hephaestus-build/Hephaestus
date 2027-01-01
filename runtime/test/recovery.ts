@@ -512,39 +512,86 @@ const removeCopies = async (item: string) => {
 	});
 	assert.equal(typeof (await request(input)), "number");
 };
-// A person changed or deleted a message. `effect` NOTE asks nothing. A corrected question is asked again.
-const change = async (effect: "NOTE" | "CLARIFY", messageVersion = "v1") => {
-	const event = crypto.randomUUID();
+// A tool reports that somebody deleted a message.
+const remove = async (message = "review:11") => {
 	const sent = JSON.stringify({
 		...wake,
-		cause: { ...cause, id: event },
-		body: { ...wake.body, effect, changed: true, messageVersion },
+		cause: { ...cause, id: crypto.randomUUID() },
+		body: { ...wake.body, effect: "NOTE", removed: true, message },
 	});
 	assert.equal(typeof (await request(sent)), "number");
-	return { event, sent };
 };
+// Somebody edits a message, and no notice reaches the session.
+const edit = async (id: string) => {
+	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${id}`);
+	assert.ok(response.ok);
+};
+const ask = async (messageVersion: string) => {
+	const asked = crypto.randomUUID();
+	const sent = JSON.stringify({
+		...wake,
+		cause: { ...cause, id: asked },
+		body: { ...wake.body, messageVersion },
+	});
+	assert.equal(typeof (await request(sent)), "number");
+	return asked;
+};
+const answerTo = async (messageVersion: string) => {
+	const before = state.parse(await request());
+	await ask(messageVersion);
+	const after = await wait("done", before.done.length + 1);
+	assert.equal(after.reply.length, before.reply.length + 1, messageVersion);
+	return after;
+};
+const fromStart = ({ news }: z.infer<typeof state>) =>
+	!(news.at(-1)?.details ?? "since").includes("since");
 await restart();
 assert.equal(await control("remembers"), true);
 await removeCopies("77");
 assert.equal(await control("remembers"), true);
 
-// The old words of a changed message come back from nowhere: no question, no thought and no news holds them.
+// The words of a deleted message come back from nowhere: no question, no thought and no news holds them.
 assert.equal(await held("heron"), true);
-await change("NOTE");
-assert.equal(await held("heron"), false, "a changed message is gone from every transcript");
+await remove("nobody-was-told");
+assert.equal(await held("heron"), true, "a deletion that the session was never told costs nothing");
+await remove();
+assert.equal(await held("heron"), false, "a deleted message is gone from every transcript");
 assert.equal(await request(question), first);
-const beforeWide = state.parse(await request());
-const corrected = await change("CLARIFY", "wide");
-await wait("done", beforeWide.done.length + 1);
+
+// An edit ends the old words before the next answer, also when no tool reports it.
+await answerTo("wide");
 assert.equal(await held("heron"), true);
-const beforeCorrection = state.parse(await request());
-await change("CLARIFY", "beside");
-const afterCorrection = await wait("done", beforeCorrection.done.length + 1);
-assert.equal(await held("heron"), false, "a correction drops the words that it replaces");
-assert.equal(afterCorrection.reply.length, beforeCorrection.reply.length + 1);
-// The new conversation hears its place from the start.
-assert.ok(!(afterCorrection.news.at(-1)?.details ?? "since").includes("since"));
-assert.equal(typeof (await request(corrected.sent)), "number");
+await edit("never-told");
+assert.equal(
+	fromStart(await answerTo("beside")),
+	false,
+	"an edit of an untold message is only news",
+);
+assert.equal(await held("heron"), true);
+await edit("review:11");
+assert.equal(await held("heron"), true);
+assert.ok(
+	fromStart(await answerTo("beside")),
+	"the new conversation hears its place from the start",
+);
+assert.equal(await held("heron"), false, "the next turn starts without the old words");
+
+// A bot edits its comment all day. The turn that runs ends once, and the next one starts again once.
+const beforeBot = state.parse(await request());
+const slow = await ask("stopping");
+await wait("stopping", beforeBot.stopping.length + 1);
+for (let i = 0; i < 10; i += 1) {
+	await edit("top");
+	await delay(100);
+}
+const afterBot = await wait("done", beforeBot.done.length + 1);
+assert.equal(afterBot.done.at(-1)?.key, slow);
+assert.equal(afterBot.question.length, beforeBot.question.length + 1, "the turn started once");
+assert.equal(afterBot.reply.length, beforeBot.reply.length + 1);
+const afterNext = await answerTo("beside");
+assert.equal(afterNext.question.length, afterBot.question.length + 1);
+assert.ok(fromStart(afterNext));
+assert.equal(fromStart(await answerTo("beside")), false, "nothing changed since");
 
 await restart();
 await removeCopies("42");
@@ -558,7 +605,7 @@ assert.equal(
 assert.equal(await control("remembers"), false);
 
 // A question whose transcript goes before its answer is asked again, once, also after a stop of the process.
-for (const end of ["source", "change"]) {
+for (const end of ["source", "deletion"]) {
 	const waiting = crypto.randomUUID();
 	const whileSending = JSON.stringify({
 		...wake,
@@ -568,7 +615,7 @@ for (const end of ["source", "change"]) {
 	const before = state.parse(await request());
 	assert.equal(typeof (await request(whileSending)), "number");
 	await wait("checking", before.checking.length + 1);
-	await (end === "source" ? removeCopies("42") : change("NOTE"));
+	await (end === "source" ? removeCopies("42") : remove());
 	await restart();
 	const after = await wait("done", before.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, waiting);
@@ -581,9 +628,12 @@ for (const end of ["source", "change"]) {
 	assert.equal(state.parse(await request()).reply.length, after.reply.length);
 }
 
-// A question and a change reach a session that is not open yet. Both wait for the same opening,
-// so the change can end the transcripts while the question is being written.
-const besides = Array.from({ length: 24 }, (_, step) => ({ gap: step * 8, id: crypto.randomUUID() }));
+// A question and a deletion reach a session that is not open yet. Both wait for the same opening,
+// so the deletion can end the transcripts while the question is being written.
+const besides = Array.from({ length: 24 }, (_, step) => ({
+	gap: step * 8,
+	id: crypto.randomUUID(),
+}));
 const beside = async ({ gap }: { gap: number }, events: object[]) => {
 	const sent = events.map((event) => JSON.stringify(event));
 	const positions = await request(JSON.stringify({ room: `beside-${gap}`, gap, sent }), "beside");
@@ -617,7 +667,7 @@ await Promise.all(
 			{
 				...wake,
 				cause: { ...cause, id: crypto.randomUUID() },
-				body: { ...wake.body, effect: "NOTE", changed: true },
+				body: { ...wake.body, effect: "NOTE", removed: true },
 			},
 		]),
 	),
@@ -645,6 +695,16 @@ assert.deepEqual(await answersOf(every), every, "every accepted question gets it
 		item: z.literal("42"),
 		thread: z.literal("9"),
 	}).parse(JSON.parse(after.news.at(-1)?.details ?? "null"));
+
+	// The address names no item there. The practices are those of the item in question.
+	const practice = {
+		...sent,
+		cause: { ...cause, id: crypto.randomUUID() },
+		body: { ...sent.body, messageVersion: "practice" },
+	};
+	assert.equal(typeof (await request(JSON.stringify(practice), "place")), "number");
+	const used = await wait("done", after.done.length + 1);
+	assert.ok(used.reply.at(-1)?.details.includes("You use one practice."));
 }
 assert.deepEqual(await control("erase"), { ok: true, value: { state: "canceled" } });
 await restart();

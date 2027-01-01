@@ -11,6 +11,8 @@ export const told = z.object({
 	words: z.string(),
 	// Everybody sees the question. So everybody may see the answer.
 	fromTop: z.boolean(),
+	// The news held words of Hephaestus from this thread.
+	spoke: z.boolean(),
 	reach: z.array(z.enum(["TOP", "BOTH"])),
 	// The other threads that this conversation has heard of.
 	threads: z.array(z.string()),

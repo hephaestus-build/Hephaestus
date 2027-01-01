@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +27,8 @@ class PlaceNewsTest {
                 new PersonIdentity(3, writer, "T1"),
                 writer.equals("lee") ? null : writer,
                 START.plusSeconds(60L * minute),
-                text);
+                text,
+                false);
     }
 
     private final List<Posted> channel = List.of(
@@ -46,7 +48,7 @@ class PlaceNewsTest {
         var news = PlaceNews.of(channel, "bot", "m1", false, "m5", Optional.empty());
         assertThat(texts(news.here())).containsExactly("The release is today.", "Who does it?");
         assertThat(news.top())
-                .containsExactly(new PlaceNews.Line("Person lee", START.plusSeconds(180), "The build is red."));
+                .containsExactly(new PlaceNews.Line("Person 1", START.plusSeconds(180), "The build is red."));
         assertThat(news.others()).singleElement().satisfies(other -> {
             assertThat(other.thread()).isEqualTo("m3");
             assertThat(other.messages()).isEqualTo(1);
@@ -63,10 +65,16 @@ class PlaceNewsTest {
         var first = PlaceNews.of(channel, "bot", "m1", false, "m5", Optional.empty());
         var later = new ArrayList<>(channel);
         later.add(said(7, "m1", "bot", "It is red."));
+        // The session remembers its own answer. A conversation that is built again does not.
+        assertThat(texts(PlaceNews.of(later, "bot", "m1", false, "m9", Optional.of(first.read()))
+                        .here()))
+                .isEmpty();
+        assertThat(PlaceNews.of(later, "bot", "m1", false, "m9", Optional.empty())
+                        .here())
+                .contains(new PlaceNews.Line(null, START.plusSeconds(420), "It is red."));
         later.add(said(8, "m8", "mia", "@Hephaestus and now?"));
         later.add(said(9, "m1", "jonas", "@Hephaestus and now?"));
         var next = PlaceNews.of(later, "bot", "m1", false, "m9", Optional.of(first.read()));
-        // The offers show what Hephaestus said in this thread.
         assertThat(next.here()).isEmpty();
         assertThat(texts(next.top())).containsExactly("@Hephaestus and now?");
         assertThat(next.others())
@@ -79,6 +87,31 @@ class PlaceNewsTest {
         assertThat(PlaceNews.of(later, "bot", "m8", false, "m8", Optional.empty())
                         .fromTop())
                 .isTrue();
+    }
+
+    /** The session asks later for exactly these messages again. So it must know them, and how much of each it was told. */
+    @Test
+    void namesEveryMessageThatALineShows() {
+        var news = PlaceNews.of(channel, "bot", "m1", false, "m5", Optional.empty());
+        assertThat(news.told()).extracting(Told::id).containsExactlyInAnyOrder("m1", "m2", "m3", "m3", "m4");
+        var long1 = said(1, "m1", "mia", "a".repeat(300));
+        var line = PlaceNews.of(List.of(long1, said(2, "m2", "mia", "?")), "bot", "m2", false, "m2", Optional.empty())
+                .told()
+                .getFirst();
+        assertThat(line.stands(long1)).isTrue();
+        assertThat(line.stands(said(1, "m1", "mia", "a".repeat(299)))).isFalse();
+        var start = Told.of(long1, 240);
+        assertThat(start.stands(said(1, "m1", "mia", "a".repeat(300) + " and more")))
+                .isTrue();
+        assertThat(start.stands(said(1, "m1", "mia", "b" + "a".repeat(299)))).isFalse();
+    }
+
+    @Test
+    void aResolvedThreadIsNoPartOfTheTalk() {
+        var closed = new Posted("4", "t", "t", false, new PersonIdentity(3, "mia", null), "mia", START, "Done.", true);
+        var news = PlaceNews.of(List.of(closed), "bot", "q", false, "q", Optional.empty());
+        assertThat(news.others()).isEmpty();
+        assertThat(news.told()).isEmpty();
     }
 
     /** The comments on a pull request open no thread. Everybody reads them, so they are one conversation. */
@@ -97,7 +130,7 @@ class PlaceNewsTest {
     }
 
     private static Posted comment(String thread, boolean top, String writer, String text) {
-        return new Posted("4", thread, thread, top, new PersonIdentity(3, writer, null), writer, START, text);
+        return new Posted("4", thread, thread, top, new PersonIdentity(3, writer, null), writer, START, text, false);
     }
 
     @Test

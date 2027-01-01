@@ -87,7 +87,7 @@ export const envelope = z
 					messageMember: id.optional(),
 					messageVersion: id.optional(),
 					thread: id.optional(),
-					changed: z.literal(true).optional(),
+					removed: z.literal(true).optional(),
 					onItem: z.literal(true).optional(),
 					parent: id.optional(),
 					findings: z.array(z.strictObject({ check: id, finding: id, version: id })),

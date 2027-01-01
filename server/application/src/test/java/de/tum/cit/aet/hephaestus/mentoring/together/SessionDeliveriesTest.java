@@ -80,9 +80,9 @@ class SessionDeliveriesTest {
                 .isNotEqualTo(wake.id());
     }
 
-    /** News that stops no send waits, but a transcript must not keep the old words of a message. */
+    /** News that stops no send waits. Only a deletion goes out: an edit is found at the start of the next turn. */
     @Test
-    void aChangedMessageReachesTheSessionAlsoWhenItAsksNothing() {
+    void aDeletedMessageReachesTheSessionAlsoWhenItAsksNothing() {
         var events = new ArrayList<Object>();
         var numbers = mock(ItemNumberRepository.class);
         var news = mock(ItemNewsRepository.class);
@@ -93,12 +93,13 @@ class SessionDeliveriesTest {
         when(news.observed(eq(1L), eq(11L), any())).thenReturn(Optional.empty());
         var plans = new PlanLock(
                 mock(), mock(), numbers, news, mock(), mock(), mock(), mock(), mock(), mock(), events::add);
-        for (boolean changed : List.of(false, true)) {
-            var wake = SessionWoken.from(1, "shared:1/3/T1/C1", "inbox:" + changed, Instant.EPOCH, 11L);
+        for (boolean removed : List.of(false, true)) {
+            var wake = SessionWoken.from(1, "shared:1/3/T1/C1", "inbox:" + removed, Instant.EPOCH, 11L);
             var input = new SessionDeliveries.Input(
-                    2, null, Effect.NOTE, new MessageId("m"), null, "t", null, List.of(), changed, false);
-            plans.lock(1, 11).observed(wake, input, "MESSAGE_EDITED", List.of(), Stops.NEVER);
-            assertThat(events).isEqualTo(changed ? List.of(wake) : List.of());
+                    2, null, Effect.NOTE, new MessageId("m"), null, "t", null, List.of(), removed, false);
+            plans.lock(1, 11)
+                    .observed(wake, input, removed ? "MESSAGE_REMOVED" : "MESSAGE_EDITED", List.of(), Stops.NEVER);
+            assertThat(events).isEqualTo(removed ? List.of(wake) : List.of());
         }
     }
 }

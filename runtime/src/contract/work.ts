@@ -10,6 +10,7 @@ import {
 	str,
 	union,
 	type Static,
+	int,
 } from "@earendil-works/pi-schema";
 
 const name = (description: string) =>
@@ -137,6 +138,8 @@ const opened = obj({
 		}),
 	),
 	gap: opt(gap),
+	// The messages that this shows, without their words. A session asks for them again. No model sees this.
+	told: opt(arr(obj({ item: str(), id: str(), words: str(), size: opt(int({ minimum: 1 })) }))),
 });
 const page = union([candidates, refused]);
 

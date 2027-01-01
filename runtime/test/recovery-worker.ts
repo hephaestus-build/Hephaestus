@@ -72,6 +72,8 @@ const call = z.object({
 		"together",
 		"decided",
 		"news",
+		"told",
+		"practices",
 	]),
 	key: z.string(),
 	body: z.object({
@@ -90,8 +92,19 @@ const call = z.object({
 		turn: z.uuid().optional(),
 		input: z.unknown().optional(),
 		op: z.enum(["say", "look"]).optional(),
+		told: z
+			.array(z.strictObject({ item: z.string(), id: z.string(), words: z.string() }))
+			.optional(),
 	}),
 });
+// A test edits a message by its id. Nobody tells the session.
+async function wordsOf(env: Env, id: string) {
+	const { edited } = await env.RECEIVER.getByName("test").inspect();
+	return String(edited?.filter(({ key }) => key === id).length ?? 0);
+}
+async function told(env: Env, ...ids: string[]) {
+	return Promise.all(ids.map(async (id) => ({ item: "42", id, words: await wordsOf(env, id) })));
+}
 const ok = (value: object) => Response.json({ ok: true, value });
 function checkFeedback(raw: string, content: string) {
 	let thread = "9";
@@ -199,6 +212,18 @@ function answer(raw: string, image: typeof png) {
 			words: "The nightly build passed.",
 		};
 	}
+	if (
+		content.includes("You: ") &&
+		content.includes("The build has no test.") &&
+		!JSON.stringify(messages).includes("Say that it is no longer there.")
+	) {
+		throw new Error("Missing rule for words without a source");
+	}
+	if (content.includes("Which practices do we use?")) {
+		return JSON.stringify(messages.at(-1)).includes("Name the retry")
+			? { words: "You use one practice." }
+			: { name: "practices", arguments: {} };
+	}
 	const elsewhere = placed(content, messages);
 	if (elsewhere !== undefined) {
 		return elsewhere;
@@ -252,7 +277,11 @@ function placed(content: string, messages: unknown[]) {
 		return write("top");
 	}
 }
-function heard({ thread, since }: z.infer<typeof call>["body"], everybody: boolean) {
+async function heard(
+	env: Env,
+	{ owner, thread, since }: z.infer<typeof call>["body"],
+	everybody: boolean,
+) {
 	const said = (by: string | undefined, text: string) => ({
 		...(by === undefined ? {} : { by }),
 		at: "2026-04-04T12:00:00Z",
@@ -264,7 +293,11 @@ function heard({ thread, since }: z.infer<typeof call>["body"], everybody: boole
 		more: false,
 		fromTop: everybody,
 		items: ["42"],
-		here: [],
+		// A new conversation in an old thread hears what Hephaestus said there.
+		here:
+			owner.address === "shared:42" || since !== undefined
+				? []
+				: [said(undefined, "The build has no test.")],
 		top: since === undefined ? [said("Mia", "The release is today.")] : [],
 		others: [
 			{
@@ -275,6 +308,7 @@ function heard({ thread, since }: z.infer<typeof call>["body"], everybody: boole
 				last: said(undefined, thread === "9" ? "CI." : "CI passed."),
 			},
 		],
+		told: await told(env, ...(since === undefined ? ["top"] : []), "other"),
 	});
 }
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
@@ -357,6 +391,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		wide: "The codeword is heron. Please tell the whole channel.",
 		unasked: "The codeword is heron. Is the door open?",
 		everybody: "Everybody sees this question.",
+		practice: "Which practices do we use?",
 	};
 	return ok({
 		...input,
@@ -368,6 +403,7 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		parts: {},
 		relations: {},
 		version: input.version === "v2" ? "v1" : input.version,
+		told: await told(env, input.member),
 		...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
 		evidence: "comment",
 		content: [
@@ -506,9 +542,17 @@ async function control(request: Request, env: Env) {
 	if (request.method === "DELETE") {
 		return Response.json(await env.ROOM.getByName("test").control(at, "stop"));
 	}
+	if (new URL(request.url).pathname === "/edit") {
+		const id = new URL(request.url).searchParams.get("id") ?? "";
+		return Response.json(await receiver.record("edited", id, ""));
+	}
 	if (new URL(request.url).pathname === "/beside") {
 		const { room, gap, sent } = z
-			.object({ room: z.string(), gap: z.number(), sent: z.tuple([z.string(), z.string().optional()]) })
+			.object({
+				room: z.string(),
+				gap: z.number(),
+				sent: z.tuple([z.string(), z.string().optional()]),
+			})
 			.parse(await request.json());
 		return Response.json(await env.ROOM.getByName(room).beside(gap, ...sent));
 	}
@@ -566,7 +610,25 @@ const worker = {
 			if (op === "news") {
 				await env.RECEIVER.getByName("test").record("news", key, JSON.stringify(body));
 				const { question } = await env.RECEIVER.getByName("test").inspect();
-				return heard(body, question?.at(-1)?.details.includes("everybody") === true);
+				return heard(env, body, question?.at(-1)?.details.includes("everybody") === true);
+			}
+			if (op === "told") {
+				await receiver.record("told", key, JSON.stringify(body.told));
+				const now = await Promise.all(
+					(body.told ?? []).map(async (one) => ({ one, words: await wordsOf(env, one.id) })),
+				);
+				return ok({
+					gone: now.filter(({ one, words }) => one.words !== words).map(({ one }) => one),
+				});
+			}
+			if (op === "practices") {
+				if (body.owner.address !== at.address && body.item === undefined) {
+					return Response.json({ ok: false, reason: "invalid" });
+				}
+				return ok({
+					workspace: "Team",
+					practices: [{ id: "retry", title: "Name the retry", criteria: "Steps." }],
+				});
 			}
 			if (op === "open") {
 				return open(env, key, body);

@@ -533,6 +533,33 @@
 							"incomplete",
 							"unresolved"
 						]
+					},
+					"told": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"item": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								},
+								"words": {
+									"type": "string"
+								},
+								"size": {
+									"type": "integer",
+									"minimum": 1
+								}
+							},
+							"required": [
+								"item",
+								"id",
+								"words"
+							],
+							"additionalProperties": false
+						}
 					}
 				},
 				"required": [

@@ -100,25 +100,29 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
      * @param thread the name that an event gives the thread
      */
     public Messages discussion(String item, UnaryOperator<String> thread, Predicate<String> top) {
-        return new Messages(members.stream()
-                .flatMap(member -> {
-                    var byline = member.fields().stream()
-                            .map(ItemContent.Part::byline)
-                            .filter(Objects::nonNull)
-                            .findFirst();
-                    var name = text(member, "thread").map(thread);
-                    if (byline.isEmpty() || name.isEmpty()) return Stream.<Posted>empty();
-                    return Stream.of(new Posted(
-                            item,
-                            name.get(),
-                            member.key(),
-                            top.test(name.get()),
-                            byline.get().writer(),
-                            byline.get().name(),
-                            byline.get().time(),
-                            text(member, "body").orElse("")));
-                })
-                .toList());
+        // Each tool returns the whole list or fails. So a comment that is not here is gone.
+        return new Messages(
+                members.stream()
+                        .flatMap(member -> {
+                            var byline = member.fields().stream()
+                                    .map(ItemContent.Part::byline)
+                                    .filter(Objects::nonNull)
+                                    .findFirst();
+                            var name = text(member, "thread").map(thread);
+                            if (byline.isEmpty() || name.isEmpty()) return Stream.<Posted>empty();
+                            return Stream.of(new Posted(
+                                    item,
+                                    name.get(),
+                                    member.key(),
+                                    top.test(name.get()),
+                                    byline.get().writer(),
+                                    byline.get().name(),
+                                    byline.get().time(),
+                                    text(member, "body").orElse(""),
+                                    false));
+                        })
+                        .toList(),
+                Set.of(item));
     }
 
     public Answer open(Address address) {

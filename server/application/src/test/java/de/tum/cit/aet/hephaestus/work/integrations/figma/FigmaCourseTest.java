@@ -323,7 +323,8 @@ class FigmaCourseTest {
         assertThat(new FigmaFileComments(1, List.of(resolved, json.readTree(QUESTION)))
                         .messages("9")
                         .messages())
-                .isEmpty();
+                .hasSize(2)
+                .allMatch(ItemParts.Posted::resolved);
         assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
         assertThat(objection.writers()).hasSize(1);
         assertThat(thread.writers()).hasSize(2);

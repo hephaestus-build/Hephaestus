@@ -173,6 +173,7 @@ async function question(java: Java, { item, address, cause, turn }: Question) {
 			action: offer.name,
 			reach: offer.reach ?? [],
 			words: result.content.map((part) => part.content).join("\n"),
+			told: result.told,
 		};
 	}
 }
@@ -221,15 +222,22 @@ async function reply(
 		return result.why === undefined ? result.reason : `${result.reason}. ${result.why}`;
 	}
 }
-const confirms = (checkpoint: unknown) =>
-	z.looseObject({ phase: z.string() }).parse(checkpoint).phase === "confirm";
+const running = z.looseObject({ phase: z.string(), refused: z.unknown().optional() });
+const confirms = (checkpoint: unknown) => running.parse(checkpoint).phase === "confirm";
+// Why the answer did not go out, and what the news of the question said about its place.
+type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string };
 type Outcome = "admitted" | "refused" | "unanswered";
 type Phase =
-	| { phase: "submit"; refusal?: string }
+	| { phase: "submit"; refused?: Refused }
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
 	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
-export function questions(java: Java, conversations: Conversations) {
+export function questions(
+	java: Java,
+	conversations: Conversations,
+	// Whether everything that the session was told still stands. Otherwise no question starts.
+	fresh: () => Promise<boolean>,
+) {
 	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
 		try {
 			await java
@@ -254,10 +262,10 @@ export function questions(java: Java, conversations: Conversations) {
 					throw new Error("Missing conversation");
 				}
 				const { cause, item, message, thread, version } = task.input;
-				const { refusal } = task.state.checkpoint;
+				const { refused } = task.state.checkpoint;
 				const own = java.on(item);
 				const key = roomOf(task.input);
-				const repair = refusal !== undefined;
+				const repair = refused !== undefined;
 				const signal = repair ? "repair" : "end";
 				const before = await runtime.snapshot(admissions, ctx);
 				const since = before?.rooms[key]?.read;
@@ -276,6 +284,10 @@ export function questions(java: Java, conversations: Conversations) {
 							);
 						}
 					}
+					// A repair goes on in the transcript that holds its question.
+					if (!repair && !(await fresh())) {
+						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					}
 					opened = await conversations.questionRead(
 						task.input.turn,
 						async () => {
@@ -284,7 +296,10 @@ export function questions(java: Java, conversations: Conversations) {
 							heard = found && !repair ? await hear(own, task.input, since) : undefined;
 							return found;
 						},
-						(found) => (found ? [item, ...(heard?.state === "read" ? heard.items : [])] : []),
+						(found) => ({
+							items: found ? [item, ...(heard?.state === "read" ? heard.items : [])] : [],
+							told: [...(found?.told ?? []), ...(heard?.state === "read" ? heard.told : [])],
+						}),
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
@@ -329,7 +344,7 @@ export function questions(java: Java, conversations: Conversations) {
 					await room.admit(tx, {
 						type: "input",
 						requestId: repair ? `repair:${cause.id}` : cause.id,
-						content: `${heard ? `${newsText(heard, since === undefined, opened.reach, answering)}\n\n` : ""}Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refusal)}. Answer this question once more with that correction or call end.` : ""}`,
+						content: `${heard ? `${newsText(heard, since === undefined, opened.reach, answering)}\n\n` : ""}Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refused?.why)}. Answer this question once more with that correction or call end.` : ""}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -343,7 +358,10 @@ export function questions(java: Java, conversations: Conversations) {
 								repair,
 								told: {
 									words: opened.words,
-									fromTop: heard?.state === "read" && heard.fromTop,
+									fromTop: refused?.fromTop ?? (heard?.state === "read" && heard.fromTop),
+									spoke:
+										refused?.spoke ??
+										(heard?.state === "read" && heard.here.some(({ by }) => by === undefined)),
 									reach: [...opened.reach],
 									threads: [...place.threads],
 								},
@@ -416,7 +434,8 @@ export function questions(java: Java, conversations: Conversations) {
 					} else if (repair) {
 						checkpoint = { phase: "confirm", outcome: "refused" };
 					} else {
-						checkpoint = { phase: "submit", refusal };
+						const { fromTop, spoke } = asked.told;
+						checkpoint = { phase: "submit", refused: { why: refusal, fromTop, spoke } };
 					}
 					return runtime.commit(() => ({ status: "running", checkpoint }), ctx);
 				}
@@ -543,7 +562,7 @@ export function questions(java: Java, conversations: Conversations) {
 							? []
 							: [JSON.stringify({ earlierFeedback: [...earlier.values()], findings })]),
 						// In the instructions, far from these words, the model followed such a line less often.
-						...(earlier.size === 0 ? [] : [sourcesGone]),
+						...(earlier.size > 0 || data.told.spoke ? [sourcesGone] : []),
 						...preferencesText(preferences),
 					];
 					if (content.length === 0) {
@@ -598,7 +617,10 @@ export function questions(java: Java, conversations: Conversations) {
 				return conversations.questionRead(
 					`${active.turn}:${api.callId}`,
 					async () => readWork(java.on(active.item), active, op, input, api),
-					(result) => shownItems(input, result),
+					(result) => ({
+						items: shownItems(input, result),
+						told: result.state === "opened" ? result.told : undefined,
+					}),
 				);
 			}),
 			defineTool({
@@ -698,6 +720,19 @@ export function questions(java: Java, conversations: Conversations) {
 			};
 		},
 		enter,
+		// A question that a transcript holds. One that waits to start holds nothing, and a confirmation needs no words.
+		async answering(session: Harness) {
+			const { tasks } = await session.inspect(cx);
+			return tasks.some(({ record }) => {
+				if (record.kind !== "session.question" || !("checkpoint" in record.state)) {
+					return false;
+				}
+				const { phase, refused } = running.parse(record.state.checkpoint);
+				return (
+					phase === "settle" || phase === "reply" || (phase === "submit" && refused !== undefined)
+				);
+			});
+		},
 		async working(session: Harness) {
 			return (await open(session)).length > 0;
 		},

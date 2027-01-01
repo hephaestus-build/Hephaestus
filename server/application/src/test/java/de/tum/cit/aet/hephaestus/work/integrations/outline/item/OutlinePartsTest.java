@@ -286,7 +286,7 @@ class OutlinePartsTest {
     }
 
     @Test
-    void theTalkOfADocumentIsItsOpenThreads() {
+    void theTalkOfADocumentSaysWhichThreadsAreResolved() {
         var system = new OutlineReaders.Reader(List.of(), List.of(), NOW.minusSeconds(60), NOW, 3, 4, 41);
         when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
         when(viewers.shared(7, server, 41)).thenReturn(Optional.of(system));
@@ -310,8 +310,16 @@ class OutlinePartsTest {
                 reader.outline(new OutlineActions(mock())), grants, "SHARED", Optional.of((_, _, _, _, _) -> true));
         assertThat(shared.discussion(BODY.at("2")).orElseThrow().messages())
                 .extracting(
-                        ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::top, ItemParts.Posted::text)
-                .containsExactly(tuple(COMMENT, COMMENT, false, "Why?"), tuple(COMMENT, "child", false, "Because."));
+                        ItemParts.Posted::thread,
+                        ItemParts.Posted::id,
+                        ItemParts.Posted::top,
+                        ItemParts.Posted::text,
+                        ItemParts.Posted::resolved)
+                .containsExactly(
+                        tuple(COMMENT, COMMENT, false, "Why?", false),
+                        tuple(COMMENT, "child", false, "Because.", false),
+                        tuple("done", "done", false, "Old", true),
+                        tuple("done", "late", false, "Old reply", true));
     }
 
     @Test

@@ -12,8 +12,9 @@ export function readText(result: ReadResult<ReadName>) {
 	if (result.state !== "opened") {
 		return JSON.stringify(result);
 	}
+	const { told: _, ...shown } = result;
 	return JSON.stringify({
-		...result,
+		...shown,
 		content: result.content.map(({ byline, ...part }) => ({
 			...part,
 			byline: byline && attribution(byline),

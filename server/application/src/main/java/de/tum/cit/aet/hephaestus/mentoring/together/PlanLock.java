@@ -144,8 +144,8 @@ class PlanLock {
             var row = new ItemNews(workspaceId, itemId, head.raise(), wake.cause(), what, touches, stops, null);
             row.route(wake.id(), input);
             newsRows.save(row);
-            // A changed message stops no send. A session that showed it must still drop its copy.
-            if ((stops != Stops.NEVER || input.changed()) && !gone.contains(Sessions.shared(itemId)))
+            // A deleted message stops no send. A session that was told it drops its copy at once.
+            if ((stops != Stops.NEVER || input.removed()) && !gone.contains(Sessions.shared(itemId)))
                 events.publishEvent(wake);
         }
 

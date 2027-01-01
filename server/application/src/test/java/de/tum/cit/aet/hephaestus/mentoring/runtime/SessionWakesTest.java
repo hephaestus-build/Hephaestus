@@ -127,37 +127,34 @@ class SessionWakesTest {
         verifyNoInteractions(runtime);
     }
 
-    private JsonNode changed(SessionWoken wake, String effect) {
+    private void removed(SessionWoken wake) {
         var input = json.createObjectNode()
                 .put("kind", "wake")
-                .put("effect", effect)
+                .put("effect", "NOTE")
                 .put("item", "4")
-                .put("changed", true);
+                .put("removed", true);
         doReturn(Optional.of(input)).when(deliveries).load(wake);
-        return input;
     }
 
-    /** People talk in the channel, and a review writes under the item. Both can have read the old words. */
+    /** People talk in the channel, and a review writes under the item. Both can have read the deleted words. */
     @Test
-    void tellsEverySessionThatCanHoldTheOldWordsOfAChangedMessage() {
+    void tellsEverySessionThatCanHoldTheWordsOfADeletedMessage() {
         answer("{\"ok\":true,\"value\":{\"position\":1}}");
         var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
-        changed(wake, "TURN");
-        when(sessions.existsByWorkspaceIdAndAddress(11, "shared:4")).thenReturn(true);
+        removed(wake);
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
         wakes.wake(wake);
         var bodies = ArgumentCaptor.forClass(JsonNode.class);
         var owners = ArgumentCaptor.forClass(String.class);
         verify(runtime, times(2)).post(eq("event"), eq(11L), owners.capture(), eq("system"), any(), bodies.capture());
         assertThat(owners.getAllValues()).containsExactly("session:shared:11/3/T1/C1", "session:shared:4");
-        assertThat(bodies.getAllValues().getLast().at("/body/effect").asString())
-                .isEqualTo("NOTE");
         assertThat(bodies.getAllValues().getLast().at("/to").asString()).isEqualTo("shared:4");
     }
 
     @Test
     void makesNoStoreForAPlaceWhereHephaestusNeverTalked() {
         var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
-        changed(wake, "NOTE");
+        removed(wake);
         wakes.wake(wake);
         verifyNoInteractions(runtime);
         verify(sessions, never()).record(any(), anyLong(), any(), any());

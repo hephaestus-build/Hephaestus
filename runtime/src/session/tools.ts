@@ -483,6 +483,9 @@ export function shared(desk: Desk) {
 			const result = await readWork(java, { turn: turn.id, cause: turn.cause }, op, input, api);
 			conversations.timeline.used(turn, "FILES", result.state === "opened");
 			desk.showed.set(api.callId, shownItems(input, result));
+			if (result.state === "opened") {
+				storage.transactionSync(() => conversations.tell(result.told ?? []));
+			}
 			return result;
 		}),
 	];

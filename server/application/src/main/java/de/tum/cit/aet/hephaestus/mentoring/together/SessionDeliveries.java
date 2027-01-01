@@ -38,7 +38,7 @@ public class SessionDeliveries {
             @Nullable String thread,
             @Nullable Address messageAddress,
             List<Finding> findings,
-            boolean changed,
+            boolean removed,
             boolean onItem) {
         /** @param onItem whether the thread of the message is a comment on the item itself */
         static Input of(Route route, boolean onItem) {
@@ -56,7 +56,7 @@ public class SessionDeliveries {
                                     .thenComparing(Finding::finding)
                                     .thenComparing(finding -> finding.version().value()))
                             .toList(),
-                    event.kind() == Observation.Kind.MESSAGE_EDITED || event.kind() == Observation.Kind.MESSAGE_REMOVED,
+                    event.kind() == Observation.Kind.MESSAGE_REMOVED,
                     onItem);
         }
     }
@@ -81,7 +81,7 @@ public class SessionDeliveries {
             }
             if (stored.parent() != null) input.put("parent", stored.parent().value());
             if (stored.thread() != null) input.put("thread", stored.thread());
-            if (stored.changed()) input.put("changed", true);
+            if (stored.removed()) input.put("removed", true);
             if (stored.onItem()) input.put("onItem", true);
             input.set("findings", json.valueToTree(stored.findings()));
             return input;

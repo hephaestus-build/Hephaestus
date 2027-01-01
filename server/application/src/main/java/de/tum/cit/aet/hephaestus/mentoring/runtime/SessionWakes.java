@@ -75,16 +75,15 @@ public class SessionWakes {
         // The workspace is closed, or the person left it. A later wake finds what still waits.
         if (input == null) return;
         if (input.path("effect").asString("").equals("RECHECK")) {
-            boolean started = recheck(woken, input);
-            if (started && !input.path("changed").asBoolean(false)) return;
-            input.put("effect", started ? "NOTE" : "TURN");
+            if (recheck(woken, input)) return;
+            input.put("effect", "TURN");
         }
         send(woken, session, input);
         var item = woken.item();
-        // The session that writes on the item can have read the changed message too.
+        // The session that writes on the item can have read the deleted message too.
         if (item == null
                 || session.equals(Sessions.shared(item))
-                || !input.path("changed").asBoolean(false)
+                || !input.path("removed").asBoolean(false)
                 || !Boolean.TRUE.equals(transactions.execute(status -> {
                     owners.ofWorkspaceJob(workspace);
                     return sessions.existsByWorkspaceIdAndAddress(workspace, Sessions.shared(item));

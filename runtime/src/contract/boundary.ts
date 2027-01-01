@@ -25,6 +25,7 @@ import type {
 	SessionPage,
 	Subject,
 	SubjectNow,
+	Told,
 } from "./session.ts";
 import type { ReadName, ReadInput, ReadResult } from "./work.ts";
 
@@ -177,6 +178,8 @@ export interface Java extends WorkCalls {
 		{ owner: Durable; item: string; thread: string; message: string; since?: string },
 		PlaceNews
 	>;
+	// Which of these messages were deleted or have other words now. What the tool cannot say now is not among them.
+	told: Pair<{ owner: Durable; told: readonly Told[] }, { gone: readonly Told[] }>;
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: Selector },
 		{

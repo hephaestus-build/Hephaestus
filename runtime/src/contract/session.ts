@@ -71,6 +71,15 @@ export interface Said {
 	text: string;
 	attachments: readonly Stored[];
 }
+// A message of a tool that a session was told, without its words.
+export interface Told {
+	item: Id;
+	id: Id;
+	// The digest of what was shown.
+	words: string;
+	// At most so many characters were shown. Without it, the whole message was.
+	size?: number;
+}
 // A line without a name is Hephaestus's own.
 export interface Line {
 	by?: string;
@@ -91,6 +100,8 @@ export type PlaceNews =
 			here: readonly Line[];
 			top: readonly Line[];
 			others: readonly { thread: Id; item: Id; messages: number; first: Line; last: Line }[];
+			// Every message that a line here shows.
+			told: readonly Told[];
 	  }
 	| { state: "unavailable" };
 export type Delivery =
@@ -128,8 +139,8 @@ export type Input =
 			messageMember?: Id;
 			messageVersion?: Id;
 			thread?: Id;
-			// This event changed or deleted a message. What the session copied of the item goes. A `NOTE` does only that.
-			changed?: true;
+			// `message` was deleted. A session that was told it drops its copy at once. A `NOTE` does only that.
+			removed?: true;
 			// The thread is a comment on the item itself. All of these are one conversation.
 			onItem?: true;
 			parent?: Id;

@@ -203,7 +203,10 @@ public class SlackParts implements ItemParts<Scope> {
                     .ifPresent(views::add);
         }
         var messages = new ArrayList<ItemParts.Posted>();
-        for (var view : views)
+        var complete = new LinkedHashSet<String>();
+        for (var view : views) {
+            if (!view.discussion().partial())
+                complete.add(Long.toString(view.row().item()));
             for (var message : view.discussion().messages())
                 messages.add(new ItemParts.Posted(
                         Long.toString(view.row().item()),
@@ -213,8 +216,10 @@ public class SlackParts implements ItemParts<Scope> {
                         byline(view, message).writer(),
                         byline(view, message).name(),
                         message.sentAt(),
-                        visibleText(message.text())));
-        return Optional.of(new ItemParts.Messages(messages));
+                        visibleText(message.text()),
+                        false));
+        }
+        return Optional.of(new ItemParts.Messages(messages, complete));
     }
 
     private Optional<View> read(ItemAccess<Scope> access, String item) {

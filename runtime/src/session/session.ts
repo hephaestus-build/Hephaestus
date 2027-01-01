@@ -45,7 +45,7 @@ import { javaRequest, sha, type Env } from "#src/transport.ts";
 
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
+import { comparison, Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { activeQuestion, questions, type Waiting } from "./question.ts";
 import { RefusedError } from "./refused.ts";
 import { outdated, retries, type Posted } from "./timeline.ts";
@@ -609,12 +609,13 @@ export class Session extends Erasable<Env> {
 			return refused("conflict");
 		}
 		this.bind(at);
-		const changed = entry.body.kind === "wake" && entry.body.changed === true;
-		const item = entry.body.kind === "wake" ? entry.body.item : undefined;
-		if (changed && item !== undefined && !this.revoked()) {
-			this.ctx.storage.transactionSync(() => {
-				this.conversations.changed(item);
-			});
+		if (entry.body.kind === "wake" && entry.body.removed === true && !this.revoked()) {
+			const { item, message } = entry.body;
+			if (item !== undefined && message !== undefined) {
+				this.ctx.storage.transactionSync(() => {
+					this.conversations.deleted(item, message);
+				});
+			}
 		}
 		let result: Awaited<ReturnType<typeof this.admitted>>;
 		do {
@@ -956,7 +957,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const desk = this.desk(java);
 		const registry = createRegistry();
-		const question = questions(java, desk.conversations);
+		const question = questions(java, desk.conversations, async () => this.fresh(java));
 		const turns = turnsOf(desk);
 		registry.install(question.extension);
 		const session = (config?: Model) =>
@@ -1382,6 +1383,42 @@ export class Session extends Erasable<Env> {
 			}
 		});
 	}
+	// Compares what the session was told with the tools. A notice can be lost, and some tools send none. So every turn
+	// asks before it starts. False: some of it was deleted or has other words now. No turn starts until it is gone.
+	private async fresh(java: Java) {
+		const { conversations } = this;
+		const told = conversations.told();
+		if (conversations.stale === undefined && told.length > 0) {
+			let gone: z.infer<typeof comparison>["gone"] = [];
+			try {
+				({ gone } = await java.call("told", { told }, comparison));
+			} catch (error) {
+				// Who may not ask may not read either. The turn finds that out with its first read.
+				if (!(error instanceof RefusedError)) {
+					throw error;
+				}
+			}
+			this.ctx.storage.transactionSync(() => conversations.compared(gone));
+			if (conversations.stale) {
+				await this.ctx.storage.setAlarm(Date.now() + 1);
+			}
+		}
+		return conversations.stale === undefined;
+	}
+	// The turns that run now keep their transcripts to their end. So an edit never starts them again.
+	private async freshen(java: Java) {
+		if (this.conversations.stale === undefined) {
+			return;
+		}
+		const { harness, question } = await (this.session ??= this.open(java));
+		if (
+			Object.keys(await submitted(harness)).length === 0 &&
+			!(await question.answering(harness))
+		) {
+			this.ctx.storage.transactionSync(() => this.conversations.renew());
+			await this.reset();
+		}
+	}
 	// Starts the first waiting turn of each conversation. Returns whether one is open.
 	// A shared session that could not write on its item starts nothing. What arrives stays unread
 	// until it can.
@@ -1432,6 +1469,7 @@ export class Session extends Erasable<Env> {
 		const java = this.java(identity);
 		const { conversations } = this;
 		await this.reset();
+		await this.freshen(java);
 		if (java.person === undefined && !this.working) {
 			const { harness } = await (this.session ??= this.open(java));
 			harness.resume();
@@ -1498,6 +1536,9 @@ export class Session extends Erasable<Env> {
 				continue;
 			}
 			try {
+				if (!(await this.fresh(java))) {
+					return;
+				}
 				await repeat(this.desk(java), turn);
 				const content = await this.input(turn, java, sizes);
 				if (content === undefined || !conversations.current(turn)) {

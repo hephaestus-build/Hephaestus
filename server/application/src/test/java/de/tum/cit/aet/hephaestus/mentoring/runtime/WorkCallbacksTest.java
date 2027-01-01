@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
@@ -133,7 +134,8 @@ class WorkCallbacksTest {
                         "after",
                         new LinkedHashSet<>(List.of("42", "44")),
                         false,
-                        true)));
+                        true,
+                        List.of(new Told("44", "m2", "digest", 240), new Told("42", "m1", "other", null)))));
         Function<String, JsonNode> ask = item -> callbacks.invoke(channel, "news", json.readTree("""
                 {%s"thread":"t","message":"m","since":"before"}
                 """.formatted(item)));
@@ -143,7 +145,8 @@ class WorkCallbacksTest {
                  "top":[{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."}],
                  "others":[{"thread":"t2","item":"44","messages":1,
                             "first":{"by":"Mia","at":"2026-04-04T12:00:00Z","text":"The release is today."},
-                            "last":{"at":"2026-04-04T12:00:00Z","text":"It is out."}}]}
+                            "last":{"at":"2026-04-04T12:00:00Z","text":"It is out."}}],
+                 "told":[{"item":"44","id":"m2","words":"digest","size":240},{"item":"42","id":"m1","words":"other"}]}
                 """));
         assertThatThrownBy(() -> ask.apply("\"item\":\"43\",")).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> ask.apply("")).isInstanceOf(IllegalArgumentException.class);
