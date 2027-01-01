@@ -104,8 +104,8 @@ export function ActivateChannelDialog({
 					<Alert variant="warning">
 						<AlertTitle>We couldn’t check the review model</AlertTitle>
 						<AlertDescription>
-							Check Practice reviews in Models. Hephaestus needs a review model to answer questions
-							in this channel.
+							Check Practice reviews in AI models. Hephaestus needs a review model to answer
+							questions in this channel.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -113,8 +113,8 @@ export function ActivateChannelDialog({
 					<Alert variant="warning">
 						<AlertTitle>Hephaestus can’t answer in this channel yet</AlertTitle>
 						<AlertDescription>
-							In Models, choose a model for Practice reviews. Hephaestus uses it to answer questions
-							in shared threads.
+							In AI models, choose a model for Practice reviews. Hephaestus uses it to answer
+							questions in shared threads.
 						</AlertDescription>
 					</Alert>
 				)}
