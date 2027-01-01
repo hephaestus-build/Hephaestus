@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
@@ -30,6 +32,7 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
     private Practice create(String suffix) {
         var owner = persistUser("version-owner");
         var workspace = createWorkspace("version-" + suffix, "Versions", "version-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "owned-" + suffix,

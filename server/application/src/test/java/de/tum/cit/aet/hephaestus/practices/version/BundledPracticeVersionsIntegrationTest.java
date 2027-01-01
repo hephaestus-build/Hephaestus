@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Objects;
@@ -40,6 +42,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 AccountType.ORG,
                 owner);
         workspace = Objects.requireNonNull(created.getId());
+        WorkFixtures.active(workspace, new ItemKind("github.pull_request"));
     }
 
     @Test

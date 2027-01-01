@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
@@ -104,6 +106,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var owner = persistUser("purge-owner-" + suffix);
         var created = createWorkspace("purge-" + suffix, "Purge", "purge-org-" + suffix, AccountType.ORG, owner);
         long workspace = Objects.requireNonNull(created.getId());
+        WorkFixtures.active(workspace, new ItemKind("github.pull_request"));
         var group = new PracticeGroup();
         group.setWorkspaceId(created.getId());
         group.setSlug("purge-group");

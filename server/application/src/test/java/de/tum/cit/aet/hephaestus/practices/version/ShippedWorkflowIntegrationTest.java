@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -85,6 +87,7 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
             @Autowired WorkspaceLocks workspaces) {
         long workspace = createWorkspace("empty", "Empty", "empty-org", AccountType.ORG, persistUser("empty-owner"))
                 .getId();
+        WorkFixtures.active(workspace, new ItemKind("github.pull_request"));
         transactions.executeWithoutResult(ignored -> {
             catalog.acquire();
             assertThat(workspaces.lock(workspace)).isPresent();

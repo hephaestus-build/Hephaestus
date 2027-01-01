@@ -39,7 +39,9 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -100,6 +102,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     void shouldHideAndRefuseResetWhenTheCatalogExcludesAPractice() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-excluded", "Release", "excluded-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         long ws = workspace.getId();
@@ -134,6 +137,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     void shouldShowTheSamePackageLossInPreviewAndHistory(boolean reset, @Autowired WorkflowVersionService packages) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-package", "Release", "package-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         long ws = workspace.getId();
@@ -218,6 +222,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     void shouldAppendAnAcceptedCatalogVersionAndPreserveThePinnedDefinitionAndMode(Expectation expectation) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-accept", "Release", "accept-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         installer.install(workspace.getId());
@@ -282,6 +287,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     void shouldKeepLocalDefinitionWhenDecliningAnInstanceOffer() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-decline", "Release", "release-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Long.toString(accountId(owner)), new String[] {"app_admin"}, "mock-jwt-token-for-admin-user"));
         installer.install(workspace.getId());
@@ -344,6 +350,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     void shouldKeepTheDigestAfterResetAndACommentAtPlaceRelease() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-line-notes", "Release", "line-notes-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
@@ -404,6 +411,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
             @Autowired FeedbackPractices research, @Autowired WorkflowVersionService packages) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-mixed", "Release", "mixed-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         long ws = workspace.getId();
         installer.install(ws);
@@ -492,6 +500,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
             @Autowired JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-stopped", "Release", "stopped-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
@@ -552,6 +561,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
             @Autowired JdbcTemplate jdbc, @Autowired TransactionTemplate transactions) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-reset", "Release", "reset-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
@@ -604,6 +614,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                     new CatalogPracticeInputDTO(slugs.get(i), sharedPackage(checks.get(i), "Before.")));
         }
         var workspace = createWorkspace("release-shared", "Release", "shared-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var companion = service.getPractice(ctx, slugs.getLast());
@@ -672,6 +683,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var owner = persistUser("admin");
         signIn(owner);
         var workspace = createWorkspace("release-list", "Release", "list-org", AccountType.ORG, owner);
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var offers = catalog.effectiveCatalog().installablePractices();

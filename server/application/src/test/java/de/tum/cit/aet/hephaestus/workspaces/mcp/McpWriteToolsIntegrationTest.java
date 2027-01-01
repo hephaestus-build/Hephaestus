@@ -1162,6 +1162,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListThisWorkspacesDraftsOnlyAndPutOneInUseWithFeedbackOff() {
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         groups.createGroup(context(), "mcp-drafts", new GroupAttributes("MCP drafts", null, null, null, null), true);
         Map<String, String> folder = new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
                 new PracticeKind("change"), "mcp-drafts", DefinitionTestFixtures.definition())));
@@ -2144,6 +2145,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
         other = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, other);
+        WorkFixtures.active(other.getId(), new ItemKind("github.pull_request"));
         return other;
     }
 

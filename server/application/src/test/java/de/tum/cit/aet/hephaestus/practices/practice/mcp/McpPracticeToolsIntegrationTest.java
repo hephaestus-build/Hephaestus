@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -113,6 +115,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListTheWorkspacePracticesWithTheirVersions() {
+        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mcp-listed",
