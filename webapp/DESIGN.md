@@ -184,7 +184,7 @@ Each layer uses only the layers above it.
 | --- | --- | --- |
 | Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
 | Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
-| Shared patterns | `patterns/` and `practice-vocabulary/` in `src/components/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
+| Shared patterns | `src/components/patterns/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
 | Integrations | `src/integrations/` | The source, native label, state and destination of work. Each tool owns its marks, previews and citations. |
 | Product UI | `src/areas/<area>/` | Pages and their parts. A feature owns its terms, permissions, states and actions. |
 | Routes | `src/routes/` | Load data, check access, own the URL and compose features. |
@@ -831,7 +831,7 @@ Mount it closed and open it one layout effect later.
 
 ## Status vocabularies
 
-Every enum a practice surface renders goes in `components/practice-vocabulary/`, or in the one area that uses it, next to its user.
+Every enum a practice surface renders goes in `domain/`, or in the one area that uses it, next to its user.
 It is a `StatusDefs` and renders through `StatusBadge`. The icon is required and unique within its enum because badge variants
 collapse, and colour alone fails WCAG 2.2 SC 1.4.1. **Nothing else may hold words, a colour or an icon for an enum value**.
 A bare `<Badge>` next to a registry badge reads as the same family.

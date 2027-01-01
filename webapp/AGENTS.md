@@ -88,7 +88,7 @@ Before you edit an unprefixed component, check its callers.
 - **Components**: presentational, with no exception for a "cohesive section".
   They take their data as props and never import the query layer.
 
-The code of one area is in `src/areas/<area>/`. Areas can use shared code and integrations (ADR 0191).
+Put area code in `src/areas/<module>/<part>/`. Share views in `src/domain/`.
 Use `ItemReference` for work.
 
 `scripts/check-webapp-areas.ts` checks imports and cycles. See [Layers](DESIGN.md#layers).
