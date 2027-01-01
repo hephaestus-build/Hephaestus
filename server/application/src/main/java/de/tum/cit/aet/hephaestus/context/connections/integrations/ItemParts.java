@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -48,11 +51,11 @@ public interface ItemParts<A extends AccessParameters> {
         List<URI> references(URI source, String text);
 
         /** Match a link without fetching its destination. */
-        Optional<ItemContent.Target> match(URI link);
+        Optional<Address> match(URI link);
 
-        Optional<ItemContent.Target> resolve(URI link);
+        Optional<Address> resolve(URI link);
 
-        Optional<URI> link(ItemContent.Target target);
+        Optional<URI> link(Address target);
 
         boolean covers(Address address);
 
@@ -64,31 +67,30 @@ public interface ItemParts<A extends AccessParameters> {
 
         Candidates search(Search search);
 
-        Candidates follow(Follow follow);
-
         Optional<String> visibility(Address address);
 
-        /** The local metadata of a current item, for a member looking at a list of work. */
-        Optional<ItemContent> metadata(Address address);
+        /** The fields of a current item, for a member looking at a list of work. */
+        Optional<ItemContent> current(Address item);
 
         /**
-         * What the part shows now.
+         * An answer is as exact as its address: the fields, people and counts of an item, the parts of one type in
+         * order, one part, one field of the item or of a part, or the passage at a location with what surrounds it.
          *
-         * @throws AwayException to a session, for the part with what people wrote, while the tool gives no answer. Everybody
+         * @throws AwayException to a session, for the comments of an item, while the tool gives no answer. Everybody
          *     else gets {@link Gap#UNAVAILABLE}
          */
         Answer open(Address address);
 
-        /** The part that holds what people wrote about an item of this kind. */
-        Optional<String> discussionPart(String kind);
+        /** The item with its saved versions from the newest. The answer for an item alone does not list them. */
+        Answer versions(Address item);
 
         /**
-         * What people wrote where this item is discussed, without the words of a person who chose No AI. Empty when
-         * nobody can read it now.
+         * What people wrote on this item, without the words of a person who chose No AI. Empty when nobody can read
+         * it now.
          *
          * @throws AwayException while the tool gives no answer
          */
-        Optional<Messages> discussion(Address address);
+        Optional<Messages> messages(Address item);
 
         /** Asks the authors of stored content again. Only the pages of Hephaestus show what this leaves out. */
         Answer permitted(Content stored);
@@ -115,11 +117,11 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     /**
-     * One message in a place where people talk.
+     * One comment of an item, as a message of its thread.
      *
      * @param item the item that the message belongs to. A channel holds more than one
      * @param thread the thread, as an event of this tool names it
-     * @param top whether everybody in the place sees it without opening a thread
+     * @param top whether everybody who opens the item sees it without opening a thread
      * @param resolved whether people closed its thread. It is then no part of the talk, and it still exists
      */
     @NamedInterface(name = "integrations", propagate = false)
@@ -178,100 +180,243 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
-    /** Independent parts, such as comments on a commit, fix their own version when first opened. */
+    /**
+     * What one kind of item can be read as. {@link #parts()} is the one place that says which part types a kind has.
+     *
+     * @param relations the name of each relation with its help text
+     * @param notSearched what {@code find} does not look into
+     */
     @NamedInterface(name = "integrations", propagate = false)
     record Kind(
             String common,
             String instructions,
             String filterHelp,
-            Map<String, String> parts,
+            Map<PartType, Declared> parts,
             Map<String, String> relations,
-            Set<String> independentVersions,
-            Set<String> authoredParts,
-            Set<String> localRelations,
             List<String> notSearched) {
         public Kind(
                 String common,
                 String instructions,
                 String filterHelp,
-                Map<String, String> parts,
-                Map<String, String> relations,
-                Set<String> independentVersions,
-                Set<String> authoredParts) {
-            this(
-                    common,
-                    instructions,
-                    filterHelp,
-                    parts,
-                    relations,
-                    independentVersions,
-                    authoredParts,
-                    Set.of(),
-                    List.of());
-        }
-
-        public Kind(
-                String common,
-                String instructions,
-                String filterHelp,
-                Map<String, String> parts,
-                Map<String, String> relations,
-                Set<String> independentVersions) {
-            this(common, instructions, filterHelp, parts, relations, independentVersions, Set.of());
-        }
-
-        public Kind(
-                String common,
-                String instructions,
-                String filterHelp,
-                Map<String, String> parts,
+                Map<PartType, Declared> parts,
                 Map<String, String> relations) {
-            this(common, instructions, filterHelp, parts, relations, Set.of());
+            this(common, instructions, filterHelp, parts, relations, List.of());
         }
 
         public Kind {
-            independentVersions = Set.copyOf(independentVersions);
-            authoredParts = Set.copyOf(authoredParts);
-            if (!parts.keySet().containsAll(independentVersions)
-                    || !parts.keySet().containsAll(authoredParts))
-                throw new IllegalArgumentException("Undeclared part");
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
-            localRelations = Set.copyOf(localRelations);
             notSearched = List.copyOf(notSearched);
-            if (!relations.keySet().containsAll(localRelations)
-                    || localRelations.contains("mentions")
-                    || localRelations.contains("links")) throw new IllegalArgumentException("Invalid local relation");
             if (common.isBlank()
                     || instructions.isBlank()
                     || filterHelp.isBlank()
                     || parts.isEmpty()
-                    || !valid(parts)
-                    || !valid(relations)) throw new IllegalArgumentException("Invalid item declaration");
+                    || !relations.entrySet().stream()
+                            .allMatch(entry -> !entry.getKey().isBlank() && help(entry.getValue())))
+                throw new IllegalArgumentException("Invalid item declaration");
         }
 
-        private static boolean valid(Map<String, String> entries) {
-            return entries.entrySet().stream()
-                    .allMatch(entry -> !entry.getKey().isBlank()
-                            && !entry.getValue().isBlank()
-                            && entry.getValue().length() <= 1024);
+        /** True for a part that changes on its own, such as a comment. Its address has its own version. */
+        public boolean ownVersion(PartType type) {
+            var declared = parts.get(type);
+            return declared != null && declared.ownVersion();
+        }
+
+        private static boolean help(String text) {
+            return !text.isBlank() && text.length() <= 1024;
         }
     }
 
-    /** The item is the decimal Work ID. The member identifies one independently readable file or comment. */
+    /**
+     * One part type of a kind.
+     *
+     * @param locations the forms of location that a part of this type can be cited with
+     * @param ownVersion the part changes on its own, so it fixes its version when it is first opened
+     * @param hasWriter each part names who wrote it. An answer that cannot is incomplete
+     */
     @NamedInterface(name = "integrations", propagate = false)
-    record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
+    record Declared(String help, Set<Location.Form> locations, boolean ownVersion, boolean hasWriter) {
+        public Declared {
+            locations = Set.copyOf(locations);
+            if (!Kind.help(help)) throw new IllegalArgumentException("Invalid part declaration");
+        }
+
+        /** A part that is fixed by the version of its item and cited by its words. */
+        public static Declared text(String help) {
+            return new Declared(help, Set.of(Location.Form.TEXT), false, false);
+        }
+
+        public Declared with(Location.Form... forms) {
+            return new Declared(help, Set.of(forms), ownVersion, hasWriter);
+        }
+
+        public Declared own() {
+            return new Declared(help, locations, true, hasWriter);
+        }
+
+        public Declared written() {
+            return new Declared(help, locations, ownVersion, true);
+        }
+    }
+
+    /**
+     * The reference to an item, to a part of it, or to a field of one of the two. The item is the decimal Work ID.
+     * Without a part type it is the item itself. A key names one part, a location a selection inside it, and a field a
+     * value that the provider states about the item or the part. Only the integration reads a key.
+     *
+     * <p>This record is the one parser of a reference: the tools of the runtime, a link, a stored relation and stored
+     * evidence all build it here, through {@link #of}.
+     */
+    @NamedInterface(name = "integrations", propagate = false)
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Address(
+            String kind,
+            String item,
+            Optional<PartType> partType,
+            Optional<String> partKey,
+            Optional<String> field,
+            Optional<Location> location,
+            Optional<String> version) {
         public Address {
             if (kind.isBlank()
                     || !item.matches("[1-9][0-9]{0,18}")
                     || Long.parseLong(item) <= 0
-                    || part.isBlank()
-                    || member.filter(String::isBlank).isPresent()
+                    || (partKey.isPresent() && partType.isEmpty())
+                    || (location.isPresent() && partKey.isEmpty())
+                    || (field.isPresent() && (location.isPresent() || partType.isPresent() != partKey.isPresent()))
+                    || partKey.filter(key -> !fits(key)).isPresent()
+                    || field.filter(name -> name.isBlank() || name.length() > 256)
+                            .isPresent()
                     || version.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
         }
 
+        /**
+         * True for a text that can be a key. The database holds a key in an index, so its size has a limit. A part
+         * whose native name is longer, such as a very long path, cannot be cited: its list leaves it out and says so.
+         */
+        public static boolean fits(String key) {
+            return !key.isBlank() && key.getBytes(StandardCharsets.UTF_8).length <= 1024;
+        }
+
+        /**
+         * A reference from its words, as a tool call, a row or a link gives them. An absent member is null.
+         *
+         * @throws IllegalArgumentException for a reference that names no item, or a member without what it is in
+         */
+        public static Address of(
+                String kind,
+                String item,
+                @Nullable String partType,
+                @Nullable String partKey,
+                @Nullable String field,
+                @Nullable Location location,
+                @Nullable String version) {
+            return new Address(
+                    kind,
+                    item,
+                    Optional.ofNullable(partType).map(PartType::of),
+                    Optional.ofNullable(partKey),
+                    Optional.ofNullable(field),
+                    Optional.ofNullable(location),
+                    Optional.ofNullable(version));
+        }
+
+        public static Address item(String kind, String item) {
+            return of(kind, item, null, null, null, null, null);
+        }
+
+        /** The parts of one type, in the version of this address. */
+        public Address parts(PartType type) {
+            return new Address(
+                    kind, item, Optional.of(type), Optional.empty(), Optional.empty(), Optional.empty(), version);
+        }
+
+        public Address part(PartType type, String key) {
+            return new Address(
+                    kind, item, Optional.of(type), Optional.of(key), Optional.empty(), Optional.empty(), version);
+        }
+
+        public Address part(ItemContent.PartRef part) {
+            return part(part.partType(), part.partKey());
+        }
+
+        /** A field of this item or of this part. */
+        public Address field(String name) {
+            return new Address(kind, item, partType, partKey, Optional.of(name), Optional.empty(), version);
+        }
+
         public Address at(String revision) {
-            return new Address(kind, item, part, member, Optional.of(revision));
+            return new Address(kind, item, partType, partKey, field, location, Optional.of(revision));
+        }
+
+        public Address at(Location passage) {
+            return new Address(kind, item, partType, partKey, Optional.empty(), Optional.of(passage), version);
+        }
+
+        /** The same item or part without a version, to read what is there now. */
+        public Address now() {
+            return new Address(kind, item, partType, partKey, field, location, Optional.empty());
+        }
+
+        /** The item or the whole part: what has the field or the location of this address. */
+        public Address whole() {
+            return location.isEmpty() && field.isEmpty()
+                    ? this
+                    : new Address(kind, item, partType, partKey, Optional.empty(), Optional.empty(), version);
+        }
+
+        /** The item of this address, in the same version of the item. */
+        public Address root() {
+            var root = item(kind, item);
+            return itemVersion().map(root::at).orElse(root);
+        }
+
+        public boolean is(PartType type) {
+            return partType.filter(type::equals).isPresent();
+        }
+
+        @JsonIgnore
+        public Optional<ItemContent.PartRef> part() {
+            return partKey.map(key -> new ItemContent.PartRef(partType.orElseThrow(), key));
+        }
+
+        /**
+         * The version of the item that this address was read in. A change has two ends, so the version of a changed
+         * file names the base and the head commit, and the head is the version of the item.
+         */
+        @JsonIgnore
+        public Optional<String> itemVersion() {
+            return is(PartType.CHANGED_FILE) ? version.map(Change::head) : version;
+        }
+    }
+
+    /** The two ends of a change as one version: {@code <base>..<head>}. */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Change(String base, String head) {
+        public Change {
+            if (base.isBlank() || head.isBlank() || base.contains("..") || head.contains(".."))
+                throw new IllegalArgumentException("Invalid change");
+        }
+
+        public static Optional<Change> of(String version) {
+            int cut = version.indexOf("..");
+            if (cut <= 0 || cut + 2 >= version.length() || version.indexOf("..", cut + 2) >= 0) return Optional.empty();
+            return Optional.of(new Change(version.substring(0, cut), version.substring(cut + 2)));
+        }
+
+        static String head(String version) {
+            return of(version).map(Change::head).orElse(version);
+        }
+
+        public String version() {
+            return base + ".." + head;
+        }
+
+        /** False when the address names another base. An address that names only the head accepts each base. */
+        public boolean answers(Address address) {
+            return address.version()
+                    .filter(asked -> !asked.equals(head) && !asked.equals(version()))
+                    .isEmpty();
         }
     }
 
@@ -293,7 +438,7 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    sealed interface Query permits Find, Search, Follow {
+    sealed interface Query permits Find, Search {
         Page page();
     }
 
@@ -304,18 +449,25 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
-    /** Empty text enumerates the members of a fixed revision for capture or review. */
+    /**
+     * The root is an item, the parts of one type, or one part. Empty text lists each part of a type once, so its root
+     * names the type and no key. A page after the first needs the version of the first.
+     */
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
         public Search {
             if (text.length() > 1024
-                    || (text.isBlank() && (!text.isEmpty() || root.version().isEmpty())))
-                throw new IllegalArgumentException();
+                    || root.location().isPresent()
+                    || (text.isBlank()
+                            && (!text.isEmpty()
+                                    || root.partType().isEmpty()
+                                    || root.partKey().isPresent()))) throw new IllegalArgumentException();
         }
     }
 
+    /** A relation between items. Work answers it from what it has stored, not an integration. */
     @NamedInterface(name = "integrations", propagate = false)
-    record Follow(Address root, String relation, boolean incoming, Page page) implements Query {}
+    record Follow(Address root, String relation, boolean incoming, Page page) {}
 
     @NamedInterface(name = "integrations", propagate = false)
     enum Gap implements Answer, ImageRead {
@@ -327,32 +479,23 @@ public interface ItemParts<A extends AccessParameters> {
         INCOMPLETE
     }
 
+    /** Items for find. For search, parts with the first location that matches. Each address has its version. */
     @NamedInterface(name = "integrations", propagate = false)
     record Candidates(
             List<Address> items,
             Optional<Gap> gap,
             Optional<Page> next,
             Optional<String> completeAt,
-            Map<Address, List<String>> sourcePlaces,
             Map<Address, List<Set<PersonIdentity>>> passages) {
         public Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
             this(items, gap, next, completeAt, Map.of());
-        }
-
-        public Candidates(
-                List<Address> items,
-                Optional<Gap> gap,
-                Optional<Page> next,
-                Optional<String> completeAt,
-                Map<Address, List<String>> sourcePlaces) {
-            this(items, gap, next, completeAt, sourcePlaces, Map.of());
         }
 
         /** Names the authors of each passage that matched. A search in written words must name them. */
         public Candidates matching(Map<Address, List<Set<PersonIdentity>>> passages) {
             var kept = new HashMap<>(passages);
             kept.keySet().retainAll(items);
-            return new Candidates(items, gap, next, completeAt, sourcePlaces, kept);
+            return new Candidates(items, gap, next, completeAt, kept);
         }
 
         Set<PersonIdentity> authors() {
@@ -370,25 +513,17 @@ public interface ItemParts<A extends AccessParameters> {
                                     .anyMatch(authors -> Collections.disjoint(authors, refused)))
                     .toList();
             if (kept.size() == items.size()) return this;
-            var places = new HashMap<>(sourcePlaces);
-            places.keySet().retainAll(kept);
-            return new Candidates(
-                    kept, Optional.of(gap.orElse(Gap.INCOMPLETE)), next, Optional.empty(), places, Map.of());
+            return new Candidates(kept, Optional.of(gap.orElse(Gap.INCOMPLETE)), next, Optional.empty(), Map.of());
         }
 
         public Candidates {
             items = List.copyOf(items);
-            var places = new HashMap<Address, List<String>>();
-            for (var entry : sourcePlaces.entrySet()) {
-                if (!items.contains(entry.getKey())
-                        || entry.getValue().isEmpty()
-                        || entry.getValue().stream().anyMatch(String::isBlank))
-                    throw new IllegalArgumentException("Invalid source place");
-                places.put(entry.getKey(), List.copyOf(entry.getValue()));
-            }
-            sourcePlaces = Map.copyOf(places);
             passages = Map.copyOf(passages);
             coverage(gap, next, completeAt);
+        }
+
+        public static Candidates gap(Gap gap) {
+            return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
         }
     }
 
@@ -399,117 +534,154 @@ public interface ItemParts<A extends AccessParameters> {
      * Use a content digest for mutable data with no native version.
      *
      * @param writers all people of the visible projection, also those who only took part, such as a co-author
-     * @param authors by place, those whom the provider names as the authors of that part. A byline names one too. If one
-     *     of them chose No AI, no model gets the part.
-     * @param withheld whether parts are left out because their author chose No AI
+     * @param fieldAuthors those whom the provider names as the authors of the fields, such as the writers of a page
+     *     for its title. If one of them chose No AI, no model gets the fields.
+     * @param authors by part, those whom the provider names as the authors of that part. The writer of a part is one
+     *     too. If one of them chose No AI, no model gets the part.
+     * @param withheld whether fields, parts or versions are left out because their author chose No AI
+     * @param missing what the content can lack, in words for its reader. Only content with a gap has it
      */
     @NamedInterface(name = "integrations", propagate = false)
     record Content(
             ItemContent value,
             Set<PersonIdentity> writers,
-            Map<String, Set<PersonIdentity>> authors,
+            Set<PersonIdentity> fieldAuthors,
+            Map<ItemContent.PartRef, Set<PersonIdentity>> authors,
             boolean withheld,
-            Optional<Gap> gap)
+            Optional<Gap> gap,
+            Optional<String> missing)
             implements Answer {
         public Content {
-            var named = new HashMap<String, Set<PersonIdentity>>();
+            if (missing.isPresent() && gap.isEmpty()) throw new IllegalArgumentException("Nothing is missing");
+            var named = new HashMap<ItemContent.PartRef, Set<PersonIdentity>>();
             var all = new HashSet<>(writers);
             for (var part : value.parts()) {
-                var by = new HashSet<>(authors.getOrDefault(part.place(), Set.of()));
-                var byline = part.byline();
-                if (byline != null) by.add(byline.writer());
-                if (!by.isEmpty()) named.put(part.place(), Set.copyOf(by));
+                var by = new HashSet<>(authors.getOrDefault(part.ref(), Set.of()));
+                var written = part.by();
+                if (written != null) by.add(written.writer());
+                if (!by.isEmpty()) named.put(part.ref(), Set.copyOf(by));
                 all.addAll(by);
             }
-            if (!named.keySet().containsAll(authors.keySet())) throw new IllegalArgumentException("Unknown place");
+            if (!named.keySet().containsAll(authors.keySet())) throw new IllegalArgumentException("Unknown part");
+            for (var person : value.people()) all.add(person.identity());
+            all.addAll(fieldAuthors);
+            fieldAuthors = Set.copyOf(fieldAuthors);
             authors = Map.copyOf(named);
             writers = Set.copyOf(all);
         }
 
-        /** The provider names no author except in the bylines. */
+        /** The provider names no author except the writer of each part. */
         public Content(ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) {
-            this(value, writers, Map.of(), false, gap);
+            this(value, writers, gap, Optional.empty());
         }
 
-        /** The provider names the same authors for every part, as it does for a version of a file. */
+        public Content(ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap, Optional<String> missing) {
+            this(value, writers, Set.of(), Map.of(), false, gap, missing);
+        }
+
+        /** The provider names the same authors for the fields and for every part, as it does for a page. */
         public static Content by(Set<PersonIdentity> authors, ItemContent value, Optional<Gap> gap) {
             return by(authors, value, authors, gap);
         }
 
         public static Content by(
                 Set<PersonIdentity> authors, ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) {
-            var named = new HashMap<String, Set<PersonIdentity>>();
-            if (!authors.isEmpty()) value.parts().forEach(part -> named.put(part.place(), authors));
-            return new Content(value, writers, named, false, gap);
+            var named = new HashMap<ItemContent.PartRef, Set<PersonIdentity>>();
+            if (!authors.isEmpty()) value.parts().forEach(part -> named.put(part.ref(), authors));
+            return new Content(value, writers, authors, named, false, gap, Optional.empty());
         }
 
-        public Set<PersonIdentity> authorsOf(String place) {
-            return authors.getOrDefault(place, Set.of());
+        public Set<PersonIdentity> authorsOf(ItemContent.PartRef part) {
+            return authors.getOrDefault(part, Set.of());
         }
 
+        /** Each person whose choice of No AI takes something out of this content. */
+        Set<PersonIdentity> asked() {
+            var all = new HashSet<>(fieldAuthors);
+            authors.values().forEach(all::addAll);
+            for (var saved : value.versions().orElse(List.of())) if (saved.author() != null) all.add(saved.author());
+            return all;
+        }
+
+        /**
+         * Leaves out the fields and each part by one of these people, and each version that one of them saved. There
+         * is no answer when the parts are all gone, or the fields of an answer that has no parts.
+         */
         Answer without(Set<PersonIdentity> refused) {
             var kept = value.parts().stream()
-                    .filter(part -> Collections.disjoint(authorsOf(part.place()), refused))
+                    .filter(part -> Collections.disjoint(authorsOf(part.ref()), refused))
                     .toList();
-            if (kept.size() == value.parts().size()) return this;
-            if (kept.isEmpty()) return Gap.REFUSED;
-            var named = new HashMap<String, Set<PersonIdentity>>();
+            var saved = value.versions()
+                    .map(all -> all.stream()
+                            .filter(version -> version.author() == null || !refused.contains(version.author()))
+                            .toList());
+            boolean fields = !value.fields().isEmpty() && !Collections.disjoint(fieldAuthors, refused);
+            if (kept.size() == value.parts().size() && saved.equals(value.versions()) && !fields) return this;
+            if (value.parts().isEmpty() ? fields : kept.isEmpty()) return Gap.REFUSED;
+            var named = new HashMap<ItemContent.PartRef, Set<PersonIdentity>>();
             for (var part : kept) {
-                var by = authorsOf(part.place());
-                if (!by.isEmpty()) named.put(part.place(), by);
+                var by = authorsOf(part.ref());
+                if (!by.isEmpty()) named.put(part.ref(), by);
             }
             var others = new HashSet<>(writers);
             others.removeAll(refused);
             return new Content(
-                    new ItemContent(value.item(), value.version(), kept),
+                    new ItemContent(
+                            value.item(),
+                            value.version(),
+                            fields ? Map.of() : value.fields(),
+                            value.people(),
+                            value.counts(),
+                            saved,
+                            kept),
                     others,
+                    fields ? Set.of() : fieldAuthors,
                     named,
                     true,
-                    Optional.of(gap.orElse(Gap.INCOMPLETE)));
+                    Optional.of(gap.orElse(Gap.INCOMPLETE)),
+                    missing);
         }
 
-        Content checked(Kind kind, Address address) {
+        Content checked(Kind kind) {
             if (gap.isEmpty()
-                    && kind.authoredParts().contains(address.part())
-                    && value.parts().stream().anyMatch(part -> part.byline() == null))
-                return new Content(value, writers, authors, withheld, Optional.of(Gap.INCOMPLETE));
+                    && value.parts().stream().anyMatch(part -> {
+                        var declared = kind.parts().get(part.partType());
+                        return declared != null && declared.hasWriter() && part.by() == null;
+                    }))
+                return new Content(
+                        value, writers, fieldAuthors, authors, withheld, Optional.of(Gap.INCOMPLETE), missing);
             return this;
         }
     }
 
+    /**
+     * One result over connections.
+     *
+     * @param from for a relation, the parts of the item that state it
+     * @param fields for a relation, what the provider says about it besides its two ends
+     */
     @NamedInterface(name = "integrations", propagate = false)
-    record Located(long connectionId, Address address, Optional<String> place, List<String> sourcePlaces) {
-        public Located(long connectionId, Address address, Optional<String> place) {
-            this(connectionId, address, place, List.of());
+    record Located(long connectionId, Address address, List<ItemContent.PartRef> from, Map<String, String> fields) {
+        public Located(long connectionId, Address address) {
+            this(connectionId, address, List.of(), Map.of());
         }
 
         public Located {
-            sourcePlaces = List.copyOf(sourcePlaces);
-            if (sourcePlaces.stream().anyMatch(String::isBlank))
-                throw new IllegalArgumentException("Empty source place");
-            if (connectionId <= 0 || place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
+            from = List.copyOf(from);
+            fields = Map.copyOf(fields);
+            if (connectionId <= 0) throw new IllegalArgumentException();
         }
     }
 
     @NamedInterface(name = "integrations", propagate = false)
     record Matches(List<Located> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
-        public static Matches local(Authorized reader, Candidates candidates) {
-            return new Matches(
-                    candidates.items().stream()
-                            .map(item -> new Located(
-                                    reader.connectionId(),
-                                    item,
-                                    Optional.empty(),
-                                    candidates.sourcePlaces().getOrDefault(item, List.of())))
-                            .toList(),
-                    candidates.gap(),
-                    candidates.next(),
-                    candidates.completeAt());
-        }
-
         public Matches {
             items = List.copyOf(items);
             coverage(gap, next, completeAt);
+        }
+
+        public static Matches gap(Gap gap) {
+            return new Matches(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
         }
     }
 
@@ -523,17 +695,12 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Choose one permitted import per item before filtering, sorting and paging. */
     default Matches find(List<ItemAccess<A>> imports, Find find) {
-        if (imports.size() != 1)
-            return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        if (imports.size() != 1) return Matches.gap(Gap.UNSUPPORTED);
         var access = imports.getFirst();
         var result = query(access, find);
         return new Matches(
                 result.items().stream()
-                        .map(item -> new Located(
-                                access.parameters().connectionId(),
-                                item,
-                                Optional.empty(),
-                                result.sourcePlaces().getOrDefault(item, List.of())))
+                        .map(item -> new Located(access.parameters().connectionId(), item))
                         .toList(),
                 result.gap(),
                 result.next(),
@@ -542,28 +709,27 @@ public interface ItemParts<A extends AccessParameters> {
 
     Map<String, Kind> kinds();
 
+    /** Find returns items. Search returns parts of the root, each with its own version. */
     Candidates query(ItemAccess<A> access, Query query);
 
-    /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
+    /**
+     * Stable identifier of the exact permitted projection. Empty means this reader cannot open the address. The
+     * address is an item, the parts of one type or one part. It never has a location.
+     */
     Optional<String> visibility(ItemAccess<A> access, Address address);
 
-    /** Ordinary destination for shared sessions. It must use the current item version returned by Read.get. */
-    default Optional<String> sharedPart(String kind) {
+    /**
+     * Each comment of the item as a message of its thread. Leave out what only some readers of the item can open,
+     * such as an internal note. See {@link AwayException}.
+     */
+    default Optional<Messages> messages(ItemAccess<A> access, Address item) {
         return Optional.empty();
     }
 
-    /** The part that holds what people wrote about an item of this kind. */
-    default Optional<String> discussionPart(String kind) {
-        return Optional.empty();
-    }
-
-    /** Leave out what only some readers of the item can open, such as an internal note. See {@link AwayException}. */
-    default Optional<Messages> discussion(ItemAccess<A> access, Address address) {
-        return Optional.empty();
-    }
-
-    /** True for a part or member with a narrower audience than the item, such as an internal note.
-     * A collection containing such members must exclude them or mark the collection restricted too. */
+    /**
+     * True for a part with a narrower audience than the item, such as an internal note. The parts of a type that
+     * holds such a part must leave it out, or be restricted too.
+     */
     default boolean restricted(ItemAccess<A> access, Address address) {
         return false;
     }
@@ -588,7 +754,22 @@ public interface ItemParts<A extends AccessParameters> {
         return false;
     }
 
+    /**
+     * For an item: its fields, people and the counts that need no further call. For a part type: each part in order.
+     * For a key: this part. The framework cuts a location out of the part.
+     *
+     * <p>The fields of an item can change while the item stays in its version. Then an item address can name the
+     * version of the item or the version of its fields, and the answer names the version of its fields.
+     */
     Answer open(ItemAccess<A> access, Address address);
+
+    /**
+     * The item with its saved versions from the newest, such as the revisions of a document. A commit is no version
+     * of this sort: other items point to it, so it is a part.
+     */
+    default Answer versions(ItemAccess<A> access, Address item) {
+        return Gap.UNSUPPORTED;
+    }
 
     int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -608,7 +789,10 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
-    /** Fetch a single image at the opened version. Check hosts on redirects and bound the stream before buffering. */
+    /**
+     * The picture of one frame, attachment or file at the opened version. Check hosts on redirects and bound the
+     * stream before buffering.
+     */
     default ImageRead image(ItemAccess<A> access, Address address) {
         return Gap.UNSUPPORTED;
     }
