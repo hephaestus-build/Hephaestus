@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
@@ -74,7 +75,7 @@ final class PartReceipt {
                     };
             receipt.put("status", status).putNull("total");
             omitted.addObject()
-                    .put("reason", status.equals("partial") ? "INCOMPLETE" : status.toUpperCase(java.util.Locale.ROOT));
+                    .put("reason", status.equals("partial") ? "INCOMPLETE" : status.toUpperCase(Locale.ROOT));
             if (result.has("cursor")) receipt.set("cursor", result.required("cursor"));
         }
         return answer;
