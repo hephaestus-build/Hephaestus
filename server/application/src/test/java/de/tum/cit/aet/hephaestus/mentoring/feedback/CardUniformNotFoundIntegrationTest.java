@@ -53,7 +53,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         long otherItem = item(otherWorkspace.getId(), "github.pull_request");
         var anotherWorkspaces = page(otherWorkspace.getId(), otherDeveloper, review(otherWorkspace.getId(), otherItem));
 
-        long thread = item(workspace.getId(), "chat.thread");
+        long thread = item(workspace.getId(), "slack.thread");
         var slack = page(workspace.getId(), developerId, review(workspace.getId(), thread));
         long document = item(workspace.getId(), "docs.document");
         var outline = page(workspace.getId(), developerId, review(workspace.getId(), document));

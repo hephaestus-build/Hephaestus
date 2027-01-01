@@ -76,7 +76,7 @@ export interface WorldPerson {
 export type WorldItemKind =
 	| "scm.pull_request"
 	| "scm.issue"
-	| "chat.thread"
+	| "slack.thread"
 	| "docs.document"
 	| "design.board";
 

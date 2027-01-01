@@ -2907,9 +2907,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (long threadId : sharedThreads) {
             long workspaceId = Objects.requireNonNull(
                     jdbc.queryForObject("SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
-            assertThat(sources.isSuppressed(workspaceId, "chat.thread", threadId))
+            assertThat(sources.isSuppressed(workspaceId, "slack.thread", threadId))
                     .isTrue();
-            assertThat(sources.isSuppressed(-1L, "chat.thread", threadId)).isFalse();
+            assertThat(sources.isSuppressed(-1L, "slack.thread", threadId)).isFalse();
         }
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.

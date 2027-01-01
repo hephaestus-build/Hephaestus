@@ -652,7 +652,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         // Raw content: one message + one thread aggregate.
         messageRepository.insertIfAbsent(workspace.getId(), "T1", "C1", "100.1", null, "U1", null, "hello");
         long threadId = seedThread(workspace.getId(), "C1", "100.1");
-        // Derived chat.thread check + feedback anchored to the thread id.
+        // Derived slack.thread check + feedback anchored to the thread id.
         SlackThreadTestSupport.BoundConversation conv = seedBoundConversation(threadId);
         UUID practiceCheckId = conv.checkId();
         UUID feedbackId = conv.feedbackId();

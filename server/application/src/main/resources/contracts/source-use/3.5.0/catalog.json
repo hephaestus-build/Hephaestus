@@ -303,7 +303,7 @@
 			"description": "One Slack thread in chronological order, read only from channels whose consent is active.",
 			"selectionScope": "All retained, non-deleted messages in workspace Slack channels with active consent, excluding opted-out authors. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"chat.thread"
+				"slack.thread"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",

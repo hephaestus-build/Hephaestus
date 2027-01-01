@@ -30,7 +30,7 @@ export interface ThreadNumbersProps {
 
 /** Slack in numbers: the threads of the page, those that wait for a reply, and each channel. */
 export function ThreadNumbers({ state, channels, listLink }: ThreadNumbersProps) {
-	const ThreadGlyph = useWorkGlyph("chat.thread", "SLACK");
+	const ThreadGlyph = useWorkGlyph("slack.thread", "SLACK");
 	const MessageGlyph = useWorkGlyph("chat.message", "SLACK");
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load the numbers of the threads" {...state} />;

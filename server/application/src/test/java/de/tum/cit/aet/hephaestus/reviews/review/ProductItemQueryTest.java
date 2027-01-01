@@ -62,7 +62,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.repository", "github.pull_request_review", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"github.repository", "github.pull_request_review", "slack.thread", "docs.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 
@@ -99,7 +99,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
-        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), null);
+        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), null);
         when(source.refusedForNow(item)).thenReturn(true);
         assertThat(query.refusedForNow(item)).isFalse();
 

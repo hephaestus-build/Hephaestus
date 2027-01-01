@@ -119,14 +119,14 @@ class DerivedCheckEraserOrderTest {
 
     @Test
     void shouldKeepTheSameItemsAndPersonForBothSelectionsInsideTheFence() {
-        var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
+        var work = ErasedWork.of(new ItemKind("slack.thread"), List.of(32L, 33L)).about(15L, null);
 
         eraser.erase(WORKSPACE, work);
 
         var order = inOrder(context, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L, null);
-        order.verify(rows).checkIds(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L, null);
+        order.verify(rows).checkIds(WORKSPACE, "slack.thread", false, new Long[] {32L, 33L}, 15L);
         verifyNoMoreInteractions(items);
     }
 

@@ -1000,7 +1000,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT count(*) FROM slack.thread WHERE workspace_id=?", Long.class, workspaceId))
                 .isZero();
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread'",
+                        "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='slack.thread'",
                         Boolean.class,
                         workspaceId))
                 .containsExactly(true);

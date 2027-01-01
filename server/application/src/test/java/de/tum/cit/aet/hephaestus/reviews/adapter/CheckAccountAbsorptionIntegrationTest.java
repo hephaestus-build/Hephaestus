@@ -204,7 +204,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         long target = Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.withStatus("Owner", targetStatus))
                 .getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
-        var work = fixtures.work(workspace, "check-links", "chat.thread", 1L);
+        var work = fixtures.work(workspace, "check-links", "slack.thread", 1L);
         var result = fixtures.check(work, source, "Before the accounts were joined");
         var roster = accounts.findById(source).orElseThrow();
         AccountFixtures.moveTo(roster, sourceStatus);

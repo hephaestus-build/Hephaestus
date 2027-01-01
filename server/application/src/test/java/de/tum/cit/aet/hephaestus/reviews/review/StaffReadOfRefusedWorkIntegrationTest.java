@@ -239,7 +239,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
                   found_by)
-                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK')
+                VALUES (?,?,?,'slack.thread.settled',?,now()-interval '2 hours','WEBHOOK')
                 """, event, workspace, written.itemId(), version);
         listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
         return get(written, "trace");

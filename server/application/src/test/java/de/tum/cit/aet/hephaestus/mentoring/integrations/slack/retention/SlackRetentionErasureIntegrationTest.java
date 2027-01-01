@@ -311,7 +311,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private boolean itemEnded(long itemId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND id=?",
+                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='slack.thread' AND id=?",
                 Boolean.class,
                 workspace.getId(),
                 itemId));

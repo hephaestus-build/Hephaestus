@@ -11,7 +11,7 @@ export const ITEM_KIND = {
 	issue: "scm.issue",
 	repository: "scm.repository",
 	file: "scm.file",
-	thread: "chat.thread",
+	thread: "slack.thread",
 	document: "docs.document",
 	board: "design.board",
 } as const;

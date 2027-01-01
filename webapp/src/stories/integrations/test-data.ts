@@ -18,7 +18,7 @@ const nouns = new Map([
 	["scm.label", "label"],
 	["scm.branch", "branch"],
 	["scm.commit", "commit"],
-	["chat.thread", "thread"],
+	["slack.thread", "thread"],
 	["chat.message", "message"],
 	["chat.channel", "channel"],
 	["docs.document", "document"],

@@ -73,7 +73,7 @@ const icons = new Map<string, Glyph>([
 	["scm.pull_request_review", MessageSquareTextIcon],
 	["scm.file", FileCodeIcon],
 	["scm.repository", FolderGit2Icon],
-	["chat.thread", MessagesSquareIcon],
+	["slack.thread", MessagesSquareIcon],
 	["docs.document", FileTextIcon],
 	["design.board", LayoutDashboardIcon],
 ]);

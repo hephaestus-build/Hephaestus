@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SlackActions implements ToolActions {
-    private static final String THREAD = "chat.thread";
+    private static final String THREAD = "slack.thread";
 
     /** A channel is a place and no work, so no descriptor registers this kind. */
     private static final String CHANNEL = "chat.channel";

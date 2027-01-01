@@ -51,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
     private static final ItemKind PULL_REQUEST = new ItemKind("github.pull_request");
-    private static final ItemKind THREAD = new ItemKind("chat.thread");
+    private static final ItemKind THREAD = new ItemKind("slack.thread");
 
     @Autowired
     private ReviewIntegrationData data;
@@ -107,7 +107,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, chat.thread"})
+    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, slack.thread"})
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
         if (ended.equals(IntegrationKind.GITLAB)) {
             var gitlab = ended(new Connection(
@@ -154,8 +154,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     enum End {
         DOCUMENT_DELETED_IN_OUTLINE("docs.document", false),
         COLLECTION_REMOVED("docs.document", true),
-        CHANNEL_ERASED("chat.thread", true),
-        THREAD_TOO_OLD("chat.thread", true);
+        CHANNEL_ERASED("slack.thread", true),
+        THREAD_TOO_OLD("slack.thread", true);
 
         private final String kind;
         private final boolean erases;

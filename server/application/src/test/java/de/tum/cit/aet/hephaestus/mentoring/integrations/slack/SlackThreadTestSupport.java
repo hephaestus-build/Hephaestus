@@ -167,7 +167,7 @@ public final class SlackThreadTestSupport {
 
     public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
         PracticeDefinition definition = OM.treeToValue(OM.readTree("""
-            {"name":"Test practice","reviewOn":{"events":["chat.thread.settled"],"state":{}},
+            {"name":"Test practice","reviewOn":{"events":["settled"],"state":{}},
              "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
              "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
              "script":null,"lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}

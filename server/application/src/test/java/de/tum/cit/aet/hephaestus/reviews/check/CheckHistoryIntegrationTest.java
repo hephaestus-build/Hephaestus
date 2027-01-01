@@ -619,7 +619,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportAnUnknownStoredWorkVersionWhenTheKindHasNoComparableVersion() {
-        var kind = new ItemKind("chat.thread");
+        var kind = new ItemKind("slack.thread");
         long workspace = scenario.workspace().getId();
         var ref = WorkFixtures.supply(
                 workspace,

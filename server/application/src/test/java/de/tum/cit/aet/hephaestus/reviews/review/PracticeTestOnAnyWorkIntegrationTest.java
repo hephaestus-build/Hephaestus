@@ -92,7 +92,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private static final String REPLY_TS = "1700000001.000001";
 
     private enum Kind {
-        THREAD("chat.thread"),
+        THREAD("slack.thread"),
         DOCUMENT("docs.document");
 
         private final String item;

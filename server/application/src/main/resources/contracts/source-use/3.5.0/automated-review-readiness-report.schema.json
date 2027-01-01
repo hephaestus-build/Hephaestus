@@ -653,7 +653,7 @@
 				"type": "object",
 				"properties": {
 					"itemKind": {
-						"const": "chat.thread"
+						"const": "slack.thread"
 					}
 				},
 				"required": [

@@ -209,7 +209,7 @@ const ITEM_URLS: Record<
 		`${host}/${place.path}/${item.tool === "GITLAB" ? "-/merge_requests" : "pull"}/${item.number ?? 0}`,
 	"scm.issue": (host, place, item) =>
 		`${host}/${place.path}/${item.tool === "GITLAB" ? "-/issues" : "issues"}/${item.number ?? 0}`,
-	"chat.thread": (host, place, item) =>
+	"slack.thread": (host, place, item) =>
 		`${host}/archives/${slug(place.name)}/p${item.createdAt.getTime()}`,
 	"docs.document": (host, _place, item) => `${host}/doc/${slug(item.title)}-${item.sequence}`,
 	"design.board": (host, _place, item) => `${host}/board/${item.sequence}/${slug(item.title)}`,
@@ -857,7 +857,7 @@ function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 			closed: count("PULL_REQUEST_CLOSED", "ISSUE_CLOSED"),
 			reviews: count("REVIEW_APPROVED", "REVIEW_CHANGES_REQUESTED", "REVIEW_COMMENTED"),
 			comments: count("COMMENTED", "CODE_COMMENTED"),
-			messages: on("chat.thread"),
+			messages: on("slack.thread"),
 			documentEdits: on("docs.document", "CREATED", "REVISED", "PUBLISHED"),
 			boardSubmissions: on("design.board"),
 			activePeople: new Set(week.map((event) => event.actorId).filter((id) => id !== undefined))

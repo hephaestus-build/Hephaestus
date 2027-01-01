@@ -82,8 +82,8 @@ const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 		key: "SLACK",
 		name: "Slack",
 		activities: [
-			word("CREATED", "started", "thread started", "threads started", ["chat.thread"]),
-			word("REPLIED", "replied", "reply", "replies", ["chat.thread"]),
+			word("CREATED", "started", "thread started", "threads started", ["slack.thread"]),
+			word("REPLIED", "replied", "reply", "replies", ["slack.thread"]),
 		],
 	},
 	{

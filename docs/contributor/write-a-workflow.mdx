@@ -21,7 +21,7 @@ import { agent, judge, perPerson, reviewCheck, work, type Workflow } from "@heph
 export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
 
 export default (async ({ practices }) => {
-  const thread = work.as("chat.thread").record;
+  const thread = work.as("conversation").record;
   if (thread.truncated) throw new Error("The thread is incomplete.");
   const turns = thread.messages
     .filter((turn) => !turn.leftOut && turn.text?.trim())
@@ -56,7 +56,7 @@ A missing record cannot prove that the author left something out.
 | `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
 | `scm.issue` | `record` |
 | `docs.document` | `record`, `body` |
-| `chat.thread` | `record` with its messages |
+| `conversation` | `record` with its messages |
 | `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
 
 **Change.** Find an added declaration in a changed file.
