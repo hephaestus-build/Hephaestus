@@ -9,11 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationProperties;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.time.TimeConfig;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,11 +84,16 @@ class EvaluationClockConfigurationTest {
     @Test
     void shouldRefuseToStartWhenALoginProviderIsStored() {
         var loginProviders = mock(LoginProviderQuery.class);
-        when(loginProviders.hasStoredProvider()).thenReturn(true);
+        var second = new OrganizationContext(2, "second.example", false);
+        when(loginProviders.hasStoredProvider())
+                .thenAnswer(call -> OrganizationContext.current().equals(Optional.of(second)));
         new ApplicationContextRunner()
                 .withUserConfiguration(TimeConfig.class, EvaluationConfiguration.class)
                 .withBean(AuthProperties.class, () -> mock(AuthProperties.class))
                 .withBean(LoginProviderQuery.class, () -> loginProviders)
+                .withBean(
+                        OrganizationJobs.class,
+                        () -> GaugeFixtures.organizations(new OrganizationContext(1, "first.example", true), second))
                 .withPropertyValues(ENABLED)
                 .run(context -> assertThat(context)
                         .hasFailed()

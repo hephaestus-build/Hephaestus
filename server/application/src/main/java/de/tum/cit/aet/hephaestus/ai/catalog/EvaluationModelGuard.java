@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
@@ -15,14 +16,19 @@ class EvaluationModelGuard implements SmartInitializingSingleton {
     private final WorkspaceLlmConnectionRepository workspaces;
 
     private final EvaluationWork.Workspaces scope;
+    private final OrganizationJobs organizations;
 
     @Override
     public void afterSingletonsInstantiated() {
-        var workspaceIds = scope.ids();
         if (instance.existsBySealedApiKeyIsNotNull()
-                || (!workspaceIds.isEmpty()
-                        && workspaces.existsByWorkspaceIdInAndSealedApiKeyIsNotNull(workspaceIds))) {
+                || organizations.all().stream()
+                        .anyMatch(organization -> organization.bind().call(this::holdsKey))) {
             throw new IllegalStateException("Controlled clock cannot run with stored model credentials");
         }
+    }
+
+    private boolean holdsKey() {
+        var workspaceIds = scope.ids();
+        return !workspaceIds.isEmpty() && workspaces.existsByWorkspaceIdInAndSealedApiKeyIsNotNull(workspaceIds);
     }
 }
