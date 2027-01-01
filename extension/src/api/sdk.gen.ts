@@ -509,6 +509,9 @@ import type {
 	GetConnectionRepositoryData,
 	GetConnectionRepositoryErrors,
 	GetConnectionRepositoryResponses,
+	GetConnectionReviewsData,
+	GetConnectionReviewsErrors,
+	GetConnectionReviewsResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -572,6 +575,9 @@ import type {
 	GetGitLabMergeRequestData,
 	GetGitLabMergeRequestErrors,
 	GetGitLabMergeRequestResponses,
+	GetHephaestusActivityData,
+	GetHephaestusActivityErrors,
+	GetHephaestusActivityResponses,
 	GetHostBoardReviewData,
 	GetHostBoardReviewErrors,
 	GetHostBoardReviewResponses,
@@ -620,9 +626,6 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
-	GetMentorActivityData,
-	GetMentorActivityErrors,
-	GetMentorActivityResponses,
 	GetMentoringPlanData,
 	GetMentoringPlanErrors,
 	GetMentoringPlanResponses,
@@ -1046,9 +1049,21 @@ import type {
 	ListNotesData,
 	ListNotesErrors,
 	ListNotesResponses,
+	ListOutlineCollectionMembersData,
+	ListOutlineCollectionMembersErrors,
+	ListOutlineCollectionMembersResponses,
 	ListOutlineDocumentsData,
 	ListOutlineDocumentsErrors,
 	ListOutlineDocumentsResponses,
+	ListOutlineGroupMembersData,
+	ListOutlineGroupMembersErrors,
+	ListOutlineGroupMembersResponses,
+	ListOutlineGroupsData,
+	ListOutlineGroupsErrors,
+	ListOutlineGroupsResponses,
+	ListOutlineMembershipsData,
+	ListOutlineMembershipsErrors,
+	ListOutlineMembershipsResponses,
 	ListOutlineReadableCollectionsData,
 	ListOutlineReadableCollectionsErrors,
 	ListOutlineReadableCollectionsResponses,
@@ -1448,6 +1463,9 @@ import type {
 	SetCatalogPracticeStatusData,
 	SetCatalogPracticeStatusErrors,
 	SetCatalogPracticeStatusResponses,
+	SetConnectionReviewsData,
+	SetConnectionReviewsErrors,
+	SetConnectionReviewsResponses,
 	SetConversationVoteData,
 	SetConversationVoteErrors,
 	SetConversationVoteResponses,
@@ -1463,6 +1481,9 @@ import type {
 	SetMentoringPlanStatusData,
 	SetMentoringPlanStatusErrors,
 	SetMentoringPlanStatusResponses,
+	SetOrganizationAdminData,
+	SetOrganizationAdminErrors,
+	SetOrganizationAdminResponses,
 	SetOwnMilestoneData,
 	SetOwnMilestoneErrors,
 	SetOwnMilestoneResponses,
@@ -4391,6 +4412,32 @@ export const adminUpdateUser = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Appoint or remove an organization admin
+ */
+export const setOrganizationAdmin = <ThrowOnError extends boolean = false>(
+	options: Options<SetOrganizationAdminData, ThrowOnError>,
+): RequestResult<SetOrganizationAdminResponses, SetOrganizationAdminErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		SetOrganizationAdminResponses,
+		SetOrganizationAdminErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/users/{id}/organization-admin",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Force sign-out: revoke all of an account's active sessions
  */
 export const adminRevokeUserSessions = <ThrowOnError extends boolean = false>(
@@ -6721,8 +6768,27 @@ export const chooseActionSetting = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+export const getHephaestusActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetHephaestusActivityData, ThrowOnError>,
+): RequestResult<GetHephaestusActivityResponses, GetHephaestusActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHephaestusActivityResponses,
+		GetHephaestusActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity",
+		...options,
+	});
+
 /**
- * List the Mentoring Plans of the workspace
+ * List Mentoring Plans of the workspace
  */
 export const listMentoringPlans = <ThrowOnError extends boolean = false>(
 	options: Options<ListMentoringPlansData, ThrowOnError>,
@@ -8771,6 +8837,54 @@ export const read = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Check whether Hephaestus may comment on this connection
+ */
+export const getConnectionReviews = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionReviewsData, ThrowOnError>,
+): RequestResult<GetConnectionReviewsResponses, GetConnectionReviewsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionReviewsResponses,
+		GetConnectionReviewsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{id}/reviews",
+		...options,
+	});
+
+/**
+ * Turn on Reviews and choose whether Hephaestus may comment on this connection
+ */
+export const setConnectionReviews = <ThrowOnError extends boolean = false>(
+	options: Options<SetConnectionReviewsData, ThrowOnError>,
+): RequestResult<SetConnectionReviewsResponses, SetConnectionReviewsErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetConnectionReviewsResponses,
+		SetConnectionReviewsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{id}/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const deleteConversation = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationData, ThrowOnError>,
 ): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
@@ -9876,74 +9990,8 @@ export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
 		},
 	});
 
-export const getMentorActivity = <ThrowOnError extends boolean = false>(
-	options: Options<GetMentorActivityData, ThrowOnError>,
-): RequestResult<GetMentorActivityResponses, GetMentorActivityErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetMentorActivityResponses, GetMentorActivityErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/mentor/activity",
-			...options,
-		},
-	);
-
-export const listNotes = <ThrowOnError extends boolean = false>(
-	options: Options<ListNotesData, ThrowOnError>,
-): RequestResult<ListNotesResponses, ListNotesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListNotesResponses, ListNotesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes",
-		...options,
-	});
-
-export const removeNote = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveNoteData, ThrowOnError>,
-): RequestResult<RemoveNoteResponses, RemoveNoteErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RemoveNoteResponses, RemoveNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes/{id}",
-		...options,
-	});
-
-export const saveNote = <ThrowOnError extends boolean = false>(
-	options: Options<SaveNoteData, ThrowOnError>,
-): RequestResult<SaveNoteResponses, SaveNoteErrors, ThrowOnError> =>
-	(options.client ?? client).put<SaveNoteResponses, SaveNoteErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 /**
- * List the Mentoring Plans that you see
+ * List Mentoring Plans that you see
  *
  * The published plans that are for you or that name you as the person to ask, with your own dates.
  */
@@ -10230,6 +10278,55 @@ export const repeatMyCheck = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/targets/{target}/again",
 		...options,
+	});
+
+export const listNotes = <ThrowOnError extends boolean = false>(
+	options: Options<ListNotesData, ThrowOnError>,
+): RequestResult<ListNotesResponses, ListNotesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListNotesResponses, ListNotesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/notes",
+		...options,
+	});
+
+export const removeNote = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveNoteData, ThrowOnError>,
+): RequestResult<RemoveNoteResponses, RemoveNoteErrors, ThrowOnError> =>
+	(options.client ?? client).delete<RemoveNoteResponses, RemoveNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/notes/{id}",
+		...options,
+	});
+
+export const saveNote = <ThrowOnError extends boolean = false>(
+	options: Options<SaveNoteData, ThrowOnError>,
+): RequestResult<SaveNoteResponses, SaveNoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveNoteResponses, SaveNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/notes/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -11765,7 +11862,7 @@ export const getItemFacts = <ThrowOnError extends boolean = false>(
 /**
  * Read what Hephaestus says on a piece of work
  *
- * What is planned, sent or left out on the work itself. What a Mentor tells a person in private is not part of it.
+ * What is planned, sent or left out on the work itself. What a personal session tells a person in private is not part of it.
  */
 export const getFeedbackPlan = <ThrowOnError extends boolean = false>(
 	options: Options<GetFeedbackPlanData, ThrowOnError>,
@@ -14235,6 +14332,34 @@ export const listOutlineReadableCollections = <ThrowOnError extends boolean = fa
 	});
 
 /**
+ * List the people who can open a collection by name or through a group, by name
+ *
+ * It has only people who linked their Outline account to Hephaestus, so it is not all of them and it has no total. Somebody who can open the collection only because everybody can is not in it. Refused with 403 if Hephaestus does not know who can open the collection.
+ */
+export const listOutlineCollectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineCollectionMembersData, ThrowOnError>,
+): RequestResult<
+	ListOutlineCollectionMembersResponses,
+	ListOutlineCollectionMembersErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListOutlineCollectionMembersResponses,
+		ListOutlineCollectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/collections/{id}/members",
+		...options,
+	});
+
+/**
  * List the Outline documents that you may open, last edited first
  */
 export const listOutlineDocuments = <ThrowOnError extends boolean = false>(
@@ -14303,6 +14428,50 @@ export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the groups that give access to a collection that you can open
+ */
+export const listOutlineGroups = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineGroupsData, ThrowOnError>,
+): RequestResult<ListOutlineGroupsResponses, ListOutlineGroupsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListOutlineGroupsResponses, ListOutlineGroupsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/outline/groups",
+			...options,
+		},
+	);
+
+/**
+ * List the people in a group, by name
+ *
+ * It has only people who linked their Outline account to Hephaestus, so it is not all of them and it has no total.
+ */
+export const listOutlineGroupMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineGroupMembersData, ThrowOnError>,
+): RequestResult<ListOutlineGroupMembersResponses, ListOutlineGroupMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOutlineGroupMembersResponses,
+		ListOutlineGroupMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/groups/{id}/members",
+		...options,
+	});
+
+/**
  * Count the Outline documents that you may open by collection and day, with the same filter as the list
  */
 export const getOutlineInsights = <ThrowOnError extends boolean = false>(
@@ -14321,6 +14490,30 @@ export const getOutlineInsights = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/outline/insights",
+		...options,
+	});
+
+/**
+ * List where people are on Outline, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who did not link an account on Outline, has no entry.
+ */
+export const listOutlineMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineMembershipsData, ThrowOnError>,
+): RequestResult<ListOutlineMembershipsResponses, ListOutlineMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOutlineMembershipsResponses,
+		ListOutlineMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/memberships",
 		...options,
 	});
 

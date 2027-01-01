@@ -13,7 +13,7 @@ import type {
 
 export const adminGetOperatorStatementQueryKey = (
 	options?: Options<AdminGetOperatorStatementData>,
-) => createQueryKey("adminGetOperatorStatement", options, false, ["Instance Settings"]);
+) => createQueryKey("adminGetOperatorStatement", options, false, ["Organization Settings"]);
 
 /**
  * Get who runs this server, to edit it
