@@ -55,10 +55,6 @@ class LiquibaseBaselineIntegrationTest {
         TestDatabase database = emptyDatabase();
         updateToBaseline(database, context);
 
-        assertThat(query(database, "SELECT type || ':' || server_url FROM identity_provider ORDER BY id"))
-                .containsExactly("GITHUB:https://github.com", "GITLAB:https://gitlab.com", "SLACK:https://slack.com");
-        assertThat(query(database, "SELECT nextval('git_provider_id_seq')::text"))
-                .containsExactly("4");
         assertThat(query(database, """
             SELECT concat_ws(':', s.id, s.engaged, s.reason, s.changed_at, p.version, s.changed_by_account_id,
                 p.public_usage_allowed) FROM silent_mode s JOIN public_usage_policy p USING (id)
@@ -80,7 +76,7 @@ class LiquibaseBaselineIntegrationTest {
         assertThat(query(database, """
             SELECT relname FROM pg_class
             WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relispartition
-              AND relname NOT IN ('identity_provider', 'silent_mode', 'public_usage_policy', 'instance_llm_settings',
+              AND relname NOT IN ('silent_mode', 'public_usage_policy', 'instance_llm_settings',
                                   'connection_public_address', 'emergency_stop', 'llm_budget',
                                   'databasechangelog', 'databasechangeloglock')
               AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', relname), false, true, '')))[1]::text::bigint > 0
