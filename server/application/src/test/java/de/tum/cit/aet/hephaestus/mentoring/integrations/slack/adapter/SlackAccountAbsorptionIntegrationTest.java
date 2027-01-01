@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -41,6 +45,9 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     private SlackThreadRepository threads;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private EntityManager entities;
 
     @Test
@@ -56,7 +63,15 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, claimedId, Membership.WorkspaceRole.MEMBER);
         memberships.createMembership(workspace, unclaimedId, Membership.WorkspaceRole.MEMBER);
         memberships.createMembership(workspace, otherId, Membership.WorkspaceRole.MEMBER);
+        long connection = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
+                .ref()
+                .connectionId();
+        WorkspaceTestFixtures.providerOf(workspace.getId(), connection);
+        var item = WorkFixtures.supply(
+                workspace.getId(), connection, ThreadEvents.THREAD, "T1/C1/1700000000.000000", null);
         var thread = new SlackThread();
+        thread.setItemId(item.itemId());
+        thread.setConnectionId(connection);
         thread.setSlackTeamId("T1");
         thread.setWorkspaceId(workspace.getId());
         thread.setSlackChannelId("C1");
@@ -66,6 +81,7 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         thread.setParticipantAccountIds(new long[] {unclaimedId, claimedId, otherId});
         thread = threads.saveAndFlush(thread);
         var message = new SlackMessage();
+        message.setConnectionId(connection);
         message.setWorkspaceId(workspace.getId());
         message.setSlackTeamId("T1");
         message.setSlackChannelId("C1");

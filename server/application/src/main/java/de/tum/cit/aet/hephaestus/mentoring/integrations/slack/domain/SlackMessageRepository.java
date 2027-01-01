@@ -136,7 +136,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     long deleteByWorkspaceId(Long workspaceId);
 
     /**
-     * Channel erasure: delete every ingested message of one channel promptly (not waiting for the 180-day
+     * Channel erasure: delete every ingested message of one channel promptly (without waiting for the
      * retention sweep) when its consent is withdrawn. Idempotent (returns 0 when the channel had nothing ingested).
      */
     long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);

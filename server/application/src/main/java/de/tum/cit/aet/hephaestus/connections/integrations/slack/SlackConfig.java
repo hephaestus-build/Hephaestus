@@ -35,9 +35,6 @@ public record SlackConfig(
         this(teamId, null, null, teamName, retentionDays);
     }
 
-    /** Default bounded-retention window for ingested Slack messages, in days. */
-    public static final int DEFAULT_RETENTION_DAYS = 30;
-
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
@@ -77,10 +74,5 @@ public record SlackConfig(
     @Override
     public Set<String> linkHosts() {
         return Set.of("slack.com", ".slack.com");
-    }
-
-    /** The configured retention window, or {@link #DEFAULT_RETENTION_DAYS} when unset. */
-    public int retentionDaysOrDefault() {
-        return retentionDays != null ? retentionDays : DEFAULT_RETENTION_DAYS;
     }
 }
