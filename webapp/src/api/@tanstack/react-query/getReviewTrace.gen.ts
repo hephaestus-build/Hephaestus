@@ -17,7 +17,7 @@ export const getReviewTraceQueryKey = (options: Options<GetReviewTraceData>) =>
 /**
  * Follow a review from its event to the comments on the work
  *
- * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ * Each planned practice with its check or the reason why it has none, and the feedback that rests on the checks. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
  */
 export const getReviewTraceOptions = (options: Options<GetReviewTraceData>) =>
 	queryOptions<

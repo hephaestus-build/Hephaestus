@@ -15,7 +15,7 @@ export const getReviewLineageQueryKey = (options: Options<GetReviewLineageData>)
 	createQueryKey("getReviewLineage", options, false, ["practice-review-output"]);
 
 /**
- * Trace an item, review, result, problem or feedback
+ * Trace an item, review, check, problem or feedback
  */
 export const getReviewLineageOptions = (options: Options<GetReviewLineageData>) =>
 	queryOptions<
