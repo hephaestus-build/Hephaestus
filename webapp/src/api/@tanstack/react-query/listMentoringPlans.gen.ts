@@ -15,7 +15,7 @@ export const listMentoringPlansQueryKey = (options: Options<ListMentoringPlansDa
 	createQueryKey("listMentoringPlans", options, false, ["Mentoring plans"]);
 
 /**
- * List the Mentoring Plans of the workspace
+ * List Mentoring Plans of the workspace
  */
 export const listMentoringPlansOptions = (options: Options<ListMentoringPlansData>) =>
 	queryOptions<

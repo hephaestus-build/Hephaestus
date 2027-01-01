@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestCacheConfiguration;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -72,10 +73,12 @@ import tools.jackson.databind.ObjectMapper;
             "spring.liquibase.change-log=classpath:db/master.xml",
             "spring.liquibase.contexts=dev,prod",
             "spring.jpa.hibernate.ddl-auto=validate",
+            "spring.datasource.hikari.connection-init-sql=SET hephaestus.organization_id = '978000'",
             "spring.jpa.defer-datasource-initialization=false",
         })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
+    ItemImports.class,
     TestCacheConfiguration.class,
     ReviewPracticeFilterConfiguration.class,
     ConfigAuditRetentionJob.class,
@@ -99,6 +102,8 @@ class ProductionSchemaContractIntegrationTest {
         var database = PostgreSQLTestContainer.createDatabase("hephaestus_liquibase_validation");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_liquibase_validation");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        PostgreSQLTestContainer.ownerJdbc(database)
+                .execute("INSERT INTO organization(id,name,host) VALUES (978000,'Schema','schema.example.test')");
         return database;
     }
 
@@ -195,14 +200,14 @@ class ProductionSchemaContractIntegrationTest {
               ON parent.constraint_schema = rc.unique_constraint_schema
              AND parent.constraint_name = rc.unique_constraint_name
             WHERE rc.constraint_schema = current_schema()
-              AND child.table_name = 'result'
+              AND child.table_name = 'review_check'
             """, String.class);
         assertThat(foreignKeys)
                 .noneMatch(foreignKey -> Objects.requireNonNull(foreignKey).endsWith(":CASCADE"))
                 .contains(
-                        "sfk_check_workspace:workspace:RESTRICT",
-                        "sfk_check_practice:practice:RESTRICT",
-                        "sfk_check_version:practice_version:RESTRICT",
+                        "sfk_result_workspace:workspace:RESTRICT",
+                        "sfk_result_practice:practice:RESTRICT",
+                        "sfk_result_version:practice_version:RESTRICT",
                         "sfk_result_review:review:RESTRICT");
 
         assertColumnRequired("review_check", "workspace_id");
@@ -274,7 +279,7 @@ class ProductionSchemaContractIntegrationTest {
         assertColumnExists("connection", "credentials_encrypted");
         assertColumnExists("slack.message", "author_account_id");
         assertColumnExists("slack.thread", "participant_account_ids");
-        assertColumnExists("identity_provider", "type");
+        assertColumnExists("integration_server", "type");
         assertIndexExists("idx_slack_thread_participants");
         assertIndexExists("idx_slack_message_ingest");
         assertConstraintExists("ck_feedback_copy_fence");
@@ -363,10 +368,11 @@ class ProductionSchemaContractIntegrationTest {
 
     /** A repository as an item of the workspace, which is what a review scope names. */
     private long insertRepository(long workspaceId) {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject("""
-                INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at)
-                VALUES (?, 'scm.repository', 'GITHUB', 12345, now()) RETURNING id
-                """, Long.class, workspaceId));
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO item(workspace_id, kind, source_tool, server_id, native_id)
+                VALUES (?, 'github.repository', 'GITHUB', ?, '12345') RETURNING id
+                """, Long.class, workspaceId, provider("https://repository-" + workspaceId + ".example")));
     }
 
     /** A workspace row with only the columns the schema demands; every setting below is left at its default. */
@@ -434,7 +440,7 @@ class ProductionSchemaContractIntegrationTest {
         long workspaceId = auditWorkspaceId();
         long current = insertAuditRow(workspaceId, 0);
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE config_audit_event SET entity_type = 'AGENT_CONFIG' WHERE id = ?", current))
+                        "UPDATE config_audit_event SET entity_type = 'MODEL_ASSIGNMENT' WHERE id = ?", current))
                 .hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM config_audit_event WHERE id = ?", current))
                 .hasMessageContaining("append-only");
@@ -448,7 +454,7 @@ class ProductionSchemaContractIntegrationTest {
                         "SELECT new_value::text FROM config_audit_event WHERE id = ?", String.class, current))
                 .contains("cooldownMinutes");
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE config_audit_event SET actor_account_id = NULL, entity_type = 'AGENT_CONFIG' WHERE id"
+                        "UPDATE config_audit_event SET actor_account_id = NULL, entity_type = 'MODEL_ASSIGNMENT' WHERE id"
                                 + " = ?",
                         current))
                 .hasMessageContaining("append-only");

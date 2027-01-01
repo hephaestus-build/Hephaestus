@@ -28,6 +28,7 @@ import * as personal from "#src/personal/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered, PausedError, wire } from "#src/session-model.ts";
+import * as work from "#src/shared/kind.ts";
 import type { Inbox } from "#src/together/contract.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
@@ -41,7 +42,6 @@ import {
 	refText,
 } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
-import * as work from "#src/shared/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";

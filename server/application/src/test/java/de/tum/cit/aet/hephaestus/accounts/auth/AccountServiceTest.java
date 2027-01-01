@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -445,7 +446,7 @@ class AccountServiceTest extends BaseUnitTest {
         assertThat(target.isOrganizationAdmin()).isFalse();
         verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
         var event = ArgumentCaptor.forClass(AuthEventData.class);
-        verify(auditWriter, org.mockito.Mockito.times(2)).write(event.capture());
+        verify(auditWriter, Mockito.times(2)).write(event.capture());
         assertThat(event.getAllValues())
                 .extracting(AuthEventData::type)
                 .containsOnly(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED);

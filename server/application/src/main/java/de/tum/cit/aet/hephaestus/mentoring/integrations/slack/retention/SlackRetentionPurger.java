@@ -55,9 +55,8 @@ public class SlackRetentionPurger {
         // An opt-out holds messages first. Under this fence it defers its result erasure instead of waiting
         // for the reviews that we hold while we delete the messages.
         context.exclude(List.of(workspaceId));
-        var itemIds = threadRemoval.itemIds(workspaceId,agedThreadIds);
-        modules.forEach(
-                module -> module.erase(workspaceId, ThreadEvents.THREAD, itemIds, ItemErasure.Reason.TOO_OLD));
+        var itemIds = threadRemoval.itemIds(workspaceId, agedThreadIds);
+        modules.forEach(module -> module.erase(workspaceId, ThreadEvents.THREAD, itemIds, ItemErasure.Reason.TOO_OLD));
 
         long messagesDeleted = slackMessageRepository.deleteByWorkspaceIdAndThreadIds(workspaceId, agedThreadIds);
 

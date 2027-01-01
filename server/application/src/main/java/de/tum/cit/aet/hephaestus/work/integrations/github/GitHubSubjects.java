@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 public class GitHubSubjects {
     private final JdbcClient jdbc;
 
-    public record Subject(long itemId,String nodeId,String nameWithOwner,int number,ItemKind kind) {}
+    public record Subject(long itemId, String nodeId, String nameWithOwner, int number, ItemKind kind) {}
 
     private static final String SUBJECTS = """
             SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind
@@ -36,18 +36,23 @@ public class GitHubSubjects {
               AND i.server_id=r.provider_id AND btrim(w.node_id)<>''
             """;
 
-    public Optional<Subject> find(long workspaceId,long connectionId,long itemId) {
-        return unique(jdbc.sql(SUBJECTS+" AND i.id=?").params(workspaceId,connectionId,itemId));
+    public Optional<Subject> find(long workspaceId, long connectionId, long itemId) {
+        return unique(jdbc.sql(SUBJECTS + " AND i.id=?").params(workspaceId, connectionId, itemId));
     }
 
-    public Optional<Subject> byNumber(long workspaceId,long connectionId,String nameWithOwner,int number) {
-        return unique(jdbc.sql(SUBJECTS+" AND lower(r.name_with_owner)=lower(?) AND w.number=?")
-                .params(workspaceId,connectionId,nameWithOwner,number));
+    public Optional<Subject> byNumber(long workspaceId, long connectionId, String nameWithOwner, int number) {
+        return unique(jdbc.sql(SUBJECTS + " AND lower(r.name_with_owner)=lower(?) AND w.number=?")
+                .params(workspaceId, connectionId, nameWithOwner, number));
     }
 
     private static Optional<Subject> unique(JdbcClient.StatementSpec query) {
-        var matches=query.query((row,index) -> new Subject(row.getLong(1),row.getString(2),row.getString(3),
-                row.getInt(4),new ItemKind(row.getString(5)))).list();
-        return matches.size()==1 ? Optional.of(matches.getFirst()) : Optional.empty();
+        var matches = query.query((row, index) -> new Subject(
+                        row.getLong(1),
+                        row.getString(2),
+                        row.getString(3),
+                        row.getInt(4),
+                        new ItemKind(row.getString(5))))
+                .list();
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 }

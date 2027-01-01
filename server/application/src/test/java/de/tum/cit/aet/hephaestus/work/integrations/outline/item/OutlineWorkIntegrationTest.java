@@ -400,14 +400,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         update(space, """
             DELETE FROM outline.revision WHERE revision_id=? AND workspace_id=? AND document_id=?
-            """, from.toString(), space, documents.mirrorId(item));
+            """, from.toString(), space, Objects.requireNonNull(documents.mirrorId(item)));
         assertThat(reader.document(item, mine, visible, "3").orElseThrow().history())
                 .extracting(SourceOccurrenceDTO::kind)
                 .containsExactly("PUBLISHED");
         var childRef = visible(child, mine);
         var otherReader = new Query(space, theirs, range, false, source, null, 20);
         var previous = documents
-                .findByWorkspaceIdAndId(space, documents.mirrorId(child))
+                .findByWorkspaceIdAndId(space, Objects.requireNonNull(documents.mirrorId(child)))
                 .orElseThrow();
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(space);
@@ -418,7 +418,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 space,
                 "UPDATE outline.document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
                 space,
-                documents.mirrorId(child));
+                Objects.requireNonNull(documents.mirrorId(child)));
         assertThat(reader.activity(all)).singleElement().satisfies(entry -> {
             assertThat(entry.item()).isEqualTo(item);
             assertThat(entry.counts()).containsExactlyEntriesOf(Map.of("PUBLISHED", 1));
@@ -429,7 +429,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var grant = sources.access(space, connection.getId()).orElseThrow();
         var current = OutlineDocumentSnapshot.of(documents
-                .findByWorkspaceIdAndId(space, documents.mirrorId(child))
+                .findByWorkspaceIdAndId(space, Objects.requireNonNull(documents.mirrorId(child)))
                 .orElseThrow());
         OutlineListingFixture.refresh(beans, grant, place, current, List.of(new DocumentUser("writer", false)));
         assertThat(reader.activity(all))
@@ -470,7 +470,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 "DELETE FROM outline.document_user WHERE workspace_id=? AND document_id=?",
                 workspace.getId(),
-                documents.mirrorId(other));
+                Objects.requireNonNull(documents.mirrorId(other)));
 
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + place.getId(), true).expectStatus().isNotFound();
@@ -957,6 +957,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                     null))),
                     Optional.of(revisions)));
         }
-        return new ItemRef(workspace, doc.getItemId(), DocumentEvents.DOCUMENT, connection.getId());
+        return new ItemRef(
+                workspace, Objects.requireNonNull(doc.getItemId()), DocumentEvents.DOCUMENT, connection.getId());
     }
 }

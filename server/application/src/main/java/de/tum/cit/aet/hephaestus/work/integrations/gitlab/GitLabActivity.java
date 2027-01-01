@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -119,10 +118,7 @@ class GitLabActivity {
                 .orElse(null);
         if (active == null || active.origin() == null) return Optional.empty();
         var origin = work.origin(
-                        workspace,
-                        item.itemId(),
-                        connection,
-                        item.kind().value())
+                        workspace, item.itemId(), connection, item.kind().value())
                 .orElse(null);
         if (origin == null
                 || providers

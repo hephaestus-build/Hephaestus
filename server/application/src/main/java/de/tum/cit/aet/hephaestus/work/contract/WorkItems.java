@@ -21,7 +21,13 @@ public interface WorkItems {
     /** Every item of these kinds in the workspace, also a removed one. */
     List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
 
-    record Stored(long id, String kind, @Nullable Instant removedAt, @Nullable Long connectionId, @Nullable Long parentId, @Nullable Long submissionId) {}
+    record Stored(
+            long id,
+            String kind,
+            @Nullable Instant removedAt,
+            @Nullable Long connectionId,
+            @Nullable Long parentId,
+            @Nullable Long submissionId) {}
 
     /** Only when all selected copies have the same owning repository. */
     @Nullable
@@ -35,8 +41,7 @@ public interface WorkItems {
     record Event(
             String name,
             Instant occurredAt,
-            @Nullable String itemVersion,
-            @Nullable Instant evidenceExpiresAt) {}
+            @Nullable String itemVersion) {}
 
     /** Newest ids first. A private submission has no entry in the directory. */
     Directory directory(long workspaceId, @Nullable String kind, int page, int size);

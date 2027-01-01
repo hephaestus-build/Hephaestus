@@ -279,11 +279,11 @@ export type HostBoardReviewStarted = {
 };
 
 /**
- * One review of a board, with the feedback that the Mentor wrote from it.
+ * One review of a board, with the feedback that Hephaestus wrote from it.
  */
 export type HostBoardReviewSummary = {
 	/**
-	 * True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.
+	 * True once nothing more comes: the review has closed and Hephaestus writes no feedback from it any more. A host then stops reading it again.
 	 */
 	closed: boolean;
 	createdAt: string;
@@ -1166,7 +1166,7 @@ export type PreviewHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
 	 */
 	409: ProblemDetail;
 	/**
@@ -1285,7 +1285,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
 	 */
 	409: ProblemDetail;
 	/**

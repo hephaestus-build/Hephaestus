@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +53,9 @@ class GitLabPendingItemVersion {
         Long connection = item.ref().connectionId();
         if (connection == null
                 || !IdentityProviderType.GITLAB.name().equals(item.ref().sourceTool())) return;
-        Long sourceId = mergeRequests.selected(workspaceId,connection,request.itemId()).orElse(null);
+        Long sourceId = mergeRequests
+                .selected(workspaceId, connection, request.itemId())
+                .orElse(null);
         if (sourceId == null
                 || events.unresolved(workspaceId, request.itemId()).stream()
                         .noneMatch(event -> event.id().equals(request.eventId()))) return;

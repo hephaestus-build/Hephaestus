@@ -80,8 +80,7 @@ class StepDetailService implements StepDetails {
                         accounts.stream().sorted().toList(),
                         List.copyOf(dependencies),
                         reviewId);
-                if (!index.begin(workspace, key, id, null, metadata))
-                    throw new IllegalStateException("Detail pending");
+                if (!index.begin(workspace, key, id, null, metadata)) throw new IllegalStateException("Detail pending");
             }
             var origins = new ArrayList<>(List.of(source.id()));
             for (var text : continued(workspace, continued)) origins.add(text.id());
@@ -108,8 +107,14 @@ class StepDetailService implements StepDetails {
     }
 
     private void retain(long workspace, UUID review, UUID id, String input) {
-        index.recordRead(workspace, id, "TRACE", review, input,
-                EvidenceService.JSON.createObjectNode().put("address", id.toString()), null);
+        index.recordRead(
+                workspace,
+                id,
+                "TRACE",
+                review,
+                input,
+                EvidenceService.JSON.createObjectNode().put("address", id.toString()),
+                null);
     }
 
     private boolean published(long workspace, String key, String input) {
@@ -143,8 +148,7 @@ class StepDetailService implements StepDetails {
                         .orElse(null);
                 if (row == null) return new Detail("unavailable", null);
                 if (row.state().equals("deleted")) return new Detail("deleted", null);
-                if (row.state().equals("expired") || row.expired(clock.instant()))
-                    return new Detail("expired", null);
+                if (row.state().equals("expired") || row.expired(clock.instant())) return new Detail("expired", null);
                 var metadata = row.metadata();
                 String version = row.version();
                 if (metadata == null

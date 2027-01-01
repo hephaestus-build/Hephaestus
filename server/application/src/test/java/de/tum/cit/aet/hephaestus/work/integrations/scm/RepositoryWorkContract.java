@@ -6,12 +6,10 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -29,9 +27,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public abstract class RepositoryWorkContract extends ToolWorkContract {
     @Autowired
     private SyncTargetProvider syncTargets;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private IdentityRepository identities;
@@ -62,8 +57,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         syncTargets.recordRepositoryReaders(
                 syncTargets.beginReadersProof(space, connected, place.nativeId(), place.providerId()),
                 new ReaderListing.Listed(Set.of(reader.getNativeId())));
-        long root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null), source)
-                .itemId();
+        long root = StoredWorkFixtures.selectPlace(space, source, place.id()).itemId();
         return new Work(
                 slug,
                 accountId(reader),
@@ -95,7 +89,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                         Timestamp.from(opened),
                         "updated_at",
                         Timestamp.from(opened.plus(1, ChronoUnit.DAYS))));
-        return Long.toString(index.upsert(new ItemRegistration(workspace, kind, work.id(), root))
-                .itemId());
+        return Long.toString(
+                StoredWorkFixtures.selectWork(workspace, root, work.id()).itemId());
     }
 }

@@ -190,8 +190,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Query(
-            value = "SELECT name,occurred_at AS occurredAt,item_version AS itemVersion,"
-                    + "evidence_expires_at AS evidenceExpiresAt FROM item_event"
+            value = "SELECT name,occurred_at AS occurredAt,item_version AS itemVersion FROM item_event"
                     + " WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:eventId",
             nativeQuery = true)
     EventFact eventRow(long workspaceId, long itemId, UUID eventId);
@@ -199,7 +198,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Override
     default Event event(long workspaceId, long itemId, UUID eventId) {
         var row = eventRow(workspaceId, itemId, eventId);
-        return new Event(row.getName(), row.getOccurredAt(), row.getItemVersion(), row.getEvidenceExpiresAt());
+        return new Event(row.getName(), row.getOccurredAt(), row.getItemVersion());
     }
 
     @Override
@@ -215,10 +214,6 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
         @Nullable
         String getItemVersion();
-
-        /** When the occasion's retained record may no longer be used, also once it is removed; null when it kept none. */
-        @Nullable
-        Instant getEvidenceExpiresAt();
     }
 
     @Query(value = """
@@ -234,7 +229,13 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     default List<Stored> items(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
-                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt(),row.getConnectionId(),row.getParentId(),row.getSubmissionId()))
+                .map(row -> new Stored(
+                        row.getId(),
+                        row.getKind(),
+                        row.getRemovedAt(),
+                        row.getConnectionId(),
+                        row.getParentId(),
+                        row.getSubmissionId()))
                 .toList();
     }
 
@@ -254,11 +255,14 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
         @Nullable
         Instant getRemovedAt();
 
-        @Nullable Long getConnectionId();
+        @Nullable
+        Long getConnectionId();
 
-        @Nullable Long getParentId();
+        @Nullable
+        Long getParentId();
 
-        @Nullable Long getSubmissionId();
+        @Nullable
+        Long getSubmissionId();
     }
 
     @Override

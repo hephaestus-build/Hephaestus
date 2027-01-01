@@ -123,8 +123,7 @@ public class SlackChannelHistorySyncService {
         // Only job progress is compared with the start time the database recorded.
         Instant readAt = monitoredChannelRepository.databaseNow();
         Instant now = clock.instant();
-        String retentionFloor =
-                SlackTs.ofInstant(history.cutoff(workspaceId, now));
+        String retentionFloor = SlackTs.ofInstant(history.cutoff(workspaceId, now));
         List<SlackMonitoredChannel> channels = (waiting
                         ? monitoredChannelRepository.findWaiting(
                                 workspaceId, connection.connectionId(), connection.teamId(), startedAt)

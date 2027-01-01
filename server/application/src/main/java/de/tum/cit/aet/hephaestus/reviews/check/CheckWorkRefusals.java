@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -105,9 +104,7 @@ class CheckWorkRefusals {
         var suppressed = sources.suppressed(
                 workspaceId,
                 kind.value(),
-                items.stream()
-                        .map(item -> item.itemId())
-                        .collect(Collectors.toSet()));
+                items.stream().map(item -> item.itemId()).collect(Collectors.toSet()));
         return items.stream()
                 .filter(item -> suppressed.contains(item.itemId()))
                 .map(ItemRef::itemId)

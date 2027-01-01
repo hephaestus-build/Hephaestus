@@ -68,7 +68,8 @@ class ConnectionReadersTest {
                                 "Read the note.",
                                 "Filter by ID.",
                                 Map.of("body", "Read the text.", "comments", "Read the discussion."),
-                                Map.of())))
+                                Map.of(),
+                                Set.of("comments"))))
                 .when(provider)
                 .kinds();
         doReturn(Optional.of("same")).when(provider).visibility(any(), any());
@@ -80,6 +81,15 @@ class ConnectionReadersTest {
         var origin = new PartReads<>(provider.integration(), grants, "SHARED");
         var audience = ConnectionReaders.sharing(origin, thread, mock(ItemReaders.class));
         var reader = new PartReads<>(provider.integration(), grants, "SHARED", Optional.of(audience));
+        var comments = new Address("note", "1", "comments", Optional.empty(), Optional.empty());
+        var atDigest = comments.at("comments-digest");
+        doReturn(Optional.empty()).when(provider).visibility(any(), eq(comments.at("v1")));
+        assertThat(reader.describe(body).orElseThrow().parts()).containsKey("comments");
+        assertThat(reader.covers(comments)).isTrue();
+        assertThat(reader.covers(atDigest)).isTrue();
+        assertThat(audience.covers(2, atDigest, "different-projection", false, false))
+                .isFalse();
+        assertThat(reader.covers(comments.at("v1"))).isFalse();
         assertThat(reader.covers(thread)).isTrue();
         assertThat(reader.covers(body)).isTrue();
         assertThat(reader.covers(internal)).isFalse();
@@ -92,5 +102,7 @@ class ConnectionReadersTest {
         assertThat(reader.open(internal)).isEqualTo(Gap.REFUSED);
         doReturn(Optional.empty()).when(provider).visibility(any(), eq(thread));
         assertThat(reader.covers(body)).isFalse();
+        assertThat(reader.covers(comments)).isFalse();
+        assertThat(reader.covers(atDigest)).isFalse();
     }
 }

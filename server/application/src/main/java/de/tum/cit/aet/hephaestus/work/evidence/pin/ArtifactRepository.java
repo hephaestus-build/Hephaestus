@@ -146,9 +146,14 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
             """)
-    int recordRead(@Param("workspaceId") long workspaceId, @Param("object") UUID object,
-            @Param("kind") String kind, @Param("owner") UUID owner, @Param("authority") String authority,
-            @Param("address") String address, @Param("connectionId") @Nullable Long connectionId);
+    int recordRead(
+            @Param("workspaceId") long workspaceId,
+            @Param("object") UUID object,
+            @Param("kind") String kind,
+            @Param("owner") UUID owner,
+            @Param("authority") String authority,
+            @Param("address") String address,
+            @Param("connectionId") @Nullable Long connectionId);
 
     @NativeQuery("""
             SELECT a.id FROM artifact a JOIN artifact_reference r
@@ -163,7 +168,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             DELETE FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
               AND artifact_id=ANY(CAST(:ids AS uuid[]))
             """)
-    int release(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner,
+    int release(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("owner") UUID owner,
             @Param("ids") UUID[] ids);
 
     @Modifying
@@ -315,8 +323,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 OR (state='pending' AND created_at<now()-interval '5 minutes'))
             ORDER BY expires_at,id LIMIT :limit
             """)
-    List<CandidateRow> due(
-            @Param("workspaceId") long workspaceId, @Param("limit") int limit);
+    List<CandidateRow> due(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
     @Modifying
     @NativeQuery("""
@@ -335,8 +342,11 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                       AND writer.source_key=ANY(CAST(:writers AS text[])))
             ORDER BY a.id LIMIT 100
             """)
-    List<StoredRow> page(@Param("workspaceId") long workspaceId, @Param("after") UUID after,
-            @Param("writers") String[] writers, @Param("own") boolean own);
+    List<StoredRow> page(
+            @Param("workspaceId") long workspaceId,
+            @Param("after") UUID after,
+            @Param("writers") String[] writers,
+            @Param("own") boolean own);
 
     @NativeQuery("""
             SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact
@@ -373,6 +383,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     List<KeyRow> lockKeys(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
 
     @Modifying
-    @NativeQuery("UPDATE artifact SET object_key=:sealed WHERE workspace_id=:workspaceId AND id=:id AND object_key IS NOT NULL")
+    @NativeQuery(
+            "UPDATE artifact SET object_key=:sealed WHERE workspace_id=:workspaceId AND id=:id AND object_key IS NOT NULL")
     int reseal(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("sealed") byte[] sealed);
 }

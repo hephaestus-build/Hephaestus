@@ -311,8 +311,8 @@ class SlackConversationTest {
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> slack.reply(11, 8, new Reply("reply:4", KEY, "T", "D", TS, null, "Text")))
                 .isInstanceOf(SecurityException.class);
-        var waiting =
-                new SlackNotice("D", null, TS, "Text", false, null, new SlackNotice.ConversationSource("T", "U", 7, KEY));
+        var waiting = new SlackNotice(
+                "D", null, TS, "Text", false, null, new SlackNotice.ConversationSource("T", "U", 7, KEY));
         assertThat(slack.current(11, waiting)).isTrue();
         // A refused token does not take the answer from the person. The outbox lets it wait.
         when(teams.findUse(11)).thenReturn(new MessageUse(null, true));

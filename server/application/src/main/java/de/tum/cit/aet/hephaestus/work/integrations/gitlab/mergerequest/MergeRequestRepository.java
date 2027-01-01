@@ -22,14 +22,14 @@ import org.springframework.data.repository.query.Param;
 @WorkspaceAgnostic(
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
 public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
-    @Query(value="""
+    @Query(value = """
             SELECT m.id FROM gitlab.merge_request m JOIN item i ON i.server_id=m.provider_id
               AND i.native_id=CAST(m.native_id AS text) AND i.kind='gitlab.merge_request'
             JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
               AND i.removed_at IS NULL AND m.deleted_at IS NULL
-            """,nativeQuery=true)
-    Optional<Long> selected(long workspaceId,long connectionId,long itemId);
+            """, nativeQuery = true)
+    Optional<Long> selected(long workspaceId, long connectionId, long itemId);
 
     Optional<MergeRequest> findByProviderIdAndNativeId(long providerId, long nativeId);
 

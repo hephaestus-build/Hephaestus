@@ -28,13 +28,13 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -42,11 +42,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.time.Instant;
@@ -100,9 +98,6 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     MembershipService memberships;
-
-    @Autowired
-    ItemIndexService items;
 
     @Autowired
     SlackThreadRepository threads;
@@ -307,7 +302,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
 
     private Written pullRequest(Given given) {
         long number = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
-        var scenario = scenario(ScmItemEvents.PULL_REQUEST);
+        var scenario = scenario(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         long workspace = scenario.workspace().getId();
         var connection = new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(number, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -331,7 +326,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(
+        var monitor = monitors.saveAndFlush(
                 connectedRepository(scenario.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
         var pull = new PullRequest();
         pull.setProviderId(provider);
@@ -348,11 +343,18 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefName("topic");
         pull.setHeadRefOid("a".repeat(40));
         pull = pulls.saveAndFlush(pull);
-        var parent = items.importRoot(
-                new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null),
-                WorkspaceTestFixtures.sourceId(workspace));
-        var item = items.upsert(
-                new ItemRegistration(workspace, ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
+        var parent = WorkFixtures.supply(
+                workspace,
+                monitor.getConnectionId(),
+                new ItemKind(ItemKind.GITHUB_REPOSITORY),
+                Long.toString(repository.getNativeId()),
+                null);
+        var item = WorkFixtures.supply(
+                workspace,
+                monitor.getConnectionId(),
+                new ItemKind(ItemKind.GITHUB_PULL_REQUEST),
+                Long.toString(Objects.requireNonNull(pull.getNativeId())),
+                parent.itemId());
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);
         return written;
@@ -382,6 +384,13 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         thread.setLastTs("1700000000.000000");
         thread.setMessageCount(1);
         thread.setParticipantAccountIds(new long[] {writer});
+        var item = WorkFixtures.supply(
+                workspace,
+                connection.getId(),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place(team, thread.getSlackChannelId(), thread.getSlackThreadTs()),
+                null);
+        thread.setItemId(item.itemId());
         threads.saveAndFlush(thread);
         var message = new SlackMessage();
         message.setWorkspaceId(workspace);
@@ -394,8 +403,6 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         message.setAuthorAccountId(writer);
         message.setText(words ? "First turn" : null);
         messages.saveAndFlush(message);
-        var item = items.importRoot(
-                new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null), connection.getId());
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);
         return written;

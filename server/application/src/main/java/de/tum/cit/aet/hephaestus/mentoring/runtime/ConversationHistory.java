@@ -116,7 +116,9 @@ public class ConversationHistory implements ConversationContent, ConversationAcc
                         "session:" + address,
                         "system",
                         "erase",
-                        PersonalSessionOperations.body(address).put("op", "erase").put("generation", 1));
+                        PersonalSessionOperations.body(address)
+                                .put("op", "erase")
+                                .put("generation", 1));
         if (!reply.required("ok").asBoolean()
                 || !"canceled".equals(reply.required("value").required("state").asString()))
             throw new IllegalStateException("The runtime has not erased the session.");

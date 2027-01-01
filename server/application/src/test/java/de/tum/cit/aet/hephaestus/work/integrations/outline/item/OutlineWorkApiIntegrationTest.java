@@ -75,7 +75,7 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
                 "outline-contract",
                 accountId(reader),
                 accountId(stranger),
-                Map.of("outline.document", Long.toString(document.getItemId())));
+                Map.of("outline.document", Long.toString(Objects.requireNonNull(document.getItemId()))));
     }
 
     private void link(long account, IdentityProvider provider, String team, String subject) {

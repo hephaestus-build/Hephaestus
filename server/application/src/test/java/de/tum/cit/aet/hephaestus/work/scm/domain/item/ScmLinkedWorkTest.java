@@ -40,7 +40,7 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var items = mock(ScmItemRows.class);
         var stored = mock(StoredWorkReader.class);
         var references = mock(ScmItemReferences.class);
-        var linked = new ScmLinkedWork(items, stored, references);
+        var linked = new ScmLinkedWork(items, mock(), stored, references);
         var pull = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
         var root = new ItemRef(1, 11, pull, 7L);

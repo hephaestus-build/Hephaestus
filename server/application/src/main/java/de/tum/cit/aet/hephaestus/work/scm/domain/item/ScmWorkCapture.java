@@ -184,9 +184,8 @@ public class ScmWorkCapture {
         var titled = refs.stream()
                 .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && labels.containsKey(ref.itemId()))
                 .toList();
-        var reviews = workLookup.reviews(titled.stream()
-                .map(ref -> items.rowId(ref))
-                .collect(Collectors.toSet()));
+        var reviews =
+                workLookup.reviews(titled.stream().map(ref -> items.rowId(ref)).collect(Collectors.toSet()));
         var contributor = contributors.contributorsFor(reviews.values().stream()
                 .map(StoredReview::changeAuthor)
                 .filter(Objects::nonNull)

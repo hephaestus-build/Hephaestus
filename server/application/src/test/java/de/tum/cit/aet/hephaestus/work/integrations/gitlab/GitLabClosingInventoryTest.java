@@ -150,7 +150,7 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
         lenient().when(work.title()).thenReturn("A title");
         lenient().when(work.body()).thenReturn("Closes #7\n");
         return new GitLabActivity.Snapshot(
-                new GitLabWorkRepository.Origin(7, 8, 42, 99, 18, 55, "acme/service"),
+                new GitLabWorkRepository.Origin(3, 7, 8, 42, 99, 18, 55, "acme/service"),
                 work,
                 new PersonIdentity(8, "55", null),
                 new Proof(Instant.MAX, List.of(), List.of(), "content"),

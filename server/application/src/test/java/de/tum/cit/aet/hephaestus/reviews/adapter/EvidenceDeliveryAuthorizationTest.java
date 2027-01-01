@@ -66,7 +66,6 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
     void shouldAuthorizeProblemOnlyProofWhenEveryCitationAndLiveAccessPermitUse(SourceUsePurpose purpose) {

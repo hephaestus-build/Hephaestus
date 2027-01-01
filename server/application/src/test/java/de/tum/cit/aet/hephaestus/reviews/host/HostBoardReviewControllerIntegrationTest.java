@@ -49,8 +49,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneOffset;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -253,7 +253,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(stored.created()).isTrue();
         assertThat(stored.expiresAt())
-                .isEqualTo(stored.capturedAt().atZone(ZoneOffset.UTC).plusMonths(24).toInstant());
+                .isEqualTo(stored.capturedAt()
+                        .atZone(ZoneOffset.UTC)
+                        .plusMonths(24)
+                        .toInstant());
         var repeated = submitted(asker, draft(source, "Return the cup"), key, HttpStatus.OK);
         var sameBytes = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.OK);
         for (var again : List.of(repeated, sameBytes)) {
@@ -900,8 +903,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 .as("a board without a version goes, a board of another member stays")
                 .containsExactly(sharedBoard);
         // The item stays as the number that a review names. It says nothing about the board or a person.
-        assertThat(owner.queryForList(
-                        """
+        assertThat(owner.queryForList("""
                         SELECT i.submission_id FROM item i
                         WHERE i.workspace_id = ? AND i.kind = 'design.board'
                           AND i.submission_id IN (?, ?)
@@ -909,11 +911,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                           AND i.acting_connection_id IS NULL
                           AND NOT EXISTS (SELECT FROM item_connection c
                                           WHERE c.workspace_id = i.workspace_id AND c.item_id = i.id)
-                        """,
-                        Long.class,
-                        workspace(),
-                        sharedBoard,
-                        ownBoard))
+                        """, Long.class, workspace(), sharedBoard, ownBoard))
                 .containsExactlyInAnyOrder(sharedBoard, ownBoard);
     }
 

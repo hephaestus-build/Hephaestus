@@ -15,17 +15,17 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -64,7 +64,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     private WorkItems work;
 
     @Mock
-    private ItemRepository repositories;
+    private ScmItemQueryRepository repositories;
 
     @Mock
     private RepositoryReadAccess access;
@@ -102,24 +102,25 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                 item(REFUSED, PULL_REQUEST, PRIVATE, null),
                 Map.entry(
                         FILE_OF_SAME_REPOSITORY,
-                        new Stored(
-                                FILE_OF_SAME_REPOSITORY, "github.file", null, 5L, PRIVATE, null)));
-        lenient().when(repositories.findByWorkspaceIdAndIdIn(eq(WORKSPACE), any())).thenAnswer(call -> {
+                        new Stored(FILE_OF_SAME_REPOSITORY, "github.file", null, 5L, PRIVATE, null)));
+        lenient().when(repositories.nodes(eq(WORKSPACE), any())).thenAnswer(call -> {
             List<Long> ids = call.getArgument(1);
-            return ids.stream().map(id -> {
-                var parent = mock(Item.class);
-                var kind = new ItemKind(stored.get(id).kind());
-                boolean github = kind.value().equals(ItemKind.GITHUB_REPOSITORY);
-                lenient().when(parent.getId()).thenReturn(id);
-                lenient().when(parent.getKind()).thenReturn(kind);
-                lenient().when(parent.getSourceTool()).thenReturn(kind.sourceTool());
-                lenient().when(parent.getServerId()).thenReturn(github ? GITHUB : GITLAB);
-                lenient().when(parent.getNativeId()).thenReturn(id.toString());
-                return parent;
-            }).toList();
+            return ids.stream()
+                    .map(id -> {
+                        var node = mock(ScmItemQueryRepository.Node.class);
+                        var item = Objects.requireNonNull(stored.get(id));
+                        long repository = item.parentId() == null ? id : item.parentId();
+                        lenient().when(node.getId()).thenReturn(id);
+                        lenient().when(node.getRepositoryId()).thenReturn(source(repository));
+                        lenient().when(node.getConnectionId()).thenReturn(item.connectionId());
+                        lenient()
+                                .when(node.getConnectedProviderId())
+                                .thenReturn(
+                                        repository == PRIVATE_GITLAB || repository == PUBLIC_GITLAB ? GITLAB : GITHUB);
+                        return node;
+                    })
+                    .toList();
         });
-        lenient().when(storedWork.repositoryId(anyLong(), anyLong()))
-                .thenAnswer(call -> java.util.Optional.of(source(call.getArgument(1))));
         lenient().when(work.items(eq(WORKSPACE), anySet())).thenAnswer(call -> {
             Set<Long> ids = call.getArgument(1);
             return stored.values().stream()
