@@ -88,8 +88,6 @@ interface ArtifactIndex {
 
     List<JsonNode> projections(long workspaceId, Collection<UUID> parts);
 
-    List<JsonNode> referring(long workspaceId, String target);
-
     /** Includes the sources of opened parts and the {@link EvidenceWriters writers} of earlier steps. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);
 

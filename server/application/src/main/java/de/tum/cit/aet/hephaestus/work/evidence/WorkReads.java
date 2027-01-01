@@ -110,11 +110,7 @@ public interface WorkReads {
         return read.reader().search(query);
     }
 
-    default Candidates follow(Read read, Follow query) {
-        return read.reader().follow(query);
-    }
-
-    Matches followLinks(Read read, Follow query);
+    Matches follow(Read read, Follow query);
 
     Result open(Read read, Address address);
 

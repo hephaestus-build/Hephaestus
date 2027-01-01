@@ -314,7 +314,6 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
         address.putObject("address").put("item", "3").put("version", "v1").put("member", "docs/@author/README");
-        address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
             jdbc.update("""
@@ -375,8 +374,6 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.previous(workspace, "TRACE", revised.deepCopy().put("member", "other")))
                     .isEmpty();
             records.recordRead(workspace, object, "TRACE", owner, "TRACE", address, null);
-            assertThat(records.referring(workspace, "4/7")).hasSize(1);
-            assertThat(records.referring(workspace, "2/7")).isEmpty();
             records.release(workspace, "TRACE", owner);
             assertThat(records.reads(workspace, "TRACE")).isEmpty();
             assertThat(records.reads(workspace, "CASE")).hasSize(1);

@@ -216,7 +216,14 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var authored = new HashSet<>(kind.authoredParts());
         authored.retainAll(parts.keySet());
         return Optional.of(new Kind(
-                kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent, authored));
+                kind.common(),
+                kind.instructions(),
+                kind.filterHelp(),
+                parts,
+                kind.relations(),
+                independent,
+                authored,
+                kind.localRelations()));
     }
 
     private boolean declared(Address address) {
@@ -284,7 +291,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     @Override
     public Candidates follow(Follow follow) {
         var kind = kinds.get(follow.root().kind());
-        if (kind == null || !kind.relations().containsKey(follow.relation())) return gap(Gap.UNSUPPORTED);
+        if (kind == null || !kind.localRelations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
         return from(follow.root(), follow);
     }
 
@@ -300,6 +307,9 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var page = reads.read(request, access -> source.query(access, query));
         checkPage(query, page.items().size(), page.next(), page.completeAt());
         for (var item : page.items()) {
+            if (query instanceof Follow follow
+                    && (!follow.root().item().equals(item.item())
+                            || !follow.root().kind().equals(item.kind()))) return gap(Gap.UNAVAILABLE);
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
             if (query instanceof Search search
                     && (!search.root().item().equals(item.item())

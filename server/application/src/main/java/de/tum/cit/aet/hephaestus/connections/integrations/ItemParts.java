@@ -72,7 +72,19 @@ public interface ItemParts<A extends AccessParameters> {
             Map<String, String> parts,
             Map<String, String> relations,
             Set<String> independentVersions,
-            Set<String> authoredParts) {
+            Set<String> authoredParts,
+            Set<String> localRelations) {
+        public Kind(
+                String common,
+                String instructions,
+                String filterHelp,
+                Map<String, String> parts,
+                Map<String, String> relations,
+                Set<String> independentVersions,
+                Set<String> authoredParts) {
+            this(common, instructions, filterHelp, parts, relations, independentVersions, authoredParts, Set.of());
+        }
+
         public Kind(
                 String common,
                 String instructions,
@@ -100,6 +112,10 @@ public interface ItemParts<A extends AccessParameters> {
                 throw new IllegalArgumentException("Undeclared part");
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
+            localRelations = Set.copyOf(localRelations);
+            if (!relations.keySet().containsAll(localRelations)
+                    || localRelations.contains("mentions")
+                    || localRelations.contains("links")) throw new IllegalArgumentException("Invalid local relation");
             if (common.isBlank()
                     || instructions.isBlank()
                     || filterHelp.isBlank()
@@ -250,6 +266,20 @@ public interface ItemParts<A extends AccessParameters> {
 
     @NamedInterface(name = "integrations", propagate = false)
     record Matches(List<Located> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+        public static Matches local(Authorized reader, Candidates candidates) {
+            return new Matches(
+                    candidates.items().stream()
+                            .map(item -> new Located(
+                                    reader.connectionId(),
+                                    item,
+                                    Optional.empty(),
+                                    candidates.sourcePlaces().getOrDefault(item, List.of())))
+                            .toList(),
+                    candidates.gap(),
+                    candidates.next(),
+                    candidates.completeAt());
+        }
+
         public Matches {
             items = List.copyOf(items);
             coverage(gap, next, completeAt);

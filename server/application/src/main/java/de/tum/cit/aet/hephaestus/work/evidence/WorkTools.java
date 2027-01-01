@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
@@ -296,7 +295,7 @@ public class WorkTools {
                 case "search" ->
                     list(
                             connections,
-                            local(
+                            Matches.local(
                                     source,
                                     work.search(
                                             bound,
@@ -306,15 +305,17 @@ public class WorkTools {
                                                     page))));
                 case "follow" -> {
                     var relation = input.required("relation").asString();
-                    var query =
-                            new Follow(address, relation, input.path("incoming").asBoolean(false), page);
-                    if (relation.equals("links")) yield list(connections, work.followLinks(bound, query));
-                    if (!declaration.relations().containsKey(relation)) {
-                        var names = new TreeSet<>(declaration.relations().keySet());
-                        names.add("links");
-                        yield unknown("relation", names);
-                    }
-                    yield list(connections, local(source, work.follow(bound, query)));
+                    var names = relations(declaration);
+                    if (!names.containsKey(relation)) yield unknown("relation", new TreeSet<>(names.keySet()));
+                    yield list(
+                            connections,
+                            work.follow(
+                                    bound,
+                                    new Follow(
+                                            address,
+                                            relation,
+                                            input.path("incoming").asBoolean(false),
+                                            page)));
                 }
                 default -> gap(Gap.UNSUPPORTED);
             };
@@ -338,7 +339,7 @@ public class WorkTools {
                             .flatMap(reader -> reader.kinds().keySet().stream())
                             .collect(Collectors.toSet()));
         var first = candidates.getFirst();
-        if (candidates.size() == 1) return list(connections, local(first, first.find(query)));
+        if (candidates.size() == 1) return list(connections, Matches.local(first, first.find(query)));
         if (candidates.stream().anyMatch(reader -> !reader.provider().equals(first.provider())))
             return gap(Gap.UNSUPPORTED);
         return list(
@@ -429,20 +430,6 @@ public class WorkTools {
         accounts.apply(writer).ifPresent(account -> entry.put("accountId", account));
     }
 
-    private static Matches local(Authorized reader, Candidates candidates) {
-        return new Matches(
-                candidates.items().stream()
-                        .map(item -> new Located(
-                                reader.connectionId(),
-                                item,
-                                Optional.empty(),
-                                candidates.sourcePlaces().getOrDefault(item, List.of())))
-                        .toList(),
-                candidates.gap(),
-                candidates.next(),
-                candidates.completeAt());
-    }
-
     private JsonNode list(Map<Long, Authorized> connections, Matches matches) {
         if (matches.items().isEmpty()
                 && matches.gap().isPresent()
@@ -520,6 +507,13 @@ public class WorkTools {
         }
     }
 
+    private static Map<String, String> relations(ItemParts.Kind type) {
+        var names = new TreeMap<>(type.relations());
+        names.putIfAbsent("mentions", "Follow references from this part, or find work that refers to it.");
+        names.putIfAbsent("links", names.get("mentions"));
+        return names;
+    }
+
     private static ObjectNode describe(Authorized reader, Address address) {
         var type = reader.describe(address).orElseThrow(SecurityException::new);
         var result = JSON.createObjectNode()
@@ -530,7 +524,7 @@ public class WorkTools {
                 .put("instructions", type.instructions())
                 .put("filterHelp", type.filterHelp());
         result.set("parts", JSON.valueToTree(new TreeMap<>(type.parts())));
-        result.set("relations", JSON.valueToTree(new TreeMap<>(type.relations())));
+        result.set("relations", JSON.valueToTree(relations(type)));
         address.version().ifPresent(v -> result.put("version", v));
         address.member().ifPresent(v -> result.put("member", v));
         return result;

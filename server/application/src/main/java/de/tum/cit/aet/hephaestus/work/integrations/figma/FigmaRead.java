@@ -86,7 +86,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                                 "threads",
                                 "Threads pinned to this node."),
                         Set.of("comments", "versions"),
-                        Set.of("comments", "versions")));
+                        Set.of("comments", "versions"),
+                        Set.of("frames", "image", "threads")));
     }
 
     @Override

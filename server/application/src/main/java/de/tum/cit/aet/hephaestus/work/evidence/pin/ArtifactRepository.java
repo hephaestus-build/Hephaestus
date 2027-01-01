@@ -274,15 +274,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     List<String> reads(@Param("workspaceId") long workspaceId, @Param("authority") String authority);
 
     @NativeQuery("""
-            SELECT DISTINCT CAST(jsonb_build_object('object',artifact_id,'connectionId',address->'connectionId',
-                       'address',address->'address') AS text) AS occurrence
-            FROM artifact_reference WHERE workspace_id=:workspaceId
-              AND address->'targets' @> jsonb_build_array(CAST(:target AS text))
-            ORDER BY occurrence LIMIT 501
-            """)
-    List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
-
-    @NativeQuery("""
             SELECT artifact_id FROM artifact_reference
             WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
               AND jsonb_typeof(address->'address')='object'

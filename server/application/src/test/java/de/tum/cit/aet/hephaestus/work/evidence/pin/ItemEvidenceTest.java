@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -87,14 +89,14 @@ import tools.jackson.databind.node.ObjectNode;
 class ItemEvidenceTest {
     private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
-    private final List<JsonNode> occurrences = new ArrayList<>();
+    private final ItemRelations relations = mock();
     private final Map<String, JsonNode> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence =
-            new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+            new ItemEvidence(bindings, relations, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of(
             "3", new Note("3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
@@ -165,12 +167,6 @@ class ItemEvidenceTest {
                             .createObjectNode()
                             .put("object", call.<UUID>getArgument(1).toString());
                     receipt.set("address", call.<JsonNode>getArgument(5).path("address"));
-                    var occurrence = call.<JsonNode>getArgument(5);
-                    if (!occurrence.path("targets").isEmpty())
-                        occurrences.add(receipt.deepCopy()
-                                .put(
-                                        "connectionId",
-                                        occurrence.path("connectionId").asLong()));
                     receipts.put(call.getArgument(4), receipt);
                     return null;
                 })
@@ -411,7 +407,12 @@ class ItemEvidenceTest {
         evidence.release(1, Owner.TRACE, trace.cause());
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         var later = new ItemEvidence(
-                bindings, index, fence, Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
+                bindings,
+                relations,
+                index,
+                fence,
+                Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC),
+                objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
         assertThat(later.open(finding, ref.address())).isEqualTo(original);
         for (var destination : List.of(finding, saved)) {
@@ -557,26 +558,24 @@ class ItemEvidenceTest {
     }
 
     @Test
-    void followsAStoredLinkAcrossConnectionsOnlyWhileBothEndsAreVisible() {
+    void followsStoredMentionsInBothDirectionsWithoutOpeningTheSource() {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
         var right = bound(7, "9", "referenced");
-        var readers = List.of(left.reader(), right.reader());
-        when(bindings.linked(any())).thenReturn(readers);
-        when(index.referring(1, "7/9")).thenReturn(occurrences);
         var page = new Page(0, 10);
         var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
-        var out = new Follow(ADDRESS, "links", false, page);
-        var back = new Follow(destination, "links", true, page);
-        assertThat(evidence.followLinks(left, out).items())
-                .containsExactly(new Located(7, destination, Optional.of("paragraph")));
-        assertThat(evidence.followLinks(right, back).items())
-                .containsExactly(new Located(2, ADDRESS.at("v1"), Optional.of("paragraph")));
-        for (long connection : List.of(2L, 7L)) {
-            unavailable.add(connection);
-            assertThat(evidence.followLinks(left, out).items()).isEmpty();
-            assertThat(evidence.followLinks(right, back).items()).isEmpty();
-            unavailable.remove(connection);
+        for (boolean incoming : List.of(false, true)) {
+            var source = incoming ? right : left;
+            var root = incoming ? destination : ADDRESS;
+            var target = incoming
+                    ? new Located(2, ADDRESS.at("v1"), Optional.of("paragraph"))
+                    : new Located(7, destination, Optional.of("paragraph"));
+            var result = new Matches(List.of(target), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty());
+            when(relations.follow(source.reader(), new Follow(root, "mentions", incoming, page)))
+                    .thenReturn(result);
+            assertThat(evidence.follow(source, new Follow(root, "links", incoming, page)))
+                    .isEqualTo(result);
         }
+        assertThat(rows).isEmpty();
     }
 
     @Test
@@ -620,6 +619,12 @@ class ItemEvidenceTest {
                 .put("item", first.required("item").asString())
                 .put("part", "description");
         var search = tools.invoke(session, List.of(), "search", input.deepCopy().put("text", "words"));
+        when(relations.follow(eq(session.reader()), any()))
+                .thenReturn(new Matches(
+                        List.of(new Located(2, address, Optional.empty())),
+                        Optional.of(Gap.INCOMPLETE),
+                        Optional.empty(),
+                        Optional.empty()));
         var follow = tools.invoke(session, List.of(), "follow", input.deepCopy().put("relation", "mentions"));
         var opened = tools.invoke(session, List.of(), "open", input);
         for (var item : List.of(first, search.at("/items/0"), follow.at("/items/0"), opened)) {
@@ -672,14 +677,12 @@ class ItemEvidenceTest {
         assertThat(tools.invoke(read, fixed, "follow", follow).path("valid").toString())
                 .isEqualTo("[\"links\",\"mentions\"]");
         var target = ADDRESS.at("v1");
-        doReturn(new Candidates(
-                        List.of(target),
+        when(relations.follow(read.reader(), new Follow(target, "mentions", false, new Page(0, 25))))
+                .thenReturn(new Matches(
+                        List.of(new Located(2, target, Optional.empty(), List.of("first", "second"))),
+                        Optional.of(Gap.INCOMPLETE),
                         Optional.empty(),
-                        Optional.empty(),
-                        target.version(),
-                        Map.of(target, List.of("first", "second"))))
-                .when(provider)
-                .query(any(), eq(new Follow(target, "mentions", false, new Page(0, 25))));
+                        Optional.empty()));
         var found = tools.invoke(read, fixed, "follow", follow.put("relation", "mentions"));
         assertThat(found.at("/items/0/sourcePlaces/1").asString()).isEqualTo("second");
         assertThat(found.at("/items/0").has("place")).isFalse();

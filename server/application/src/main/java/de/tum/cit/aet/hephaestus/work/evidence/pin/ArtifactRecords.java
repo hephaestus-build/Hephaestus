@@ -241,14 +241,6 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
-    public List<JsonNode> referring(long workspaceId, String target) {
-        bind(workspaceId);
-        return rows.referring(workspaceId, target).stream()
-                .map(mapper::readTree)
-                .toList();
-    }
-
-    @Override
     public boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata) {
         bind(workspaceId);
         // A purge can end between the check of the source and this write. No later step would find the new copy.

@@ -364,10 +364,7 @@ public record NotebookProvider(Map<String, Note> stored)
                     case Search search ->
                         item.item().equals(search.root().item())
                                 && part(item, name).parts().getFirst().content().contains(search.text());
-                    case Follow follow -> {
-                        var root = get(access, follow.root().item()).orElseThrow();
-                        yield follow.incoming() ? mentions(item, root) : mentions(root, item);
-                    }
+                    case Follow ignored -> false;
                 })
                 .skip(page.offset())
                 .limit(page.limit() + 1L)
@@ -388,9 +385,5 @@ public record NotebookProvider(Map<String, Note> stored)
         return count > page.limit()
                 ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
                 : Optional.empty();
-    }
-
-    private static boolean mentions(ItemContent from, ItemContent to) {
-        return from.parts().getFirst().content().contains("[" + to.item() + "]");
     }
 }
