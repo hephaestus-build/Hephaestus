@@ -71,6 +71,8 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteWorkspaceFeedback(long workspaceId) {
-        return lineages.erase(workspaceId, feedback.idsOfWorkspace(workspaceId));
+        // The delete takes the placements first. The end of a send holds its feedback before them, so the purge must
+        // too.
+        return lineages.erase(workspaceId, lineages.lock(workspaceId, feedback.idsOfWorkspace(workspaceId)));
     }
 }

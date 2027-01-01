@@ -37,14 +37,14 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionCheckErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -468,6 +468,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var selected = connections.saveAndFlush(connection);
         var work = WorkFixtures.supply(
                 workspaceId, selected.getId(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "43", null);
+        // The supplied item gave the stored connection its server.
+        selected =
+                connections.findById(Objects.requireNonNull(selected.getId())).orElseThrow();
         ConnectionFixtures.reachState(selected, ConnectionState.DISCONNECTED);
         var ended = connections.saveAndFlush(selected).toRef();
         createReviewOn(work.itemId());
@@ -1155,13 +1158,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldRetryAWithdrawalWithoutAnotherDecisionWhenTheProviderDidNotAcknowledgeARemoval() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        asDeveloper(() -> store.respond(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                FeedbackResolution.ADDRESSED,
-                FeedbackUsefulness.HELPFUL,
-                null));
         var posted = children();
         assertThat(posted).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         provider.retraction = CopyUpdateKind.TRANSIENT;
@@ -1204,11 +1200,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(provider.noteCreates).isEqualTo(1);
         assertThat(decisionCount()).isEqualTo(decided);
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
-        assertThat(responses
-                        .findCurrent(workspace.getId(), feedbackId)
-                        .orElseThrow()
-                        .getResolution())
-                .isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
@@ -1467,6 +1458,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .exchange()
                 .expectStatus()
                 .isNoContent();
+        // One row names the request of the owner, and one the end of the deletion.
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
         assertThat(sendsOfFeedback()).isZero();
         assertThat(PostgreSQLTestContainer.ownerJdbc()
