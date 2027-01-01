@@ -197,8 +197,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
         var independent = new HashSet<>(kind.independentVersions());
         independent.retainAll(parts.keySet());
-        return Optional.of(
-                new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent));
+        var authored = new HashSet<>(kind.authoredParts());
+        authored.retainAll(parts.keySet());
+        return Optional.of(new Kind(
+                kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent, authored));
     }
 
     private boolean declared(Address address) {
@@ -226,7 +228,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     @Override
     public Answer open(Address address) {
-        if (!declared(address)) return Gap.UNSUPPORTED;
+        var kind = kinds.get(address.kind());
+        if (kind == null || !kind.parts().containsKey(address.part())) return Gap.UNSUPPORTED;
         var before = visibility(address);
         if (before.isEmpty()) return Gap.REFUSED;
         var answer = reads.read(request(address), access -> source.open(access, address));
@@ -235,7 +238,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (!address.item().equals(value.item())
                     || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
             if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
-            return content.checked(kinds.get(address.kind()), address);
+            return content.checked(kind, address);
         }
         return answer;
     }
@@ -335,7 +338,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             case Follow follow -> follow.root().version();
             case Search search -> search.root().version();
         };
-        if (page.offset() != 0 || (root.isPresent() && !root.equals(completeAt)))
+        if ((page.offset() != 0 && root.isEmpty()) || (root.isPresent() && !root.equals(completeAt)))
             throw new IllegalStateException("Unproved coverage");
     }
 
