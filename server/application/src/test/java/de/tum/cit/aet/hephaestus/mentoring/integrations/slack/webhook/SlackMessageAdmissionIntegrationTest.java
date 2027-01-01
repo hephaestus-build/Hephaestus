@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
@@ -223,6 +224,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         return new SlackMessageAdmission(
                 mapper,
                 context.getBean(SlackAnswerDeletions.class),
+                context.getBean(SlackChannelMembers.class),
                 slack,
                 channels,
                 context.getBean(SlackMessageRepository.class),

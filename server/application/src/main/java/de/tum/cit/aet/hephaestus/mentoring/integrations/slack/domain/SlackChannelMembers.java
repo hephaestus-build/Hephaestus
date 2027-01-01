@@ -39,6 +39,13 @@ public class SlackChannelMembers {
                 users);
     }
 
+    /** A notification can withdraw access. Only the complete directory read can grant it. */
+    public void invalidateMember(
+            long workspace, long connection, String team, String user, boolean removed, boolean guest) {
+        owners.ofWorkspaceJob(workspace);
+        rows.invalidateMember(workspace, connection, team, user, removed, guest);
+    }
+
     /** Adds a person who joined. The caller holds the channel row. */
     public void add(SlackMonitoredChannel channel, String slackUserId) {
         owners.ofWorkspaceJob(channel.getWorkspaceId());

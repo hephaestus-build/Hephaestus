@@ -106,6 +106,16 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                     () -> objectMapper.writeValueAsBytes(reduced),
                     false);
         }
+        if ("user_change".equals(type)) {
+            var reduced = objectMapper.createObjectNode().put("team_id", SlackSubjectKeyDeriver.teamId(root));
+            var user = reduced.putObject("event").put("type", type).putObject("user");
+            scalars(event.path("user"), user, "id", "deleted", "is_restricted", "is_ultra_restricted");
+            return new VerificationResult.Verified(
+                    () -> app.appId() + ":" + deriver.deriveDedupKey(body),
+                    value -> deriver.read(app.appId(), value),
+                    () -> objectMapper.writeValueAsBytes(reduced),
+                    false);
+        }
         if (type.startsWith("reaction_") || type.startsWith("file_")) {
             var reduced = objectMapper.createObjectNode().put("team_id", SlackSubjectKeyDeriver.teamId(root));
             var notice = reduced.putObject("event").put("type", type);

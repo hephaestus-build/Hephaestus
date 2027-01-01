@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
@@ -42,6 +43,9 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
 
     @Mock
     private MessageTeams slack;
+
+    @Mock
+    private SlackChannelMembers membership;
 
     @Mock
     private SlackMonitoredChannelRepository channels;
@@ -193,6 +197,23 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
     }
 
     @Test
+    void withdrawsChangedMembershipOnTheReceivingConnectionOnly() {
+        var event = MAPPER.createObjectNode().put("type", "user_change");
+        var user = event.putObject("user")
+                .put("id", "U1")
+                .put("deleted", false)
+                .put("is_restricted", true)
+                .put("is_ultra_restricted", false);
+        assertThat(receiveEnvelope(envelope(event).put("team_id", "T2"))).isEqualTo(new Answer.StoreNothing());
+        verifyNoInteractions(membership);
+        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
+        verify(membership).invalidateMember(42, 1, "T1", "U1", false, true);
+        user.put("deleted", true);
+        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
+        verify(membership).invalidateMember(42, 1, "T1", "U1", true, true);
+    }
+
+    @Test
     void shouldInvalidateWithoutStoringFileAndReactionEvents() {
         var event = MAPPER.createObjectNode().put("type", "reaction_removed");
         event.putObject("item").put("channel", "C1").put("ts", "1790000000.000001");
@@ -293,6 +314,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         var handoff = new SlackMessageAdmission(
                 MAPPER,
                 deletions,
+                membership,
                 slack,
                 channels,
                 messages,

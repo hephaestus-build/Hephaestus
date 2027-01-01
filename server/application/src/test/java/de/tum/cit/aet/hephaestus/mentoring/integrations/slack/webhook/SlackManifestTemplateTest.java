@@ -38,7 +38,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 .contains("agent_description:")
                 .contains("- app_home_opened")
                 .doesNotContain("- agent_session_stopped")
-                .doesNotContain("- reactions:write")
+                .contains("- reactions:write", "- reactions:read", "- files:read", "- im:write")
                 .doesNotContain("- assistant:write")
                 .doesNotContain("app_context_changed")
                 .contains("- message.im")
@@ -63,7 +63,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         assertThat(manifest)
                 .contains("  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack.")
                 .contains("    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working")
-                .contains("Ask in the app about your own work and feedback.")
+                .contains("Direct messages continue your personal conversation in Hephaestus.")
                 .doesNotContainIgnoringCase("assistant");
     }
 
@@ -116,7 +116,19 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 channels.slackChannelRename(lifecycle),
                 channels.slackGroupRename(lifecycle),
                 channels.slackMemberLeft(mock(SlackChannelMemberService.class)));
-        return handlers.stream().map(h -> h.eventName()).collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> names =
+                handlers.stream().map(EventHandler::eventName).collect(Collectors.toCollection(LinkedHashSet::new));
+        var admission = mock(SlackMessageAdmission.class);
+        List.of(
+                        channels.slackReactionAdded(admission),
+                        channels.slackReactionRemoved(admission),
+                        channels.slackFileShared(admission),
+                        channels.slackFileUnshared(admission),
+                        channels.slackFileChanged(admission),
+                        channels.slackFileDeleted(admission),
+                        channels.slackUserChanged(admission))
+                .forEach(event -> names.add(event.onlyEvent()));
+        return names;
     }
 
     /** String-anchored parse of the {@code bot_events:} block (indented {@code - <event>} lines until dedent). */

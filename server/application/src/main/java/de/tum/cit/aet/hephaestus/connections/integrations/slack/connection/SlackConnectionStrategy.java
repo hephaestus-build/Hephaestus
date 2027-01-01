@@ -55,6 +55,10 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     // workspace-admin channel activation and the per-member opt-out firewall.
     static final Set<String> DEFAULT_SCOPES = Set.of(
             "chat:write",
+            "reactions:read",
+            "reactions:write",
+            "files:read",
+            "im:write",
             "im:history",
             "channels:history",
             "groups:history",

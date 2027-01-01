@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
@@ -55,6 +56,7 @@ class SlackMessageAdmission implements EventAdmission {
 
     private final ObjectMapper mapper;
     private final SlackAnswerDeletions deletions;
+    private final SlackChannelMembers membership;
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
     private final SlackMessageRepository messages;
@@ -66,6 +68,7 @@ class SlackMessageAdmission implements EventAdmission {
     SlackMessageAdmission(
             ObjectMapper mapper,
             SlackAnswerDeletions deletions,
+            SlackChannelMembers membership,
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
             SlackMessageRepository messages,
@@ -75,6 +78,7 @@ class SlackMessageAdmission implements EventAdmission {
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
         this.mapper = mapper;
         this.deletions = deletions;
+        this.membership = membership;
         this.slack = slack;
         this.channels = channels;
         this.messages = messages;
@@ -112,6 +116,28 @@ class SlackMessageAdmission implements EventAdmission {
         String team = connected == null ? null : connected.teamId();
         var body = envelope.path("event");
         String type = body.path("type").asString("");
+        if ("user_change".equals(type)) {
+            var user = body.path("user");
+            var id = text(user, "id");
+            if (connected != null
+                    && team != null
+                    && team.equals(text(envelope, "team_id"))
+                    && id != null
+                    && ID.matcher(id).matches()) {
+                boolean incomplete = !user.path("deleted").isBoolean()
+                        || !user.path("is_restricted").isBoolean()
+                        || !user.path("is_ultra_restricted").isBoolean();
+                membership.invalidateMember(
+                        workspaceId,
+                        connected.connection().connectionId(),
+                        team,
+                        id,
+                        incomplete || user.path("deleted").asBoolean(true),
+                        user.path("is_restricted").asBoolean(true)
+                                || user.path("is_ultra_restricted").asBoolean(true));
+            }
+            return new Answer.StoreNothing();
+        }
         if (type.startsWith("reaction_") || type.startsWith("file_")) {
             if (team != null && team.equals(text(envelope, "team_id"))) {
                 if (type.startsWith("reaction_")) {

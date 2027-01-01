@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelMemberService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
 import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +22,59 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 class SlackChannelEventsConfiguration {
+
+    /** These events only remove stored access or invalidate details, all within the receipt transaction. */
+    record Change(String onlyEvent, SlackMessageAdmission admission) implements EventAdmission {
+        @Override
+        public String tool() {
+            return "slack";
+        }
+
+        @Override
+        public Duration lockWait() {
+            return admission.lockWait();
+        }
+
+        @Override
+        public Answer receive(Event event) {
+            return admission.receive(event);
+        }
+    }
+
+    @Bean
+    Change slackReactionAdded(SlackMessageAdmission admission) {
+        return new Change("reaction_added", admission);
+    }
+
+    @Bean
+    Change slackReactionRemoved(SlackMessageAdmission admission) {
+        return new Change("reaction_removed", admission);
+    }
+
+    @Bean
+    Change slackFileShared(SlackMessageAdmission admission) {
+        return new Change("file_shared", admission);
+    }
+
+    @Bean
+    Change slackFileUnshared(SlackMessageAdmission admission) {
+        return new Change("file_unshared", admission);
+    }
+
+    @Bean
+    Change slackFileDeleted(SlackMessageAdmission admission) {
+        return new Change("file_deleted", admission);
+    }
+
+    @Bean
+    Change slackFileChanged(SlackMessageAdmission admission) {
+        return new Change("file_change", admission);
+    }
+
+    @Bean
+    Change slackUserChanged(SlackMessageAdmission admission) {
+        return new Change("user_change", admission);
+    }
 
     /** The bot was removed from the channel, so nothing is read from it any more: {@code ACTIVE → PAUSED}. */
     @Bean
