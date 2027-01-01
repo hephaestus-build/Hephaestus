@@ -94,7 +94,8 @@ public class PracticeVersionService {
             @Nullable Long account) {
         var current = practice.getCurrentVersion();
         if (holds(current, definition, pin)) return current;
-        validator.validate(practice.getKind(), definition);
+        if (exact) validator.validate(practice.getKind(), definition);
+        else validator.validate(current.getWorkspaceId(), practice.getKind(), definition);
         workflows.requireFit(current.getWorkspaceId(), practice.getKind(), definition, pin);
         if (!exact) requireSavable(practice, definition, pin);
         return newVersion(practice, definition, account, pin, true);
@@ -108,7 +109,7 @@ public class PracticeVersionService {
         Practice locked = practices
                 .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        validator.validate(locked.getKind(), definition);
+        validator.validate(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition);
         var workflow = workflowOf.apply(locked.getCurrentVersion());
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
         requireSavable(locked, definition, workflow);
@@ -164,7 +165,7 @@ public class PracticeVersionService {
         if (locked.getCurrentVersion().getDefinition().equals(tree)
                 && Objects.equals(locked.getCurrentVersion().getWorkflow(), workflow))
             return locked.getCurrentVersion();
-        validator.validate(locked.getKind(), definition);
+        validator.validate(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition);
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
         long workspaceId = locked.getCurrentVersion().getWorkspaceId();
         var used = Set.copyOf(versions.findUses(workspaceId, locked.getId()));
@@ -233,7 +234,7 @@ public class PracticeVersionService {
     /** As {@link #canRun}, without checking the fit of a new workflow. */
     public boolean canReview(PracticeKind kind, PracticeVersion version) {
         try {
-            validator.validate(kind, definitionOf(version));
+            validator.validate(version.getWorkspaceId(), kind, definitionOf(version));
             return true;
         } catch (JacksonException | IllegalArgumentException refused) {
             return false;
@@ -260,8 +261,9 @@ public class PracticeVersionService {
         var definition = request.definition();
         var workflow = request.workflow();
         workflows.requireFit(workspace, kind, definition, workflow);
-        validator.validate(kind, definition);
-        if (request.catalogSlug() == null) {
+        if (request.catalogSlug() != null) validator.validate(kind, definition);
+        else {
+            validator.validate(workspace, kind, definition);
             files.requireSavable(
                     new CatalogPracticeDocument(kind, null, definition),
                     workflow == null ? Map.of() : workflows.files(workspace, workflow.workflowVersionId()));

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -17,26 +17,26 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
 
 class BundledPracticeReadRequirementsTest extends BaseUnitTest {
 
     private final JsonMapper objectMapper = JsonMapper.builder().build();
-    private final ClasspathSourceCatalogRegistry registry = new ClasspathSourceCatalogRegistry(objectMapper);
     private final ItemDescriptorRegistry itemOptions = new ItemDescriptorRegistry(List.of(
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new IssueItemDescriptor(),
             new ThreadItemDescriptor(),
             new DocumentItemDescriptor()));
-    private final BundledPracticeCatalogLoader loader =
-            new BundledPracticeCatalogLoader(objectMapper, new PracticeDefinitionValidator(registry, itemOptions));
+    private final BundledPracticeCatalogLoader loader = new BundledPracticeCatalogLoader(
+            objectMapper, new PracticeDefinitionValidator(Mockito.mock(WorkDeclarations.class), itemOptions));
 
     @Test
     void shouldProvideApplicableSourcesForEveryAuthorableItemKind() {
         for (var descriptor : itemOptions.all()) {
             var kind = descriptor.kind();
-            assertThat(registry.current().sourcesFor(kind.value()))
+            assertThat(itemOptions.sourcesFor(kind.value()))
                     .as(
                             "item kind '%s' can be authored against but no source declares it applies; a practice "
                                     + "written on it would refuse every review that selected it",
@@ -51,8 +51,9 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                 .practices()
                 .forEach(practice -> practice.definition().definition().reads().sources().stream()
                         .filter(need -> need.need() == ReadNeed.COMPLETE)
-                        .forEach(need -> assertThat(
-                                        registry.requireSource(need.source()).supportsComplete())
+                        .forEach(need -> assertThat(itemOptions
+                                        .sourcesFor(practice.definition().kind().value())
+                                        .contains(need.source()))
                                 .as("%s requires complete capture of %s", practice.slug(), need.source())
                                 .isTrue()));
     }

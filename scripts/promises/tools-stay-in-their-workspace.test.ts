@@ -242,7 +242,7 @@ async function prepared(
 		}
 		return {
 			...("definition" in given && { definition }),
-			...(name === "create_practice" && { kind: "scm.pull_request" }),
+			...(name === "create_practice" && { kind: "change" }),
 			...("resetEtag" in given && { resetEtag }),
 		};
 	};

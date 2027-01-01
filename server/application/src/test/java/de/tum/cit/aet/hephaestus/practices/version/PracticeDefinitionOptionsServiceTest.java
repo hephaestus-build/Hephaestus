@@ -10,10 +10,8 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeItemTypeOptionDTO
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -27,21 +25,20 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     @Test
     void shouldUseTheRegisteredProviderAndConnectedCoverageForEventOptions() {
         var items = mock(ItemDescriptorRegistry.class);
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
-        var catalog = mock(SourceCatalog.class);
+        var sources = mock(WorkDeclarations.class);
         var coverage = mock(ItemEventCoverage.class);
         var descriptor = mock(ItemDescriptor.class);
         var event = mock(ItemEventDefinition.class);
         var name = new ItemEventName("github.pull_request.opened");
         when(items.all()).thenReturn(List.of(descriptor));
-        when(sources.current()).thenReturn(catalog);
-        when(catalog.sources()).thenReturn(List.of());
+        var selected = mock(WorkDeclarations.Declaration.class);
+        when(selected.kind()).thenReturn(new ItemKind("github.pull_request"));
+        when(sources.connected(10L)).thenReturn(List.of(selected));
         when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         when(descriptor.reviewable()).thenReturn(true);
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
@@ -64,25 +61,14 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
 
     @Test
     void shouldOmitSourcesForOtherItemKinds() {
-        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build());
-        var tree = registry.requireSource(new SourceKind("scm.repository.tree"));
-        var issueOnly = new SourceContract(
-                new SourceKind("custom.issue.content"),
-                tree.displayName(),
-                tree.description(),
-                Set.of("github.issue"),
-                tree.defaultRequirement(),
-                tree.authority(),
-                tree.identityPolicy(),
-                tree.supportsComplete(),
-                tree.supportsEmpty(),
-                tree.permittedUses(),
-                tree.citation());
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
-        when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(issueOnly)));
+        var sources = mock(WorkDeclarations.class);
+        var selected = mock(WorkDeclarations.Declaration.class);
+        when(selected.kind()).thenReturn(new ItemKind("github.pull_request"));
+        when(selected.sources()).thenReturn(Set.of(new SourceKind("scm.issue.core")));
+        when(sources.connected(10L)).thenReturn(List.of(selected));
         var items = mock(ItemDescriptorRegistry.class);
         when(items.all()).thenReturn(List.of(new PullRequestItemDescriptor()));
-        var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(null);
+        var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(10L);
         assertThat(result.itemTypes()).singleElement().satisfies(type -> {
             assertThat(type.readSources()).isEmpty();
         });
@@ -97,7 +83,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                         new PullRequestReviewItemDescriptor(),
                         new ThreadItemDescriptor(),
                         new DocumentItemDescriptor()));
-        var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build());
+        var registry = mock(WorkDeclarations.class);
         var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
