@@ -3187,14 +3187,25 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(receipt.getSelectionsJson()).isNull();
         Map<String, Long> completed = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
-        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver. A copied
-        // identity goes last, and the erasure of its review item or feedback already removed it. The mentor request
-        // step's cascade already removed the
-        // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
-        // event to its actor and requester. The fixture asks the same person to review, so deleting the reviewer
-        // row also removes the requester before the requester step runs. The step of the looks tells the sessions,
-        // which
-        // hold the words, and removes no row.
+        // ReviewText removes copies of the person's words before the stores run. The two Checks that
+        // cite the same problem and the private Check contain the canary. Their feedback and its basis
+        // go with them. A store's receipt counts only the rows that the store itself removed.
+        Map<String, Long> removedWithCopies = Map.of(
+                "review_check", 3L,
+                "review_item", 3L,
+                "feedback", 2L,
+                "feedback_basis", 3L,
+                "feedback_copy", 1L,
+                "feedback_response", 1L,
+                "check_mark_created_actor", 1L,
+                "check_mark_removed_actor", 1L,
+                "evidence_author", 1L,
+                "problem", 1L);
+        removedWithCopies.forEach(
+                (store, removed) -> expectedReceipts.put(store, Objects.requireNonNull(counts.get(store)) - removed));
+        // Retained controls report no removal. Earlier steps clear the decision, resolver and copied
+        // identity. The same person requested the review and reviewed it, so the reviewer step also
+        // removes the requester. The session look tells the sessions and removes no row.
         for (String store : List.of(
                 "review_occasion",
                 "github.reviewer_requester",
