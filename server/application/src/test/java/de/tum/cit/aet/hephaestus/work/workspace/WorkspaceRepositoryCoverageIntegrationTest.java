@@ -1207,8 +1207,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 mock(ConnectionStrategy.class));
     }
 
-    /**
-     * Holds the lifecycle lock in {@code holder}'s open transaction while each contender, in order, waits behind it.
+    /*
+     * Holds the lifecycle lock in the open transaction of the holder while each contender, in order, waits behind it.
      * Contenders run like a request, with no transaction around them, so provider calls happen before their writes.
      */
     private <T> List<T> holdLockWhile(Runnable holder, List<Callable<T>> contenders) throws Exception {

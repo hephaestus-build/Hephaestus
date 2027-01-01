@@ -2,7 +2,7 @@ import { queryOptions, skipToken, useQueries, useQuery } from "@tanstack/react-q
 import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
 import type { OwnItem } from "@/integrations/define-integration";
-import { byProvider, typeOfReference, workTypeOfKey } from "@/integrations/registry";
+import { byProvider, workTypeOfKey } from "@/integrations/registry";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** Whether the tool answered with its own read, and not the lookup that all tools share. */
@@ -28,12 +28,12 @@ function toolOfType(type: string | undefined) {
 }
 
 /** The tool's own read of the item, once the address or the lookup says which tool has it. */
-function ownItemOptions(path: ItemPath, provider: string | undefined, type?: string) {
+function ownItemOptions(path: ItemPath, provider: string | undefined) {
 	const read = provider === undefined ? undefined : byProvider.get(provider)?.item;
 	return queryOptions<OwnItem>({
 		// oxlint-disable-next-line hephaestus/no-manual-query-key -- Each tool has its own operation, and the extension loads the tools without the generated client.
-		queryKey: ["own-item", provider, path, type],
-		queryFn: read ? async ({ signal }) => read(path, signal, type) : skipToken,
+		queryKey: ["own-item", provider, path],
+		queryFn: read ? async ({ signal }) => read(path, signal) : skipToken,
 		gcTime: 0,
 	});
 }
@@ -54,7 +54,6 @@ export function useOpenedItem(workspaceSlug: string, itemId: string, type?: stri
 	const ownOptions = ownItemOptions(
 		path,
 		named ?? (lookup.isFetchedAfterMount ? lookup.data?.item.reference.origin.provider : undefined),
-		named ? type : lookup.data && typeOfReference(lookup.data.item.reference),
 	);
 	const own = useQuery({ ...ownOptions, staleTime: 0 });
 	useQueryReadRefusal(ownOptions.queryKey, own.isError, own.error);
@@ -70,15 +69,12 @@ export function useOpenedItems(workspaceSlug: string, items: readonly OpenedItem
 			gcTime: 0,
 		})),
 	});
-	const ownOptions = items.map(({ id, type }, index) => {
-		const lookup = lookups[index]?.data?.item.reference;
-		const named = toolOfType(type);
-		return ownItemOptions(
+	const ownOptions = items.map(({ id, type }, index) =>
+		ownItemOptions(
 			{ workspaceSlug, itemId: id },
-			named ?? lookup?.origin.provider,
-			named ? type : lookup && typeOfReference(lookup),
-		);
-	});
+			toolOfType(type) ?? lookups[index]?.data?.item.reference.origin.provider,
+		),
+	);
 	const own = useQueries({
 		queries: ownOptions.map((options) => ({ ...options, enabled: false })),
 	});

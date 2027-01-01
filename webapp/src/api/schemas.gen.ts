@@ -5544,6 +5544,24 @@ export const CurrentnessSchema = {
 	examples: ["CURRENT", "STALE", "UNVERIFIABLE"],
 } as const;
 
+export const CursorPageDTOAdmittedWorkItemSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AdmittedWorkItem",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOAuthEventViewSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -8926,26 +8944,6 @@ export const FigmaCheckSchema = {
 		},
 	},
 	required: ["name"],
-} as const;
-
-export const FigmaFileListSchema = {
-	type: "object",
-	properties: {
-		files: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AdmittedWorkItem",
-			},
-		},
-		incomplete: {
-			type: "boolean",
-		},
-		nextOffset: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: ["files"],
 } as const;
 
 export const FigmaFilePageSchema = {

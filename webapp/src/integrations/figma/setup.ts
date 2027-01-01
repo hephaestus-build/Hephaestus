@@ -1,25 +1,9 @@
 import type { Setup } from "@/integrations/setup";
+import { TOKEN } from "@/integrations/setup-words";
 import { tool } from "./tool";
 
 export const setup = {
 	source: tool,
-	scope: { one: "file", many: "files" },
-	add: { label: "Connect", rest: tool.name },
-	select: () => "Include a Figma file, a FigJam board or a folder.",
-	credentials: {
-		credential: "Figma access",
-		replace: "Reconnect Figma with the same account.",
-		webhookAccess: "Give the Figma app permission to read and manage webhooks.",
-	},
-	disconnect: {
-		FIGMA: {
-			name: tool.name,
-			stops: "Hephaestus stops reading files and posting comments in Figma.",
-			again: "Choose the files and folders again when you reconnect.",
-			answerSource: "these files",
-			content: "files and comments in Figma",
-			results: "these designs",
-			quote: "a comment",
-		},
-	},
+	scope: { one: "board", many: "boards" },
+	credentials: TOKEN,
 } satisfies Setup;

@@ -24,7 +24,7 @@ export interface ScmSettings {
 
 /** A tool can have more than one way to disconnect. */
 export type ScmDisconnectTool = "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB";
-export type DisconnectTool = ScmDisconnectTool | "SLACK" | "OUTLINE" | "FIGMA";
+export type DisconnectTool = ScmDisconnectTool | "SLACK" | "OUTLINE";
 
 export interface DisconnectWords {
 	name: string;
