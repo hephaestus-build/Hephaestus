@@ -28,13 +28,20 @@ class CalibrationCleanupTest {
     void shouldQueueOnlyTheDeletedCaptureUnderItsExistingAccountScope() {
         var events = mock(ApplicationEventPublisher.class);
         var cases = mock(SavedCaseRepository.class);
+        var sessions = mock(CalibrationSessions.class);
         var client = mock(RuntimeClient.class);
         var evidence = mock(CaseEvidence.Removal.class);
         var cleanup = new CalibrationCleanup(
-                mock(OwnerScope.class), cases, client, evidence, events, mock(PlatformTransactionManager.class));
+                mock(OwnerScope.class),
+                cases,
+                sessions,
+                client,
+                evidence,
+                events,
+                mock(PlatformTransactionManager.class));
         var savedCase = UUID.randomUUID();
         var session = UUID.randomUUID();
-        when(cases.findConversationIdsOfCase(7, 3, savedCase)).thenReturn(List.of(session));
+        when(sessions.findConversationIdsOfCase(7, 3, savedCase)).thenReturn(List.of(session));
         when(cases.findCase(7, 3, savedCase))
                 .thenReturn(Optional.of(
                         new SavedCaseRepository.CaseRow(savedCase, 7, 3, 4, "a", Instant.EPOCH, Instant.EPOCH, "{}")));
@@ -43,9 +50,9 @@ class CalibrationCleanupTest {
         var removed = new CalibrationCleanup.CaseRemoved(7, savedCase, 4);
         verify(events).publishEvent(removed);
         verifyNoMoreInteractions(events);
-        verify(cases).findConversationIdsOfCase(7, 3, savedCase);
+        verify(sessions).findConversationIdsOfCase(7, 3, savedCase);
         verify(cases).findCase(7, 3, savedCase);
-        verifyNoMoreInteractions(cases);
+        verifyNoMoreInteractions(cases, sessions);
         verifyNoInteractions(client, evidence);
         cleanup.remove(removed);
         verify(evidence).removeCase(7, savedCase, 4);
@@ -55,23 +62,24 @@ class CalibrationCleanupTest {
     void shouldEraseACaseLessSessionOnlyAfterItsWorkspacePurgeCommits() {
         var owners = mock(OwnerScope.class);
         var cases = mock(SavedCaseRepository.class);
+        var sessions = mock(CalibrationSessions.class);
         var events = mock(ApplicationEventPublisher.class);
         var client = mock(RuntimeClient.class);
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        var cleanup =
-                new CalibrationCleanup(owners, cases, client, mock(CaseEvidence.Removal.class), events, transactions);
+        var cleanup = new CalibrationCleanup(
+                owners, cases, sessions, client, mock(CaseEvidence.Removal.class), events, transactions);
         var id = UUID.randomUUID();
         when(cases.findOwners())
                 .thenReturn(List.of(new SavedCaseRepository.Owner(8, 3), new SavedCaseRepository.Owner(7, 3)));
-        when(cases.findConversationIds(7, 3, true)).thenReturn(List.of(id));
+        when(sessions.findConversationIds(7, 3, true)).thenReturn(List.of(id));
         cleanup.workspace(7, false);
         verifyNoInteractions(events);
         cleanup.workspace(7, true);
         var event = new CalibrationCleanup.Removed(7, 3, id);
         verify(events).publishEvent(event);
         verifyNoMoreInteractions(events);
-        when(cases.existsSession(7, 3, id)).thenReturn(true, false);
+        when(sessions.existsSession(7, 3, id)).thenReturn(true, false);
         cleanup.deliver(event);
         verifyNoInteractions(client);
         var reply = JsonNodeFactory.instance.objectNode().put("ok", true);
