@@ -136,7 +136,7 @@ export function recordSlack(port: number) {
 	async function ask(owner: Person, place: string, registration: string, signingKey: string) {
 		const endpoint = new URL(`/webhooks/slack/${registration}`, SERVER_URL);
 		assert.ok(["localhost", "127.0.0.1"].includes(endpoint.hostname));
-		async function deliver(event: Record<string, unknown>, copies = 1) {
+		async function deliver(event: Record<string, unknown>, copies = 1, signed = true) {
 			const seconds = Math.floor(Date.now() / 1000);
 			const body = JSON.stringify({
 				type: "event_callback",
@@ -153,11 +153,11 @@ export function recordSlack(port: number) {
 					headers: {
 						"content-type": "application/json",
 						"x-slack-request-timestamp": String(seconds),
-						"x-slack-signature": slackSignature(signingKey, seconds, body),
+						"x-slack-signature": slackSignature(signed ? signingKey : randomUUID(), seconds, body),
 					},
 					body,
 				});
-				assert.equal(response.status, 202, "Slack event delivered");
+				assert.equal(response.status, signed ? 202 : 401, "Slack event signature");
 			}
 		}
 		const setup = await calls();
@@ -169,6 +169,7 @@ export function recordSlack(port: number) {
 			text: `${decision} ${omitted}`,
 		};
 		const channel = { type: "message", channel_type: "channel" };
+		await deliver({ ...channel, ...root }, 1, false);
 		messages.push(root);
 		await deliver({ ...channel, ...root });
 		const turn = {
@@ -190,6 +191,8 @@ export function recordSlack(port: number) {
 		assert.notEqual(reply.ts, null);
 		const permalink = `https://turnroll.slack.com/archives/${FAKE_CHANNEL}/p${root.ts.replace(".", "")}`;
 		assert.equal(reply.text?.includes(permalink), true);
+		// Even an echo with an address must not start a second turn.
+		await deliver({ ...channel, ...turn, ts: reply.ts, user: FAKE_BOT_USER });
 		const before = { ...turn };
 		turn.text = `<@${FAKE_BOT_USER}> ${correction}`;
 		const edited = { user: FAKE_MEMBER, ts: timestamp() };
@@ -214,6 +217,8 @@ export function recordSlack(port: number) {
 						c.error === null,
 				);
 		});
+		// An older version can arrive under a new delivery ID after the correction.
+		await deliver({ ...channel, ...before });
 		const personal = { channel: dm, user: FAKE_MEMBER, ts: timestamp(), text: direct };
 		messages.push(personal);
 		await deliver({ type: "message", channel_type: "im", ...personal }, 2);
@@ -266,6 +271,17 @@ export function recordSlack(port: number) {
 				(await present(words)) ? undefined : true,
 			);
 		}
+		const work = `${place}/work/slack/threads`;
+		const results = asRecord(await owner.json("GET", `${work}?q=smaller`), "Slack threads");
+		const rows = asArray(results.content, "matching threads");
+		assert.equal(rows.length, 1);
+		const item = asString(asRecord(rows[0], "decision thread").id, "item ID");
+		const detail = `${work}/${encodeURIComponent(item)}`;
+		const page = asRecord(await owner.json("GET", detail), "Slack work");
+		const thread = asRecord(page.thread, "decision thread");
+		const turns = asArray(thread.messages, "messages").map((m) => asRecord(m, "message"));
+		assert.equal(turns.find((m) => m.id === root.ts)?.text, root.text);
+		assert.equal(turns.find((m) => m.id === turn.ts)?.text, turn.text);
 		const seen = await calls();
 		const personalWrites = seen
 			.slice(first)
@@ -284,6 +300,7 @@ export function recordSlack(port: number) {
 			writes.some((c) => c.method === "reactions.add" && c.ts === turn.ts && c.error === null),
 			"the question was acknowledged",
 		);
+		return detail;
 	}
 	async function link(owner: Person) {
 		const redirect = owner.redirects();
@@ -314,7 +331,7 @@ export function recordSlack(port: number) {
 			}),
 		);
 	}
-	async function remove(owner: Person, place: string, connection: string) {
+	async function remove(owner: Person, place: string, connection: string, detail: string) {
 		const connections = asArray(await owner.json("GET", `${place}/connections`), "connections");
 		const selected = connections
 			.map((c) => asRecord(c, "connection"))
@@ -329,6 +346,8 @@ export function recordSlack(port: number) {
 		});
 		const after = await owner.request("GET", `${connection}/token`);
 		assert.equal(after.status, 404);
+		const removed = await owner.request("GET", detail);
+		assert.equal(removed.status, 404, "disconnected thread is gone");
 	}
 	return { server, ask, link, remove };
 }
@@ -366,8 +385,8 @@ if (import.meta.main) {
 			.find((a) => a.id === registration);
 		assert.equal(selected?.connectionCount, 1);
 		assert.equal(JSON.stringify(apps).includes(key), false);
-		await slack.ask(owner, place, registration, key);
-		await slack.remove(owner, place, connection);
+		const detail = await slack.ask(owner, place, registration, key);
+		await slack.remove(owner, place, connection, detail);
 		runtime.verify();
 	} finally {
 		slack.server.closeAllConnections();
