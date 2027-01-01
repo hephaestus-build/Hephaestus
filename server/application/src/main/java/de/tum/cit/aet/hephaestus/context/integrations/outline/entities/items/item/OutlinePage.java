@@ -111,7 +111,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
                     || row.eventId().isBlank()) continue;
             var author = PersonIdentity.of(provider, row.actor(), team);
             people.add(author);
-            saved.add(new ItemContent.Version(row.eventId(), row.occurred(), author, null));
+            saved.add(new ItemContent.Version(row.eventId(), row.occurred(), author, null, null));
         }
         return new Content(
                 document.value().with(saved),

@@ -392,6 +392,7 @@ record FigmaRead(
                         id,
                         by == null ? null : by.time(),
                         by == null ? null : by.writer(),
+                        by == null ? null : by.name(),
                         name.isEmpty() ? null : name));
                 before = Optional.of(id);
             }

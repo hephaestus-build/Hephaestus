@@ -317,10 +317,14 @@ class FigmaCourseTest implements ListingContract {
         assertThat(history.gap()).isEmpty();
         assertThat(history.value().parts()).as("a saved version is no part").isEmpty();
         assertThat(history.value().versions().orElseThrow())
-                .extracting(ItemContent.Version::id, ItemContent.Version::name, ItemContent.Version::time)
+                .extracting(
+                        ItemContent.Version::id,
+                        ItemContent.Version::authorName,
+                        ItemContent.Version::name,
+                        ItemContent.Version::time)
                 .containsExactly(
-                        tuple("41", "Checkout Saved cards", Instant.parse("2026-03-05T13:00:00Z")),
-                        tuple("40", null, Instant.parse("2026-03-04T13:00:00Z")));
+                        tuple("41", "Sam", "Checkout Saved cards", Instant.parse("2026-03-05T13:00:00Z")),
+                        tuple("40", null, null, Instant.parse("2026-03-04T13:00:00Z")));
         assertThat(history.writers())
                 .extracting(writer -> writer.subject())
                 .containsExactlyInAnyOrder("writer", "other");

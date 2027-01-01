@@ -99,14 +99,15 @@ public class FigmaFileController {
         }
     }
 
-    /** One saved version of the file. {@code name} is the name that a person gave it. */
+    /** One saved version of the file. {@code name} is the name that a person gave it, {@code savedBy} who saved it. */
     @Schema(name = "FigmaVersion")
     public record FigmaVersionDTO(
             @NonNull String id,
             @Nullable Instant time,
+            @Nullable String savedBy,
             @Nullable String name) {
         static FigmaVersionDTO from(ItemContent.Version version) {
-            return new FigmaVersionDTO(version.id(), version.time(), version.name());
+            return new FigmaVersionDTO(version.id(), version.time(), version.authorName(), version.name());
         }
     }
 

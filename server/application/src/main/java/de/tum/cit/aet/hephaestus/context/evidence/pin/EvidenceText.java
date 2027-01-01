@@ -175,7 +175,11 @@ class EvidenceText implements TextErasure.Store {
         var versions = old.versions()
                 .map(saved -> saved.stream()
                         .map(version -> new ItemContent.Version(
-                                version.id(), version.time(), version.author(), kept(version.name(), redact)))
+                                version.id(),
+                                version.time(),
+                                version.author(),
+                                kept(version.authorName(), redact),
+                                kept(version.name(), redact)))
                         .toList());
         return new ItemEvidence.Body(
                 new ItemContent(

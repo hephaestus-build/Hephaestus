@@ -193,8 +193,8 @@ class PartReadsTest implements ItemReads.Grants {
                         List.of(),
                         Map.of(),
                         Optional.of(List.of(
-                                new ItemContent.Version("2", null, refusing, null),
-                                new ItemContent.Version("1", null, allowing, null))),
+                                new ItemContent.Version("2", null, refusing, null, null),
+                                new ItemContent.Version("1", null, allowing, null, null))),
                         List.of()),
                 Set.of(),
                 Map.of());

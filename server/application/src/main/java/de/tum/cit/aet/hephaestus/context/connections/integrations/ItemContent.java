@@ -108,16 +108,19 @@ public record ItemContent(
     /**
      * One saved state of an item, such as a revision of a document. It is no part: the version of an address names it.
      *
-     * @param name the name that a person gave it
+     * @param authorName the name of the author, as the provider shows it
+     * @param name the name that a person gave the version
      */
     @NamedInterface(name = "integrations", propagate = false)
     public record Version(
             String id,
             @Nullable Instant time,
             @Nullable PersonIdentity author,
+            @Nullable String authorName,
             @Nullable String name) {
         public Version {
-            if (id.isBlank() || (name != null && name.isBlank())) throw new IllegalArgumentException("Invalid version");
+            if (id.isBlank() || (authorName != null && authorName.isBlank()) || (name != null && name.isBlank()))
+                throw new IllegalArgumentException("Invalid version");
         }
 
         @Override
