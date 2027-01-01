@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJournalReply;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -59,7 +61,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         PrivacyJournalReferences.validate(kind, recoveryRefs);
         var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
-        var requestScope = PrivacyJournalShipping.ERASURE_REQUEST;
+        var requestScope = ErasureJournal.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
         List<Instant> inserted = jdbc.query(
                 """

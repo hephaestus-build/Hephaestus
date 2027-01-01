@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

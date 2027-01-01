@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

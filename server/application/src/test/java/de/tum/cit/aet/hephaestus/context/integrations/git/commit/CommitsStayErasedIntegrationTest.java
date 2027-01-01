@@ -6,7 +6,6 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmPersonDat
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;

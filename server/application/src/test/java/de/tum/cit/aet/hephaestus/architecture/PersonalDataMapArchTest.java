@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;

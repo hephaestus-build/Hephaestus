@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.Provider
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;

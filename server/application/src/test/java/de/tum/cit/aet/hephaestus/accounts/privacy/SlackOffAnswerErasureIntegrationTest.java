@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
@@ -14,6 +12,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.CopyHandler;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;

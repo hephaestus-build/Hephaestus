@@ -4,7 +4,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowVersionService;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.Insufficient
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;

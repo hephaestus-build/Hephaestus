@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
@@ -24,6 +22,14 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.CopyHandler;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
@@ -1307,7 +1313,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private RestoredPersonErasures recovery() {
         return new RestoredPersonErasures(
                 personData,
-                context.getBean(PersonDataRequestRepository.class),
                 jdbc,
                 context.getBean(AccountDeletion.class),
                 transactions,

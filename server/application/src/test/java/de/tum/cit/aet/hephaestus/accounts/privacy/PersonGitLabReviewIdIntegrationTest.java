@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.merg
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.Reviewer;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

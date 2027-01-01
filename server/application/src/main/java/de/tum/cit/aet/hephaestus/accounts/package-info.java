@@ -12,6 +12,7 @@
             "platform::metrics",
             "platform::persistence",
             "platform::person-data",
+            "platform::privacy",
             "platform::ratelimit",
             "platform::row-sweep-key",
             "platform::runtime",

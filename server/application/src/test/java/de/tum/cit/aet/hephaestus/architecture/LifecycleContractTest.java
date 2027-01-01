@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Problem;
 import de.tum.cit.aet.hephaestus.organizations.organization.Organization;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostPairing;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.profile.LearningGoal;

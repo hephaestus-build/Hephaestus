@@ -84,8 +84,20 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSlugService;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
@@ -414,7 +426,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         });
     }
 
-    private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
+    private PersonRequest pauseAfterStore(UUID requestId, String store) {
         var shipping = mock(PrivacyJournalShipping.class);
         when(shipping.erasurePending(requestId))
                 .thenAnswer(ignored -> fixtureSql.read(rows -> Boolean.TRUE.equals(rows.queryForObject(

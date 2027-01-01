@@ -1,0 +1,171 @@
+package de.tum.cit.aet.hephaestus.platform.privacy;
+
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Rebuilds an erasure's scope and selection: when an instance admin resumes it (#5258), and before a round's first step
+ * when the request did not select again yet, lacks a store or has a receipt for every store. Data that matched the person
+ * after the admission, such as an Outline document or a feedback copy, is then erased too.
+ *
+ * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
+ * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
+ * request's selection also keeps its rows suppressed. A stable store loses its receipt when its selection grows.
+ * The selection marks new rows as unerased and keeps the earlier count. A stable step in 1.0.0-rc.31 also erases
+ * only the rows marked as unerased when that list is not empty. A step that repeats its redaction counts only new
+ * rows. A merged selection describes no preview, so it carries no delivery revision. The line of a DM's unconfirmed Slack
+ * answers is the one row that a newer one replaces: it names no stored row, only a count.
+ */
+final class PersonDataSelectionRebuild {
+    private PersonDataSelectionRebuild() {}
+
+    /**
+     * In the caller's transaction, after it locked the request. It resolves the scope as the owner, so a store also
+     * selects the person's owner-protected rows. Returns the rebuilt selections.
+     */
+    static Map<String, PersonDataSelection> rebuild(
+            PersonDataScopeResolver scopes,
+            PersonDataRegistry registry,
+            ObjectMapper mapper,
+            PersonDataRequest request,
+            PersonScope frozenScope,
+            Map<String, PersonDataSelection> frozen) {
+        var person = widened(scopes, frozenScope);
+        var fresh = registry.select(person);
+        // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
+        // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
+        Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
+        var receipts = new TreeMap<>(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()));
+        for (var store : registry.stores()) {
+            var now = fresh.get(store.store());
+            if (now == null) continue;
+            var before = frozen.get(store.store());
+            if (before == null) {
+                merged.put(store.store(), now);
+                continue;
+            }
+            var rows = store.store().equals(SlackReplyDeletion.STORE)
+                    ? union(SlackReplyRows.withoutReplaced(before.rows(), now.rows()), now.rows())
+                    : union(before.rows(), now.rows());
+            // A live store erases its current matches on every pass and has no unerased rows. A store whose step has
+            // not run erases its whole selection. A receipt commits with its step's erasure, so it covers every row of
+            // the selection. Without one, an earlier Resume left unerased rows, and the other rows are erased. Only the
+            // rest stays unerased, so a second Resume never adds a row twice.
+            var receipt = receipts.get(store.store());
+            List<PersonDataSelection.RowKey> unerased = List.of();
+            long erasedBefore = 0;
+            if (store.policy().stable()
+                    && (receipt != null || !before.unerased().isEmpty())) {
+                var erased = new HashSet<>(before.rows());
+                if (receipt == null) erased.removeAll(before.unerased());
+                else if (!store.policy().reapplies()) {
+                    // A later writer can fill a frozen row again. A step that repeats its redaction already covers
+                    // these rows and keeps its receipt unless the selection grew.
+                    var left = store.left(person).rows();
+                    rows = union(rows, left);
+                    erased.removeAll(left);
+                }
+                unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
+                erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
+                if (!unerased.isEmpty()) receipts.remove(store.store());
+            }
+            merged.put(
+                    store.store(),
+                    new PersonDataSelection(rows, null, unerased, unerased.isEmpty() ? 0 : erasedBefore));
+        }
+        keep(registry, mapper, request, frozenScope, person, merged, receipts);
+        return merged;
+    }
+
+    /** The frozen scope with everything that the person resolves to now, as an erasure selects it. */
+    static PersonScope widened(PersonDataScopeResolver scopes, PersonScope frozenScope) {
+        var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
+                .toList();
+        return scopes.forErasure(new PersonScope(
+                frozenScope.accountId(),
+                frozenScope.identities(),
+                union(resolved, PersonScope::userIds),
+                union(resolved, PersonScope::conversationIds),
+                union(resolved, PersonScope::outlineDocumentIds),
+                union(resolved, PersonScope::scmArtifactIds),
+                union(resolved, PersonScope::derivedJobIds),
+                union(resolved, PersonScope::names),
+                union(resolved, PersonScope::derivedCheckIds)));
+    }
+
+    private static void keep(
+            PersonDataRegistry registry,
+            ObjectMapper mapper,
+            PersonDataRequest request,
+            PersonScope frozenScope,
+            PersonScope person,
+            Map<String, PersonDataSelection> selections,
+            Map<String, PersonDataStoreReceipt> receipts) {
+        // The request keeps its own identities. The lists keep the sources at the other addresses: once a step took the
+        // person off a document, no later step can find that document by the person.
+        request.setScopeJson(mapper.writeValueAsString(new PersonScope(
+                frozenScope.accountId(),
+                frozenScope.identities(),
+                person.userIds(),
+                person.conversationIds(),
+                person.outlineDocumentIds(),
+                person.scmArtifactIds(),
+                person.derivedJobIds(),
+                person.names(),
+                person.derivedCheckIds())));
+        request.setSelectionsJson(mapper.writeValueAsString(selections));
+        request.setCountsJson(mapper.writeValueAsString(registry.counts(selections)));
+        request.setCompletedJson(mapper.writeValueAsString(receipts));
+    }
+
+    /**
+     * The scope as it resolves now. An account resolves from the account: supplying the frozen closure would hit the
+     * resolver's limit on supplied identities for a person with many links. An identity that the administrator added
+     * next to the account, and that the account does not link, resolves too, so its new matches are found as well.
+     *
+     * <p>Supplied identities resolve in groups within that limit. After the identity stores ran, the account links none
+     * of its identities, so every frozen identity counts as added.
+     */
+    private static List<PersonScope> current(PersonDataScopeResolver scopes, PersonScope frozen) {
+        if (frozen.accountId() == null) return inGroups(scopes, null, frozen.identities());
+        var account = scopes.resolve(frozen.accountId(), List.of());
+        var added = frozen.identities().stream()
+                .filter(identity -> !account.identities().contains(identity))
+                .toList();
+        return Stream.concat(Stream.of(account), inGroups(scopes, frozen.accountId(), added).stream())
+                .toList();
+    }
+
+    private static List<PersonScope> inGroups(
+            PersonDataScopeResolver scopes, @Nullable Long accountId, List<PersonIdentity> identities) {
+        int group = PersonIdentityResolver.MAX_SUPPLIED_IDENTITIES;
+        return IntStream.iterate(0, start -> start < identities.size(), start -> start + group)
+                .mapToObj(start -> scopes.resolve(
+                        accountId, identities.subList(start, Math.min(start + group, identities.size()))))
+                .toList();
+    }
+
+    private static <T> List<T> union(List<PersonScope> scopes, Function<PersonScope, List<T>> ids) {
+        return union(
+                List.of(),
+                scopes.stream().flatMap(scope -> ids.apply(scope).stream()).toList());
+    }
+
+    private static <T> List<T> union(List<T> frozen, List<T> current) {
+        return List.copyOf(new LinkedHashSet<>(
+                Stream.concat(frozen.stream(), current.stream()).toList()));
+    }
+}

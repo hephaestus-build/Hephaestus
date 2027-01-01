@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreAdministrationContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -56,10 +57,7 @@ final class AccountsDataOwner implements DataOwner {
         var actor = new PersonScope(account.accountId(), List.of(), List.of());
         var steps = Objects.requireNonNull(local.stores().get(PersonDataStoreAdministrationContributor.STORE));
         steps.erase(steps.select(actor), actor);
-        jdbc.update(
-                "UPDATE person_data_request SET administrator_account_id=NULL,version=version+1 WHERE"
-                        + " administrator_account_id=?",
-                account.accountId());
+        PersonDataStoreAdministrationContributor.unlink(jdbc, account.accountId());
         return new Done(0);
     }
 

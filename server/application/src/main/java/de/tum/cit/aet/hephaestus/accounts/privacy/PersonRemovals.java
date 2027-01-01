@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
@@ -32,7 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class PersonRemovals implements Removals {
+public class PersonRemovals implements Removals, ErasureLocks {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PlatformTransactionManager transactions;
@@ -180,10 +182,32 @@ public class PersonRemovals implements Removals {
                 (Object) accountIds.toArray(Long[]::new));
     }
 
+    /** Two administrators with valid tokens must not authorize each other's erasure concurrently. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
+        jdbc.queryForList(
+                "SELECT id FROM account WHERE id IN (?, ?) ORDER BY id FOR NO KEY UPDATE",
+                Long.class,
+                administratorId,
+                personAccountId);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND organization_admin)",
+                Boolean.class,
+                administratorId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable String lockStatus(long accountId) {
+        return jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
+    }
+
     /**
      * Finishes the admitted writers before the removal checks its preview and writes its restrictions. Only a removal
      * takes the locks exclusively, so this is no part of {@link Removals}.
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdForErasure(List<PersonIdentity> identities) {
         requireFreshControlReads();

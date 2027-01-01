@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.Pers
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.PersonDataStoreDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.PersonDataStoreState;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.ResolvedIdentityDTO;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest.State;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest.State;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;

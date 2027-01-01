@@ -97,6 +97,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -3928,7 +3932,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             resolver,
                             mapper,
                             environment,
-                            beans.getBean(PersonDataRequestRepository.class),
                             new RecoverySteps(
                                     beans.getBean(RestoredDisconnects.class),
                                     beans.getBean(RestoredWorkspacePurges.class),
@@ -3963,7 +3966,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(OrganizationErasure.class)),
                             new RestoredPersonErasures(
                                     service,
-                                    beans.getBean(PersonDataRequestRepository.class),
                                     beans.getBean(JdbcTemplate.class),
                                     beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions),
