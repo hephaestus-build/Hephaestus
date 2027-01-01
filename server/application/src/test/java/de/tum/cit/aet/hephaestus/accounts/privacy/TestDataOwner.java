@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.mockito.Mockito;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 /** A module of a test, which owns the stores that the test gives it. */
 public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner {
@@ -21,9 +23,15 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
         return new TestDataOwner(
                 owner,
                 new OwnedStores(
-                        new PersonDataRows(),
-                        stores.stream().collect(Collectors.toMap(PersonDataContributor::store, store ->
+                        operations(), stores.stream().collect(Collectors.toMap(PersonDataContributor::store, store ->
                                 (PersonDataCatalog.Store) store))));
+    }
+
+    /** As in the server, where each call may read the person's rows of every workspace. */
+    private static PersonDataRows operations() {
+        var proxy = new AspectJProxyFactory(new PersonDataRows());
+        proxy.addAspect(WorkspaceAgnosticAspect.class);
+        return proxy.getProxy();
     }
 
     /** A module that does not start in the test still has to declare its part of the erasure order. */

@@ -82,6 +82,7 @@ public final class PostgreSQLTestContainer {
     private static final Pattern LAST_DAY = Pattern.compile("[0-9a-z-]+");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PostgreSQLTestContainer.class);
+    private static final ScopedValue<TestDatabase> SELECTED = ScopedValue.newInstance();
 
     private static @Nullable PostgreSQLContainer container;
     private static boolean migratedTemplateReady;
@@ -115,7 +116,12 @@ public final class PostgreSQLTestContainer {
      * deadlock check, until the task's timeout.
      */
     public static JdbcTemplate ownerJdbc() {
-        return ownerJdbc(administrator());
+        return ownerJdbc(SELECTED.isBound() ? SELECTED.get() : administrator());
+    }
+
+    /** A test whose context has its own database. Fixtures without a context then write where its application reads. */
+    static ScopedValue.Carrier using(TestDatabase database) {
+        return ScopedValue.where(SELECTED, database);
     }
 
     /** {@link #ownerJdbc()} of a context's own database. */

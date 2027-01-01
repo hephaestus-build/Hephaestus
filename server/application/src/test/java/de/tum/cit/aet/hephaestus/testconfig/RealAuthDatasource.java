@@ -23,6 +23,10 @@ public final class RealAuthDatasource {
         return PostgreSQLTestContainer.ownerJdbc(DATABASE);
     }
 
+    static ScopedValue.Carrier fixtures() {
+        return PostgreSQLTestContainer.using(DATABASE);
+    }
+
     public static void register(DynamicPropertyRegistry registry) {
         var application = PostgreSQLTestContainer.asApplication(DATABASE);
         var owner = PostgreSQLTestContainer.asOwner(DATABASE);

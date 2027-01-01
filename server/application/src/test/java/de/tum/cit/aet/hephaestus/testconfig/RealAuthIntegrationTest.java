@@ -66,6 +66,20 @@ public abstract class RealAuthIntegrationTest {
     public static final class FirstOrganization implements InvocationInterceptor {
         private static void run(Invocation<@Nullable Void> invocation, ExtensionContext context, boolean test)
                 throws Throwable {
+            if (context.getRequiredTestInstances()
+                    .findInstance(RealAuthIntegrationTest.class)
+                    .isEmpty()) {
+                select(invocation, context, test);
+                return;
+            }
+            RealAuthDatasource.fixtures().call(() -> {
+                select(invocation, context, test);
+                return null;
+            });
+        }
+
+        private static void select(Invocation<@Nullable Void> invocation, ExtensionContext context, boolean test)
+                throws Throwable {
             // A nested test class uses the workspace of the class around it.
             var caller = context.getRequiredTestInstances().findInstance(ServiceWorkspace.class);
             // Setup and cleanup stand in for callers. Only the test method is the entry point.
