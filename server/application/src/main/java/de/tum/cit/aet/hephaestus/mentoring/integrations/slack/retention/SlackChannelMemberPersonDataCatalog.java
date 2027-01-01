@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,21 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"slack_channel_member", "slack_team_member"})
 @ErasesColumns({"slack.channel_member.slack_user_id", "slack.team_member.slack_user_id"})
-public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+public class SlackChannelMemberPersonDataCatalog
+        implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(
+                new ProviderTable(
+                        "slack.channel_member",
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_channel_id", "slack_user_id"),
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_channel_id")),
+                new ProviderTable(
+                        "slack.team_member",
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_user_id"),
+                        List.of("workspace_id", "connection_id", "slack_team_id")));
+    }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;

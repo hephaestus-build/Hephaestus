@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackTeamUsers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,7 +40,21 @@ import tools.jackson.databind.node.ObjectNode;
     "slack_monitored_channel"
 })
 @ErasesColumns({"slack.message.author_slack_user_id", "slack.participant_consent.slack_user_id"})
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+public class IntegrationSlackPersonDataCatalog
+        implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(
+                ProviderTable.connection("slack.thread"),
+                ProviderTable.connection("slack.message"),
+                new ProviderTable(
+                        "slack.participant_consent",
+                        List.of("slack_team_id", "slack_user_id", "workspace_id"),
+                        List.of("workspace_id")),
+                new ProviderTable("slack.channel_consent_event", List.of("id"), List.of("workspace_id")),
+                ProviderTable.connection("slack.channel"));
+    }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
