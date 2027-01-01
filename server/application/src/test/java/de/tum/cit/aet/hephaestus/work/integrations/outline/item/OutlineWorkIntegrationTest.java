@@ -14,11 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -110,6 +112,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(jdbc.update(sql, args)).isPositive();
         });
     }
+
+    @Autowired
+    private ItemReaders itemReaders;
 
     @Autowired
     private SourceOperations operations;
@@ -472,6 +477,19 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 Objects.requireNonNull(documents.mirrorId(other)));
 
+        var parts = itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW);
+        var kind = DocumentEvents.DOCUMENT.value();
+        var body = new ItemParts.Address(kind, text(shared.itemId()), "body", Optional.empty(), Optional.of("3"));
+        assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
+                        .items())
+                .containsExactly(body);
+        var content = (ItemParts.Content) parts.open(body);
+        assertThat(content.value().parts()).extracting(part -> part.content()).containsExactly(TITLE, BODY);
+        assertThat(parts.describe(body).orElseThrow().parts()).doesNotContainKey("collection");
+        assertThat(parts.open(
+                        new ItemParts.Address(kind, text(other.itemId()), "body", Optional.empty(), Optional.of("3"))))
+                .isEqualTo(ItemParts.Gap.REFUSED);
+
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + place.getId(), true).expectStatus().isNotFound();
         read("/documents?size=1", true)
@@ -490,6 +508,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.collections")
                 .isEmpty();
+
+        update(
+                workspace.getId(),
+                "DELETE FROM outline.document_user WHERE workspace_id=? AND document_id=?",
+                workspace.getId(),
+                Objects.requireNonNull(documents.mirrorId(shared)));
+        assertThat(parts.open(body)).isEqualTo(ItemParts.Gap.REFUSED);
+        read("/documents/" + shared.itemId(), true).expectStatus().isNotFound();
     }
 
     @Test
