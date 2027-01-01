@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput.ProviderTime;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -13,7 +14,7 @@ public record ProviderOccasion(
         FoundBy foundBy,
         @Nullable Long actorUserId,
         @Nullable String sourceKey,
-        ItemEventInput.@Nullable ProviderTime providerTime) {
+        @Nullable ProviderTime providerTime) {
     public ProviderOccasion {
         if (item.connectionId() == null || !item.kind().equals(name.kind()))
             throw new IllegalArgumentException("The occasion needs the selected provider item");
