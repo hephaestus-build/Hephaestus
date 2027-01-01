@@ -287,7 +287,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   A leave or removal must update that row before it can commit (`membership_narrows_person`).
   `Members.tryHold` takes the workspace key without waiting and then reads the membership.
   A workspace deletion can wait for the account, so a wait here could close a cycle.
-  A change to Get started can write the membership while the question proceeds.
+  A member who skips the setup page can write the membership while the question proceeds.
 
 #### Exceptions that close no cycle
 

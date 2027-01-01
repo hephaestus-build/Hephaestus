@@ -38,7 +38,6 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/mentoring-plans/{planId}/milestones/{milestone}`,
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
-	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal`,

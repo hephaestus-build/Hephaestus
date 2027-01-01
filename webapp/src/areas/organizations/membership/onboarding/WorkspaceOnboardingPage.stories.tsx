@@ -83,7 +83,6 @@ const welcome = {
 	workspaceName: "Engineering",
 	enabled: true,
 	needsSetup: true,
-	getStartedHidden: false,
 	aiOptions: allCovered,
 	links: [slack, outline],
 } satisfies WorkspaceOnboarding;

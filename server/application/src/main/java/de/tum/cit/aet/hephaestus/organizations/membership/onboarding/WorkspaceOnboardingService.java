@@ -69,7 +69,6 @@ class WorkspaceOnboardingService {
                 context.displayName(),
                 policy.isEnabled(),
                 needsSetup,
-                member.map(Membership::isGetStartedHidden).orElse(false),
                 choice,
                 availability.options(context.id()).stream()
                         .map(option -> new WorkspaceOnboardingDTO.WorkspaceAiOptionDTO(
@@ -130,24 +129,11 @@ class WorkspaceOnboardingService {
         var policy = settings.findByWorkspaceId(context.id()).orElse(null);
         if (policy == null || !policy.isEnabled()) return before;
         if (members.markOnboardingSeen(context.id(), accountId, policy.getRevision()) == 0) throw notAMember();
-        return shown(before, false, before.getStartedHidden());
-    }
-
-    @Transactional
-    public WorkspaceOnboardingDTO setGetStartedHidden(WorkspaceContext context, long accountId, boolean hidden) {
-        var before = memberState(context, accountId);
-        if (members.hideGetStarted(context.id(), accountId, hidden) == 0) throw notAMember();
-        return shown(before, before.needsSetup(), hidden);
-    }
-
-    /** The answer is read before the write, so the write holds the row of the member only until the commit. */
-    private static WorkspaceOnboardingDTO shown(
-            WorkspaceOnboardingDTO before, boolean needsSetup, boolean getStartedHidden) {
+        // The answer is read before the write, so the write holds the row of the member only until the commit.
         return new WorkspaceOnboardingDTO(
                 before.workspaceName(),
                 before.enabled(),
-                needsSetup,
-                getStartedHidden,
+                false,
                 before.aiChoice(),
                 before.aiOptions(),
                 before.links(),

@@ -430,7 +430,6 @@ export const onboarding: WorkspaceOnboarding = {
 		},
 	],
 	enabled: true,
-	getStartedHidden: false,
 };
 
 const aiChoice: Wire<AccountAiChoice> = { choice: "IN_HOUSE_ONLY", updatedAt: daysAgo(30) };

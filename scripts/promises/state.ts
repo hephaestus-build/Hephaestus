@@ -48,8 +48,8 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
-/** Hold the checklist write open until the other request answers. */
-export async function whileHidingGetStarted<T>(
+/** Hold the write of a skipped setup page open until the other request answers. */
+export async function whileSkippingTheSetup<T>(
 	workspace: TeamWorkspace,
 	person: Person,
 	send: () => Promise<T>,
@@ -57,12 +57,12 @@ export async function whileHidingGetStarted<T>(
 	const account = await accountOf(person);
 	return together(async (ask) => {
 		const rows = await ask(
-			`UPDATE membership SET get_started_hidden_at = now()
+			`UPDATE membership SET onboarding_seen_revision = 1
 			WHERE workspace_id = $1 AND account_id = $2 AND left_at IS NULL RETURNING account_id`,
 			[workspace.id, account],
 		);
 		if (rows.length !== 1) {
-			throw new Error("The member could not hide Get started");
+			throw new Error("The member could not skip the setup");
 		}
 		return send();
 	});

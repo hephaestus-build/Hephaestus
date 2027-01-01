@@ -6922,7 +6922,6 @@ CREATE TABLE public.membership (
     joined_at timestamp with time zone DEFAULT now(),
     left_at timestamp with time zone,
     role_source character varying(16) DEFAULT 'PROVIDER'::character varying NOT NULL,
-    get_started_hidden_at timestamp with time zone,
     last_left_at timestamp with time zone,
     listed_by_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     joined_directly boolean DEFAULT false NOT NULL,

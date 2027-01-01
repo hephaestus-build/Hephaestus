@@ -167,7 +167,6 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 member(workspace, sourceId, Membership.WorkspaceRole.ADMIN, Instant.parse("2026-01-01T00:00:00Z"));
         rosterMember.setHidden(true);
         rosterMember.setReviewSelected(true);
-        rosterMember.setGetStartedHidden(true);
         memberships.saveAndFlush(rosterMember);
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
@@ -177,7 +176,6 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(merged.getRole()).isEqualTo(Membership.WorkspaceRole.ADMIN);
         assertThat(merged.isHidden()).isTrue();
         assertThat(merged.isReviewSelected()).isTrue();
-        assertThat(merged.isGetStartedHidden()).isTrue();
         assertThat(merged.getJoinedAt()).isEqualTo(rosterMember.getJoinedAt());
         assertThat(merged.getOnboardingSeenRevision()).isEqualTo(9L);
         assertThat(merged.getLeftAt()).isNull();

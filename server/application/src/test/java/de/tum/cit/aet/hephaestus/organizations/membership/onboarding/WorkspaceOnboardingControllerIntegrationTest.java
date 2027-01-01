@@ -44,7 +44,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.awaitility.Awaitility;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -417,47 +416,20 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldKeepGetStartedHiddenForOneMemberInOneWorkspace() {
+    void shouldRefuseToSkipTheSetupWhenTheMembershipEndsAtTheSameTime() throws Exception {
         var user = persistUser("testuser");
-        var first = workspace("get-started-one", user);
-        var second = workspace("get-started-two", user);
-        var other = persistUser("get-started-other");
-        ensureMembership(first, other, Membership.WorkspaceRole.MEMBER);
+        var workspace = workspace("onboarding-ended", user);
+        var policy = new WorkspaceOnboardingSettings();
+        policy.setWorkspace(workspace);
+        policy.setEnabled(true);
+        settings.saveAndFlush(policy);
 
-        updateGetStarted(first, true);
-        var hiddenAt = getStartedHiddenAt(first, user);
-        updateGetStarted(first, true);
-
-        assertThat(hiddenAt).isNotNull();
-        assertThat(getStartedHiddenAt(first, user)).isEqualTo(hiddenAt);
-        assertThat(getStartedHiddenAt(first, other)).isNull();
-        assertThat(state(second.getWorkspaceSlug()).getStartedHidden()).isFalse();
-
-        updateGetStarted(first, false);
-        updateGetStarted(first, false);
-
-        assertThat(getStartedHiddenAt(first, user)).isNull();
-    }
-
-    @Test
-    void shouldHideGetStartedAfterAnotherDeviceShowedItAtTheSameTime() throws Exception {
-        var user = persistUser("testuser");
-        var workspace = workspace("get-started-race", user);
-        updateGetStarted(workspace, true);
-
-        assertThat(hideWhileTheRowChanges(workspace, user, member -> member.setGetStartedHidden(false)))
-                .isEqualTo(200);
-        assertThat(getStartedHiddenAt(workspace, user)).isNotNull();
-    }
-
-    @Test
-    void shouldRefuseToHideGetStartedWhenTheMembershipEndsAtTheSameTime() throws Exception {
-        var user = persistUser("testuser");
-        var workspace = workspace("get-started-ended", user);
-
-        assertThat(hideWhileTheRowChanges(workspace, user, member -> member.setLeftAt(Instant.now())))
+        assertThat(skipWhileTheRowChanges(workspace, user, member -> member.setLeftAt(Instant.now())))
                 .isEqualTo(403);
-        assertThat(getStartedHiddenAt(workspace, user)).isNull();
+        assertThat(members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user)))
+                .get()
+                .extracting(Membership::getOnboardingSeenRevision)
+                .isNull();
     }
 
     /**
@@ -494,31 +466,24 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var context = new WorkspaceContext(
                 workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), null, null, Set.of());
 
-        var hidden = Objects.requireNonNull(
-                transactions.execute(status -> service.setGetStartedHidden(context, accountId, true)));
         var skipped = Objects.requireNonNull(transactions.execute(status -> service.dismiss(context, accountId)));
 
-        assertThat(seen).containsExactly(List.of(accountId), List.of(accountId));
-        assertThat(hidden.getStartedHidden()).isTrue();
-        assertThat(hidden.needsSetup()).isTrue();
-        assertThat(skipped.getStartedHidden()).isTrue();
+        assertThat(seen).containsExactly(List.of(accountId));
         assertThat(skipped.needsSetup()).isFalse();
         assertThat(state(workspace.getWorkspaceSlug())).isEqualTo(skipped);
     }
 
-    /** The status of a hide that waits for the row while {@code change} commits. */
-    private int hideWhileTheRowChanges(Workspace workspace, User user, Consumer<Membership> change) throws Exception {
+    /** The status of a skip that waits for the row while {@code change} commits. */
+    private int skipWhileTheRowChanges(Workspace workspace, User user, Consumer<Membership> change) throws Exception {
         long accountId = accountId(user);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var hiding = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            var skipping = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
                 var member =
                         members.lockMembership(workspace.getId(), accountId).orElseThrow();
                 int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 var waiting = executor.submit(OrganizationJobs.captureCall(() -> client.put()
-                        .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
+                        .uri("/workspaces/{slug}/onboarding/me/dismissal", workspace.getWorkspaceSlug())
                         .headers(headers -> headers.setBearerAuth(MEMBER))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(Map.of("hidden", true))
                         .exchange()
                         .expectBody(Void.class)
                         .returnResult()
@@ -534,58 +499,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 change.accept(member);
                 return waiting;
             }));
-            return hiding.get(30, TimeUnit.SECONDS);
+            return skipping.get(30, TimeUnit.SECONDS);
         }
-    }
-
-    /** Hides or shows Get started, and reads the same answer back, as another device does. */
-    private void updateGetStarted(Workspace workspace, boolean hidden) {
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("hidden", hidden))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.getStartedHidden")
-                .isEqualTo(hidden);
-        assertThat(state(workspace.getWorkspaceSlug()).getStartedHidden()).isEqualTo(hidden);
-    }
-
-    private @Nullable Instant getStartedHiddenAt(Workspace workspace, User user) {
-        return members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
-                .orElseThrow()
-                .getGetStartedHiddenAt();
-    }
-
-    @Test
-    void shouldRefuseToHideGetStartedWithoutAnAnswerOrAMembership() {
-        var user = persistUser("testuser");
-        var workspace = workspace("get-started-refused", user);
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of())
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        assertThat(getStartedHiddenAt(workspace, user)).isNull();
-
-        var foreign = createWorkspace(
-                "get-started-foreign", "Public", "public", AccountType.ORG, persistUser("get-started-owner"));
-        client.put()
-                .uri("/workspaces/{slug}/onboarding/me/get-started", foreign.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("hidden", true))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
     }
 
     private WorkspaceOnboardingDTO state(String slug) {
