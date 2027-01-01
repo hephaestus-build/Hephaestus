@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
@@ -2718,7 +2719,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var outlineConnection = ConnectionFixtures.outline(firstWorkspace, outline.getServerUrl(), "privacy-team");
         ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connections.saveAndFlush(outlineConnection);
-        allStores.seedOutline(
+        long outlineItem = allStores.seedOutline(
                 firstWorkspace,
                 Objects.requireNonNull(outlineConnection.getId()),
                 outlineSubject,
@@ -3239,6 +3240,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .size();
             if (resolvedRows != 0 || frozenRows != 0) remaining.put(store.store(), List.of(resolvedRows, frozenRows));
         }
+        // A fresh lookup no longer finds the author. Only the frozen document id still points to
+        // the team document, so a retry can tell sessions that read it to forget the person's words.
+        assertThat(remaining.remove("session_look")).containsExactly(0L, 1L);
+        assertThat(Objects.requireNonNull(frozenAfter.get("session_look")).rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.columns())
+                        .containsEntry("workspace_id", Long.toString(firstWorkspace))
+                        .containsEntry("looked", Looked.item(outlineItem)));
         assertThat(remaining.keySet())
                 .as("Rows still selected after erasure [re-resolved, frozen]: %s", remaining)
                 .isEqualTo(RETAINED_AFTER_ERASURE);

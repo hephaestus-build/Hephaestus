@@ -1717,7 +1717,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 
-    void seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
+    long seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
         String nativeCollection = UUID.randomUUID().toString();
         row(
                 "outline.collection",
@@ -1805,6 +1805,7 @@ final class PersonErasureAllStoresFixture {
                     created_at, reader_registration, reader_generation, document_revision)
                 VALUES (?, ?, ?, 'revision', ?, now(), ?, 1, 3) RETURNING id
                 """, workspace, connection, mirror, subject, collectionId);
+        return document.itemId();
     }
 
     private void outlineRow(String table, String insert, Object... fields) {
