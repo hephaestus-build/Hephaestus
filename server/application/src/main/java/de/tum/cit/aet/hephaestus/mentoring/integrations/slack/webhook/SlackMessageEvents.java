@@ -47,7 +47,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
         if (team == null
                 || !owner.team().equals(team.teamId())
                 || !owner.account().equals(team.botUserId())
-                || team.since() != null && EarlierConnection.owns(answers, team.since())
+                || (team.since() != null && EarlierConnection.owns(answers, team.since()))
                 || !members.isActiveMember(owner.workspace(), account)) return false;
         return identities.activeLinksForAccount(account).stream()
                 .anyMatch(link -> owner.server() == link.providerId()
