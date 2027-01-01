@@ -12,7 +12,7 @@ import {
 	RepoPushIcon,
 	TagIcon,
 } from "@primer/octicons-react";
-import type { ContextWords } from "@/integrations/context/context";
+import type { ContextWords } from "@/domain/items/context/context";
 
 /** What GitHub has besides the common types, and its own word where it has one. */
 export const context = {

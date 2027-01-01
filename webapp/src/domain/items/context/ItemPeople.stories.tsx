@@ -2,8 +2,15 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { isVisibleReference } from "@/domain/items/item-reference";
+import {
+	figma,
+	github,
+	gitlab,
+	outline,
+	slack,
+	wordsFor,
+} from "@/stories/integrations/context-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { figma, github, gitlab, outline, slack, wordsFor } from "./fixtures";
 import { ItemPeople } from "./ItemPeople";
 
 const meta = preview.meta({

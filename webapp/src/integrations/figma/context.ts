@@ -1,4 +1,4 @@
-import type { ContextWords } from "@/integrations/context/context";
+import type { ContextWords } from "@/domain/items/context/context";
 import { glyph } from "@/integrations/figma/foundations/glyphs";
 
 /** What Figma has besides the common types, and its own word where it has one. */

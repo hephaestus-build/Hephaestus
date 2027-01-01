@@ -218,7 +218,7 @@ The folders `github`, `gitlab`, `slack`, `figma` and `outline` in `src/integrati
 A part there needs a story, not a page that draws it.
 Delete a part only if it is a duplicate or shows the tool wrongly, and give that reason in the commit.
 Each of these folders also names, in `context.ts`, the relations and events that have no common type, and the tool's word for a common one.
-`src/domain/integrations/context/` draws them in one way for every tool: what a piece of work is connected to, what happened to it, and who takes part.
+`src/domain/items/context/` draws them in one way for every tool: what a piece of work is connected to, what happened to it, and who takes part.
 
 Three rules keep the layers apart:
 

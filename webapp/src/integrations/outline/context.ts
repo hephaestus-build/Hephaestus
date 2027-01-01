@@ -1,4 +1,4 @@
-import type { ContextWords } from "@/integrations/context/context";
+import type { ContextWords } from "@/domain/items/context/context";
 import {
 	Archive,
 	Comment,

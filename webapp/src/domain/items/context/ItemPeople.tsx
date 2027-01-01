@@ -1,8 +1,8 @@
 import { LockKeyholeIcon } from "lucide-react";
 import type { ItemPartsGap } from "@/api/types.gen";
+import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { NOTICE_TRAITS } from "@/domain/items/ladder";
-import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import {
 	missingText,
 	ownName,

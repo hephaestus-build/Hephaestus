@@ -1,8 +1,15 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import {
+	figma,
+	github,
+	gitlab,
+	outline,
+	slack,
+	wordsFor,
+} from "@/stories/integrations/context-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { figma, github, gitlab, outline, slack, wordsFor } from "./fixtures";
 import { ItemRelations } from "./ItemRelations";
 
 const meta = preview.meta({

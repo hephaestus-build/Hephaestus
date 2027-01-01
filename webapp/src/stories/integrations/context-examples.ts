@@ -1,14 +1,19 @@
+import type {
+	ContextEvent,
+	ContextRelation,
+	ContextWords,
+	EventChange,
+} from "@/domain/items/context/context";
+import type { Visible } from "@/domain/items/item-reference";
+import { openPull, merge } from "@/domain/items/token-fixtures";
 import { context as figmaWords } from "@/integrations/figma/context";
 import { context as githubWords } from "@/integrations/github/context";
 import { context as gitlabWords } from "@/integrations/gitlab/context";
-import { openPull, merge } from "@/domain/items/token-fixtures";
 import { context as outlineWords } from "@/integrations/outline/context";
 import { context as slackWords } from "@/integrations/slack/context";
-import type { Visible } from "@/domain/items/item-reference";
 import { issue, notes, thread } from "@/stories/integrations/examples";
 import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
-import type { ContextEvent, ContextRelation, ContextWords, EventChange } from "./context";
 
 // Story data only. The people and the work are invented.
 // A native type follows the name in the API of its tool. Its key is not final:

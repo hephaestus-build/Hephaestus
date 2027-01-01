@@ -1,5 +1,5 @@
 import { MessageSquareOffIcon } from "lucide-react";
-import type { ContextWords } from "@/integrations/context/context";
+import type { ContextWords } from "@/domain/items/context/context";
 import {
 	Broadcast,
 	ChannelArchive,
