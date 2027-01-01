@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -35,6 +39,15 @@ public interface OnWork {
 
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at) {}
+
+    Optional<Current> current(long workspaceId, long itemId, Optional<String> thread);
+
+    /** Bound only while the data read outside the transaction is admitted by the plan. */
+    ScopedValue<Current> CURRENT = ScopedValue.newInstance();
+
+    record Current(Principal owner, long item, Optional<String> thread, State seen, List<Offered> offers) {}
+
+    Optional<Intent> receipt(long workspaceId, long itemId, String key);
 
     View view(long workspaceId, long itemId, Picture plan);
 

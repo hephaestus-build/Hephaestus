@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -359,9 +359,9 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void index(long target, long connection, long repository, long... work) {
         var root =
-                index.importRoot(new ItemRegistration(target, ScmItemEvents.REPOSITORY, repository, null), connection);
+                StoredWorkFixtures.selectPlace(target, connection, repository);
         for (long change : work)
-            index.upsert(new ItemRegistration(target, ScmItemEvents.PULL_REQUEST, change, root.itemId()));
+            StoredWorkFixtures.selectWork(target, root.itemId(), change);
     }
 
     private User member(String login, WorkspaceRole role) {

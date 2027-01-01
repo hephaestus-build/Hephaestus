@@ -1,0 +1,204 @@
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
+
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Current;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class SessionComments {
+    private final IntegrationActions actions;
+    private final ConnectionClients clients;
+    private final ObservedItems items;
+    private final ItemSends sends;
+    private final PointsOnWork points;
+    private final FeedbackReviews reviews;
+    private final SessionDeliveries deliveries;
+    private final ProvenanceSigner provenance;
+    private final Clock clock;
+
+    boolean handles(long workspace, long item) {
+        return items.selected(workspace, item)
+                .filter(s -> actions.installed(s.provider()))
+                .isPresent();
+    }
+
+    Optional<Current> current(long workspace, long item, Optional<String> thread) {
+        var selected = items.selected(workspace, item)
+                .filter(s -> actions.installed(s.provider()))
+                .orElse(null);
+        if (selected == null || selected.connection().isEmpty()) return Optional.empty();
+        var client = clients.open(new Receiver(workspace, selected.connection().orElseThrow()));
+        if (!selected.provider().equals(client.principal().integration()))
+            throw new SecurityException("Wrong integration");
+        return actions.current(client, Long.toString(item), thread)
+                .map(seen -> new Current(client.principal(), item, thread, seen, actions.available(client)));
+    }
+
+    List<Offer> offers(long ws, long item) {
+        return current(ws, item, Optional.empty()).stream()
+                .flatMap(c -> c.offers().stream())
+                .filter(o -> o.operation() == Operation.COMMENT
+                        || o.operation() == Operation.REPLY
+                        || o.operation() == Operation.EDIT)
+                .map(o -> new Offer(o.name(), o.instructions(), inputs(o), List.of()))
+                .toList();
+    }
+
+    private static List<Input> inputs(Offered offer) {
+        return switch (offer.operation()) {
+            case REPLY ->
+                List.of(
+                        new Input("thread", "The thread of the question.", true),
+                        new Input("message", "The message to answer.", true),
+                        new Input("text", "The answer.", true));
+            case EDIT ->
+                List.of(
+                        new Input("originalKey", "The key of the comment to correct.", true),
+                        new Input("thread", "The original thread.", false));
+            case COMMENT -> List.of(new Input("place", "The place on the reviewed version.", false));
+            default -> throw new IllegalArgumentException("Invalid comment action");
+        };
+    }
+
+    Answer<Intent> send(
+            long ws, long item, ItemSends.Send send, String name, Map<String, String> inputs, @Nullable String model) {
+        var current = OnWork.CURRENT.orElse(null);
+        if (current == null
+                || current.owner().workspace() != ws
+                || current.item() != item
+                || !Sessions.shared(item).equals(send.by())
+                || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
+                || !items.holdForAction(current.owner(), item)) return refuse(ws, item, send);
+        var offer = current.offers().stream()
+                .filter(o -> name.equals(o.name()))
+                .findFirst()
+                .orElse(null);
+        if (offer == null
+                || !Set.of(Operation.COMMENT, Operation.REPLY, Operation.EDIT).contains(offer.operation()))
+            return refuse(ws, item, send);
+        var declared = inputs(offer);
+        if (declared.stream()
+                        .anyMatch(i -> i.required()
+                                && inputs.getOrDefault(i.name(), "").isBlank())
+                || inputs.keySet().stream()
+                        .anyMatch(
+                                key -> declared.stream().noneMatch(i -> i.name().equals(key))))
+            return refuse(ws, item, send);
+        var held = points.hold(ws, send.covers());
+        if (held.refusal().isPresent() || !held.allowed().keySet().containsAll(send.covers()))
+            return refuse(ws, item, send);
+        var findings = new HashSet<Finding>();
+        var quotes = new ArrayList<String>();
+        var now = clock.instant();
+        var at = now;
+        String cause = send.key();
+        for (var entry : send.covers()) {
+            var said = held.allowed().get(entry).said();
+            var target = reviews.target(ws, said.reviewId()).orElse(null);
+            if (target == null
+                    || target.itemId() != item
+                    || !current.seen().version().equals(target.itemVersion())) return refuse(ws, item, send);
+            findings.add(new Finding(
+                    said.checkId().toString(),
+                    entry.problem().toString(),
+                    current.seen().version()));
+            if (said.reviewedAt().isBefore(at)) {
+                at = said.reviewedAt();
+                cause = said.reviewId().toString();
+            }
+            said.quotes().forEach(q -> quotes.add(q.text()));
+        }
+        if (offer.operation() == Operation.REPLY) {
+            if (!send.key().startsWith("reply:") || !send.text().equals(inputs.get("text")))
+                return refuse(ws, item, send);
+            var event = UUID.fromString(send.key().substring("reply:".length()));
+            if (!send.key().equals("reply:" + event)) return refuse(ws, item, send);
+            var question = deliveries.question(
+                    ws,
+                    item,
+                    current.owner().connection(),
+                    event,
+                    inputs.get("message"),
+                    current.thread().orElseThrow(),
+                    current.seen().version());
+            if (question.isEmpty()) return refuse(ws, item, send);
+            cause = question.orElseThrow();
+        } else if (findings.isEmpty()) return refuse(ws, item, send);
+        StringBuilder text = new StringBuilder(send.text());
+        for (var note : send.notes()) {
+            if (!text.isEmpty()) text.append("\n\n");
+            text.append(note.text());
+        }
+        var words = text.toString();
+        if (words.isBlank() || words.length() > 60000) return refuse(ws, item, send);
+        var blocked = FeedbackTextPolicy.suppliedBy(quotes).refusal(Map.of("comment", words));
+        if (blocked != null) return sends.notAllowed(ws, item, send, blocked.repair());
+        var proof = provenance
+                .sign(ProvenanceRecord.Kind.FEEDBACK, words, model, now)
+                .jws();
+        var body = words + "\n\n<!-- hephaestus-provenance:1 " + proof + " -->";
+        var address = new ActionInput.Address(Long.toString(item), current.thread());
+        ActionInput input;
+        if (offer.operation() == Operation.EDIT) {
+            var original = inputs.get("originalKey");
+            var location = actions.original(current.owner(), address.item(), original);
+            if (location.isEmpty()) return refuse(ws, item, send);
+            input = new ActionInput.Edit(address, original, location.orElseThrow(), body);
+        } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, body);
+        else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), body);
+        var source = new IntegrationActions.Source(
+                current.owner(),
+                new Cause(new Receiver(ws, current.owner().connection()), Optional.empty(), cause, at),
+                "session",
+                send.key(),
+                address.item(),
+                address.thread(),
+                current.seen(),
+                name,
+                send.key(),
+                false,
+                List.of(findings));
+        var admitted = sends.send(ws, item, send);
+        if (admitted instanceof Answer.Done<Intent>)
+            actions.enqueue(source, input, null, null, now.plus(Duration.ofMinutes(30)));
+        return admitted;
+    }
+
+    private Answer<Intent> refuse(long ws, long item, ItemSends.Send send) {
+        return sends.notAllowed(ws, item, send, "Hephaestus cannot send this comment on the current version.");
+    }
+}

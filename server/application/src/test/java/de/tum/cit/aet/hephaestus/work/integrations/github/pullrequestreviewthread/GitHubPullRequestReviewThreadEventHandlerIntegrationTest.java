@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -68,8 +69,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private ItemRepository items;
 
     @Autowired
     private ScmMirroredThreadStateQuery states;
@@ -379,13 +378,8 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
                 """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
-        Item item = new Item();
-        item.setWorkspaceId(required(workspace.getId()));
-        item.setKind(ScmItemEvents.PULL_REQUEST);
-        item.setSourceTool("GITHUB");
-        item.setSourceId(testPullRequest.getId());
-        item.setCreatedAt(Instant.now());
-        item = items.saveAndFlush(item);
+        var root = StoredWorkFixtures.selectPlace(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), testRepository.getId());
+        var item = StoredWorkFixtures.selectWork(workspace.getId(), root.itemId(), testPullRequest.getId());
 
         handleIn(workspace.getId(), handler, event);
 
@@ -397,10 +391,10 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 .isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
         assertThat(states.resolved(
                         required(workspace.getId()),
-                        List.of(required(item.getId())),
+                        List.of(required(item.itemId())),
                         List.of(event.thread().nodeId())))
                 .containsEntry(event.thread().nodeId(), true);
-        assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.getId()))
+        assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.itemId()))
                 .singleElement()
                 .satisfies(changed -> {
                     assertThat(changed.threadRef()).isEqualTo(event.thread().nodeId());

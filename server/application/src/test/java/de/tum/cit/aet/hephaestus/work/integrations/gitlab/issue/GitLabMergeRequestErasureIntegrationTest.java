@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -78,9 +78,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         var kept = new ArrayList<Long>();
         var erased = new ArrayList<Long>();
         for (long workspace : List.of(workspaceId, otherWorkspace())) {
-            long projectItem = index.importRoot(
-                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, project.getId(), null),
-                            WorkspaceTestFixtures.sourceId(workspace))
+            long projectItem = StoredWorkFixtures.selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), project.getId())
                     .itemId();
             kept.add(projectItem);
             kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), projectItem));
@@ -125,7 +123,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
     }
 
     private long item(long workspace, ItemKind kind, long source, long parent) {
-        return index.upsert(new ItemRegistration(workspace, kind, source, parent))
+        return StoredWorkFixtures.selectWork(workspace, parent, source)
                 .itemId();
     }
 

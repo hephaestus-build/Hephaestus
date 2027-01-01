@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -56,7 +57,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredEx
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -1340,9 +1340,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .filter(repository -> repository.getNativeId().equals(monitor.getNativeId()))
                 .findFirst()
                 .orElseThrow();
-        return items.importRoot(
-                        new ItemRegistration(monitor.getWorkspaceId(), ScmItemEvents.REPOSITORY, mirror.getId(), null),
-                        monitor.getConnectionId())
+        return StoredWorkFixtures.selectPlace(monitor.getWorkspaceId(), monitor.getConnectionId(), mirror.getId())
                 .itemId();
     }
 

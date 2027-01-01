@@ -292,7 +292,7 @@ class RunOutcomesTest {
     void shouldStoreNoResultOnceItsReviewIsStoppedOrItsRunEnded(boolean stopped) {
         var locked = selected();
         if (stopped) review.requestCancel();
-        else run.record(1, true, Instant.EPOCH);
+        else run.record(1, "finished", Instant.EPOCH);
 
         assertThatThrownBy(() -> outcomes.close(locked, answer(), evidence)).hasMessage("stale");
 

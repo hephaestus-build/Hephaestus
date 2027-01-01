@@ -160,7 +160,9 @@ class RuntimeStarts {
                                 held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin())),
                         "denied");
                 require(review.start(startsAt.get()), "stale");
-                return Optional.of(bodies.of(held, Objects.requireNonNull(review.getRuntimePin())));
+                var start = bodies.of(held, Objects.requireNonNull(review.getRuntimePin()));
+                held.run().prepare(start);
+                return Optional.of(start);
             });
         } catch (IllegalArgumentException refused) {
             fail(workspace, run, "WITHHELD", "start");

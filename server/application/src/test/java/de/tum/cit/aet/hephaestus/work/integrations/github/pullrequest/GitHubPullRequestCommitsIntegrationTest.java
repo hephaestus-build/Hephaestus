@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -978,11 +979,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef item(long workspaceId, PullRequest pullRequest) {
-        long id = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, 'scm.pull_request', 'GITHUB', ?, now())
-                RETURNING id
-                """, Long.class, workspaceId, pullRequest.getId()));
-        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, null);
+        var root = StoredWorkFixtures.selectPlace(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId),
+                pullRequest.getRepository().getId());
+        return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), pullRequest.getId());
     }
 
     private void event(ItemRef item, String state) {

@@ -346,7 +346,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var pullRequests = mock(PullRequestRepository.class);
         GitHubStoredWorkFixtures.holds(pullRequests, 456L, work);
         var stored = GitHubStoredWorkFixtures.over(pullRequests);
-        var lookup = new ScmWorkLookup(stored, List.of(), new SimpleMeterRegistry());
+        var lookup = new ScmWorkLookup(stored, items, List.of(), new SimpleMeterRegistry());
         var git = mock(GitRepositoryManager.class);
         var preparer = mock(ReviewRepositoryPreparer.class);
         var content = new PullRequestContentSource(
@@ -370,6 +370,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 consent,
                 preparer,
                 lookup,
+                items,
                 mock(ScmRetainedOccasionEvidence.class),
                 List.of(),
                 Clock.systemUTC());

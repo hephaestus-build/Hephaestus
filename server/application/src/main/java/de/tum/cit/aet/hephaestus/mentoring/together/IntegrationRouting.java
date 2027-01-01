@@ -112,7 +112,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
             case PERSONAL -> {
                 if (route.effect() == Effect.TURN)
                     events.publishEvent(SessionWoken.from(
-                            ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id()));
+                            ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id(), cause.at(), false));
             }
             case REVIEW -> {
                 long item = itemId(route);
@@ -130,7 +130,13 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                         .orElse(event.kind().name());
                 var touches = event.thread().map(t -> List.of(Touch.thread(t))).orElse(List.of());
                 if (event.kind() == Observation.Kind.VERSION) event.version().ifPresent(step.head::revision);
-                step.arrive(cause.id(), what, touches, route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE, null);
+                var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);
+                step.observed(
+                        wake,
+                        SessionDeliveries.Input.of(route),
+                        what,
+                        touches,
+                        route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE);
             }
         }
     }

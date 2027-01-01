@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -313,7 +314,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private static long source(ItemSnapshot pinned) {
-        return Objects.requireNonNull(pinned.item().sourceId());
+        return StoredWorkFixtures.mirrorId(pinned.item());
     }
 
     private long account(User user) {
