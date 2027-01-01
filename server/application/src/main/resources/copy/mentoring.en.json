@@ -74,6 +74,7 @@
   "problem.csrf-token-rejected": "Refresh the page and try again.",
   "problem.document-refused": "Hephaestus could not read this document.",
   "problem.grant-invalid": "This editor's sign-in is no longer valid.",
+  "problem.installation-workspace-refused": "Hephaestus cannot connect this installation to that workspace. Choose an active team workspace where you are an admin.",
   "problem.invalid-input": "Check the submission and try again.",
   "problem.journal-pending": "We accepted the change and are still saving its recovery record. Try again in a moment.",
   "problem.llm-connection-in-use": "A model or assignment still uses this connection.",
