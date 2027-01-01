@@ -218,7 +218,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotLetAMemberPostTheReadersNotice() {
-        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
 
         postReadersNotice(List.of("C1")).expectStatus().isForbidden();
     }
@@ -409,7 +409,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotTellAMemberWhoOptedOut() {
-        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
 
         optOuts().expectStatus().isForbidden();
     }
@@ -599,8 +599,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     @DisplayName("non-admin cannot activate a channel → 403, state unchanged")
     void activate_asNonAdmin_forbidden() {
-        ProviderUser personal = persistUser("personal");
-        ensureMembership(workspace, personal, WorkspaceRole.MEMBER);
+        ProviderUser member = persistUser("mentor");
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         seedChannel(workspace.getId(), "C1", ConsentState.PENDING, null);
 
         patchConsent("C1", ConsentState.ACTIVE, null)
@@ -803,9 +803,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void register(String channelId) {
         include(channelId)
-                .jsonPath("$.checks[0].channel.nativeId")
+                .jsonPath("$.results[0].channel.nativeId")
                 .isEqualTo(channelId)
-                .jsonPath("$.checks[0].channel.consent")
+                .jsonPath("$.results[0].channel.consent")
                 .isEqualTo("pending");
     }
 

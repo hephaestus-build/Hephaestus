@@ -71,8 +71,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 2),
                         EntityTagPrecondition.parse(EntityTagPrecondition.format(created.etag()))))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(entries.findById(row.getId()).orElseThrow().getKind())
-                .isEqualTo(new ItemKind("github.pull_request"));
+        assertThat(entries.findById(row.getId()).orElseThrow().getKind()).isEqualTo(new PracticeKind("change"));
     }
 
     @Test

@@ -130,20 +130,11 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
 
         long second = shared.second();
         ExchangeFunction incomplete = request -> Mono.just(page("[]", 1, 1, ""));
-        assertThat(service(second, incomplete, missing, present)
-                        .reconcileParent(mr)
-                        .skipped())
-                .isTrue();
+        assertThat(reconciledIn(second, incomplete, missing, present).skipped()).isTrue();
         shared.assertTakenBack(true, false);
-        assertThat(service(second, remaining, missing, missing)
-                        .reconcileParent(mr)
-                        .skipped())
-                .isTrue();
+        assertThat(reconciledIn(second, remaining, missing, missing).skipped()).isTrue();
         shared.assertTakenBack(true, false);
-        assertThat(service(second, remaining, missing, present)
-                        .reconcileParent(mr)
-                        .removed())
-                .isZero();
+        assertThat(reconciledIn(second, remaining, missing, present).removed()).isZero();
         shared.assertTakenBack(true, true);
     }
 
@@ -621,6 +612,13 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
 
     private Pass service(ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(workspaceId, exchange, confirmation, parent);
+    }
+
+    /** The other workspace reconciles in a job of its own, because nothing changes the workspace of a caller. */
+    private GitLabNoteReconciliationService.Outcome reconciledIn(
+            long other, ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
+        return fixtureSql.anotherCaller(
+                () -> service(other, exchange, confirmation, parent).reconcileParent(mr));
     }
 
     private Pass service(

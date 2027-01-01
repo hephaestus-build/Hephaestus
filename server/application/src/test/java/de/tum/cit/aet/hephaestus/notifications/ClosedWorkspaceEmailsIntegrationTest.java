@@ -179,17 +179,23 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         pass();
 
         assertThat(recipients(workspace)).isEmpty();
-        assertThat(closed.undecided()).noneMatch(undecided -> undecided.workspaceId() == workspace.getId());
+        assertThat(fixtureSql.asCaller(closed).undecided())
+                .noneMatch(undecided -> undecided.workspaceId() == workspace.getId());
     }
 
     /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */
     private void endedDaysAgo(UUID action, int days) {
-        transactionTemplate.executeWithoutResult(status -> {
-            // A trigger keeps an ended action as it is.
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
-                    "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
-        });
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> transactionTemplate.executeWithoutResult(status -> {
+                    // A trigger keeps an ended action as it is.
+                    jdbc.execute("SET LOCAL session_replication_role = replica");
+                    jdbc.update(
+                            "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?",
+                            days,
+                            action);
+                }));
         executor.runDue();
     }
 

@@ -1468,7 +1468,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(own.getNativeId()).isEqualTo(projectId);
         if (destinationFirst) {
             project.setPathWithNamespace(moved);
-            projects.save(project);
+            OrganizationJobs.workspace(destination.getId()).run(() -> projects.save(project));
         }
         doReturn(Optional.of(reported(projectId, moved)))
                 .when(projectSyncService)
@@ -1543,8 +1543,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
 
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -1630,8 +1631,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(projects.findByServerIdAndNativeId(gitLabServerId(), createdId))
                 .isEmpty();
@@ -1691,8 +1693,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation ->
                         GitLabSyncResult.completed(List.of(discoveredRepository(), sibling, rediscovered), 1, 0, 0));
-        initializationService.initialize(
-                workspaceRepository.findById(workspaceId).orElseThrow());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> initializationService.initialize(
+                        workspaceRepository.findById(workspaceId).orElseThrow()));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -2648,12 +2651,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private long closingIssuesOf(MergeRequest mergeRequest) {
         long space = Objects.requireNonNull(workspace).getId();
         var item = StoredWorkFixtures.selected(space, mergeRequest.getId());
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='closes'",
-                Long.class,
-                space,
-                item.connectionId(),
-                item.itemId()));
+        return OrganizationJobs.workspace(space)
+                .call(() -> Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT count(*) FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='closes'",
+                        Long.class,
+                        space,
+                        item.connectionId(),
+                        item.itemId())));
     }
 
     private long mergesOffered(MergeRequest mergeRequest) {
@@ -3086,7 +3090,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** What an administrator's "Sync now" runs. */
     private void reconcile(Workspace target) {
-        syncStatusService.triggerSync(target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null);
+        OrganizationJobs.workspace(target.getId())
+                .run(() -> syncStatusService.triggerSync(
+                        target.getId(), connectionId(target), SyncJobType.RECONCILIATION, null));
     }
 
     /** The scope sync with discovery and group members, and no other GitLab sync service. */

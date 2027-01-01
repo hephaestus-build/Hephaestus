@@ -504,7 +504,7 @@ class FeedbackRecheckIntegrationTest extends AbstractFeedbackDeliveryIntegration
     @WithMentorUser
     void shouldRequireWorkspaceAdministrationToRecheck() {
         settledUnknown();
-        ensureMembership(workspace, persistUser("personal"), Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())

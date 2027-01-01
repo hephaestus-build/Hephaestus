@@ -103,7 +103,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -157,9 +156,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private ProjectObservationStore observations;
-
-    @Autowired
-    private OwnerScope owners;
 
     @Autowired
     private GitLabItemRetryRepository retries;
@@ -620,10 +616,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         progress.retryLater(a, SyncCursorKind.PULL_REQUEST, 3);
         progress.retryLater(b, SyncCursorKind.ISSUE, 3);
         assertThat(progress.waitingItems(id)).isEqualTo(4);
-        transactions.executeWithoutResult(status -> {
-            owners.ofWorkspaceJob(other.getId());
-            assertThat(retries.countByWorkspaceId(id)).isZero();
-        });
+        assertThat(fixtureSql.<Long>anotherCaller(
+                        () -> OrganizationJobs.workspace(other.getId()).call(() -> retries.countByWorkspaceId(id))))
+                .isZero();
         Instant run = progress.databaseTime();
         assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, run, 1)).containsExactly(3);
         assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, run, 1)).containsExactly(4);

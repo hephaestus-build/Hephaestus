@@ -115,8 +115,8 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .rootCause()
                 .hasMessageContaining("admission required");
         owner.update("UPDATE account SET status = 'UNCLAIMED' WHERE id = ?", jonas);
-        assertThatThrownBy(() -> jdbc.queryForObject(
-                        "SELECT count(*) FROM claim_person_plan_rows(?,?)", Long.class, jonas, jonas))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> jdbc.queryForObject(
+                        "SELECT count(*) FROM claim_person_plan_rows(?,?)", Long.class, jonas, jonas)))
                 .rootCause()
                 .hasMessageContaining("not claimed");
     }

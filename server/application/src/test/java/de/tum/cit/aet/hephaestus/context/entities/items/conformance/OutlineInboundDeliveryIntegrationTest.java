@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.nio.charset.StandardCharsets;
@@ -157,8 +158,8 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public @Nullable String stored() {
-                var archivedAt = asCaller(() -> documents
-                                .findByWorkspaceIdAndId(connection.getWorkspaceId(), row)
+                var archivedAt = asCaller(() -> OrganizationJobs.workspace(connection.getWorkspaceId())
+                                .call(() -> documents.findByWorkspaceIdAndId(connection.getWorkspaceId(), row))
                                 .orElseThrow())
                         .getArchivedAt();
                 return archivedAt == null ? null : archivedAt.toString();

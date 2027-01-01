@@ -515,11 +515,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(1);
         assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitLab, reader)))
                 .isEmpty();
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForList(
+        var neighbour = monitor("provider-neighbour");
+        assertThat(OrganizationJobs.workspace(neighbour.getWorkspaceId())
+                        .call(() -> jdbc.queryForList(
                                 "SELECT id FROM github.repository_access WHERE reader_native_id = ?",
                                 Long.class,
-                                reader))
+                                reader)))
+                .as("another workspace does not see who reads the repository")
                 .isEmpty();
     }
 

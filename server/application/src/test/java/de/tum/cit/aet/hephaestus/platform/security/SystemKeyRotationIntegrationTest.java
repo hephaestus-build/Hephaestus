@@ -63,7 +63,7 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         long connectionId = connections.saveAndFlush(connection).getId();
         var provider = provider("rotation-" + UUID.randomUUID());
         provider.replaceClientSecret("client-secret", priorKeyOnly);
-        long serverId = providers.saveAndFlush(provider).getId();
+        long serverId = fixtureSql.asCaller(providers).saveAndFlush(provider).getId();
         try {
             assertRotation(connectionId, serverId);
         } finally {

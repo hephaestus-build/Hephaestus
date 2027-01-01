@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.EmergencyVisits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipPageQuery;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
@@ -474,7 +476,17 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
                 VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour')
                 """, workspaceId, instanceAdmin.getId()));
-        assertThat(holds(workspaceId, instanceAdmin)).isTrue();
+        assertThat(holds(workspaceId, instanceAdmin))
+                .as("a grant counts only in a request that entered with it")
+                .isFalse();
+        long grant = OrganizationJobs.workspace(workspaceId)
+                .call(() -> Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM emergency_access WHERE workspace_id = ?", Long.class, workspaceId)));
+        assertThat(EmergencyVisits.<Boolean>during(
+                        workspaceId,
+                        grant,
+                        () -> OrganizationJobs.workspace(workspaceId).call(() -> holds(workspaceId, instanceAdmin))))
+                .isTrue();
         assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
                 .isFalse();
 

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -73,7 +72,6 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         recover();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRepeatNoWriteAndLoseNoReceiptWhenThePrimaryIsLostBetweenSendAndReceipt() throws SQLException {
         String lane = "failover:" + UUID.randomUUID();

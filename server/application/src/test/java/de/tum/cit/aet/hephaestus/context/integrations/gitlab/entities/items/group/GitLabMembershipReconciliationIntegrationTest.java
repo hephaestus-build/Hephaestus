@@ -500,7 +500,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(parentOf(elsewhere)).isEqualTo(outer.getId());
         assertThat(groupRows.findById(removed.getId())).isEmpty();
         // The query fails without a row, so this also proves that the other workspace keeps its group.
-        assertThat(fixtureSql.anotherCaller(() -> parentOf(held) == null)).isTrue();
+        assertThat(fixtureSql.anotherCaller(
+                        () -> OrganizationJobs.workspace(held.getWorkspaceId()).call(() -> parentOf(held) == null)))
+                .isTrue();
         assertThat(parentOf(group(TEAM_1))).isEqualTo(course.getId());
     }
 

@@ -148,18 +148,11 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         var snapshot = in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
                 .orElseThrow();
         assertThat(snapshot.sections())
-                .flatExtracting(SourceOperations.Section::entries)
-                .extracting(SourceOperations.Entry::text)
-                .contains(description);
+                .as("a review reads the words of live work when it needs them, so its copy holds none")
+                .isEmpty();
         var admin = new SourceOperations.Access(space, allowed.accountId(), "case", "case", 1, "OPERATIONAL");
         var saved = in(admin.workspaceId(), () -> operations.captureCase(admin, work, revision))
                 .orElseThrow();
-        var paths = snapshot.sections().stream()
-                .flatMap(section -> section.entries().stream())
-                .map(SourceOperations.Entry::path)
-                .toList();
-        if (gitlab) assertThat(paths).contains("item/description.md");
-        else assertThat(paths).contains("item/record.json", "item/checks.json", "item/comments/872006.json");
         assertThat(in(
                         allowed.workspaceId(),
                         () -> operations.permits(allowed, work, revision, snapshot.dependencies())))
@@ -185,12 +178,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isTrue();
         assertThat(in(denied.workspaceId(), () -> operations.permits(denied, work, revision, snapshot.dependencies())))
                 .isFalse();
-        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision))
-                        .orElseThrow()
-                        .sections())
-                .flatExtracting(SourceOperations.Section::entries)
-                .extracting(SourceOperations.Entry::text)
-                .anyMatch(text -> text.contains("The reload test covers this."));
+        assertThat(in(allowed.workspaceId(), () -> operations.capture(allowed, work, revision)))
+                .isPresent();
 
         list(space, connected, place, Set.of());
         assertThat(in(
@@ -234,29 +223,20 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldGiveAReviewOfAnIssueItsCommentsAlsoWhenItHasNone(IdentityProviderType type) {
+    void shouldDependOnEachCommentOfAnIssueAndHoldNoneOfItsWords(IdentityProviderType type) {
         var fixture = discussed(type, false);
         var access = fixture.access();
         String work = Long.toString(fixture.item().itemId());
 
-        var silent = capture(fixture);
-        assertThat(discussion(silent).status()).isEqualTo("complete");
-        assertThat(discussion(silent).entries()).isEmpty();
+        assertThat(capture(fixture).accounts()).doesNotContain(accountId(fixture.other()));
 
         long reply = reply(fixture, "The export holds every route now.");
-        // The tool counts one comment more than we hold.
-        countComments(fixture, 2);
-        assertThat(discussion(capture(fixture)).status()).isEqualTo("partial");
-        assertThat(discussion(capture(fixture)).entries()).hasSize(1);
         countComments(fixture, 1);
         String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                 .orElseThrow()
                 .value();
         var answered = capture(fixture);
-        assertThat(discussion(answered).status()).isEqualTo("complete");
-        assertThat(discussion(answered).entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
+        assertThat(answered.sections()).isEmpty();
         assertThat(answered.dependencies())
                 .contains(CommentErasure.generalKey(
                         access.workspaceId(), fixture.item().itemId(), reply));
@@ -284,13 +264,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         () -> operations.permits(elsewhere, work, revision, answered.dependencies())))
                 .isFalse();
 
-        // A person who declined takes the words away. The review must not take the rest for the whole discussion.
-        fixtureRows.update(
-                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(fixture.other()));
-        var partial = capture(fixture);
-        assertThat(discussion(partial).status()).isEqualTo("partial");
-        assertThat(discussion(partial).entries()).isEmpty();
-
         if (type == IdentityProviderType.GITLAB) {
             String current = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                     .orElseThrow()
@@ -308,9 +281,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long comment = reply(fixture, "This comment goes away.");
         countComments(fixture, 1);
         var copy = capture(fixture);
-        assertThat(discussion(copy).entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
 
         transactions.executeWithoutResult(_ -> erasure.erase(
                 fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
@@ -381,15 +351,10 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         String revision = in(fixture.item().workspaceId(), () -> items.currentVersion(fixture.item()))
                 .orElseThrow()
                 .value();
-        return operations
-                .capture(fixture.access(), Long.toString(fixture.item().itemId()), revision)
-                .orElseThrow();
-    }
-
-    private static SourceOperations.Section discussion(SourceOperations.Snapshot snapshot) {
-        return snapshot.sections().stream()
-                .filter(section -> section.scope().equals("discussion"))
-                .findFirst()
+        return in(
+                        fixture.item().workspaceId(),
+                        () -> operations.capture(
+                                fixture.access(), Long.toString(fixture.item().itemId()), revision))
                 .orElseThrow();
     }
 

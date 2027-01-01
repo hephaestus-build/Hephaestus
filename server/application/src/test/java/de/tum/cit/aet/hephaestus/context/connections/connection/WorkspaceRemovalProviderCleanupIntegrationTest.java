@@ -179,7 +179,10 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             return true;
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
+        // The owner asks for the removal in a request. Only the wake of the token starts without a caller.
+        fixtureSql
+                .asCaller(lifecycle)
+                .purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(gitlab.get(project)).isEmpty();
         assertThat(revokedBeforeTheWebhook).isEmpty();
