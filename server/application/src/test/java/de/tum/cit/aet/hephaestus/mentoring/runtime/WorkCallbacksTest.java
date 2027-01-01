@@ -135,7 +135,7 @@ class WorkCallbacksTest {
             when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(paused));
             assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("paused");
+                    .hasMessage("workspacePaused");
         }
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
         assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))

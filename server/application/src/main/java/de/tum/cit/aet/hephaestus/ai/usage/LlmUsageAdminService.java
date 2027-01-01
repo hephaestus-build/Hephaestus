@@ -5,18 +5,21 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.InstallationBudgetChoice;
 import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.InstallationUsageDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.OrganizationUsageDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository.OrganizationTotal;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class LlmUsageAdminService {
+    private final ApplicationEventPublisher events;
 
     private final LlmUsageEventRepository usageRepository;
     private final LlmBudgetRepository budgetRepository;
@@ -44,7 +48,8 @@ public class LlmUsageAdminService {
             LlmBudgetRepository budgetRepository,
             WorkspaceBudgets workspaceBudgets,
             AuditLog configAudit,
-            FxRateLookup fxRateLookup) {
+            FxRateLookup fxRateLookup, ApplicationEventPublisher events) {
+        this.events = events;
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
         this.workspaceBudgets = workspaceBudgets;
@@ -109,6 +114,7 @@ public class LlmUsageAdminService {
         budgetRepository.chooseInstallation(limit, chosen ? "ADMIN" : null);
         if (!configAudit.adminAction(new AdminAction.InstallationBudgetChanged(limit, chosen && limit == null)))
             throw new IllegalStateException("Could not record the installation budget change");
+        events.publishEvent(new SessionWaits.BudgetChanged(OrganizationJobs.requireCurrent().id()));
     }
 
     /**

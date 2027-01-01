@@ -44,6 +44,7 @@ class RuntimeController {
             "unsupported",
             "budget",
             "paused",
+            "workspacePaused",
             "wrongAudience",
             "trial",
             "unknown",

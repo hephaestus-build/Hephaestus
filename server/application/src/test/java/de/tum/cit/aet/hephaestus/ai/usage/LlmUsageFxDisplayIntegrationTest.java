@@ -25,6 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -61,6 +62,9 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private WorkspaceBudgets budgets;
 
+    @Autowired
+    private ApplicationEventPublisher events;
+
     private LlmUsageService usageService;
     private LlmUsageAdminService adminService;
 
@@ -78,7 +82,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 budgetService,
                 configAudit,
                 rates);
-        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, rates);
+        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, rates, events);
     }
 
     @Test

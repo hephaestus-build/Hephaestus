@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,11 +19,10 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A durable session that has a store in the runtime. The store holds its words. This row only says that the store
- * exists, so that a purge, an erasure and a backup reach it.
+ * A durable session that has a store in the runtime. The store holds its words and its pending inputs.
  *
- * <p>Only an erasure, a purge and a move of accounts change a stored row. {@link OpenQuestions} relies on that: each
- * change of the row ends the questions of the session that are on their way.
+ * <p>An erasure, a purge, a move of accounts or a change to the model wait invalidates the version that
+ * {@link OpenQuestions} checked before it asked the runtime.
  */
 @Entity
 @Table(
@@ -61,6 +61,8 @@ public class SessionRecord {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    private @Nullable UUID modelWait;
 
     /** What the session wrote after a look in this time must end. Null means that nothing waits. */
     private @Nullable Instant copiesGoneFrom;
