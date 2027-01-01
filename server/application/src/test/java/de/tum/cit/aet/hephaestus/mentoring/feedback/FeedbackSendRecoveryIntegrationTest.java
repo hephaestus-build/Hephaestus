@@ -695,8 +695,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private double blockedLanes() {
         // The schedule samples with no organization, and another thread does not inherit the one of the
         // test.
-        CompletableFuture.runAsync(context.getBean(StoredGauges.class)::sample)
-                .join();
+        CompletableFuture.runAsync(context.getBean(StoredGauges.class)::sample).join();
         return context.getBean(MeterRegistry.class)
                 .get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
                 .gauge()
