@@ -67,6 +67,8 @@ interface ArtifactIndex {
             JsonNode address,
             @Nullable Long connectionId);
 
+    void endTrace(long workspaceId, UUID owner);
+
     void release(long workspaceId, String kind, UUID owner);
 
     Optional<JsonNode> previous(long workspaceId, String authority, JsonNode address);

@@ -13,7 +13,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -37,7 +41,14 @@ class ArtifactExpiryTest {
         var fence = mock(PersonDataCopyFence.class);
         var cleanup = mock(CleanupRuns.Cleanup.class);
         var spaces = mock(Workspaces.class);
-        var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence, spaces);
+        var expiry = new ArtifactExpiry(
+                records,
+                objects,
+                _ -> cleanup,
+                fence,
+                spaces,
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                new Retention(24, 90));
         var address = new ArtifactRecords.Address(4, UUID.randomUUID());
         when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(spaces.allIds()).thenReturn(List.of(3L));
@@ -46,6 +57,7 @@ class ArtifactExpiryTest {
         doThrow(new IllegalStateException()).doNothing().when(objects).erase(4, address.id());
 
         assertThatThrownBy(expiry::sweep).isInstanceOf(IllegalStateException.class);
+        verify(records).releaseEndedTraces(3, Instant.EPOCH.minusSeconds(90 * 86_400L), 500);
         verify(records).due(3, 20);
         verify(records, never()).removed(address);
         verify(cleanup).failed(0);
@@ -61,7 +73,8 @@ class ArtifactExpiryTest {
         var fence = mock(PersonDataCopyFence.class);
         var cleanup = mock(CleanupRuns.Cleanup.class);
         var spaces = mock(Workspaces.class);
-        var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence, spaces);
+        var expiry = new ArtifactExpiry(
+                records, objects, _ -> cleanup, fence, spaces, Clock.systemUTC(), new Retention(24, 90));
         var broken = new ArtifactRecords.Address(1, UUID.randomUUID());
         var erased = new ArtifactRecords.Address(3, UUID.randomUUID());
         when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));

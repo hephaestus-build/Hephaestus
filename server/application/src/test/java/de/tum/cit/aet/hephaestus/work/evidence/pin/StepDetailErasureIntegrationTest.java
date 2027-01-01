@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -465,7 +466,15 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         when(spaces.allIds())
                 .thenReturn(
                         jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
-        new ArtifactExpiry(records, bucket, _ -> mock(CleanupRuns.Cleanup.class), fence, spaces).sweep();
+        new ArtifactExpiry(
+                        records,
+                        bucket,
+                        _ -> mock(CleanupRuns.Cleanup.class),
+                        fence,
+                        spaces,
+                        Clock.systemUTC(),
+                        new Retention(24, 90))
+                .sweep();
     }
 
     /** Nobody can open or publish it, and it names nobody, before the sweep reaches the bucket. */

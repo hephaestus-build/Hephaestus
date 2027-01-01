@@ -142,6 +142,30 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int retain(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE artifact_reference SET trace_ended_at=now()
+            WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:owner AND trace_ended_at IS NULL
+            """)
+    void endTrace(@Param("workspaceId") long workspaceId, @Param("owner") UUID owner);
+
+    /** The delete trigger starts the grace period only after the last reference is gone. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            WITH due AS (
+                SELECT artifact_id,owner_id FROM artifact_reference
+                WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND trace_ended_at<=:cutoff
+                ORDER BY trace_ended_at,owner_id,artifact_id LIMIT :limit FOR UPDATE
+            )
+            DELETE FROM artifact_reference r USING due
+            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE'
+              AND r.owner_id=due.owner_id AND r.artifact_id=due.artifact_id
+            """)
+    void releaseEndedTraces(
+            @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
     /** Serialize the decision about a first read, never object I/O. */
     @NativeQuery("""
             SELECT true FROM pg_advisory_xact_lock(

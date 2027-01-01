@@ -237,6 +237,11 @@ class ItemEvidence implements WorkReads {
     }
 
     @Override
+    public void endTrace(long workspaceId, UUID cause) {
+        index.endTrace(workspaceId, cause);
+    }
+
+    @Override
     public void release(long workspaceId, Owner kind, UUID ownerId) {
         index.release(workspaceId, kind.name(), ownerId);
     }

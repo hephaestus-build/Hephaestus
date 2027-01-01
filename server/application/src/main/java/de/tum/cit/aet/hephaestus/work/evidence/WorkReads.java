@@ -43,6 +43,9 @@ public interface WorkReads {
     /** Verify the projections of saved inputs for both the original audience and the current reader. */
     void requireVisible(Read original, long viewer, Set<UUID> inputs);
 
+    /** Start the trace retention period once the Review or turn has ended. */
+    void endTrace(long workspaceId, UUID cause);
+
     /** Release the references when the owner ends. */
     void release(long workspaceId, Owner kind, UUID ownerId);
 
