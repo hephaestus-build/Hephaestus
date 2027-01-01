@@ -68,6 +68,16 @@ export const Disconnected = meta.story({
 	},
 });
 
+export const KeyPermissions = meta.story({
+	play: async ({ canvas }) => {
+		const guide = canvas.getByRole("button", { name: /which permissions/iu });
+		await userEvent.click(guide);
+		await expect(guide).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByText(/manage webhook subscriptions/iu)).toBeVisible();
+		await expect(canvas.getByText(/turn on reviews after you connect/iu)).toBeVisible();
+	},
+});
+
 export const AfterSignIn = meta.story({
 	args: { initialServerUrl: "https://wiki.acme.dev" },
 	play: async ({ canvas }) => {

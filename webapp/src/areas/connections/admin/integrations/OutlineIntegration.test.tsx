@@ -324,6 +324,14 @@ describe("Outline integration — connect", () => {
 		expect(screen.queryByLabelText(/allow-list/iu)).toBeNull();
 		expect(screen.queryByLabelText(/collections/iu)).toBeNull();
 
+		const guide = screen.getByRole("button", { name: /which permissions/iu });
+		fireEvent.click(guide);
+		await screen.findByText(/collection members and group members/iu);
+		await screen.findByText(/turn on reviews after you connect/iu);
+		fireEvent.click(guide);
+		expect(guide.getAttribute("aria-expanded")).toBe("false");
+		expect(connectBody).toBeUndefined();
+
 		// The server URL starts EMPTY: a prefilled cloud URL would send a self-hoster's key to
 		// Outline Cloud if they only pasted the key. Connect stays disabled until it is typed.
 		const serverUrl = screen.getByLabelText<HTMLInputElement>(/server url/iu);
