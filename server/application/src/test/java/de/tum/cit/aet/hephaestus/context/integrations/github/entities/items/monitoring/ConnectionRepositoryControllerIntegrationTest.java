@@ -166,6 +166,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .jsonPath("$.ending.removes")
                 .isEqualTo(List.of("github.issue", "github.pull_request"));
         seed(app);
+        selectBoth(app);
 
         request(HttpMethod.GET, workspace, app, "")
                 .expectStatus()
@@ -248,10 +249,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         importRepository();
         expectActing(connectionId, true, List.of("end"));
         seed(second);
-        long repository = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM github.repository WHERE name_with_owner=?", Long.class, NAME));
-        StoredWorkFixtures.selectPlace(workspace.getId(), connectionId, repository);
-        StoredWorkFixtures.selectPlace(workspace.getId(), second, repository);
+        selectBoth(second);
 
         request(HttpMethod.GET, workspace, connectionId, "")
                 .expectStatus()
@@ -309,6 +307,13 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
+    }
+
+    private void selectBoth(long second) {
+        long repository = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM github.repository WHERE name_with_owner=?", Long.class, NAME));
+        StoredWorkFixtures.selectPlace(workspace.getId(), connectionId, repository);
+        StoredWorkFixtures.selectPlace(workspace.getId(), second, repository);
     }
 
     private void importRepository() {

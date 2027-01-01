@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -120,8 +121,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(connectionOf(issueItem)).isEqualTo(second);
         assertThat(connectionOf(repositoryItem)).isEqualTo(second);
-        assertThat(items.findAll(id, List.of(repositoryItem, issueItem))
-                        .get(issueItem)
+        assertThat(Objects.requireNonNull(items.findAll(id, List.of(repositoryItem, issueItem))
+                                .get(issueItem))
                         .connectionId())
                 .isEqualTo(second);
         assertThat(choose(first)).isEqualTo(shared(first, true));
@@ -282,13 +283,12 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String choice =
                 "INSERT INTO repository_connection(workspace_id, server_id, native_id, connection_id, chosen) VALUES ("
                         + other + "," + provider + "," + nativeId + "," + second + ",true)";
-        assertThatThrownBy(() -> bound(other, choice))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> bound(other, choice)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> bound(
                         id,
                         "INSERT INTO repository_connection(workspace_id, server_id, native_id, connection_id) VALUES ("
                                 + id + "," + provider + "," + nativeId + "," + first + ")"))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
         String withdraw = "DELETE FROM item_connection WHERE workspace_id=" + id + " AND connection_id=" + second
                 + " AND item_id=" + issueItem;
         assertThat(bound(other, withdraw)).isZero();
