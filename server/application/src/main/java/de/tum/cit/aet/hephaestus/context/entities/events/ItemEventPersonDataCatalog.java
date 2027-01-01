@@ -31,7 +31,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "item_event",
                         "item_event",
                         "t.actor_user_id = ANY(:users)",
-                        "id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
+                        "id,workspace_id,item_id,name,part_type,part_key,item_version,occurred_at,found_by,stop_reason,pin_due_at,requested_by_id,actor_user_id",
                         "id",
                         "actor_user_id=NULL"),
                 // Retained occasion evidence copies words and people beyond the actor. It is selected by every person

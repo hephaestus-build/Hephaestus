@@ -1808,11 +1808,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             read.release().countDown();
             published.get(30, TimeUnit.SECONDS);
 
-            var occasion = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+            var occasion = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                             item.workspaceId(),
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
-                            version.value())
+                            version.value(), null, null)
                     .map(OccasionHistory::of)
                     .orElseThrow();
             assertThat(occasion.getState()).isEqualTo(ItemEventState.STARTED);
@@ -4487,11 +4487,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     /** Records the occasion of {@code prepared} at {@code version}, as the provider event would. */
     private UUID recordOccasion(Prepared prepared, ItemVersion version) {
         publish(prepared);
-        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
                         prepared.name().value(),
-                        version.value())
+                        version.value(), null, null)
                 .map(OccasionHistory::of)
                 .orElseThrow()
                 .getId();
@@ -4913,11 +4913,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
                         .orElseThrow());
         synchronizeHead(prepared, "b".repeat(40), false);
-        var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         item.workspaceId(),
                         item.itemId(),
                         ScmItemEvents.MERGE_REQUEST_SYNCHRONIZED.value(),
-                        prepared.version().value())
+                        prepared.version().value(), null, null)
                 .map(OccasionHistory::of)
                 .orElseThrow();
         assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
@@ -5793,11 +5793,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private OccasionHistory event(Prepared prepared) {
-        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+        return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
                         prepared.name().value(),
-                        prepared.version().value())
+                        prepared.version().value(), null, null)
                 .map(OccasionHistory::of)
                 .orElseThrow();
     }
@@ -6724,11 +6724,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     clock.instant());
             var version = pin(item, null).version();
             assertThat(ScmVersion.reviewedHead(version)).isEqualTo(headOid);
-            return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
+            return events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                             item.workspaceId(),
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
-                            version.value())
+                            version.value(), null, null)
                     .map(OccasionHistory::of)
                     .orElseThrow();
         }

@@ -20,17 +20,44 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-            long workspaceId, long itemId, String name, String itemVersion);
+    /** An event about the item as a whole has no part: null for both the type and the key. */
+    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+            long workspaceId,
+            long itemId,
+            String name,
+            String itemVersion,
+            @Nullable String partType,
+            @Nullable String partKey);
 
+    /** Whether another event of this name, about the same part as this event, holds the version. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM item_event e JOIN item_event own
+              ON own.workspace_id = e.workspace_id AND own.item_id = e.item_id AND own.name = e.name
+             AND own.part_type IS NOT DISTINCT FROM e.part_type AND own.part_key IS NOT DISTINCT FROM e.part_key
+            WHERE own.workspace_id = :workspaceId AND own.item_id = :itemId AND own.id = :id
+              AND e.item_version = :itemVersion)
+            """, nativeQuery = true)
+    boolean holdsVersion(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("id") UUID id,
+            @Param("itemVersion") String itemVersion);
+
+    /** Whether an event of this name holds the version, whatever part it is about. */
     boolean existsByWorkspaceIdAndItemIdAndNameAndItemVersion(
             long workspaceId, long itemId, String name, String itemVersion);
 
+    /** The same for a fence. */
     boolean existsByWorkspaceIdAndItemIdAndNameAndPendingFence(
             long workspaceId, long itemId, String name, String pendingFence);
 
-    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
-            long workspaceId, long itemId, String name, String sourceKey);
+    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKeyAndPartTypeAndPartKey(
+            long workspaceId,
+            long itemId,
+            String name,
+            String sourceKey,
+            @Nullable String partType,
+            @Nullable String partKey);
 
     /** Null if unseen, false if the opening could neither be pinned nor identified by a fence. */
     @Nullable
@@ -75,7 +102,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb)) ON CONFLICT DO NOTHING",
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence, part_type, part_key) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb), :partType, :partKey) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,
@@ -89,7 +116,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("requestedById") @Nullable Long requestedById,
             @Param("stop") @Nullable String stop,
-            @Param("evidence") @Nullable String evidence);
+            @Param("evidence") @Nullable String evidence,
+            @Param("partType") @Nullable String partType,
+            @Param("partKey") @Nullable String partKey);
 
     /** An occasion that is decided in its first write, so it is never open. */
     record SettledOccasion(
@@ -113,15 +142,17 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
         """, nativeQuery = true)
     int insertSettledIfAbsent(@Param("row") SettledOccasion row);
 
-    /** Records an occasion with no pinned version once per name and fence; the caller holds the item lock. */
+    /** Records an occasion with no pinned version once per name, part and fence; the caller holds the item lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence) "
-                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb) "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence, part_type, part_key) "
+                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb), CAST(:partType AS varchar), CAST(:partKey AS text) "
                             + "WHERE NOT EXISTS (SELECT 1 FROM item_event e WHERE e.workspace_id = :workspaceId AND e.item_id = :itemId AND e.name = :name "
-                            + "AND e.item_version IS NULL AND e.pending_fence = :fence) ON CONFLICT DO NOTHING",
+                            + "AND e.item_version IS NULL AND e.pending_fence = :fence "
+                            + "AND e.part_type IS NOT DISTINCT FROM CAST(:partType AS varchar) "
+                            + "AND e.part_key IS NOT DISTINCT FROM CAST(:partKey AS text)) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertUnresolvedIfAbsent(
             @Param("id") UUID id,
@@ -135,7 +166,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("stop") @Nullable String stop,
             @Param("retryAt") @Nullable Instant retryAt,
-            @Param("evidence") @Nullable String evidence);
+            @Param("evidence") @Nullable String evidence,
+            @Param("partType") @Nullable String partType,
+            @Param("partKey") @Nullable String partKey);
 
     /**
      * The evidence of exactly this occasion of this item: its record, or the reason it keeps none.
@@ -204,8 +237,13 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Query("DELETE FROM ItemEvent e WHERE e.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
-    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFence(
-            long workspaceId, long itemId, String name, String pendingFence);
+    Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFenceAndPartTypeAndPartKey(
+            long workspaceId,
+            long itemId,
+            String name,
+            String pendingFence,
+            @Nullable String partType,
+            @Nullable String partKey);
 
     /** Metadata of the open occasions without a version; their retained records are not read here. */
     @Query(

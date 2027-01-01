@@ -2517,8 +2517,8 @@ CREATE FUNCTION public.guard_item_event_facts() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at)
-    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at)
+ IF ROW(NEW.id,NEW.workspace_id,NEW.item_id,NEW.name,NEW.occurred_at,NEW.found_by,NEW.pending_fence,NEW.recorded_at,NEW.part_type,NEW.part_key)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.item_id,OLD.name,OLD.occurred_at,OLD.found_by,OLD.pending_fence,OLD.recorded_at,OLD.part_type,OLD.part_key)
     OR (OLD.item_version IS NOT NULL AND NEW.item_version IS DISTINCT FROM OLD.item_version)
     OR (OLD.stop_reason IS NOT NULL AND NEW.stop_reason IS DISTINCT FROM OLD.stop_reason)
     OR (OLD.item_version IS NULL AND NEW.item_version IS NOT NULL
@@ -6632,9 +6632,15 @@ CREATE TABLE public.item_event (
     stop_reason character varying(24),
     pin_due_at timestamp with time zone,
     recorded_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    part_type character varying(64),
+    part_key text,
     CONSTRAINT ck_item_event_evidence_shape CHECK (((evidence IS NULL) OR (jsonb_typeof(evidence) = 'object'::text))),
     CONSTRAINT ck_item_event_found_by CHECK (((found_by)::text = ANY (ARRAY[('WEBHOOK'::character varying)::text, ('SYNC'::character varying)::text, ('REQUEST'::character varying)::text, ('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))),
     CONSTRAINT ck_item_event_name CHECK (((name)::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_item_event_part CHECK (
+        num_nonnulls(part_type, part_key) IN (0, 2)
+        AND (part_type IS NULL OR part_type ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)?$')
+        AND (part_key IS NULL OR (btrim(part_key) <> '' AND octet_length(part_key) <= 1024))),
     CONSTRAINT ck_item_event_pin CHECK (((pin_due_at IS NULL) OR ((item_version IS NULL) AND (pending_fence IS NOT NULL) AND (stop_reason IS NULL)))),
     CONSTRAINT ck_item_event_stop CHECK (((stop_reason)::text = ANY ((ARRAY['REMOVED'::character varying, 'DUPLICATE_VERSION'::character varying, 'VERSION_MOVED'::character varying, 'NO_RECORD'::character varying, 'ARRIVED_LATE'::character varying, 'TIME_UNKNOWN'::character varying])::text[]))),
     CONSTRAINT ck_item_event_version CHECK ((btrim(item_version) <> ''::text)),
@@ -9408,9 +9414,6 @@ ALTER TABLE ONLY public.identity_restriction
     ADD CONSTRAINT uk_identity_restriction_key UNIQUE (server_id, provider_user_key, provider_team_id, kind);
 
 ALTER TABLE ONLY public.item_event
-    ADD CONSTRAINT uk_item_event_source UNIQUE (workspace_id, item_id, name, source_key);
-
-ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT uk_item_event_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.item_news_head
@@ -10432,7 +10435,9 @@ CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree 
 
 CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, server_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
 
-CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'github.pull_request.checks_completed'::text);
+CREATE UNIQUE INDEX uk_item_event_source ON public.item_event USING btree (workspace_id, item_id, name, source_key, part_type, part_key) NULLS NOT DISTINCT WHERE (source_key IS NOT NULL);
+
+CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version, part_type, part_key) NULLS NOT DISTINCT WHERE ((item_version IS NOT NULL) AND ((name)::text <> 'github.pull_request.checks_completed'::text));
 
 CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 

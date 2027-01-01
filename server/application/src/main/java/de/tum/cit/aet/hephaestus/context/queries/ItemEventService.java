@@ -99,6 +99,9 @@ public class ItemEventService {
         String evidence = input.evidence();
         // The event and the Reviews that reference it keep this record until erasure or event deletion.
         Instant now = clock.instant();
+        var part = input.part();
+        String partType = part == null ? null : part.type();
+        String partKey = part == null ? null : part.key();
         if (version == null) {
             var fence = Objects.requireNonNull(input.pendingFence());
             // No unique key covers a row with no version, so the item lock serializes the existence check.
@@ -115,14 +118,16 @@ public class ItemEventService {
                             input.actorUserId(),
                             stop == null ? null : stop.name(),
                             stop == null ? now.plus(properties.pendingRetryAfter()) : null,
-                            evidence)
+                            evidence,
+                            partType,
+                            partKey)
                     == 1) {
                 publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
                 return id;
             }
             return repository
-                    .findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFence(
-                            input.workspaceId(), input.itemId(), input.name().value(), fence)
+                    .findByWorkspaceIdAndItemIdAndNameAndItemVersionIsNullAndPendingFenceAndPartTypeAndPartKey(
+                            input.workspaceId(), input.itemId(), input.name().value(), fence, partType, partKey)
                     .or(() -> bySource(input))
                     .orElseThrow()
                     .getId();
@@ -139,7 +144,9 @@ public class ItemEventService {
                 input.actorUserId(),
                 input.requestedById(),
                 stop == null ? null : stop.name(),
-                evidence);
+                evidence,
+                partType,
+                partKey);
         // A redelivered occasion keeps the evidence of its first record.
         if (inserted == 1) {
             publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
@@ -149,8 +156,8 @@ public class ItemEventService {
         // that keeps one occasion of the name. The checks event repeats per version and always has a source key, so
         // it never reaches the version lookup, which could match more than one of its rows.
         var existing = bySource(input)
-                .or(() -> repository.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                        input.workspaceId(), input.itemId(), input.name().value(), version))
+                .or(() -> repository.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                        input.workspaceId(), input.itemId(), input.name().value(), version, partType, partKey))
                 .orElseThrow();
         return existing.getId();
     }
@@ -190,10 +197,16 @@ public class ItemEventService {
     /** The occasion an earlier delivery of the same provider event recorded, whatever version it named. */
     private Optional<ItemEvent> bySource(ItemEventInput input) {
         String sourceKey = input.sourceKey();
+        var part = input.part();
         return sourceKey == null
                 ? Optional.empty()
-                : repository.findByWorkspaceIdAndItemIdAndNameAndSourceKey(
-                        input.workspaceId(), input.itemId(), input.name().value(), sourceKey);
+                : repository.findByWorkspaceIdAndItemIdAndNameAndSourceKeyAndPartTypeAndPartKey(
+                        input.workspaceId(),
+                        input.itemId(),
+                        input.name().value(),
+                        sourceKey,
+                        part == null ? null : part.type(),
+                        part == null ? null : part.key());
     }
 
     /** Open occasions on the item that still have no pinned version, oldest first. Reads no retained record. */
@@ -232,7 +245,7 @@ public class ItemEventService {
 
     /**
      * Pins the exact version an unresolved occasion now has and offers it for review. An occasion whose version
-     * another occasion of the same name already holds is withheld as a duplicate version.
+     * another occasion of the same name and part already holds is withheld as a duplicate version.
      *
      * @param evidence the occasion's retained evidence completed with what the version adds, or an
      *     {@link ItemEventInput#unretained} statement when the source cannot complete it; it never introduces evidence
@@ -242,8 +255,7 @@ public class ItemEventService {
     public boolean pin(long workspaceId, long itemId, Unresolved event, String itemVersion, @Nullable String evidence) {
         if (evidence != null && !ItemEventInput.fits(evidence))
             throw new IllegalArgumentException("Invalid item event evidence");
-        if (repository.existsByWorkspaceIdAndItemIdAndNameAndItemVersion(
-                workspaceId, itemId, event.name().value(), itemVersion)) {
+        if (repository.holdsVersion(workspaceId, itemId, event.id(), itemVersion)) {
             stop(workspaceId, itemId, event, Stop.DUPLICATE_VERSION);
             return false;
         }

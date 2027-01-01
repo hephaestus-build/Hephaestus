@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -53,11 +54,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -358,6 +362,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
                         null))
                 .isOne());
         assertThat(decisions.find(work.workspaceId(), id)).isEmpty();
@@ -611,6 +617,104 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.record(keyed(item, "checks_completed", FoundBy.SYNC, "checks-a")))
                 .isEqualTo(first);
         assertThat(rows(item, "checks_completed")).isEqualTo(2);
+    }
+
+    @Test
+    void shouldKeepOneEventForEachPartWhenTwoPartsShareAVersion() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var whole = keyed(item, "review_submitted", FoundBy.WEBHOOK, "whole");
+        var first = keyed(item, "review_submitted", FoundBy.WEBHOOK, "sent").about(new Part("review", "77"));
+        var second = keyed(item, "review_submitted", FoundBy.WEBHOOK, "sent").about(new Part("review", "78"));
+
+        var recorded = Stream.of(whole, first, second).map(writer::record).toList();
+
+        assertThat(recorded).doesNotHaveDuplicates();
+        assertThat(Stream.of(whole, first, second).map(writer::record)).containsExactlyElementsOf(recorded);
+        // A sync that knows another source key finds the event of the same part by its version.
+        assertThat(writer.record(
+                        keyed(item, "review_submitted", FoundBy.SYNC, "found").about(new Part("review", "77"))))
+                .isEqualTo(recorded.get(1));
+        assertThat(rows(item, "review_submitted")).isEqualTo(3);
+    }
+
+    @Test
+    void shouldPinOneVersionForEachPartThatWaitedForIt() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var first = writer.record(waiting(item, "fence-1", new Part("review", "77")));
+        var second = writer.record(waiting(item, "fence-1", new Part("review", "78")));
+        var again = writer.record(waiting(item, "fence-2", new Part("review", "77")));
+        assertThat(List.of(first, second, again)).doesNotHaveDuplicates();
+        assertThat(writer.record(waiting(item, "fence-1", new Part("review", "78"))))
+                .isEqualTo(second);
+
+        assertThat(pin(item, first, "fence-1")).isTrue();
+        assertThat(pin(item, second, "fence-1")).isTrue();
+        assertThat(pin(item, again, "fence-2")).isFalse();
+        assertThat(service.find(item.workspaceId(), again).orElseThrow().stop())
+                .isEqualTo(ItemEventView.Stop.DUPLICATE_VERSION);
+    }
+
+    private boolean pin(ItemRef item, UUID event, String fence) {
+        return service.pin(
+                item.workspaceId(),
+                item.itemId(),
+                new ItemEventService.Unresolved(
+                        event, new ItemEventName(item.kind().value() + ".review_submitted"), fence),
+                "pinned",
+                null);
+    }
+
+    private static ItemEventInput waiting(ItemRef item, String fence, Part part) {
+        return new ItemEventInput(
+                        item.workspaceId(),
+                        item.itemId(),
+                        new ItemEventName(item.kind().value() + ".review_submitted"),
+                        null,
+                        fence,
+                        Instant.now(),
+                        FoundBy.WEBHOOK,
+                        null,
+                        null)
+                .about(part);
+    }
+
+    static Stream<Arguments> partsThatTheTableRefuses() {
+        return Stream.of(
+                Arguments.of("review", null, "ck_item_event_part"),
+                Arguments.of(null, "77", "ck_item_event_part"),
+                // 600 characters, but 1200 bytes.
+                Arguments.of("review", "ü".repeat(600), "ck_item_event_part"),
+                Arguments.of("Review", "77", "ck_item_event_part"),
+                Arguments.of("review", "1", "uk_item_event_version"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("partsThatTheTableRefuses")
+    void shouldRefuseAnInvalidOrRepeatedPart(@Nullable String type, @Nullable String key, String constraint) {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        writer.record(
+                keyed(item, "review_submitted", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
+
+        assertThatThrownBy(
+                        () -> fixtureRows.update("""
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, part_type, part_key)
+                VALUES (?, ?, ?, 'github.pull_request.review_submitted', 'test-version', now(), 'WEBHOOK', ?, ?)
+                """, UUID.randomUUID(), item.workspaceId(), item.itemId(), type, key))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(constraint);
+    }
+
+    @Test
+    void shouldNeverChangeThePartOfARecordedEvent() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        var event = writer.record(
+                keyed(item, "review_submitted", FoundBy.WEBHOOK, "recorded").about(new Part("review", "1")));
+
+        assertThatThrownBy(() -> fixtureRows.update(
+                        "UPDATE item_event SET part_key = '2' WHERE workspace_id = ? AND id = ?",
+                        item.workspaceId(),
+                        event))
+                .hasMessageContaining("event facts are immutable");
     }
 
     private ItemRef imported(String kind) {

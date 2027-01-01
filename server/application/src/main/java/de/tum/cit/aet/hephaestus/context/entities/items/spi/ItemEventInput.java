@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  *     event delivered again and records nothing
  * @param providerTime when the provider dates work that no webhook named: what a sync found, or what a webhook showed
  *     beside its own event. It decides whether the work is too late for a review; null for any other work
+ * @param part the part of the item that the occasion is about, such as one review; null for the item as a whole
  */
 public record ItemEventInput(
         long workspaceId,
@@ -28,12 +30,64 @@ public record ItemEventInput(
         @Nullable Long requestedById,
         @Nullable String evidence,
         @Nullable String sourceKey,
-        @Nullable ProviderTime providerTime) {
+        @Nullable ProviderTime providerTime,
+        @Nullable Part part) {
     /** @param actedAt when the act happened at the provider, or null if the provider does not say */
     public record ProviderTime(@Nullable Instant actedAt) {}
 
+    /**
+     * A part of an item.
+     *
+     * @param type a common name, such as {@code review}, or a name of one tool, such as {@code figma.node}
+     * @param key unique for the type in the item, at most {@link #MAX_KEY_BYTES} as UTF-8
+     */
+    public record Part(String type, String key) {
+        /** The unique indexes hold the key, and PostgreSQL limits the bytes of an index entry. */
+        public static final int MAX_KEY_BYTES = 1024;
+
+        private static final Pattern TYPE = Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?");
+
+        public Part {
+            if (type.length() > 64
+                    || !TYPE.matcher(type).matches()
+                    || key.isBlank()
+                    || key.getBytes(StandardCharsets.UTF_8).length > MAX_KEY_BYTES)
+                throw new IllegalArgumentException("Invalid part of an item");
+        }
+    }
+
     /** The largest retained evidence, as UTF-8. A source does not retain a larger record and never truncates one. */
     public static final int MAX_EVIDENCE_BYTES = 1024 * 1024;
+
+    /** An occasion about the item as a whole. */
+    public ItemEventInput(
+            long workspaceId,
+            long itemId,
+            ItemEventName name,
+            @Nullable String itemVersion,
+            @Nullable String pendingFence,
+            Instant occurredAt,
+            FoundBy foundBy,
+            @Nullable Long actorUserId,
+            @Nullable Long requestedById,
+            @Nullable String evidence,
+            @Nullable String sourceKey,
+            @Nullable ProviderTime providerTime) {
+        this(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                null);
+    }
 
     public ItemEventInput(
             long workspaceId,
@@ -126,6 +180,24 @@ public record ItemEventInput(
                 || (evidence != null && !fits(evidence))
                 || (sourceKey != null && (sourceKey.isBlank() || sourceKey.length() > 512)))
             throw new IllegalArgumentException("Invalid item event");
+    }
+
+    /** The same occasion, about one part of the item. */
+    public ItemEventInput about(Part about) {
+        return new ItemEventInput(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                pendingFence,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                evidence,
+                sourceKey,
+                providerTime,
+                about);
     }
 
     /** Whether {@code evidence} is a record core can retain: not blank and at most {@link #MAX_EVIDENCE_BYTES}. */

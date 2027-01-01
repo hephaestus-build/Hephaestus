@@ -20,20 +20,16 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-// The changelog also holds one event of a name per version in the partial unique index uk_item_event_version, which
-// JPA cannot express: every name except github.pull_request.checks_completed, which records one event per settled run
-// set
-// and dedupes on its source key.
+// The changelog also holds two partial unique indexes, which JPA cannot express. uk_item_event_version: one event of a
+// name per version and part, except github.pull_request.checks_completed, which records one event per settled run set.
+// uk_item_event_source: one event of a name per source key and part.
 @Entity
 @Table(
         name = "item_event",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_item_event_workspace",
-                    columnNames = {"id", "workspace_id"}),
-            @UniqueConstraint(
-                    name = "uk_item_event_source",
-                    columnNames = {"workspace_id", "item_id", "name", "source_key"})
+                    columnNames = {"id", "workspace_id"})
         })
 @Getter
 @Setter
@@ -53,6 +49,16 @@ public class ItemEvent {
 
     @Column(name = "name", nullable = false, length = 128, updatable = false)
     private String name;
+
+    /** The type of the part that the event is about. Null, with its key, for an event about the item as a whole. */
+    @Nullable
+    @Column(name = "part_type", length = 64, updatable = false)
+    private String partType;
+
+    /** The key of the part, which is unique for its type in the item. */
+    @Nullable
+    @Column(name = "part_key", columnDefinition = "text", updatable = false)
+    private String partKey;
 
     /** The exact evidence version, or null when the source has never pinned one for this occasion. */
     @Nullable
