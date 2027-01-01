@@ -30,11 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "hephaestus.integration.github.app.id=1",
             "hephaestus.integration.github.app.installation-url=https://github.com/apps/course/installations/new",
             "hephaestus.integration.github.app.client-id=course",
-            "hephaestus.integration.github.app.client-secret=course-client-secret",
-            "HEPHAESTUS_EVIDENCE_BUCKET=evidence",
-            "HEPHAESTUS_EVIDENCE_REGION=us-east-1",
-            "HEPHAESTUS_EVIDENCE_ACCESS_KEY=stand-in",
-            "HEPHAESTUS_EVIDENCE_SECRET_KEY=stand-in"
+            "hephaestus.integration.github.app.client-secret=course-client-secret"
         })
 @ActiveProfiles("e2e")
 class GitHubCourseIntegrationTest {
