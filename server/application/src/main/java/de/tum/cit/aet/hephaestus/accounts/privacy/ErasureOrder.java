@@ -61,8 +61,6 @@ final class ErasureOrder {
             new Step(MENTORING, "review"),
             new Step(MENTORING, "review_batch"),
             new Step(MENTORING, "review_schedule"),
-            // After feedback, which must have deleted every command. This step fails if one is left.
-            new Step(MENTORING, "card_command"),
             // After feedback: a withdrawal hides the text of its feedback until that is gone.
             new Step(MENTORING, "feedback_decision"),
             // After feedback, whose writers lock it before this record.

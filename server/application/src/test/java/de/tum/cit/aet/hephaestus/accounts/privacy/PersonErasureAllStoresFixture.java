@@ -40,7 +40,6 @@ final class PersonErasureAllStoresFixture {
             "run_event",
             "comment_placement",
             "account_export",
-            "card_command",
             "github.repository_access",
             "figma.file",
             "figma.member_grant",
@@ -547,24 +546,6 @@ final class PersonErasureAllStoresFixture {
                 "removal_reason",
                 CANARY);
         row("feedback_response", "workspace_id", workspace, "feedback_id", person.feedback(), "comment", CANARY);
-        row(
-                "card_command",
-                "operation_id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "feedback_id",
-                person.feedback(),
-                "copy_feedback_id",
-                person.feedback(),
-                "command",
-                "WITHDRAW",
-                "state",
-                "ENDED",
-                "confirmed_at",
-                now,
-                "settled_at",
-                now);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
                 UUID.class,

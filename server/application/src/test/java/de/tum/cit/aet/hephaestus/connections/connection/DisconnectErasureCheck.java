@@ -85,8 +85,7 @@ public class DisconnectErasureCheck {
                         "text_source",
                         "feedback_copy",
                         "feedback_decision",
-                        "feedback_response",
-                        "card_command"));
+                        "feedback_response"));
         return tables;
     }
 

@@ -2892,7 +2892,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .satisfies(row ->
                         assertThat(row.path("user_agent").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
-        assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
         assertThat(counts.get("slack_message")).isEqualTo(2L);
         counts.forEach((store, count) -> assertThat(
                         (long) export.path("stores").path(store).size())
@@ -3408,40 +3407,5 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .build());
         return new DerivedConversation(
                 practiceCheckIds, prepared.getId(), delivered.getId(), work.job(), workspace.getId());
-    }
-
-    /** The person's own command exports whole; a command on another developer's feedback names only its keys. */
-    private void assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
-            JsonNode export, PersonScope frozen, long otherAccount) {
-        var commands = export.path("stores").path("card_command");
-        assertThat(commands)
-                .isNotEmpty()
-                .allSatisfy(row -> assertThat(row.has("command")).isTrue());
-        var first = commands.get(0);
-        var key = new PersonDataSelection.RowKey(Map.of(
-                "operation_id",
-                first.path("operation_id").asString(),
-                "workspace_id",
-                first.path("workspace_id").asString()));
-        var store = TestDataOwner.contributors(catalogs).stream()
-                .filter(candidate -> candidate.store().equals("card_command"))
-                .findFirst()
-                .orElseThrow();
-        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        rolledBack.executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            ownerScope.ofJob(Objects.requireNonNull(frozen.accountId()));
-            assertThat(jdbc.update(
-                            "UPDATE feedback SET person_account_id=? WHERE id=? AND workspace_id=?",
-                            otherAccount,
-                            UUID.fromString(first.path("feedback_id").asString()),
-                            first.path("workspace_id").asLong()))
-                    .isOne();
-            assertThat(PersonDataBundles.records(store, new PersonDataSelection(List.of(key)), frozen))
-                    .singleElement()
-                    .satisfies(row ->
-                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("operation_id", "workspace_id"));
-        });
     }
 }
