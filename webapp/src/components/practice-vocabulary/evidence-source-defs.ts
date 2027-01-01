@@ -97,6 +97,14 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		description: "The document under review, as it read at the time.",
 		locator: "object",
 	},
+	"docs.document.comments": {
+		workKind: "outline.document",
+		label: "Comments on the document",
+		icon: MessageSquareTextIcon,
+		badgeVariant: "outline",
+		description: "The discussion on the document.",
+		locator: "object",
+	},
 	"slack.conversation.thread": {
 		workKind: "slack.thread",
 		label: "The conversation",

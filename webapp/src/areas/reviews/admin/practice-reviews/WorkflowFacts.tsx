@@ -20,6 +20,7 @@ function unitFor(source: string) {
 		}
 		case "scm.pull-request.comments":
 		case "scm.issue.comments":
+		case "docs.document.comments":
 		case "scm.general-review-comments": {
 			return "comment";
 		}

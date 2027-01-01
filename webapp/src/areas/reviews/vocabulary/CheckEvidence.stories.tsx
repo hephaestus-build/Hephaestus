@@ -43,6 +43,10 @@ const CITATION_BY_KIND: Record<string, { path: string; quote: string }> = {
 		path: "Reviewing practices",
 		quote: "Feedback is addressed to the author, in the second person, and names one change.",
 	},
+	"docs.document.comments": {
+		path: "Comment by @ada",
+		quote: "The next paragraph explains how the limit protects the queue.",
+	},
 	"slack.conversation.thread": {
 		path: "Message from Ada Lovelace",
 		quote: "I renamed the route but left the old one redirecting, so nobody's bookmark breaks.",

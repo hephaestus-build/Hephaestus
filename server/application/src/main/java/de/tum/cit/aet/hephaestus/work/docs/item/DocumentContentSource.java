@@ -6,4 +6,5 @@ public final class DocumentContentSource {
     private DocumentContentSource() {}
 
     public static final SourceKind SOURCE = new SourceKind("docs.document.core");
+    public static final SourceKind COMMENTS = new SourceKind("docs.document.comments");
 }

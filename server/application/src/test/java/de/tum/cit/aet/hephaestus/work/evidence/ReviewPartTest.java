@@ -32,6 +32,10 @@ class ReviewPartTest {
         assertThat(descriptors.openedSources("github.pull_request", "discussion"))
                 .containsExactly(
                         new SourceKind("scm.general-review-comments"), new SourceKind("scm.pull-request.comments"));
+        assertThat(descriptors.openedSources("outline.document", "body"))
+                .containsExactly(new SourceKind("docs.document.core"));
+        assertThat(descriptors.openedSources("outline.document", "comments"))
+                .containsExactly(new SourceKind("docs.document.comments"));
         assertThat(descriptors.openedSources("github.issue", "change")).isEmpty();
         assertThat(descriptors.openedSources("github.pull_request", "closes")).isEmpty();
         assertThat(descriptors.requireSource(diff).citation().side()).isEqualTo(CitationRequirement.REQUIRED);

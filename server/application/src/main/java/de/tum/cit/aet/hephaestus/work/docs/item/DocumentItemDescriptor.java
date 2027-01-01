@@ -115,6 +115,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(new ReviewPart(DocumentContentSource.SOURCE, "body", "Document under review", false));
+        return List.of(
+                new ReviewPart(DocumentContentSource.SOURCE, "body", "Document under review", false),
+                new ReviewPart(DocumentContentSource.COMMENTS, "comments", "Document comments", true));
     }
 }

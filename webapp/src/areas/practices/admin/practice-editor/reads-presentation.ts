@@ -42,6 +42,7 @@ const SOURCE_FAMILIES: Record<string, ReadSourceFamily> = {
 	"scm.issue.comments": "item",
 	"slack.conversation.thread": "item",
 	"docs.document.core": "item",
+	"docs.document.comments": "item",
 	"scm.repository.tree": "around",
 	"scm.linked-work-items": "around",
 	"workspace.project-inventory": "around",
