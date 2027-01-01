@@ -194,6 +194,7 @@ export const zAuthEventEventType = z.enum([
 	"PERSON_DATA_ERASURE_REQUESTED",
 	"APP_ROLE_CHANGED",
 	"ORGANIZATION_ROLE_CHANGED",
+	"ORGANIZATION_CREATED",
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
 	"WORKSPACE_ELEVATION",
@@ -206,6 +207,7 @@ export const zAuthEventEventType = z.enum([
 	"WORKSPACE_LLM_CONNECTION_CHANGE",
 	"WORKSPACE_TOKEN_REPLACEMENT",
 	"WORKSPACE_TOKEN_CONNECTION",
+	"WORKSPACE_REVIEW_PERMISSION",
 	"WORKSPACE_CREATION_WITH_TOKEN",
 	"LLM_CONNECTION_CREATED",
 	"LLM_CONNECTION_UPDATED",
@@ -670,8 +672,22 @@ export const zConfigurationRequirement = z.string();
  */
 export const zConfigurationStatus = z.string();
 
+export const zConfirmFigmaFile = z.object({
+	fileKey: z
+		.string()
+		.min(1)
+		.regex(/[A-Za-z0-9_-]{1,128}/),
+});
+
 export const zConfirmPublicAddressRequest = z.object({
 	address: z.string().min(0).max(512),
+});
+
+/**
+ * Connect Figma. Open the returned address to approve the workspace app.
+ */
+export const zConnectFigmaRequest = z.object({
+	kind: z.enum(["FIGMA"]),
 });
 
 /**
@@ -999,6 +1015,11 @@ export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 export const zCreateCheckMarkRequest = z.object({
 	kind: zCheckMarkKind,
 	reason: z.string(),
+});
+
+export const zCreateOrganizationRequest = z.object({
+	host: z.string().min(0).max(253),
+	name: z.string().min(0).max(255),
 });
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -1760,6 +1781,36 @@ export const zFigJamTableNode = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zFigmaAuthorization = z.object({
+	url: z.url(),
+});
+
+export const zFigmaCheck = z.object({
+	files: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	name: z.string(),
+});
+
+export const zFigmaImage = z.object({
+	data: z.string(),
+	mimeType: z.string(),
+	sha256: z.string(),
+});
+
+export const zFigmaReturn = z.object({
+	code: z.string().min(0).max(4096),
+	state: z.string().min(0).max(64),
+});
+
+export const zFigmaSelection = z.object({
+	id: z.uuid(),
+	scope: z.string(),
+	workspaceVisible: z.boolean().optional(),
 });
 
 export const zFileNote = z.object({
@@ -2536,6 +2587,22 @@ export const zIntroducedBasis = zClaimBasis.and(
 
 export const zIssueState = z.enum(["OPEN", "CLOSED", "MERGED"]);
 
+export const zItemContentKind = z.enum([
+	"TEXT",
+	"CODE",
+	"TABLE",
+	"IMAGE",
+	"FILE",
+	"FRAME",
+	"UNREADABLE",
+]);
+
+export const zFigmaPart = z.object({
+	content: z.string(),
+	kind: zItemContentKind,
+	place: z.string(),
+});
+
 export const zItemEventOption = z.object({
 	connected: z.boolean(),
 	label: z.string(),
@@ -2551,6 +2618,14 @@ export const zItemFact = z.object({
 	url: z.string().nullable(),
 	value: z.string().nullable(),
 });
+
+export const zItemPartsGap = z.enum([
+	"UNAVAILABLE",
+	"REFUSED",
+	"TOO_LARGE",
+	"UNSUPPORTED",
+	"INCOMPLETE",
+]);
 
 export const zItemVersionScheme = z.enum(["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"]);
 
@@ -3317,6 +3392,36 @@ export const zOperatorStatementSettings = z.object({
 
 export const zOrganizationAdminRequest = z.object({
 	granted: z.boolean(),
+});
+
+export const zOrganizationState = z.enum(["ACTIVE", "SUSPENDED", "ERASING"]);
+
+export const zOrganizationView = z.object({
+	first: z.boolean(),
+	host: z.string(),
+	id: z.int(),
+	name: z.string(),
+	state: zOrganizationState,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoOrganizationView = z.object({
+	content: z.array(zOrganizationView),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zOutcomeVector = z.object({
@@ -4874,6 +4979,7 @@ export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
 	zReconnectGitLabRequest.extend({ kind: z.literal("GITLAB") }),
 	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
 	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
+	zConnectFigmaRequest.extend({ kind: z.literal("FIGMA") }),
 ]);
 
 /**
@@ -5820,7 +5926,7 @@ export const zPracticeDefinitionInput = z.object({
 export const zCatalogPracticeInput = z.object({
 	definition: zPracticeDefinitionInput,
 	groupSlug: z.string().nullable(),
-	kind: z.string().regex(/[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*/),
+	kind: z.string(),
 	position: z
 		.int()
 		.gte(0)
@@ -5840,7 +5946,7 @@ export const zCatalogPracticeInput = z.object({
 export const zCatalogPracticeUpdate = z.object({
 	definition: zPracticeDefinitionInput,
 	groupSlug: z.string().nullable(),
-	kind: z.string().regex(/[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*/),
+	kind: z.string(),
 	position: z
 		.int()
 		.gte(0)
@@ -5853,7 +5959,7 @@ export const zCatalogPracticeUpdate = z.object({
 export const zCreatePracticeRequest = z.object({
 	definition: zPracticeDefinitionInput,
 	groupSlug: z.string().nullable(),
-	kind: z.string().regex(/[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*/),
+	kind: z.string(),
 	position: z
 		.int()
 		.gte(0)
@@ -6139,6 +6245,14 @@ export const zSearchWarrant = z.object({
 	consulted: z.array(z.string()).optional(),
 	hits: z.string().optional(),
 	lookedFor: z.string().optional(),
+});
+
+export const zSelectFigmaFiles = z.object({
+	scope: z
+		.string()
+		.min(1)
+		.regex(/(file|folder):[A-Za-z0-9_-]{1,128}/),
+	workspaceVisible: z.boolean(),
 });
 
 export const zSession = z.object({
@@ -7666,6 +7780,16 @@ export const zFigJamDetail = z.object({
 	sections: z.array(zFigJamSection),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	submittedBy: zVisibleReference.optional(),
+});
+
+export const zFigmaFileList = z.object({
+	files: z.array(zAdmittedWorkItem),
+	incomplete: z.boolean().optional(),
+	nextOffset: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 });
 
 export const zOutlineComment = z.object({
@@ -10002,6 +10126,14 @@ export const zWorkCounts = z.object({
 	total: zWorkCount.optional(),
 });
 
+export const zWorkLinkTarget = z.object({
+	itemId: z.string(),
+	kind: z.string(),
+	part: z.string(),
+	place: z.string().optional(),
+	version: z.string().optional(),
+});
+
 export const zWorkMessageDetails = z.object({
 	files: z.array(zWorkAttachment),
 	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -10287,6 +10419,13 @@ export const zWorkItemPage = z.object({
 
 export const zFigJamBoardPage = z.object({
 	board: zFigJamBoard,
+	work: zWorkItemPage,
+});
+
+export const zFigmaFilePage = z.object({
+	gap: zItemPartsGap.optional(),
+	image: zFigmaImage.optional(),
+	parts: z.array(zFigmaPart),
 	work: zWorkItemPage,
 });
 
