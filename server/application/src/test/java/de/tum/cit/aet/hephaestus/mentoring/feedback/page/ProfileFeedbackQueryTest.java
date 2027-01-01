@@ -129,7 +129,8 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         when(feedback.read(WS, ACCOUNT)).thenReturn(cards);
         var visible = cards.stream().map(card -> {
             var view = mock(CheckView.class);
-            when(view.check()).thenReturn(card.check());
+            var check = card.check();
+            when(view.check()).thenReturn(check);
             return view;
         }).toList();
         when(views.viewsOnDemand(eq(WS), anyCollection())).thenReturn(visible);
