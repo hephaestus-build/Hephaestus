@@ -636,6 +636,16 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF NEW.authored_text_erased THEN
+        NEW.head_ref_name := NULL;
+        NEW.checks_runs := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION github.work_keeps_authored_text_erased() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -803,7 +813,11 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
-    IF NEW.authored_text_erased THEN NEW.head_pipeline := NULL; END IF; RETURN NEW;
+    IF NEW.authored_text_erased THEN
+        NEW.head_pipeline := NULL;
+        NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
 END $$;
 
 CREATE FUNCTION gitlab.merge_user_skips_erased_user() RETURNS trigger
@@ -2449,6 +2463,9 @@ BEGIN
      AND to_jsonb(NEW)-'actor_account_id'-'reason'-'note' IS NOT DISTINCT FROM to_jsonb(OLD)-'actor_account_id'-'reason'-'note'
      AND (NEW.reason IS NOT DISTINCT FROM OLD.reason OR (OLD.reason IS NOT NULL AND NEW.reason='Erased administrator text'))
      AND (NEW.note IS NULL OR NEW.note IS NOT DISTINCT FROM OLD.note) THEN RETURN NEW; END IF;
+ ELSIF TG_TABLE_NAME='feedback_response' THEN
+  IF OLD.comment IS NOT NULL AND NEW.comment='[erased]'
+     AND to_jsonb(NEW)-'comment' IS NOT DISTINCT FROM to_jsonb(OLD)-'comment' THEN RETURN NEW; END IF;
  END IF;
  RAISE EXCEPTION 'feedback history is append-only' USING ERRCODE='55000';
 END $$;
@@ -4117,6 +4134,7 @@ CREATE TABLE public.connection (
     CONSTRAINT ck_connection_kind CHECK ((((kind)::text COLLATE "C") ~ '^[A-Z][A-Z0-9_]{0,15}$'::text)),
     CONSTRAINT ck_connection_origin CHECK (
 CASE
+    WHEN kind='FIGMA' THEN origin IS NOT DISTINCT FROM 'https://www.figma.com'
     WHEN ((kind)::text = 'SLACK'::text) THEN (NOT ((origin)::text IS DISTINCT FROM 'https://slack.com'::text))
     ELSE (((origin IS NULL) = (server_url IS NULL)) AND (((kind)::text <> 'OUTLINE'::text) OR ((state)::text <> 'ACTIVE'::text) OR (origin IS NOT NULL)))
 END),
@@ -10698,6 +10716,13 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_closer_sk
 CREATE TRIGGER trg_pull_request_keeps_authored_text_erased BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.work_keeps_authored_text_erased();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_authored_text_erased;
+
+-- PostgreSQL runs the shared authored text guard before this guard in name order.
+CREATE TRIGGER trg_pull_request_keeps_details_erased BEFORE INSERT OR UPDATE ON github.pull_request
+    FOR EACH ROW EXECUTE FUNCTION github.pull_request_keeps_details_erased();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_details_erased;
+REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 
