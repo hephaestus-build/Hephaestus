@@ -35,7 +35,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -44,6 +46,7 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -95,7 +98,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldSaveEveryOfferedKindAndSelectItForAllItsProviders() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("practice-kinds", "Kinds", "kinds-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("practice-kinds", "Kinds", "kinds-org", AccountType.ORG, owner);
         long ws = workspace.getId();
         var definition = new PracticeDefinition(
                 "Discuss team decisions",
@@ -110,16 +113,19 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 new PracticeGuidance(null, null, null, null, null));
         var reviewable =
                 descriptors.all().stream().filter(ItemDescriptor::reviewable).toList();
+        // GitHub offers changes and issues. Every workspace can review submitted work.
+        var offered = Stream.concat(
+                        Stream.of("change", "issue"),
+                        reviewable.stream()
+                                .map(ItemDescriptor::kind)
+                                .filter(ItemKind::isCapturedWork)
+                                .map(ItemKind::common))
+                .distinct()
+                .toList();
         var kinds = options.options(ws).itemTypes().stream()
                 .map(PracticeItemTypeOptionDTO::kind)
                 .toList();
-        assertThat(kinds)
-                .contains("change")
-                .doesNotHaveDuplicates()
-                .containsExactlyInAnyOrderElementsOf(reviewable.stream()
-                        .map(item -> item.kind().common())
-                        .distinct()
-                        .toList());
+        assertThat(kinds).containsExactlyInAnyOrderElementsOf(offered);
         for (String kind : kinds) {
             String slug = "practice-" + kinds.indexOf(kind);
             client.post()
@@ -150,7 +156,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldRefuseAReservedPracticeIdentifierWithoutChangingGroupIdentifiers() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("route-slugs", "Route slugs", "route-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("route-slugs", "Route slugs", "route-org", AccountType.ORG, owner);
         client.post()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -191,7 +197,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldKeepFileExtensionsOnChangeReviews() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-change", "Change", "wire-change-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-change", "Change", "wire-change-org", AccountType.ORG, owner);
         var reads = new PracticeReads(
                 List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE)),
                 List.of(".ts"));
@@ -262,7 +268,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldPersistEventFreeGuidanceWithoutAutomatedReadRequirements() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-no-review", "Guidance", "wire-no-review-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-no-review", "Guidance", "wire-no-review-org", AccountType.ORG, owner);
         var definition = new PracticeDefinition(
                 "Discuss team decisions",
                 new ReviewOn(List.of(), Map.of()),
@@ -309,7 +315,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldExposeStringIdsAndTheCurrentDefinition() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-practice", "Wire", "wire-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-practice", "Wire", "wire-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "wire-definition",
@@ -335,7 +341,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldReplaceFeedbackModeAndRestoreInheritance() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-mode", "Modes", "wire-mode-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-mode", "Modes", "wire-mode-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mode-definition",
@@ -378,7 +384,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldTurnAPracticesWorkCopyOffAndOnAgainAndResetItWithTheOverride() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-copy", "Copies", "wire-copy-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-copy", "Copies", "wire-copy-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "copy-definition",
@@ -414,7 +420,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     @WithAdminUser
     void shouldStopAndResumeAPracticeWithoutChangingItsVersionModeOrGroup() {
-        var workspace = createWorkspace("wire-stop", "Stop", "wire-stop-org", AccountType.ORG, persistUser("admin"));
+        var workspace = connectedWorkspace("wire-stop", "Stop", "wire-stop-org", AccountType.ORG, persistUser("admin"));
         createGroup(workspace.getWorkspaceSlug(), "stop-group");
         var practice = created(workspace, "stopped-definition");
         jdbc.update(
@@ -471,7 +477,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     @WithAdminUser
     void shouldRefuseToMakeAPracticeInUseADraftAndToStopADraft() {
-        var workspace = createWorkspace("wire-draft", "Draft", "wire-draft-org", AccountType.ORG, persistUser("admin"));
+        var workspace =
+                connectedWorkspace("wire-draft", "Draft", "wire-draft-org", AccountType.ORG, persistUser("admin"));
         var practice = created(workspace, "in-use");
         String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/";
 
@@ -497,12 +504,12 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithMentorUser
     void shouldRefuseToStopAPracticeWhenTheCallerIsAMemberOrAdministersAnotherWorkspace() {
         var caller = persistUser("mentor");
-        var workspace =
-                createWorkspace("wire-member", "Member", "wire-member-org", AccountType.ORG, persistUser("stop-owner"));
+        var workspace = connectedWorkspace(
+                "wire-member", "Member", "wire-member-org", AccountType.ORG, persistUser("stop-owner"));
         ensureMembership(workspace, caller, Membership.WorkspaceRole.MEMBER);
         var practice = created(workspace, "not-theirs");
-        var own = createWorkspace("wire-other", "Other", "wire-other-org", AccountType.ORG, caller);
-        var foreign = createWorkspace(
+        var own = connectedWorkspace("wire-other", "Other", "wire-other-org", AccountType.ORG, caller);
+        var foreign = connectedWorkspace(
                 "wire-foreign", "Foreign", "wire-foreign-org", AccountType.ORG, persistUser("far-owner"));
         var hidden = created(foreign, "far-away");
 
@@ -527,7 +534,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     @WithAdminUser
     void shouldDeleteOnlyThePracticeAndStateThatTheAdminRead() {
-        var workspace = createWorkspace("wire-delete", "Delete", "delete-org", AccountType.ORG, persistUser("admin"));
+        var workspace =
+                connectedWorkspace("wire-delete", "Delete", "delete-org", AccountType.ORG, persistUser("admin"));
         var practice = created(workspace, "confirm");
         String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/confirm";
         String initial = readTag(uri);
@@ -621,7 +629,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     void shouldAnswerNotFoundWhenNonmemberReadsAdminDefinitions() {
         persistUser("mentor");
         var owner = persistUser("wire-owner");
-        var workspace = createWorkspace("wire-private", "Private", "wire-private-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-private", "Private", "wire-private-org", AccountType.ORG, owner);
         client.get()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -635,7 +643,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldNameTheConflictWhenAPracticeSlugIsInUse() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-slug", "Slug", "slug-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-slug", "Slug", "slug-org", AccountType.ORG, owner);
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "slug-in-use",
@@ -667,7 +675,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldRejectAStaleDefinitionWithoutAppendingAVersion() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-stale", "Stale", "stale-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-stale", "Stale", "stale-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stale-definition",
@@ -702,7 +710,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldSaveDefinitionAndPlacementTogetherOrKeepBothOnRefusal() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-save", "Practice save", "save-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-save", "Practice save", "save-org", AccountType.ORG, owner);
         var root = "/workspaces/" + workspace.getWorkspaceSlug();
         for (String slug : List.of("original", "destination")) {
             client.post()
@@ -799,8 +807,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldRefuseAnotherWorkspacesGroupWithoutChangingEitherWorkspace() {
         var owner = persistUser("admin");
-        var local = createWorkspace("save-local", "Local", "save-local-org", AccountType.ORG, owner);
-        var foreign = createWorkspace("save-foreign", "Foreign", "save-foreign-org", AccountType.ORG, owner);
+        var local = connectedWorkspace("save-local", "Local", "save-local-org", AccountType.ORG, owner);
+        var foreign = connectedWorkspace("save-foreign", "Foreign", "save-foreign-org", AccountType.ORG, owner);
         createGroup(local.getWorkspaceSlug(), "original");
         createGroup(foreign.getWorkspaceSlug(), "foreign-only");
         var definition = DefinitionTestFixtures.definition();
@@ -874,8 +882,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldReturnNotFoundForAForeignWorkspacePracticeAndGroup() {
         var owner = persistUser("admin");
-        var local = createWorkspace("wire-local", "Local", "local-org", AccountType.ORG, owner);
-        var foreign = createWorkspace("wire-foreign", "Foreign", "foreign-org", AccountType.ORG, owner);
+        var local = connectedWorkspace("wire-local", "Local", "local-org", AccountType.ORG, owner);
+        var foreign = connectedWorkspace("wire-foreign", "Foreign", "foreign-org", AccountType.ORG, owner);
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",
@@ -904,7 +912,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldRejectRetiredModeFieldsAndMissingExplicitOverrides() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-invalid", "Invalid", "invalid-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-invalid", "Invalid", "invalid-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "invalid-definition",
@@ -932,7 +940,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldKeepGuidanceValidatorsScopedToTheirContent() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-guidance", "Guidance", "guidance-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-guidance", "Guidance", "guidance-org", AccountType.ORG, owner);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stored-guidance",
@@ -976,7 +984,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @WithAdminUser
     void shouldMoveAPracticeWithoutChangingItsPinnedVersion() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-move", "Move", "move-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("wire-move", "Move", "move-org", AccountType.ORG, owner);
         var created = client.post()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -1021,5 +1029,13 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .isEqualTo(0)
                 .jsonPath("$[0].currentVersion.id")
                 .isEqualTo(version);
+    }
+
+    /** A practice can name only a kind of work that a connected tool of its workspace offers. */
+    private Workspace connectedWorkspace(
+            String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
+        var workspace = createWorkspace(slug, displayName, accountLogin, accountType, owner);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        return workspace;
     }
 }

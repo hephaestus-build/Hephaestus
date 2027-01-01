@@ -24,9 +24,11 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
@@ -594,7 +596,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Practice create(String suffix) {
         var owner = persistUser("version-owner-" + suffix);
-        var workspace = createWorkspace("version-" + suffix, "Versions", "version-org", AccountType.ORG, owner);
+        var workspace = connectedWorkspace("version-" + suffix, "Versions", "version-org", AccountType.ORG, owner);
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "owned-" + suffix,
@@ -817,5 +819,13 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(versionId);
         assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, foreignId))
                 .isEmpty();
+    }
+
+    /** A practice can name only a kind of work that a connected tool of its workspace offers. */
+    private Workspace connectedWorkspace(
+            String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
+        var workspace = createWorkspace(slug, displayName, accountLogin, accountType, owner);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        return workspace;
     }
 }
