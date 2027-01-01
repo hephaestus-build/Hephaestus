@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.Provider
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubLimits.Count;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.time.Duration;
 import java.time.Instant;
@@ -177,6 +178,10 @@ class GitHubGraphQlClients {
             return reads.readAsync("GitHub GraphQL", longest, left -> {
                 Instant end = Instant.now().plus(left);
                 var first = usable(credential, left);
+                var again = OrganizationJobs.captureSupplier(() -> {
+                    var rest = Duration.between(Instant.now(), end);
+                    return exchange(usable(credential, rest), rest, given, request, chain);
+                });
                 return exchange(first, left, given, request, chain).onErrorResume(failure -> {
                     // GitHub can end an installation token early. A second refusal is about more than the token.
                     if (!isUnauthorized(failure)
@@ -184,11 +189,7 @@ class GitHubGraphQlClients {
                             || !renewed.compareAndSet(false, true)) {
                         return Mono.error(failure);
                     }
-                    return Mono.defer(() -> {
-                                var rest = Duration.between(Instant.now(), end);
-                                return exchange(usable(credential, rest), rest, given, request, chain);
-                            })
-                            .subscribeOn(Schedulers.boundedElastic());
+                    return Mono.defer(again).subscribeOn(Schedulers.boundedElastic());
                 });
             });
         });
@@ -225,6 +226,8 @@ class GitHubGraphQlClients {
         var answer = new AtomicReference<ProviderReply.@Nullable Exchange>();
         Consumer<ProviderReply.Exchange> seen = given == null ? answer::set : given.andThen(answer::set);
         Instant askedAt = limits.now();
+        // The answer arrives on a thread without an organization.
+        Runnable refused = OrganizationJobs.capture(() -> credentials.refused(credential));
         return chain.next(request)
                 .contextWrite(context -> context.put(Attempt.class, new Attempt(credential.token(), left, seen)))
                 .onErrorResume(failure -> {
@@ -234,7 +237,7 @@ class GitHubGraphQlClients {
                             credential.limit(), Count.GRAPHQL, askedAt, ProviderReply.signalOf(refusal));
                     if (limited != null) return Mono.error(limited);
                     if (!isUnauthorized(failure)) return Mono.error(failure);
-                    return Mono.fromRunnable(() -> credentials.refused(credential))
+                    return Mono.fromRunnable(refused)
                             .subscribeOn(Schedulers.boundedElastic())
                             .then(Mono.error(failure));
                 })

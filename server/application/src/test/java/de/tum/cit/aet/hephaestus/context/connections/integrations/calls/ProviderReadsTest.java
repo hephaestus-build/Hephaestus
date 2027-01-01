@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.net.SocketException;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -94,6 +96,22 @@ class ProviderReadsTest extends BaseUnitTest {
                 .isSameAs(outage);
 
         assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void shouldRepeatAnAsynchronousReadInTheOrganizationOfItsCaller() {
+        var organization = new OrganizationContext(7, "first.test", true);
+        var seen = new ArrayList<Optional<OrganizationContext>>();
+
+        organization
+                .bind()
+                .run(() -> reads.readAsync(API, LONG, left -> {
+                            seen.add(OrganizationContext.current());
+                            return seen.size() == 1 ? Mono.error(answer(502)) : Mono.just("an answer");
+                        })
+                        .block(LONG));
+
+        assertThat(seen).containsExactly(Optional.of(organization), Optional.of(organization));
     }
 
     @Test
