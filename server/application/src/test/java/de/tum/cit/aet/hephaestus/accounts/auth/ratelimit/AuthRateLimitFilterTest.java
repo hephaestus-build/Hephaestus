@@ -122,6 +122,15 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(charged)
                 .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
                         Map.entry("getPasskeySignInOptions", "passkey-sign-in"),
+                        Map.entry("lookupFirstAdmin", "provider-call"),
+                        Map.entry("createOrganization", "provider-call"),
+                        Map.entry("checkFigmaSelection", "provider-call"),
+                        Map.entry("selectFigmaFiles", "provider-call"),
+                        Map.entry("resolveWorkLink", "provider-call"),
+                        Map.entry("startFigmaAccess", "provider-call"),
+                        Map.entry("finishFigmaAccess", "provider-call"),
+                        Map.entry("getFigmaFile", "provider-call"),
+                        Map.entry("confirmFigmaFile", "provider-call"),
                         Map.entry("disconnectConnection", "provider-call"),
                         Map.entry("signInWithPasskey", "passkey-sign-in"),
                         Map.entry("registerPasskey", "passkey"),
