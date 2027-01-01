@@ -16,6 +16,8 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import java.time.format.DateTimeParseException;
 import tools.jackson.databind.JsonNode;
 
 /** Figma replies point to a root comment and inherit its pin. A file version does not identify a conversation. */
@@ -30,7 +32,7 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                 throw new Failure(FigmaApi.Reason.UNAVAILABLE);
             messages.add(message);
         }
-        messages.sort(Comparator.comparing((JsonNode message) -> Instant.parse(required(message, "created_at")))
+        messages.sort(Comparator.comparing(FigmaFileComments::created)
                 .thenComparing(message -> required(message, "id")));
         return new FigmaFileComments(client.principal().server(), List.copyOf(messages));
     }
@@ -58,6 +60,39 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
         return digest.hex();
     }
 
+    static ItemContent.@Nullable Byline byline(long server,JsonNode entry,String revision) {
+        var user = entry.path("user");
+        String id = text(user,"id");
+        String handle = text(user,"handle");
+        if (id.isBlank()) return null;
+        return new ItemContent.Byline(new PersonIdentity(server,id,null),handle.isBlank() ? null : handle,
+                created(entry),revision);
+    }
+
+    private static Instant created(JsonNode entry) {
+        try {
+            return Instant.parse(required(entry,"created_at"));
+        } catch (DateTimeParseException invalid) {
+            throw new Failure(FigmaApi.Reason.UNAVAILABLE);
+        }
+    }
+
+    private static String pin(JsonNode meta) {
+        String frame = text(meta,"node_id");
+        var point = frame.isEmpty() ? meta : meta.path("node_offset");
+        var label = new StringBuilder(frame.isEmpty() ? "" : "Frame "+frame);
+        if (point.path("x").isNumber() && point.path("y").isNumber()) {
+            if (frame.isEmpty()) label.append("Canvas");
+            label.append(" at (").append(point.path("x")).append(", ").append(point.path("y")).append(")");
+        }
+        if (meta.path("region_width").isNumber() && meta.path("region_height").isNumber()) {
+            label.append(" · ").append(meta.path("region_width")).append(" × ").append(meta.path("region_height"));
+            String corner = text(meta,"comment_pin_corner");
+            label.append(" · pin at ").append(corner.isEmpty() ? "bottom-right" : corner);
+        }
+        return label.toString();
+    }
+
     ItemParts.Content content(String item) {
         var parts = new ArrayList<ItemContent.Part>();
         var writers = new HashSet<PersonIdentity>();
@@ -66,10 +101,7 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
             String parent = text(message, "parent_id");
             var root = parent.isEmpty() ? message : get(parent).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));
             var user = message.path("user");
-            writers.add(new PersonIdentity(server, required(user, "id"), null));
-            String pin = root.path("client_meta").isObject()
-                    ? root.path("client_meta").toString()
-                    : "";
+            String pin = pin(root.path("client_meta"));
             var body = new StringBuilder(text(user, "handle")).append(" · ").append(required(message, "created_at"));
             if (!parent.isEmpty()) body.append(" · reply to ").append(parent);
             if (!pin.isEmpty()) body.append(" · ").append(pin);
@@ -82,7 +114,8 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                         .append(" ")
                         .append(required(reaction, "emoji"));
             }
-            parts.add(new ItemContent.Part(id, ItemContent.Kind.TEXT, body.toString(), List.of()));
+            parts.add(new ItemContent.Part(id, ItemContent.Kind.TEXT, body.toString(), List.of(),
+                    byline(server,message,CanonicalDigest.sha256Hex(message.toString()))));
         }
         return new ItemParts.Content(new ItemContent(item, revision(), parts), writers, Optional.empty());
     }

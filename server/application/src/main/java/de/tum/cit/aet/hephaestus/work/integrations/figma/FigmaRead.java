@@ -56,7 +56,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                         "image","A picture of one frame or section by node ID.",
                         "comments","All comments or one thread by its root comment ID.",
                         "versions","Recent versions with their IDs and dates."),
-                Map.of("frames","Frames and sections on a page.","image","Picture of this frame.","threads","Threads pinned to this node."),Set.of("comments","versions")));
+                Map.of("frames","Frames and sections on a page.","image","Picture of this frame.","threads","Threads pinned to this node."),Set.of("comments","versions"),Set.of("comments","versions")));
     }
 
     @Override public Optional<String> sharedPart(String kind) {
@@ -199,8 +199,11 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         var parts = new ArrayList<ItemContent.Part>();
         for (var version : versions) {
-            parts.add(new ItemContent.Part(required(version,"id"),ItemContent.Kind.TEXT,
-                    required(version,"created_at")+" "+text(version,"label")+" "+text(version,"description"),List.of()));
+            String id = required(version,"id");
+            String name = text(version.path("user"),"handle");
+            parts.add(new ItemContent.Part(id,ItemContent.Kind.TEXT,
+                    (name.isBlank() ? "" : name+" · ")+required(version,"created_at")+" "+text(version,"label")+" "+text(version,"description"),List.of(),
+                    FigmaFileComments.byline(client.principal().server(),version,id)));
         }
         var content = new ItemContent(file.item(),CanonicalDigest.sha256Hex(versions.toString()),parts);
         return new Content(content,Set.of(),text(response.path("pagination"),"next_page").isEmpty()

@@ -205,6 +205,18 @@ class FigmaCourseTest {
             "created_at":"2026-03-05T13:02:00Z","message":"Which button?"}
             """;
 
+    @Test
+    void describesTheCanvasRegionAndNeverUsesAnIdForAMissingHandle() {
+        var note = json.readTree(ROOT.replace("\"handle\":\"Reviewer\"","\"handle\":null").replace(
+                "\"node_id\":\"6:7\",\"node_offset\":{\"x\":0,\"y\":0}",
+                "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
+        var content = new FigmaFileComments(1,List.of(note)).content("9");
+        var part = content.value().parts().getFirst();
+        assertThat(part.content()).contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right");
+        assertThat(part.byline()).isNotNull().satisfies(author -> assertThat(author.name()).isNull());
+        assertThat(content.writers()).extracting(writer -> writer.subject()).containsExactly("writer");
+    }
+
     private JsonNode body(ClientRequest request) {
         var http = new MockClientHttpRequest(request.method(), request.url());
         request.writeTo(http, ExchangeStrategies.withDefaults()).block();
@@ -250,7 +262,14 @@ class FigmaCourseTest {
         var thread = FigmaFileComments.read(client, "abc123").thread("100").content("9");
         assertThat(thread.writers()).hasSize(2);
         assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
-        assertThat(thread.value().parts().getLast().content()).contains("6:7", "Which button?");
+        var question = thread.value().parts().getLast();
+        assertThat(question.content()).contains("Frame 6:7 at (0, 0)", "Which button?").doesNotContain("node_offset");
+        assertThat(question.byline()).isNotNull().satisfies(author -> {
+            assertThat(author.writer().subject()).isEqualTo("author");
+            assertThat(author.name()).isEqualTo("Sam");
+            assertThat(author.time()).isEqualTo(Instant.parse("2026-03-05T13:02:00Z"));
+            assertThat(author.version()).isNotBlank();
+        });
         var reply = action(
                 dispatcher,
                 client,
