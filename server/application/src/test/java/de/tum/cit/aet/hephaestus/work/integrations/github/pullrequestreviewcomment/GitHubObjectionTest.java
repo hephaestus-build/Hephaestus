@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,20 +85,26 @@ class GitHubObjectionTest {
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
         var steps = mock(EventSteps.class);
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
-        when(steps.eventId()).thenReturn(42L);
-        when(steps.claimEvent()).thenReturn(true, false);
-        // The reply is missing from the first live read. The second matches, and the third is a replay.
+        when(steps.eventId()).thenReturn(42L, 42L, 43L);
+        when(steps.claimEvent()).thenReturn(true, true);
+        // The reply is missing from the first live read. The second matches, and the third has a different delivery ID.
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         var route = ArgumentCaptor.forClass(EventRouter.Route.class);
-        verify(routing).apply(route.capture(), eq(owner), eq(state));
+        verify(routing, times(2)).apply(route.capture(), eq(owner), eq(state));
         var received = route.getValue();
         assertThat(received.effect()).isEqualTo(EventRouter.Effect.RECHECK);
         assertThat(received.source().event().messageAddress()).contains(pin);
         assertThat(received.finding()).contains(finding);
-        assertThat(received.source().cause().id()).isEqualTo("inbox:42:0");
+        assertThat(received.source().cause().id()).startsWith("message:");
+        assertThat(route.getAllValues())
+                .extracting(r -> r.source().cause().id())
+                .containsOnly(received.source().cause().id());
+        assertThat(route.getAllValues())
+                .extracting(r -> r.source().delivery())
+                .containsExactly(Optional.of("42"), Optional.of("43"));
         assertThat(received.source().event().parent()).contains("review:7");
         assertThat(received.source().event().message()).contains("review:9");
         assertThat(received.source().event().thread()).contains("7");

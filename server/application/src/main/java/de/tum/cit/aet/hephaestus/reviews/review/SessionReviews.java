@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +49,7 @@ class SessionReviews implements AnotherLook {
     private final ReviewRequestTransactions transactions;
     private final ReviewTermination termination;
     private final PinnedEvidence evidence;
+    private final ItemDescriptorRegistry descriptors;
 
     @Override
     public Answer request(Look look, BooleanSupplier stands) {
@@ -69,7 +71,10 @@ class SessionReviews implements AnotherLook {
             return new Answer.Refused(UNREADABLE);
         }
         String current = pinned.version().value();
-        if (look.revision() != null && !look.revision().equals(current))
+        if (look.revision() != null
+                && !look.revision().equals(current)
+                && !look.revision()
+                        .equals(descriptors.require(pinned.item().kind()).readRevision(current)))
             return new Answer.Refused(
                     "The item has a newer revision, %s. Read its results before you ask about it.".formatted(current));
         try {
