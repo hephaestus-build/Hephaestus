@@ -11,6 +11,7 @@ import { cx, openSession } from "#src/session/index.ts";
 import { Java } from "#src/session/java.ts";
 import { questions } from "#src/session/question.ts";
 import { workTools } from "#src/session/reads.ts";
+import { envelope } from "#src/session/wire.ts";
 import type { Env as Runtime } from "#src/transport.ts";
 import type { Receiver } from "./receiver.ts";
 
@@ -35,12 +36,16 @@ export class Room extends DurableObject<Env> {
 			models.setProvider(provider.provider);
 			const result = answer("CI passed.");
 			provider.setResponses([
-				(context) =>
-					context.messages.some((m) => m.role === "toolResult")
+				(context) => {
+					if (!JSON.stringify(context.messages).includes("Did CI pass?")) {
+						throw new Error("Missing addressed question");
+					}
+					return context.messages.some((m) => m.role === "toolResult")
 						? result
 						: answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
 								stopReason: "toolUse",
-							}),
+							});
+				},
 				result,
 			]);
 			const registry = createRegistry();
@@ -94,27 +99,25 @@ export class Room extends DurableObject<Env> {
 		const room = await this.session.root(cx, {
 			agent: { model: { provider: "faux", modelId: "faux-1" } },
 		});
-		const result = await this.question.admit(room, {
-			id: "question",
-			cause: "event",
-			version: "v1",
-			message: "review:11",
-			thread: "9",
-			seen: 3,
-			content,
-		});
+		const parsed = envelope.safeParse(JSON.parse(content));
+		if (!parsed.success) {
+			return "invalid";
+		}
+		const result = await this.question.admit(room, parsed.data);
 		this.session.resume();
 		return result;
 	}
 }
 const call = z.object({
-	op: z.enum(["receipt", "together", "decided"]),
+	op: z.enum(["open", "receipt", "together", "decided"]),
 	key: z.string(),
 	body: z.object({
 		owner: z.strictObject({ kind: z.literal("session"), address: z.literal("shared:42") }),
 		key: z.string().optional(),
 		id: z.string().optional(),
 		request: z.unknown().optional(),
+		cause: z.unknown().optional(),
+		input: z.unknown().optional(),
 		op: z.literal("say").optional(),
 	}),
 });
@@ -125,6 +128,33 @@ const worker = {
 		if (new URL(request.url).hostname === "java") {
 			const { op, key, body } = call.parse(await request.json());
 
+			if (op === "open") {
+				await record(env, "question", key, { input: body.input, cause: body.cause });
+				const input = z
+					.object({
+						item: z.literal("item:42"),
+						part: z.literal("discussion"),
+						member: z.literal("review:11"),
+						version: z.string(),
+					})
+					.parse(body.input);
+				if (input.version === "withdrawn") {
+					return ok({ state: "gap", reason: "refused" });
+				}
+				return ok({
+					...input,
+					state: "opened",
+					kind: "change",
+					common: "change",
+					instructions: "",
+					filterHelp: "",
+					parts: {},
+					relations: {},
+					version: "v1",
+					evidence: "comment",
+					content: [{ place: "comment", kind: "text", content: "Did CI pass?" }],
+				});
+			}
 			if (op === "receipt") {
 				await record(env, op, key, body.key);
 				const records = await receiver.inspect();

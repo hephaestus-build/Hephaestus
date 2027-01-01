@@ -6,20 +6,22 @@ import {
 	type TaskId,
 	type EntryId,
 } from "@earendil-works/pi-durable";
+import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
+import type { Envelope } from "#src/contract/session.ts";
+import { readResults, type ReadResult } from "#src/contract/work.ts";
 import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
 import { parts, recorded, type Java } from "./java.ts";
 import { RefusedError } from "./refused.ts";
 
 interface Question {
-	id: string;
-	cause: string;
+	cause: Envelope["cause"];
+	item: string;
 	message: string;
 	thread: string;
 	version: string;
 	seen: number;
-	content: string;
 }
 const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: string }> }>({
 	kind: "session.questions",
@@ -35,8 +37,28 @@ const receipt = z.strictObject({
 	nativeId: z.string().optional(),
 });
 
-async function reply(java: Java, { id, message, thread, seen }: Question, text: string) {
-	const key = `reply:${id}`;
+const check = compile(readResults.open);
+const opened = z.custom<ReadResult<"open">>((value) => check.check(value));
+async function question(java: Java, { item, message, version, cause }: Question) {
+	const input = { item: `item:${item}`, part: "discussion", member: message, version };
+	const result = await java.call("open", { input, cause }, opened);
+	if (
+		result.state !== "opened" ||
+		result.item !== input.item ||
+		result.part !== input.part ||
+		result.member !== message ||
+		result.version !== version ||
+		result.cursor !== undefined ||
+		result.gap !== undefined ||
+		result.content.length === 0
+	) {
+		return;
+	}
+	return JSON.stringify(result);
+}
+
+async function reply(java: Java, { cause, message, thread, seen }: Question, text: string) {
+	const key = `reply:${cause.id}`;
 	// Pi committed the answer. After a lost acknowledgment the outbox may already own it.
 	const status = await java.call("receipt", { key }, receipt);
 	if (status.state !== "missing") {
@@ -66,13 +88,30 @@ export function questions(java: Java) {
 				if (!room) {
 					throw new Error("Missing conversation");
 				}
-				const { id, content, cause, message, thread, version } = task.input;
+				const { cause, message, thread, version } = task.input;
+				let content: string | undefined;
+				try {
+					content = await question(java, task.input);
+				} catch (error) {
+					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
+						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					}
+				}
+				if (content === undefined) {
+					return runtime.commit(
+						() => ({ status: "running", checkpoint: { phase: "confirm" } }),
+						ctx,
+					);
+				}
 				await runtime.commit(async (tx) => {
 					await room.admit(tx, {
 						type: "input",
-						requestId: id,
+						requestId: cause.id,
 						content,
-						entry: { kind: "session.question", data: { id, cause, message, thread, version } },
+						entry: {
+							kind: "session.question",
+							data: { cause: { ...cause }, message, thread, version },
+						},
 						whenBusy: "followUp",
 						notify: { taskId: task.id, key: "end" },
 					});
@@ -122,7 +161,7 @@ export function questions(java: Java) {
 				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "confirm" } }), ctx);
 			},
 			async confirm(task, runtime, ctx) {
-				const { id } = task.input;
+				const { id } = task.input.cause;
 				try {
 					await java.call("decided", { id }, recorded, id);
 				} catch (error) {
@@ -141,11 +180,28 @@ export function questions(java: Java) {
 	});
 	return {
 		confirm,
-		async admit(room: Conversation, input: Question) {
-			const digest = await sha(JSON.stringify(input));
+		async admit(room: Conversation, event: Envelope) {
+			const { body, cause, to } = event;
+			if (
+				body.kind !== "wake" ||
+				(body.effect !== "TURN" && body.effect !== "CLARIFY") ||
+				to !== java.address ||
+				body.item === undefined ||
+				to !== `shared:${body.item}` ||
+				body.message === undefined ||
+				body.thread === undefined ||
+				body.version === undefined ||
+				body.seen === undefined ||
+				!z.uuid().safeParse(cause.id).success
+			) {
+				return "invalid";
+			}
+			const { item, message, thread, version, seen } = body;
+			const input = { cause, item, message, thread, version, seen };
+			const digest = await sha(JSON.stringify(event));
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions, room.id);
-				const old = state.requests[input.id];
+				const old = state.requests[cause.id];
 				if (old) {
 					return old.digest === digest ? old.id : "conflict";
 				}
@@ -153,7 +209,7 @@ export function questions(java: Java) {
 					ownership: { kind: "conversation" },
 					background: true,
 				});
-				state.requests[input.id] = { id, digest };
+				state.requests[cause.id] = { id, digest };
 				return id;
 			}, cx);
 		},

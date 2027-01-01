@@ -44,7 +44,13 @@ async function request(body?: string) {
 	return r.json();
 }
 const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
-const state = z.object({ open: attempts, receipt: attempts, reply: attempts, done: attempts });
+const state = z.object({
+	question: attempts,
+	open: attempts,
+	receipt: attempts,
+	reply: attempts,
+	done: attempts,
+});
 async function wait(kind: keyof z.infer<typeof state>, count: number) {
 	for (let i = 0; i < 300; i += 1) {
 		const current = state.parse(await request());
@@ -55,11 +61,35 @@ async function wait(kind: keyof z.infer<typeof state>, count: number) {
 	}
 	assert.fail(`Missing ${kind} attempt ${count}`);
 }
-const question = "Did CI pass?";
+const id = crypto.randomUUID();
+const at = "2026-04-04T12:00:00Z";
+const cause = { source: "event", id, at, root: "event" };
+const wake = {
+	to: "shared:42",
+	at,
+	cause,
+	body: {
+		kind: "wake",
+		cause: "event",
+		item: "42",
+		seen: 3,
+		effect: "TURN",
+		version: "v1",
+		message: "review:11",
+		thread: "9",
+		findings: [],
+	},
+};
+const question = JSON.stringify(wake);
+assert.equal(await request(JSON.stringify({ ...wake, to: "shared:43" })), "invalid");
+assert.equal(
+	await request(JSON.stringify({ ...wake, body: { ...wake.body, thread: undefined } })),
+	"invalid",
+);
 const [first, second] = await Promise.all([request(question), request(question)]);
 assert.equal(typeof first, "number");
 assert.equal(first, second);
-for (const kind of ["open", "receipt", "reply", "done"] as const) {
+for (const kind of ["question", "open", "receipt", "reply", "done"] as const) {
 	await wait(kind, 1);
 	const exit = once(host.worker, "exit");
 	host.worker.kill("SIGKILL");
@@ -68,17 +98,23 @@ for (const kind of ["open", "receipt", "reply", "done"] as const) {
 	// Only the independently committed receiver is polled. The room must resume by alarm.
 }
 const final = await wait("done", 2);
+assert.equal(final.question.length, 2);
+assert.deepEqual(final.question[0], final.question[1]);
+assert.deepEqual(JSON.parse(final.question[0]?.details ?? "null"), {
+	input: { item: "item:42", part: "discussion", member: "review:11", version: "v1" },
+	cause,
+});
 assert.equal(final.open.length, 2);
 assert.deepEqual(final.open[0], final.open[1]);
 assert.equal(final.receipt.length, 3);
 assert.equal(new Set(final.receipt.map((call) => call.key)).size, 1);
 assert.deepEqual(final.reply, [
 	{
-		key: "reply:question",
+		key: `reply:${id}`,
 		details: JSON.stringify({
 			item: "42",
 			by: "shared:42",
-			key: "reply:question",
+			key: `reply:${id}`,
 			kind: "tell",
 			covers: [],
 			dependsOn: ["revision", "thread:9"],
@@ -90,7 +126,25 @@ assert.deepEqual(final.reply, [
 ]);
 assert.deepEqual(
 	final.done,
-	Array.from({ length: 2 }, () => ({ key: "question", details: '"question"' })),
+	Array.from({ length: 2 }, () => ({ key: id, details: JSON.stringify(id) })),
 );
 assert.equal(await request(question), first);
-assert.equal(await request("Did it fail?"), "conflict");
+assert.equal(
+	await request(JSON.stringify({ ...wake, body: { ...wake.body, version: "v2" } })),
+	"conflict",
+);
+for (const version of ["withdrawn", "v2"]) {
+	const previous = state.parse(await request());
+	const next = crypto.randomUUID();
+	await request(
+		JSON.stringify({
+			...wake,
+			cause: { ...cause, id: next },
+			body: { ...wake.body, version, effect: "CLARIFY" },
+		}),
+	);
+	const after = await wait("done", previous.done.length + 1);
+	assert.equal(after.done.at(-1)?.key, next);
+	assert.deepEqual(after.open, previous.open);
+	assert.deepEqual(after.reply, previous.reply);
+}
