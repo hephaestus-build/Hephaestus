@@ -252,6 +252,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 WorkspaceTestFixtures.installationWorkspace(OTHER_INSTALLATION, "acme-two")
                         .withSlug("acme-two"),
                 OTHER_INSTALLATION);
+        // A connection names its server once it is active. The fixture connections skip that step.
+        for (var holder : List.of(workspace, otherWorkspace))
+            WorkFixtures.active(holder.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
         enumerator.returns(List.of(
                 repository(PUBLIC_ID, PUBLIC, false),
                 repository(PRIVATE_ID, PRIVATE, true),
@@ -284,9 +287,12 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         true));
     }
 
-    private static <T> T in(Workspace holder, Supplier<T> work) {
-        return OrganizationJobs.workspace(Objects.requireNonNull(holder.getId()))
-                .call(work::get);
+    private <T> T in(Workspace holder, Supplier<T> work) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> OrganizationJobs.workspace(Objects.requireNonNull(holder.getId()))
+                        .call(work::get));
     }
 
     @AfterEach
@@ -865,19 +871,12 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
 
         long serverId = Objects.requireNonNull(provider.getId());
-        var synced = fixtureSql
-                .first()
-                .bind()
-                .call(() -> in(workspace, () -> {
-                    var read = observations
-                            .capture(
-                                    workspace.getId(),
-                                    serverId,
-                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
-                                    null)
-                            .forRepository(PRIVATE_ID);
-                    return service.syncRepository(workspace.getId(), "acme/old-reports", serverId, PRIVATE_ID, read);
-                }));
+        var synced = in(workspace, () -> {
+            var read = observations
+                    .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                    .forRepository(PRIVATE_ID);
+            return service.syncRepository(workspace.getId(), "acme/old-reports", serverId, PRIVATE_ID, read);
+        });
         assertThat(synced).isEmpty();
         assertThat(number(
                         "SELECT COUNT(*) FROM github.repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",

@@ -520,8 +520,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         String search = IssueActionKeys.key(report);
         erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
 
-        ActionTestSupport.runLane(
-                executor, jdbc, IssueActionKeys.removalLane(report, scrubFirst ? search + "#101" : search));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> ActionTestSupport.runLane(
+                        executor, jdbc, IssueActionKeys.removalLane(report, scrubFirst ? search + "#101" : search)));
         sweep();
 
         assertEveryIssueScrubbedOnce(report, 1, 301);

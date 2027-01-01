@@ -240,7 +240,7 @@ class EvaluationIntegrationTest {
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var awaiting = CompletableFuture.supplyAsync(() -> settle(10_000), executor);
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(fixtures.first().bind().call(consumer::claimAndHandle)).isTrue();
             assertThat(jdbc.sql("SELECT state FROM provider_event WHERE id = :id")
                             .param("id", id)
                             .query(String.class)
