@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -127,6 +128,45 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
         get(path + mirrored.connectionId()).expectStatus().isNotFound();
         assertLookup(mirrored.url(), sibling);
+    }
+
+    @Test
+    void shouldAnswerAsForUnknownWorkWhenTheOnlyConnectionThatReadsTheWorkDoesNotShowItToThePerson() {
+        var workspace = scenario.workspace();
+        var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
+        var item = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
+        String member = "mock-jwt-member-" + data.member(workspace.getId()).getId();
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> assertThat(fixtureRows.update(
+                                "DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
+                        .isOne());
+        context(workspace.getWorkspaceSlug(), mirrored.url(), member)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.id")
+                .isEqualTo(Long.toString(item.itemId()));
+
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> assertThat(fixtureRows.update("""
+                        UPDATE github.connected_repository SET visibility_class='RESTRICTED',proof_state='PENDING',
+                            proof_reason='LISTING_INCOMPLETE',repository_visibility_confirmed_at=NULL,
+                            public_observation_at=NULL WHERE workspace_id=? AND connection_id=?
+                        """, workspace.getId(), item.connectionId()))
+                        .isOne());
+
+        var hidden = problem(workspace.getWorkspaceSlug(), mirrored.url(), member);
+        assertThat(hidden.getStatus()).isEqualTo(404);
+        assertThat(hidden)
+                .as("the answer does not say that the work exists")
+                .isEqualTo(problem(workspace.getWorkspaceSlug(), mirrored.url() + "99", member));
+    }
+
+    private ProblemDetail problem(String workspace, String url, String token) {
+        return Objects.requireNonNull(context(workspace, url, token)
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @Test

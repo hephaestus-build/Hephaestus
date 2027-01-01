@@ -201,19 +201,23 @@ public class ProductItemQuery {
                 // A revoked connection contributes no address.
             }
         }
+        ItemCaptureException notReady = null;
         for (var item : found) {
             try {
                 source(item).pin(item, null);
                 return Optional.of(item);
             } catch (ItemCaptureException unavailable) {
                 switch (unavailable.code()) {
-                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> {
+                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD -> {
                         // Another connection can still read the item.
                     }
+                    case SOURCE_NOT_READY -> notReady = unavailable;
                     default -> throw unavailable;
                 }
             }
         }
+        // A tool that gives no answer now does not say that the work is unknown.
+        if (notReady != null) throw notReady;
         return Optional.empty();
     }
 
