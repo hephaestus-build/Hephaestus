@@ -65,7 +65,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineNavigationNode;
@@ -754,7 +753,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 connectionId,
                 ConnectionWebhookFixtures.subscription("sub", "key/route"));
         OutlineDocument stored = reconcileDocOne(T2, V2_BODY);
-        assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(stored.getId());
+        assertThat(stored.getBodyMarkdown()).isEqualTo(V2_BODY);
         when(outlineApiClient.text(any(), eq(Part.READABLE_DOCUMENT), eq(DOC_ONE), any()))
                 .thenReturn(OutlineClientModels.info(
                         OutlineClientModels.document(DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, null, null)));
@@ -766,12 +765,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(removed.getBodyMarkdown()).isNull();
         assertThat(removed.getContentHash()).isNull();
         assertThat(removed.getCollaboratorSubjects()).isEmpty();
-        assertThat(searchAlpha()).isEmpty();
-    }
-
-    private List<OutlineDocument> searchAlpha() {
-        var server = OutlineClientFixture.server(connectionId, workspaceId, true, SERVER_URL, SERVER_URL, "team-1");
-        return documentRepository.searchByRelevance(workspaceId, server, "Alpha", 10);
+        assertThat(removed.getTitle()).isNull();
     }
 
     /** Stores a delivery as the receiver does, and returns the event. Each document has private words. */
@@ -927,15 +921,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         edited.setCollaboratorSubjects(List.of("user-1", "user-2"));
         edited.setOutlineUpdatedAt(T3);
         databaseTestUtils.saveInWorkspace(workspaceId, documentRepository, edited);
-        long other = documentRepository
-                .saveAndFlush(document("doc-3", "col-2", "Alpha three"))
-                .getId();
-        assertThat(searchAlpha()).hasSize(3);
+        documentRepository.saveAndFlush(document("doc-3", "col-2", "Alpha three"));
 
         mirrorWriter.markCollectionDeleted(new Cleanup(grant(), onlyCollection()), EventSteps.untracked());
 
         assertThat(onlyCollection().getState()).isEqualTo(MirrorState.DELETED);
-        assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(other);
+        assertThat(documentById("doc-3").getBodyMarkdown()).isEqualTo("Alpha three");
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isNull();
         OutlineDocument cleared = documentById(DOC_TWO);

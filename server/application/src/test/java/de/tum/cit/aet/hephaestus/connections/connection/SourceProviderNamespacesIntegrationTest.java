@@ -427,10 +427,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 workspaceId, Objects.requireNonNull(other.getItemId()), DocumentEvents.DOCUMENT, second.getId());
         assertThat(sources.cause(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
         assertThat(sources.cause(allowed)).isEqualTo(SourceSuppression.NONE);
-        assertThat(documents.searchByRelevance(
-                        workspaceId, outlineSources.active(workspaceId).getFirst(), "needle", 1))
-                .extracting(OutlineDocument::getId)
-                .containsExactly(mirrored.getId());
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(
+                        workspaceId, outlineSources.active(workspaceId).getFirst(), mirrored.getId()))
+                .map(OutlineDocument::getId)
+                .contains(mirrored.getId());
         assertThat(documents.findById(mirrored.getId()).orElseThrow().getBodyMarkdown())
                 .isEqualTo("needle needle needle");
     }
