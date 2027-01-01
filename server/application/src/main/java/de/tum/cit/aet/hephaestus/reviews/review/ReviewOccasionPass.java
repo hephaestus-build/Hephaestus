@@ -57,6 +57,7 @@ public class ReviewOccasionPass {
         }
     }
 
+    @WorkspaceAgnostic("Each occasion carries the workspace that the worker binds before claiming it.")
     public void advance(Instant now) {
         var own = progress.current();
         boolean enabled = reviewStarts.enabled();
