@@ -18,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -149,16 +148,6 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 EvidenceKeys.authority(access, id),
                 revision,
                 true);
-    }
-
-    @Override
-    public void removeCase(long workspaceId, UUID id, long itemId) {
-        String key = EvidenceKeys.request(id, itemId);
-        var requests = new ArrayList<>(List.of(key));
-        for (int part = 2; index.find(workspaceId, EvidenceKeys.part(key, part)).isPresent(); part++)
-            requests.add(EvidenceKeys.part(key, part));
-        index.retireRequests(workspaceId, requests);
-        index.release(workspaceId, "CASE", id);
     }
 
     @Override

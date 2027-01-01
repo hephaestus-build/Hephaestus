@@ -52,21 +52,21 @@ function AdminLayout() {
 
 function InstanceBanner() {
 	const { getUserId } = useAuth();
+	// On Settings the page starts both reads and handles their errors. The banner observes the same cache.
+	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
 	const silentModeOptions = adminGetSilentModeOptions();
-	const silentModeQuery = useQuery(silentModeOptions);
+	const silentModeQuery = useQuery({ ...silentModeOptions, enabled: !onSettingsPage });
 	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
 	const silentMode =
 		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
 	const stopOptions = adminGetEmergencyStopOptions();
-	const stopQuery = useQuery(stopOptions);
+	const stopQuery = useQuery({ ...stopOptions, enabled: !onSettingsPage });
 	useQueryReadRefusal(stopOptions.queryKey, stopQuery.isError, stopQuery.error);
 	const stop =
 		stopQuery.isError && !problemIsRetryable(stopQuery.error) ? undefined : stopQuery.data;
 	const failedQuery = silentModeQuery.isError ? silentModeQuery : stopQuery;
-	// The settings page owns the errors of both reads; a second alert here would just stack on it.
-	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
 	let topStrip: ReactNode = null;
 	if (stop?.engaged === true) {
 		topStrip = <StoppedBanner stoppedAt={stop.stoppedAt} />;

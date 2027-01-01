@@ -247,7 +247,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         var pinned = snapshot(ThreadEvents.version(mapper.writeValueAsBytes(payload), THREAD_TS));
 
         var chatPractices = ScmCaptureFixtures.bundledPractices().entrySet().stream()
-                .filter(entry -> entry.getValue().kind().equals(ThreadEvents.THREAD))
+                .filter(entry -> entry.getValue().kind().matches(ThreadEvents.THREAD))
                 .toList();
 
         assertThat(chatPractices)

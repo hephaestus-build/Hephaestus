@@ -29,7 +29,7 @@ class CalibrationCleanupTest {
         var events = mock(ApplicationEventPublisher.class);
         var cases = mock(SavedCaseRepository.class);
         var client = mock(RuntimeClient.class);
-        var evidence = mock(CaseEvidence.class);
+        var evidence = mock(CaseEvidence.Removal.class);
         var cleanup = new CalibrationCleanup(
                 mock(OwnerScope.class), cases, client, evidence, events, mock(PlatformTransactionManager.class));
         var capture = UUID.randomUUID();
@@ -59,7 +59,7 @@ class CalibrationCleanupTest {
         var client = mock(RuntimeClient.class);
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        var cleanup = new CalibrationCleanup(owners, cases, client, mock(CaseEvidence.class), events, transactions);
+        var cleanup = new CalibrationCleanup(owners, cases, client, mock(CaseEvidence.Removal.class), events, transactions);
         var id = UUID.randomUUID();
         when(cases.findOwners())
                 .thenReturn(List.of(new SavedCaseRepository.Owner(8, 3), new SavedCaseRepository.Owner(7, 3)));
