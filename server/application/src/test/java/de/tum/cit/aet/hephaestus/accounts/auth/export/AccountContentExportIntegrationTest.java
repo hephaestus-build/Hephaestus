@@ -89,7 +89,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .getId();
         long account = Objects.requireNonNull(data.member(workspace).getId());
         var plan = UUID.randomUUID();
-        long connection = WorkFixtures.active(workspace, new ItemKind("chat.thread"));
+        long connection = WorkFixtures.active(workspace, new ItemKind("slack.thread"));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)

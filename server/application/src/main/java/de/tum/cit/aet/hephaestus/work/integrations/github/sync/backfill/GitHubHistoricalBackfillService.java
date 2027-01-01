@@ -241,8 +241,8 @@ public class GitHubHistoricalBackfillService {
                 .map(session -> CompletableFuture.runAsync(
                                 () -> {
                                     try {
-                                        backfillSession(
-                                                session, backfillProps, repositoriesProcessed, pendingRepositories);
+                                        session.run(() -> backfillSession(
+                                                session, backfillProps, repositoriesProcessed, pendingRepositories));
                                     } catch (InstallationNotFoundException | InstallationRefusedException failure) {
                                         pendingRepositories.incrementAndGet();
                                         log.warn(

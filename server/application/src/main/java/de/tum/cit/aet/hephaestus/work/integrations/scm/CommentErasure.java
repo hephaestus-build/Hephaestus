@@ -37,14 +37,14 @@ public class CommentErasure {
     }
 
     /**
+     * @param workspace the workspace that observed the deletion
      * @param parent our row of the pull request that held the comment
      * @param comment the number that the provider gave the comment
      * @param inline whether the comment was on a line
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(long parent, long comment, boolean inline) {
-        for (var item : items.commented(parent)) {
-            long workspace = item.getWorkspaceId();
+    public void erase(long workspace, long parent, long comment, boolean inline) {
+        for (var item : items.commented(workspace, parent)) {
             events.publishEvent(new SourceErased(
                     workspace,
                     inline ? key(workspace, item.getId(), comment) : generalKey(workspace, item.getId(), comment)));

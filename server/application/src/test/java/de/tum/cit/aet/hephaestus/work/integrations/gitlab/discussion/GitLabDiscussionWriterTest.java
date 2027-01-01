@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -101,37 +100,32 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
                 .extracting(NoteData::position)
                 .containsOnly(new NotePosition("src/App.java", "src/App.java", null, 12, HEAD, null));
         assertThat(handedOver()).extracting(NoteData::discussionId).containsOnly(DISCUSSION);
-        assertThat(starts()).containsExactly(true, false);
     }
 
-    /** An erased person's new note is stored nowhere, so the reply is the first note and starts the review (#6206). */
     @Test
-    void shouldLetTheReplyStartTheDiscussionWhenNothingOfAnErasedPersonIsStored() {
-        when(notes.storeRead(any(), any(), any(), anyBoolean(), any(), any()))
+    void shouldStoreTheReplyWhenTheStarterWasErased() {
+        when(notes.storeRead(any(), any(), any(), any(), any()))
                 .thenReturn(new GitLabNoteProcessor.Result(Outcome.WITHHELD, null))
                 .thenReturn(new GitLabNoteProcessor.Result(Outcome.STORED, new Note()));
 
         assertThat(store(note(601, ERASED, position()), note(602, REVIEWER, null)))
                 .isEqualTo(new Stored(1, 0));
 
-        assertThat(starts()).containsExactly(true, true);
         assertThat(handedOver()).extracting(NoteData::authorId).containsExactly(ERASED, REVIEWER);
     }
 
-    /** A stored note of an erased person keeps its place, so the reply to it starts no review, as on the webhook. */
     @Test
-    void shouldKeepAWithheldNoteAsTheStartWhenItIsStored() {
+    void shouldKeepAReplyInTheDiscussionWithAWithheldNote() {
         answers(Outcome.WITHHELD, Outcome.STORED);
 
         assertThat(store(note(601, ERASED, position()), note(602, REVIEWER, null)))
                 .isEqualTo(new Stored(1, 0));
-
-        assertThat(starts()).containsExactly(true, false);
+        assertThat(handedOver()).extracting(NoteData::discussionId).containsExactly(DISCUSSION, DISCUSSION);
     }
 
     @Test
     void shouldCountANoteAsMissedWhenItIsRefusedOrNamesNoId() {
-        when(notes.storeRead(any(), any(), any(), anyBoolean(), any(), any()))
+        when(notes.storeRead(any(), any(), any(), any(), any()))
                 .thenReturn(new GitLabNoteProcessor.Result(Outcome.REFUSED, null));
         var unnamed = note(602, REVIEWER, null);
         unnamed.put("id", "not-a-gid");
@@ -146,7 +140,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
         assertThat(store(hidden)).isEqualTo(new Stored(0, 0));
 
-        verify(notes, never()).storeRead(any(), any(), any(), anyBoolean(), any(), any());
+        verify(notes, never()).storeRead(any(), any(), any(), any(), any());
     }
 
     /** Only an answer that says of the note that it is public, read at the stored head, may carry out a lost command. */
@@ -159,7 +153,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         store(note(601, REVIEWER, null), unstated);
 
         var reads = ArgumentCaptor.forClass(CommentRead.class);
-        verify(notes, times(2)).storeRead(any(), any(), any(), anyBoolean(), any(), reads.capture());
+        verify(notes, times(2)).storeRead(any(), any(), any(), any(), reads.capture());
         assertThat(reads.getAllValues())
                 .containsExactly(new CommentRead(HEAD, true, 1L), new CommentRead(HEAD, false, 1L));
     }
@@ -174,7 +168,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
         verify(decisions)
                 .record(mergeRequest, reviewer, "requested changes", Instant.parse("2026-04-15T08:23:58.766Z"), false);
-        verify(notes, never()).storeRead(any(), any(), any(), anyBoolean(), any(), any());
+        verify(notes, never()).storeRead(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -212,7 +206,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         var page = List.of(ReadNote.from(note(601, REVIEWER, null)), ReadNote.from(hidden));
         assertThat(writer.store(page, 8L, SCOPE_ID)).isEqualTo(new Stored(1, 0));
 
-        verify(notes).storeRead(any(), eq(issue), any(), eq(false), any(), eq(CommentRead.UNCONFIRMED));
+        verify(notes).storeRead(any(), eq(issue), any(), any(), eq(CommentRead.UNCONFIRMED));
     }
 
     // Whether a discussion is resolved
@@ -358,7 +352,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     }
 
     private void answers(Outcome first, Outcome... rest) {
-        var answer = when(notes.storeRead(any(), any(), any(), anyBoolean(), any(), any()))
+        var answer = when(notes.storeRead(any(), any(), any(), any(), any()))
                 .thenReturn(new GitLabNoteProcessor.Result(first, new Note()));
         for (Outcome outcome : rest) answer = answer.thenReturn(new GitLabNoteProcessor.Result(outcome, new Note()));
     }
@@ -371,14 +365,8 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
     private List<NoteData> handedOver() {
         var data = ArgumentCaptor.forClass(NoteData.class);
-        verify(notes, times(2)).storeRead(data.capture(), eq(mergeRequest), any(), anyBoolean(), any(), any());
+        verify(notes, times(2)).storeRead(data.capture(), eq(mergeRequest), any(), any(), any());
         return data.getAllValues();
-    }
-
-    private List<Boolean> starts() {
-        var starts = ArgumentCaptor.forClass(Boolean.class);
-        verify(notes, times(2)).storeRead(any(), any(), any(), starts.capture(), any(), any());
-        return starts.getAllValues();
     }
 
     private static ReadDiscussion resolved(@Nullable Long by, Instant at) {

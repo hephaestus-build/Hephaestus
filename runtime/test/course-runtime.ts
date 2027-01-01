@@ -23,7 +23,9 @@ async function listen(server: Server, port: number) {
 }
 
 /** The application test supplies the Java callback, the storage directory and both public ports. */
-export async function startCourseRuntime(example: CourseExample) {
+export async function startCourseRuntime(
+	example: CourseExample | (Pick<CourseModel, "failed" | "answer" | "verify"> & { stage: string }),
+) {
 	const env = z
 		.object({
 			HEPHAESTUS_RUNTIME_PORT: z.coerce.number().int().positive(),
@@ -46,7 +48,7 @@ export async function startCourseRuntime(example: CourseExample) {
 	workers.defer(() => {
 		process.off("SIGTERM", stop);
 	});
-	const model = new CourseModel(example);
+	const model = "answer" in example ? example : new CourseModel(example);
 	const stages = path.join(env.HEPHAESTUS_E2E_RUNTIME_STATE, "model.jsonl");
 	const provider = workers.use(
 		createServer((req, res) => {
@@ -86,7 +88,9 @@ export async function startCourseRuntime(example: CourseExample) {
 		model: "stand-in",
 		url: "https://provider/v1/chat/completions",
 		answerTool: true,
-		...(example.frameImage === undefined ? {} : { imageTokens: 4096 }),
+		...(!("frameImage" in example) || example.frameImage === undefined
+			? {}
+			: { imageTokens: 4096 }),
 	};
 	const bindings = Object.fromEntries(
 		Array.from({ length: 1000 }, (_, i) => [`instance:${i + 1}`, binding]),

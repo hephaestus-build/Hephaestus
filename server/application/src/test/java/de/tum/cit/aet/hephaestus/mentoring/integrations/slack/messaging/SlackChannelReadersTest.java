@@ -125,7 +125,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
         row.setTs(ts);
         row.setUser("U1");
         row.setText("yes");
-        when(slack.currentPage(GRANT, "C1", ts))
+        when(slack.currentPage(GRANT, "C1", ts, ts, ts))
                 .thenReturn(Optional.of(new SlackMessageService.HistoryPage(List.of(row), null)));
 
         assertThat(readers.confirm(TEAM, "C1", discussion)).containsOnlyKeys(ts);
@@ -133,6 +133,27 @@ class SlackChannelReadersTest extends BaseUnitTest {
         assertThat(readers.confirm(TEAM, "C1", discussion)).isEmpty();
         row.setText("yes");
         row.setChannel("C2");
+        assertThat(readers.confirm(TEAM, "C1", discussion)).isEmpty();
+    }
+
+    @Test
+    void shouldCheckTheDisplayedRepliesEvenWhenTheOpeningMessageIsMuchOlder() {
+        String root = "1700000000.000001";
+        String ts = "1700000200.000002";
+        var first = new ThreadDiscussion.Message(
+                root, Instant.ofEpochSecond(1700000000, 1000), false, false, "U1", "why?", null, null, null);
+        var reply = new ThreadDiscussion.Message(
+                ts, Instant.ofEpochSecond(1700000200, 2000), true, false, "U2", "because", null, null, null);
+        var discussion = new ThreadDiscussion.Discussion(root, List.of(first, reply), true);
+        var row = new Message();
+        row.setTs(ts);
+        row.setThreadTs(root);
+        row.setUser("U2");
+        row.setText("because");
+        when(slack.currentPage(GRANT, "C1", root, ts, ts))
+                .thenReturn(Optional.of(new SlackMessageService.HistoryPage(List.of(row), null)));
+        assertThat(readers.confirm(TEAM, "C1", discussion)).containsOnlyKeys(ts);
+        row.setThreadTs("1700000000.000003");
         assertThat(readers.confirm(TEAM, "C1", discussion)).isEmpty();
     }
 

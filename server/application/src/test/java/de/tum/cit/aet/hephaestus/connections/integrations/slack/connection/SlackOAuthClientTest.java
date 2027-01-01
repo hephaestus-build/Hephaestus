@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.client.LocalSlack;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.Slack
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
+import java.util.UUID;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -29,13 +31,15 @@ class SlackOAuthClientTest extends BaseUnitTest {
     private MockWebServer slackMock;
     private SlackClient slack;
     private SlackOAuthClient client;
+    private static final Registration APP =
+            new Registration(UUID.randomUUID(), "test-client-id", "test-client-secret", "read", "A1");
 
     @BeforeEach
     void setUp() throws IOException {
         slackMock = new MockWebServer();
         slackMock.start();
         slack = LocalSlack.client(slackMock);
-        client = new SlackOAuthClient("test-client-id", "test-client-secret", slack);
+        client = new SlackOAuthClient(slack);
     }
 
     @AfterEach
@@ -54,11 +58,12 @@ class SlackOAuthClientTest extends BaseUnitTest {
                         + "\"scope\":\"chat:write,users:read\"}")
                 .build());
 
-        OAuthV2Access r = client.exchangeCode("code-123", "https://example.test/cb");
+        OAuthV2Access r = client.exchangeCode(APP, "code-123", "https://example.test/cb");
 
         assertThat(r.ok()).isTrue();
         assertThat(r.accessToken()).isEqualTo("xoxb-abc");
         assertThat(required(r.team()).id()).isEqualTo("T1");
+        assertThat(r.appId()).isEqualTo("A1");
 
         RecordedRequest req = slackMock.takeRequest();
         assertThat(required(req.getBody()).utf8())
@@ -73,7 +78,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .body("{\"ok\":false,\"error\":\"invalid_code\"}")
                 .build());
 
-        assertThatThrownBy(() -> client.exchangeCode("bad", "https://example.test/api/oauth/callback/slack"))
+        assertThatThrownBy(() -> client.exchangeCode(APP, "bad", "https://example.test/api/oauth/callback/slack"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessageContaining("invalid_code");
     }
@@ -87,7 +92,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                         + "\"expires_in\":43200,\"refresh_token\":\"xoxe-1-refresh\"}")
                 .build());
 
-        OAuthV2Access r = client.exchangeCode("code", "https://example.test/api/oauth/callback/slack");
+        OAuthV2Access r = client.exchangeCode(APP, "code", "https://example.test/api/oauth/callback/slack");
 
         // The client surfaces rotation fields. The strategy decides whether to reject —
         // see SlackConnectionStrategyTest.finalize_rejectsRotationFields.
@@ -98,8 +103,9 @@ class SlackOAuthClientTest extends BaseUnitTest {
 
     @Test
     void exchangeCode_blankClientCredentials_throwsBeforeHttp() throws IOException {
-        SlackOAuthClient unconfigured = new SlackOAuthClient("", "", slack);
-        assertThatThrownBy(() -> unconfigured.exchangeCode("code", "https://example.test/api/oauth/callback/slack"))
+        var unconfigured = new Registration(UUID.randomUUID(), "", "", "read", "A1");
+        assertThatThrownBy(() ->
+                        client.exchangeCode(unconfigured, "code", "https://example.test/api/oauth/callback/slack"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessageContaining("slack oauth client not configured");
         assertThat(slackMock.getRequestCount()).isEqualTo(0);
@@ -350,7 +356,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
     void shouldExchangeACodeOnceWhenSlackHasAnOutage() {
         slackMock.enqueue(new MockResponse.Builder().code(503).build());
 
-        assertThatThrownBy(() -> client.exchangeCode("code", "https://example.test/api/oauth/callback/slack"))
+        assertThatThrownBy(() -> client.exchangeCode(APP, "code", "https://example.test/api/oauth/callback/slack"))
                 .isInstanceOf(SlackOAuthException.class)
                 .hasMessage("transport_failure");
 

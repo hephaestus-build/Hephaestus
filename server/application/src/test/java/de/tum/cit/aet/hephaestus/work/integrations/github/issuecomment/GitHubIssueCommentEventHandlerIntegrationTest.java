@@ -8,9 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmReviewFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -94,12 +96,12 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProvider gitProvider;
 
     @BeforeEach
-    void setUp() {
+    void setUp(@Autowired ConnectionRepository connections) {
         databaseTestUtils.cleanDatabase();
-        setupTestData();
+        setupTestData(connections);
     }
 
-    private void setupTestData() {
+    private void setupTestData(ConnectionRepository connections) {
         // Create GitHub provider
         gitProvider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -140,6 +142,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 7312347L);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
     }
 
@@ -253,21 +256,29 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         var author = ScmReviewFixtures.author(context, gitProvider);
         testIssue.setAuthor(author);
+        var place = new StoredWorkFixtures.Place(true, testRepository.getId(), gitProviderId(),
+                testRepository.getNativeId(), testRepository.getNameWithOwner(), testRepository.getHtmlUrl());
+        StoredWorkFixtures.connect(PostgreSQLTestContainer.ownerJdbc(), workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId), place);
         var shared = ScmReviewFixtures.deliveredToBoth(
                 context,
                 workspaceId,
+                place,
                 new ScmReviewFixtures.Work(
                         testIssue.getId(),
                         testIssue.getRepository().getId(),
                         author,
                         testIssue.getTitle(),
                         testIssue.getBody()),
-                "issue:" + deleteEvent.comment().id());
+                "issue:" + deleteEvent.comment().id(),
+                "issue:" + (deleteEvent.comment().id() + 1));
         handleIn(workspaceId, handler, deleteEvent);
-        shared.assertSeen("GONE");
+        shared.assertTakenBack(true, false);
+        handleIn(shared.second(), handler, deleteEvent);
+        shared.assertTakenBack(true, true);
         assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
-                .containsExactly(deleteEvent.comment().nodeId());
+                .containsExactly(deleteEvent.comment().nodeId(), deleteEvent.comment().nodeId());
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.comment().id()), gitProviderId()))

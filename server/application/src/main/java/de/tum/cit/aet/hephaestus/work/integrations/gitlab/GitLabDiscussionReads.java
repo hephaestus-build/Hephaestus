@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
@@ -15,15 +16,18 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** A GitLab note belongs to a discussion on this selected issue or merge request. */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 class GitLabDiscussionReads {
@@ -61,27 +65,40 @@ class GitLabDiscussionReads {
                     incomplete = true;
                     continue;
                 }
-                String author = Long.toString(note.author().id());
-                if (removals.isRemoved(server, author, null)) continue;
-                var writer = new PersonIdentity(server, author, null);
-                var fields = new ArrayList<ItemContent.Part>();
-                Member.field(fields, "thread", discussion.id());
-                Member.field(fields, "author", author);
-                if (!work.writers().isEmpty())
-                    Member.field(fields, "byAuthor", work.writers().contains(writer));
-                var dates = times.get(member);
-                if (dates != null) {
-                    Member.field(fields, "createdAt", dates.createdAt());
-                    Member.field(fields, "resolvedAt", dates.resolvedAt());
-                }
-                Member.field(fields, "body", note.body());
-                result.add(new Member(member, fields, Set.of(writer))
-                        .authored(writer, dates == null ? null : dates.createdAt()));
+                member(work, server, discussion.id(), note, member, times.get(member)).ifPresent(result::add);
             }
         }
         if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject)))
             throw new IllegalStateException("The selected work changed");
         return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+    }
+
+    private Optional<Member> member(Work work, long server, String thread, GitLabNotes.Note note,
+            String member, GitLabSelection.@Nullable Times dates) {
+        String author = Long.toString(note.author().id());
+        if (removals.isRemoved(server, author, null)) return Optional.empty();
+        var writer = new PersonIdentity(server, author, null);
+        var fields = new ArrayList<ItemContent.Part>();
+        Member.field(fields, "thread", thread);
+        Member.field(fields, "author", author);
+        if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
+        // The reply may already be visible before the mirror has its timestamps.
+        var created = note.createdAt() == null && dates != null ? dates.createdAt() : note.createdAt();
+        Member.field(fields, "createdAt", created);
+        if (dates != null) Member.field(fields, "resolvedAt", dates.resolvedAt());
+        Member.field(fields, "body", note.body());
+        return Optional.of(new Member(member, fields, Set.of(writer)).authored(writer, created));
+    }
+
+    Optional<Address> pin(Work work, long server, GitLabNotes.Discussion discussion, GitLabNotes.Note note) {
+        if (!discussion.visible(work.nativeId()) || !discussion.notes().contains(note) || note.body() == null)
+            return Optional.empty();
+        var key = note.location(discussion.id()).object();
+        var address = new Address(work.kind(), work.id(), "discussion", Optional.of(key), Optional.empty());
+        var value = member(work, server, discussion.id(), note, key, selection.times(work).get(key));
+        if (value.isEmpty()) return Optional.empty();
+        var opened = new ItemMembers(List.of(value.orElseThrow()), Optional.empty()).open(address);
+        return opened instanceof Content content ? Optional.of(address.at(content.value().version())) : Optional.empty();
     }
 
     Answer open(Work work, Address address) {
@@ -93,11 +110,8 @@ class GitLabDiscussionReads {
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException
-                        || failure instanceof WebClientResponseException.Forbidden
-                        || failure instanceof WebClientResponseException.Unauthorized
-                ? Gap.REFUSED
-                : Gap.UNAVAILABLE;
+        log.debug("Could not read the GitLab discussion: error={}", failure.getClass().getSimpleName());
+        return ProviderReadFailure.gap(failure);
     }
 
     Candidates search(Work work, Search search) {

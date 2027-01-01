@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
@@ -19,12 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-@OwnerScope.StoredOwnerOperation
 class GitHubRepositoryAccess implements ToolRepositoryAccess {
     private final ConnectedRepositoryRepository monitors;
     private final RepositoryAccessRepository readers;
     private final RepositoryCollaboratorRepository collaborators;
-    private final OwnerScope owners;
     private final PublicRepositoryVisibility visibility;
 
     @Override
@@ -47,7 +44,6 @@ class GitHubRepositoryAccess implements ToolRepositoryAccess {
     public Set<Long> listingEveryReader(
             long workspaceId, long providerId, Collection<Long> monitorIds, Collection<Long> readerIds) {
         if (monitorIds.isEmpty() || readerIds.isEmpty()) return Set.of();
-        owners.ofWorkspaceJob(workspaceId);
         Set<Long> named = Set.copyOf(readerIds);
         return Set.copyOf(readers.findListingEveryReader(
                 workspaceId, providerId, monitorIds, named, named.size(), visibility.maxAgeSeconds()));

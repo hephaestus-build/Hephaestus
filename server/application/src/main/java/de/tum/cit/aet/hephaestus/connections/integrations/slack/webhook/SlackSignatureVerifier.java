@@ -1,27 +1,15 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Clock;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
-/**
- * Verifies Slack's v0 request signatures over the raw body with the app signing secret, and with the previous one until
- * the end time of a rotation.
- */
-@Component
-@ConditionalOnServerRole
-@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+/** Slack signs the timestamp and unmodified HTTP body with a different key for each app. */
 public class SlackSignatureVerifier {
 
     public record Verification(Status status, long driftSeconds) {
@@ -52,23 +40,11 @@ public class SlackSignatureVerifier {
     private static final long MAX_SKEW_SECONDS = 300;
     private static final String HMAC_ALG = "HmacSHA256";
 
-    private final SigningSecrets signingSecrets;
+    private final byte[] secret;
 
-    public SlackSignatureVerifier(
-            @Value("${hephaestus.integration.slack.signing-secret:}") String signingSecret,
-            @Value("${hephaestus.integration.slack.signing-secret-previous:}") String previousSigningSecret,
-            @Value("${hephaestus.integration.slack.signing-secret-previous-until:}") String previousSigningSecretUntil,
-            Clock clock) {
-        if (signingSecret.isBlank()) {
-            throw new IllegalStateException(
-                    "Slack integration is enabled but hephaestus.integration.slack.signing-secret is blank");
-        }
-        this.signingSecrets = new SigningSecrets(
-                "SLACK_SIGNING_SECRET_PREVIOUS",
-                signingSecret,
-                previousSigningSecret,
-                previousSigningSecretUntil,
-                clock);
+    SlackSignatureVerifier(String secret) {
+        if (secret.isBlank()) throw new IllegalArgumentException("The signing key is missing");
+        this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
 
     /** The time bounds the replay of an old request. */
@@ -84,20 +60,17 @@ public class SlackSignatureVerifier {
             return Verification.invalid();
         }
         long driftSeconds = Math.abs(nowEpochSeconds - ts);
-        if (driftSeconds > MAX_SKEW_SECONDS) {
+        if (ts < 0 || driftSeconds > MAX_SKEW_SECONDS) {
             return Verification.staleTimestamp(driftSeconds);
         }
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
             byte[] header = signature.getBytes(StandardCharsets.UTF_8);
-            boolean valid = false;
-            for (byte[] secret : signingSecrets.accepted()) {
-                mac.init(new SecretKeySpec(secret, HMAC_ALG));
-                mac.update(("v0:" + timestamp + ":").getBytes(StandardCharsets.UTF_8));
-                String expected = "v0=" + HexFormat.of().formatHex(mac.doFinal(rawBody));
-                // No early exit: the response time must not tell which secret signed the request.
-                valid |= MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), header);
-            }
+
+            mac.init(new SecretKeySpec(secret, HMAC_ALG));
+            mac.update(("v0:" + timestamp + ":").getBytes(StandardCharsets.UTF_8));
+            String expected = "v0=" + HexFormat.of().formatHex(mac.doFinal(rawBody));
+            boolean valid = MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), header);
             return valid ? Verification.valid() : Verification.invalid();
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
             throw new IllegalStateException("HmacSHA256 unavailable", e);

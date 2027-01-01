@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
@@ -20,7 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.HashMap;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
@@ -77,7 +78,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     }
 
     @Test
-    void shouldFindOnlyReceiptsOfTheSameIssueAcrossWorkspacesEvenAfterRemoval() {
+    void shouldFindOnlyOriginalReceiptsOfTheIssueInTheReadingWorkspace() {
         var project = project(ensureGitLabProvider(), 90_002L);
         var issue = StoredWorkFixtures.work(fixtureRows, project, false, 7, "An issue", null);
         long issueId = issue.id();
@@ -86,17 +87,19 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             receipt(scope, issue, "note:" + scope.getId(), true);
             receipt(scope, issue, "note:987654321", true);
         }
-        var result = reads.measure(() -> issues.findForIssue(issueId));
-        assertThat(result.value()).containsExactlyInAnyOrder(workspace.getId(), elsewhere.getId());
-        assertThat(result.cost().statements()).isEqualTo(3);
-        assertThat(issues.findForIssue(issueId + 1)).isEmpty();
+        for (var scope : Set.of(workspace, elsewhere)) {
+            var result = reads.measure(() -> issues.findForIssue(scope.getId(), issueId));
+            assertThat(result.value()).containsExactly(scope.getId());
+            assertThat(result.cost().statements()).isEqualTo(2);
+        }
+        assertThat(issues.findForIssue(workspace.getId(), issueId + 1)).isEmpty();
     }
 
     @Test
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
         var item = imported(workspace, work);
-        fixtureRows.queryForList("SELECT item_end(?,?,now())", workspace.getId(), item.itemId());
+        assertThat(WorkFixtures.withdraw(workspace.getId(), source(workspace, work.place()), item.itemId())).isTrue();
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("gitlab.merge_request", "GITLAB"));
         assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();

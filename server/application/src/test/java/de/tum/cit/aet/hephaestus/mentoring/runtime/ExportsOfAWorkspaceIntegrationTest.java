@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
@@ -79,6 +80,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
+    private Receiver receiver;
     private Workspace affected;
     private Download first;
     private Download second;
@@ -96,7 +98,8 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
         second = download(affected, "Second");
         withoutMentor = ready(member(affected, "Without a personal session"));
         elsewhere = download(other, "Elsewhere");
-        SlackThreadTestSupport.connect(connections, affected.getId(), TEAM);
+        var team = SlackThreadTestSupport.connect(connections, affected.getId(), TEAM);
+        receiver = new Receiver(affected.getId(), team.connection().connectionId());
         assertThat(isOffered(first)).isTrue();
         assertThat(isOffered(second)).isTrue();
         assertThat(isOffered(withoutMentor)).isTrue();
@@ -108,7 +111,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** The message has no known sender, so it can be in the export of each person with a personal session there. */
     @Test
     void shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
-        slack.handleDelete(TEAM, "D7", "", "1767225600.000001", EventSteps.untracked());
+        slack.handleDelete(receiver, TEAM, "D7", "", "1767225600.000001", EventSteps.untracked());
         assertOnlyTheMentorsOfTheWorkspaceLoseTheirDownload();
         assertEachMentorOfTheWorkspaceIsTold("unsaid");
     }

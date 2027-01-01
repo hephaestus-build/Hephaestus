@@ -503,8 +503,8 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         move(ended, ConnectionState.DISCONNECTED);
         var alert = refuse(ended);
         String team = "T" + UUID.randomUUID();
-        Connection replacement = connections.save(new Connection(
-                ended.getWorkspaceId(), IntegrationKind.SLACK, new SlackConfig(team, "Replacement", null)));
+        Connection replacement = connections.save(
+                ConnectionFixtures.slack(ended.getWorkspaceId(), new SlackConfig(team, "Replacement", null)));
         assertThat(problems.isCurrent(alert)).isTrue();
 
         move(replacement, ConnectionState.ACTIVE);

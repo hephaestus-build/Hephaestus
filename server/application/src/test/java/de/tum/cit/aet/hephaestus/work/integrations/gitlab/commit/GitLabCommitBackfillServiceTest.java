@@ -96,7 +96,6 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(CommitAuthorResolver.class),
                 mock(SyncTargetProvider.class),
                 projectAdmission);
-        when(git.isEnabled()).thenReturn(true);
         when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo", 1L))
                 .thenReturn("https://gitlab.example.com");
         when(commits.findGitDetailsCapturedShas(1L, List.of("unchanged-head", "feature-commit")))
@@ -131,7 +130,6 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(CommitAuthorResolver.class),
                 mock(SyncTargetProvider.class),
                 projectAdmission);
-        when(git.isEnabled()).thenReturn(true);
         when(repositoryFetch.fetch(new RepositoryKey(100L, 1L), "owner/repo", 1L))
                 .thenReturn("https://gitlab.example.com");
         doAnswer(invocation -> {

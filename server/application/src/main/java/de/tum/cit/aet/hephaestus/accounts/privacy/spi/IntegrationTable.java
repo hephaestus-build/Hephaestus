@@ -26,15 +26,17 @@ public final class IntegrationTable {
 
     record Custom(String reason, List<Store> steps, List<String> columns) implements Part {}
 
-    private final String table;
+    private final ProviderTable physical;
     private final Owner owner;
     private final List<Part> parts;
 
     IntegrationTable(String table, Owner owner, List<Part> parts) {
-        String[] names = table.split("\\.", -1);
-        if (names.length != 2 || names[0].equals("public")) throw new IllegalArgumentException(table);
-        for (String name : names) check(name);
-        this.table = table;
+        this(ProviderTable.connection(table), owner, parts);
+    }
+
+    private IntegrationTable(ProviderTable physical, Owner owner, List<Part> parts) {
+        this.physical = physical;
+        String table = physical.name();
         this.owner = owner;
         this.parts = List.copyOf(parts);
         var claimed = new HashSet<String>();
@@ -57,7 +59,15 @@ public final class IntegrationTable {
     }
 
     public String table() {
-        return table;
+        return physical.name();
+    }
+
+    public ProviderTable physical() {
+        return physical;
+    }
+
+    public IntegrationTable ownedBy(List<String> key, List<String> ownerColumns) {
+        return new IntegrationTable(new ProviderTable(table(), key, ownerColumns), owner, parts);
     }
 
     public Owner owner() {
@@ -97,7 +107,7 @@ public final class IntegrationTable {
         var result = new HashSet<String>();
         for (var part : parts) {
             if (part instanceof Fields) continue;
-            for (var column : part.columns()) result.add(table + "." + column);
+            for (var column : part.columns()) result.add(table() + "." + column);
         }
         return Set.copyOf(result);
     }

@@ -30,10 +30,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -103,7 +103,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private final Clock clock;
     private final Counter reerased;
     private final ReentrantLock passes = new ReentrantLock();
-    private final AtomicBoolean pending = new AtomicBoolean();
+    private final Set<Long> pending = ConcurrentHashMap.newKeySet();
     private final ExecutorService wakeups = Executors.newSingleThreadExecutor(
             Thread.ofVirtual().name("scm-restricted-identity-sweep").factory());
     private final AtomicReference<Instant> lastSuccess;
@@ -162,23 +162,21 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * Runs one pass soon after a writer's transaction commits. Writes that commit while a pass is pending share it, and
-     * one that commits during a pass gets the next.
+     * Writes in the same organization share a pending pass. A write during a pass starts another one.
      */
     @Override
     public void writeAdmitted() {
-        if (!pending.compareAndSet(false, true)) return;
+        var organization = OrganizationJobs.requireCurrent();
+        if (!pending.add(organization.id())) return;
         try {
-            wakeups.execute(OrganizationJobs.capture(this::runPending));
+            wakeups.execute(() -> organization.bind().run(() -> {
+                pending.remove(organization.id());
+                passOrWarn();
+            }));
         } catch (RejectedExecutionException stopping) {
             // The server is stopping: the schedule of the next server that runs repairs what this pass would have.
-            pending.set(false);
+            pending.remove(organization.id());
         }
-    }
-
-    private void runPending() {
-        pending.set(false);
-        passOrWarn();
     }
 
     private void passOrWarn() {
@@ -211,7 +209,9 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         try {
             int repaired = 0;
             var deferred = new AtomicInteger();
-            for (Candidate candidate : candidates(deferred)) {
+            // The database binds the organization at transaction start, including for the first restriction query.
+            var candidates = Objects.requireNonNull(transactions.execute(status -> candidates(deferred)));
+            for (Candidate candidate : candidates) {
                 if (repair(candidate, deferred)) repaired++;
             }
             reerased.increment(repaired);

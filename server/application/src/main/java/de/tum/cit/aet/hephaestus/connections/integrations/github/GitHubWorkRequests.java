@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -29,8 +31,8 @@ public final class GitHubWorkRequests {
             @Nullable Ref head,
             @Nullable Ref base,
             @JsonProperty("changed_files") @Nullable Integer files,
-            boolean merged,
-            boolean draft,
+            @JsonSetter(nulls = Nulls.AS_EMPTY) boolean merged,
+            @JsonSetter(nulls = Nulls.AS_EMPTY) boolean draft,
             boolean locked) {
         public Optional<String> version(boolean pull) {
             if (!pull) return Optional.ofNullable(updated).map(Instant::toString);

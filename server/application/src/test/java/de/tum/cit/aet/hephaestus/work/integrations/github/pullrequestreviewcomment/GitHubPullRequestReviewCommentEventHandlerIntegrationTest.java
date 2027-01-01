@@ -277,13 +277,14 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         deleteEvent.comment().id(), gitProviderId()))
                 .isEmpty();
-        // The redelivered delete finds no comment and announces nothing.
+        // Each delivery can withdraw receipts even after the first one removed the shared comment.
         var deleted = publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId());
         assertThat(deleted)
                 .extracting(
                         ScmDomainEvent.ReviewCommentDeleted::pullRequestId,
                         ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
                 .containsExactly(
+                        tuple(testPullRequest.getId(), deleteEvent.comment().nodeId()),
                         tuple(testPullRequest.getId(), deleteEvent.comment().nodeId()));
 
         ObjectNode previous = objectMapper.valueToTree(deleted.getFirst());
@@ -334,7 +335,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertRootDeletedAndReplyKept(thread);
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.ReviewCommentDeleted::commentId)
-                .containsExactly(deleteEvent.comment().id());
+                .containsExactly(deleteEvent.comment().id(), deleteEvent.comment().id());
     }
 
     @ParameterizedTest
@@ -369,7 +370,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, deletion);
         transactions.executeWithoutResult(status -> {
             threadRepository.completeNodeId(stored.threadId(), "PRRT_original");
-            commentRepository.deleteByNativeIdAndProviderId(nextId - 1, gitProviderId());
+            commentRepository.deleteOnPullRequest(nextId - 1, gitProviderId(), testPullRequest.getId());
         });
 
         syncReply(nextId);

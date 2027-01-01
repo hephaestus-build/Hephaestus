@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack.connection;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls.Call;
@@ -22,7 +23,6 @@ import okhttp3.Headers;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -53,15 +53,8 @@ public class SlackOAuthClient {
             "team_added_to_org");
 
     private final SlackClient slack;
-    private final String clientId;
-    private final String clientSecret;
 
-    public SlackOAuthClient(
-            @Value("${hephaestus.integration.slack.client-id:}") String clientId,
-            @Value("${hephaestus.integration.slack.client-secret:}") String clientSecret,
-            SlackClient slack) {
-        this.clientId = clientId == null ? "" : clientId;
-        this.clientSecret = clientSecret == null ? "" : clientSecret;
+    public SlackOAuthClient(SlackClient slack) {
         this.slack = slack;
     }
 
@@ -70,7 +63,9 @@ public class SlackOAuthClient {
      *
      * @throws SlackOAuthException on HTTP failure, malformed body, or {@code ok=false}.
      */
-    public OAuthV2Access exchangeCode(String code, String redirectUri) {
+    public OAuthV2Access exchangeCode(Registration app, String code, String redirectUri) {
+        var clientId = app.clientId();
+        var clientSecret = app.clientSecret();
         if (clientId.isBlank() || clientSecret.isBlank()) {
             throw new SlackOAuthException("slack oauth client not configured");
         }
@@ -262,7 +257,8 @@ public class SlackOAuthClient {
             @JsonProperty("team") @Nullable Team team,
             @JsonProperty("expires_in") @Nullable Integer expiresIn,
             @JsonProperty("refresh_token") @Nullable String refreshToken,
-            @JsonProperty("bot_user_id") @Nullable String botUserId) {
+            @JsonProperty("bot_user_id") @Nullable String botUserId,
+            @JsonProperty("app_id") @Nullable String appId) {
         public OAuthV2Access(
                 boolean ok,
                 @Nullable String error,
@@ -270,7 +266,7 @@ public class SlackOAuthClient {
                 @Nullable Team team,
                 @Nullable Integer expiresIn,
                 @Nullable String refreshToken) {
-            this(ok, error, accessToken, team, expiresIn, refreshToken, null);
+            this(ok, error, accessToken, team, expiresIn, refreshToken, null, null);
         }
 
         @Override

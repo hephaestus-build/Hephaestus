@@ -2,10 +2,33 @@
  * TEST ONLY. What the turn-roll drill sends the server as Slack and as the member's browser: a signed Events API
  * request, and the cookie that binds an install to the browser that started it.
  */
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 
+import type { Api } from "./e2e-llm.ts";
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
+
+/** Register a fresh app for the test workspace. The server must never return either credential. */
+export async function registerSlackApp(api: Api, place: string, nativeAppId: string) {
+	const clientSecret = randomUUID();
+	const signingSecret = randomUUID();
+	const app = asRecord(
+		await api("POST", `${place}/integration-apps`, {
+			kind: "SLACK",
+			serverUrl: "https://slack.com",
+			clientId: "slack-course",
+			clientSecret,
+			nativeAppId,
+			signingSecret,
+		}),
+		"Slack app registration",
+	);
+	const result = JSON.stringify(app);
+	if (result.includes(clientSecret) || result.includes(signingSecret)) {
+		throw new Error("The registration response exposed a credential");
+	}
+	return { registration: asString(app.id, "Slack registration"), signingSecret };
+}
 
 /** One call that reached the fake, with what the drill asserts on. */
 export interface ReceivedCall {
@@ -42,6 +65,7 @@ export function slackTs(at: number): string {
 
 /** The Events API delivery of a member's direct message to the app. */
 export function directMessageEvent(message: {
+	app: string;
 	team: string;
 	user: string;
 	channel: string;
@@ -51,6 +75,7 @@ export function directMessageEvent(message: {
 }): string {
 	return JSON.stringify({
 		type: "event_callback",
+		api_app_id: message.app,
 		team_id: message.team,
 		event_id: message.eventId,
 		event_time: Math.floor(Number(message.ts)),

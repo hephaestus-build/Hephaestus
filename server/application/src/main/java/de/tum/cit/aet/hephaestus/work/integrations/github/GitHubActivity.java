@@ -187,7 +187,7 @@ public class GitHubActivity {
                     || !Objects.equals(repo, issue.getRepository())) return Optional.empty();
             var row = stored.issue(issue.getId()).orElse(null);
             if (row == null) return Optional.empty();
-            var details = issueDetails.read(row, provider, purpose);
+            var details = issueDetails.read(item.workspaceId(), row, provider, purpose);
             if (details.said() != null) writers.addAll(details.said().writers());
             detail = new Tracked(ticket(issue), details);
         } else {

@@ -84,6 +84,8 @@ public class SlackSync implements IntegrationSync<Void, Void> {
         if (!waiting && properties.metadataEnabled()) {
             metadata.refreshWorkspace(ref, handle.startedAt(), cancelled);
             if (cancelled.getAsBoolean()) return;
+        }
+        if (!waiting) {
             members.readWorkspace(ref, cancelled);
             if (cancelled.getAsBoolean()) return;
         }

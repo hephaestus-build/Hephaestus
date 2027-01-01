@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -76,7 +74,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(long workspaceId, String team) {
-        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "UBOT", null));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);

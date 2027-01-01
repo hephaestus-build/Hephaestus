@@ -81,7 +81,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
         var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
         lenient().when(connections.findUse(anyLong())).thenReturn(messageUse(slack));
-        lenient().when(connections.findWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         lenient().when(connections.findActive(anyLong())).thenReturn(Optional.of(messageTeam("T1", null)));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
@@ -164,7 +163,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     @Test
     void shouldReadNoMessageWithoutAConnectedSlack() {
         when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
-        when(connections.findWorkspaceId("T1")).thenReturn(Optional.empty());
 
         assertThat(projector.isMessageReadable(WORKSPACE, "C1", "1760000000.000100"))
                 .isFalse();
@@ -217,8 +215,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldMarkNoTurnWhenSlackDisconnectsWhileTheThreadIsRead() {
-        when(connections.findWorkspaceId("T1"))
-                .thenReturn(Optional.of(WORKSPACE))
+        when(connections.findActive(WORKSPACE))
+                .thenReturn(Optional.of(messageTeam("T1", null)))
                 .thenReturn(Optional.empty());
         lenient()
                 .when(messageRepository.findThreadMessages(

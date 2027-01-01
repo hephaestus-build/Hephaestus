@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -296,8 +295,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(previous);
-        var replacement =
-                new Connection(ws, IntegrationKind.SLACK, new SlackConfig("TOTHER", "UBOT", null, "Slack", null));
+        var replacement = ConnectionFixtures.slack(ws, new SlackConfig("TOTHER", "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
         connections.saveAndFlush(replacement);
         var query = new SourceActivityReader.Query(
@@ -404,7 +402,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-preview-" + UUID.randomUUID()));
         long ws = workspace.getId();
-        var connection = new Connection(ws, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

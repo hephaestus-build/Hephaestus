@@ -44,9 +44,6 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private JsonMapper mapper;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -58,7 +55,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldCallADiscussionWholeOnlyWhenTheToolToldItsSize(IdentityProviderType tool) {
-        var issue = StoredWorkFixtures.work(jdbc, place(tool), false, 1, "Work", null);
+        var issue = StoredWorkFixtures.work(fixtureRows, place(tool), false, 1, "Work", null);
         var unknown = capture(issue, IssueContentSource.COMMENTS);
         assertThat(unknown.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
         assertPartial(unknown, "COMMENT_COUNT_UNKNOWN");
@@ -66,7 +63,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         count(issue, 0);
         if (tool == IdentityProviderType.GITLAB) {
             assertPartial(capture(issue, IssueContentSource.COMMENTS), "DISCUSSION_NOT_READ_WHOLE");
-            StoredWorkFixtures.change(jdbc, issue, Map.of("discussions_unstored_notes", "NONE"));
+            StoredWorkFixtures.change(fixtureRows, issue, Map.of("discussions_unstored_notes", "NONE"));
         }
         assertWhole(capture(issue, IssueContentSource.COMMENTS));
 
@@ -74,7 +71,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         assertPartial(capture(issue, IssueContentSource.COMMENTS), "COMMENTS_NOT_READ_WHOLE");
 
         for (String body : List.of("The first comment", "The second comment"))
-            StoredWorkFixtures.message(jdbc, issue, null, body, Instant.now());
+            StoredWorkFixtures.message(fixtureRows, issue, null, body, Instant.now());
         var whole = capture(issue, IssueContentSource.COMMENTS);
         assertWhole(whole);
         assertThat(whole.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.NON_EMPTY);
@@ -86,8 +83,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             names = {"GITHUB", "GITLAB"})
     void shouldCountTheStoredChildrenWhenTheToolToldNoCounts(IdentityProviderType tool) {
         var place = place(tool);
-        var parent = StoredWorkFixtures.work(jdbc, place, false, 1, "Parent", null);
-        var other = StoredWorkFixtures.work(jdbc, place, false, 2, "Another parent", null);
+        var parent = StoredWorkFixtures.work(fixtureRows, place, false, 1, "Parent", null);
+        var other = StoredWorkFixtures.work(fixtureRows, place, false, 2, "Another parent", null);
         child(place, 3, parent, true);
         var last = child(place, 4, parent, false);
         child(place, 5, other, true);
@@ -120,13 +117,13 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private Place place(IdentityProviderType tool) {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(tool, "https://" + UUID.randomUUID() + ".example.com"));
-        return StoredWorkFixtures.place(jdbc, provider, "example/repo", 1L, "PRIVATE");
+        return StoredWorkFixtures.place(fixtureRows, provider, "example/repo", 1L, "PRIVATE");
     }
 
     private Work child(Place place, int number, Work parent, boolean closed) {
-        var child = StoredWorkFixtures.work(jdbc, place, false, number, "Child " + number, null);
+        var child = StoredWorkFixtures.work(fixtureRows, place, false, number, "Child " + number, null);
         StoredWorkFixtures.change(
-                jdbc,
+                fixtureRows,
                 child,
                 Map.of(
                         "parent_issue_id",
@@ -138,7 +135,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
 
     private void count(Work issue, int comments) {
         StoredWorkFixtures.change(
-                jdbc, issue, Map.of(issue.place().gitHub() ? "comments_count" : "user_notes_count", comments));
+                fixtureRows, issue, Map.of(issue.place().gitHub() ? "comments_count" : "user_notes_count", comments));
     }
 
     private JsonNode metadata(Work issue) {
@@ -153,7 +150,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         // The product captures an item in one transaction.
         return Objects.requireNonNull(transactions.execute(status -> source.capture(
                 ScmCaptureFixtures.withVersion(
-                        ScmCaptureFixtures.context(metadata, 1L, true), revisions.of(issue.id())),
+                        ScmCaptureFixtures.context(metadata, 1L, true), revisions.of(1L, issue.id())),
                 Set.of(kind))));
     }
 }

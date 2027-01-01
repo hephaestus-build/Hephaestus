@@ -43,6 +43,7 @@ class ItemEvidence implements WorkReads {
     private final ArtifactIndex index;
     private final PersonDataCopyFence fence;
     private final @Nullable SharedParts parts;
+    private final @Nullable ChangeInventory changesIndex;
 
     ItemEvidence(
             ItemReaders readers,
@@ -54,6 +55,9 @@ class ItemEvidence implements WorkReads {
         this.index = index;
         this.fence = fence;
         parts = objects == null ? null : new SharedParts(index, objects, clock);
+        changesIndex = objects == null
+                ? null
+                : new ChangeInventory(this, new SharedParts(index, objects, clock, "inventory"));
     }
 
     @Override
@@ -69,32 +73,33 @@ class ItemEvidence implements WorkReads {
     @Override
     public Capture captureChanges(long workspaceId, long connectionId, UUID cause, Address changes) {
         if (changes.version().isEmpty() || changes.member().isPresent()) throw new IllegalArgumentException();
-        long opened = 0;
-        var gap = Optional.<Gap>empty();
-        try {
+        if (changesIndex == null) return new Capture(0, Optional.of(Gap.UNAVAILABLE));
+        try (var _ = fence.capture()) {
             var read = new Read(bind(workspaceId, connectionId, 0, Purpose.WORK), cause, Owner.WORK);
-            var page = new Page(0, 100);
-            while (true) {
-                var files = search(read, new Search(changes, "", page));
-                for (var file : files.items()) {
-                    if (file.member().isEmpty()) return new Capture(opened, Optional.of(Gap.INCOMPLETE));
-                    var result = open(read, file);
-                    if (result instanceof Opened saved) {
-                        opened++;
-                        if (saved.gap().isPresent()) gap = saved.gap();
-                    } else gap = Optional.of(((Unread) result).reason());
-                }
-                if (files.next().isEmpty()) return new Capture(opened, gap.or(files::gap));
-                page = files.next().orElseThrow();
-            }
+            var listing = changesIndex.load(read, changes);
+            return new Capture(listing.files().size(), listing.gap());
         } catch (SecurityException denied) {
-            return new Capture(opened, Optional.of(Gap.REFUSED));
+            return new Capture(0, Optional.of(Gap.REFUSED));
+        }
+    }
+
+    @Override
+    public ItemParts.Candidates search(Read read, Search query) {
+        var root = query.root();
+        var kind = read.reader().kinds().get(root.kind());
+        if (!root.part().equals("change") || kind == null || !kind.common().equals("change"))
+            return WorkReads.super.search(read, query);
+        if (changesIndex == null) return ChangeInventory.gap(Gap.UNAVAILABLE);
+        try (var _ = fence.capture()) {
+            return changesIndex.search(read, query);
+        } catch (SecurityException denied) {
+            return ChangeInventory.gap(Gap.REFUSED);
         }
     }
 
     record Body(ItemContent content, Optional<Gap> gap, List<PersonIdentity> writers, Optional<Image> image) {}
 
-    private static String identity(Authorized reader, Address address, String visibility) {
+    static String identity(Authorized reader, Address address, String visibility) {
         return new CanonicalDigest()
                 .add(reader.provider())
                 .add(Long.toString(reader.workspaceId()))
@@ -136,7 +141,7 @@ class ItemEvidence implements WorkReads {
                 .isPresent();
     }
 
-    private static String authority(Read read) {
+    static String authority(Read read) {
         return new CanonicalDigest()
                 .add(read.owner().name())
                 .add(read.cause().toString())

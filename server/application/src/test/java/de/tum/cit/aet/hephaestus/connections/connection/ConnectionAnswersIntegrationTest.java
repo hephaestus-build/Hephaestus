@@ -64,8 +64,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         String suffix = UUID.randomUUID().toString();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("query-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + suffix));
-        var active =
-                new Connection(mine.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", 12));
+        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig("T-" + suffix, "Engineering", 12));
         ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
@@ -81,8 +80,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
 
-        var foreign = new Connection(
-                other.getId(), IntegrationKind.SLACK, new SlackConfig("foreign-" + suffix, "Other", null));
+        var foreign = ConnectionFixtures.slack(other.getId(), new SlackConfig("foreign-" + suffix, "Other", null));
         ConnectionFixtures.reachState(foreign, ConnectionState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
@@ -210,7 +208,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection slackConnection(long workspaceId, String team) {
-        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "Engineering", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
@@ -224,8 +222,8 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         var app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         app.setCredentials(new BearerToken("installation", null), converter);
         app = connections.saveAndFlush(app);
-        var withoutCredential = connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", null)));
+        var withoutCredential = connections.saveAndFlush(
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-" + suffix, "Engineering", null)));
         var unreadable = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
@@ -273,10 +271,10 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         String team = "T-" + UUID.randomUUID();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ever-" + UUID.randomUUID()));
         var former = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("former-" + UUID.randomUUID()));
-        var active = new Connection(mine.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
+        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig(team, "Engineering", null));
         ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         connections.saveAndFlush(active);
-        var removed = new Connection(former.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
+        var removed = ConnectionFixtures.slack(former.getId(), new SlackConfig(team, "Engineering", null));
         ConnectionFixtures.reachState(removed, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(removed);
 

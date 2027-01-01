@@ -158,7 +158,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
         verify(participantConsentService)
                 .recordChannelMessageOptIn(eq(WORKSPACE_ID), eq(TEAM), eq(USER), any(Instant.class));
-        verify(appHomeService).onHomeOpened(TEAM, USER);
+        verify(appHomeService).onHomeOpened(WORKSPACE_ID, TEAM, USER);
         verifyNoInteractions(journal, messageService);
     }
 
@@ -267,7 +267,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
 
-        verify(appHomeService).onHomeOpened(TEAM, USER);
+        verify(appHomeService).onHomeOpened(WORKSPACE_ID, TEAM, USER);
         verify(messageService)
                 .sendEphemeralForWorkspace(eq(WORKSPACE_ID), eq(CHANNEL), eq(USER), anyList(), anyString());
     }

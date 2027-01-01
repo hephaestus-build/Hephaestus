@@ -2,17 +2,17 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.ScmActs;
+import de.tum.cit.aet.hephaestus.work.activity.overview.RepositoryActivity;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 /**
  * What happened on GitHub's work, from GitHub's own tables.
  */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubWorkActivityReader implements WorkActivityReader {
@@ -74,7 +74,7 @@ class GitHubWorkActivityReader implements WorkActivityReader {
             WHERE a.kind='github.pull_request' AND a.files AND c.author_id IS NOT NULL
             """;
 
-    private final ScmActs acts;
+    private final RepositoryActivity acts;
     private final ScmPlaces places;
 
     @Override

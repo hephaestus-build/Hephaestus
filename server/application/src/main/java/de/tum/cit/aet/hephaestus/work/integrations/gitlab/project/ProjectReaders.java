@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredReadersProof;
@@ -17,10 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-@OwnerScope.StoredOwnerOperation
 class ProjectReaders implements ToolRepositoryAccess {
     private final ProjectReaderQueries queries;
-    private final OwnerScope owners;
     private final PublicRepositoryVisibility visibility;
 
     @Override
@@ -43,7 +40,6 @@ class ProjectReaders implements ToolRepositoryAccess {
     public Set<Long> listingEveryReader(
             long workspaceId, long providerId, Collection<Long> monitors, Collection<Long> readers) {
         if (monitors.isEmpty() || readers.isEmpty()) return Set.of();
-        owners.ofWorkspaceJob(workspaceId);
         Set<Long> named = Set.copyOf(readers);
         return Set.copyOf(queries.findListingEveryReader(
                 workspaceId, providerId, monitors, named, named.size(), visibility.maxAgeSeconds()));

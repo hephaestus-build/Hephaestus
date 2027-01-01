@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
@@ -187,11 +188,11 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotPublishInvitationWhenMemberReadinessFails() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(teams.findActive(7L)).thenReturn(Optional.of(ConnectionFixtures.messageTeam("T1", null)));
         linked();
         when(conversationAdmission.refusal(7L, 314L)).thenThrow(new IllegalStateException("Admission unavailable"));
 
-        assertThatThrownBy(() -> service.onHomeOpened("T1", "U1")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.onHomeOpened(7L, "T1", "U1")).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(messageService);
     }
 
@@ -253,19 +254,19 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void onHomeOpened_unknownTeam_doesNotPublish() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.empty());
+        when(teams.findActive(7L)).thenReturn(Optional.empty());
 
-        service.onHomeOpened("T1", "U1");
+        service.onHomeOpened(7L, "T1", "U1");
 
         verify(messageService, never()).publishHomeView(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
     void onHomeOpened_linkedMember_publishesHomeView() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(teams.findActive(7L)).thenReturn(Optional.of(ConnectionFixtures.messageTeam("T1", null)));
         linked();
 
-        service.onHomeOpened("T1", "U1");
+        service.onHomeOpened(7L, "T1", "U1");
 
         verify(messageService)
                 .publishHomeView(
@@ -279,8 +280,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void blankInput_doesNothing() {
-        service.onHomeOpened("", "U1");
-        service.onHomeOpened("T1", "");
+        service.onHomeOpened(7L, "", "U1");
+        service.onHomeOpened(7L, "T1", "");
 
         verifyNoInteractions(teams, messageService);
     }

@@ -35,7 +35,7 @@ function thread(
 		channelId: channel.id,
 		reference: exampleReference({
 			...origin,
-			kind: "chat.thread",
+			kind: "slack.thread",
 			id,
 			itemId: id,
 			title,

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier.VerificationResult;
@@ -10,12 +11,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifi
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
@@ -28,8 +30,12 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
 
     private static final String SECRET = "test-signing-secret";
 
+    private static final UUID APP = UUID.randomUUID();
+    private static final String PATH = "/" + APP;
     private final SlackEventsApiSignatureVerifier verifier = new SlackEventsApiSignatureVerifier(
-            new SlackSignatureVerifier(SECRET, "", "", Clock.systemUTC()),
+            id -> id.equals(APP)
+                    ? Optional.of(new WebhookRegistrations.Registration(id, "A1", SECRET))
+                    : Optional.empty(),
             JsonMapper.builder().build(),
             new SlackSubjectKeyDeriver());
 
@@ -38,7 +44,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         byte[] body = "{\"type\":\"url_verification\",\"challenge\":\"abc123\"}".getBytes(StandardCharsets.UTF_8);
 
         VerificationResult result = verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.RespondImmediately.class);
         VerificationResult.RespondImmediately response = (VerificationResult.RespondImmediately) result;
@@ -51,18 +57,18 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     @ValueSource(strings = {"reaction_added", "reaction_removed", "file_shared", "file_deleted", "file_change"})
     void shouldDiscardActorsAndFileContentsBeforeRouting(String type) {
         byte[] body = """
-            {"team_id":"T1","event_id":"Ev1","event":{"type":"%s","user":"UACTOR","item_user":"UAUTHOR",
+            {"api_app_id":"A1","team_id":"T1","event_id":"Ev1","event":{"type":"%s","user":"UACTOR","item_user":"UAUTHOR",
             "reaction":"heart","item":{"type":"message","channel":"C1","ts":"1790000000.000001"},
             "file":{"id":"F1","url_private":"secret","preview":"hidden"}}}
             """.formatted(type).getBytes(StandardCharsets.UTF_8);
         var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
         var kept = JsonMapper.builder()
                 .build()
                 .readTree(Objects.requireNonNull(verified.content()).get());
         assertThat(kept.toString()).doesNotContain("UACTOR", "UAUTHOR", "heart", "secret", "hidden");
         assertThat(verified.event().apply(kept).subject()).isEqualTo("slack.T1.workspace." + type);
-        assertThat(verified.deliveryKey().get()).isEqualTo("slack-Ev1");
+        assertThat(verified.deliveryKey().get()).isEqualTo(APP + ":slack-Ev1");
         if (type.startsWith("file_"))
             assertThat(kept.at("/event/file_id").asString()).isEqualTo("F1");
         else assertThat(kept.at("/event/item/ts").asString()).isEqualTo("1790000000.000001");
@@ -72,13 +78,13 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     @ValueSource(strings = {"im", "channel"})
     void shouldDiscardFileBodiesReactorsAndQuotedTextBeforeRoutingMessages(String channelType) {
         byte[] body = """
-            {"team_id":"T1","event_id":"Ev1","event":{"type":"message","channel_type":"%s",
+            {"api_app_id":"A1","team_id":"T1","event_id":"Ev1","event":{"type":"message","channel_type":"%s",
             "channel":"C1","user":"U1","ts":"1790000000.000001","text":"question",
             "reactions":[{"users":["UACTOR"]}],"files":[{"url_private":"secret","preview":"hidden"}],
             "previous_message":{"text":"quoted"},"blocks":[{"text":"duplicate"}]}}
             """.formatted(channelType).getBytes(StandardCharsets.UTF_8);
         var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
         var kept = JsonMapper.shared()
                 .readTree(Objects.requireNonNull(verified.content()).get());
         assertThat(kept.toString()).doesNotContain("UACTOR", "secret", "hidden", "quoted", "duplicate");
@@ -86,7 +92,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(kept.at("/event/has_files").asBoolean(false)).isEqualTo("im".equals(channelType));
         assertThat(verified.event().apply(kept).subject())
                 .isEqualTo("im".equals(channelType) ? "slack.T1.U1.message_im" : "slack.T1.C1.message");
-        assertThat(verified.deliveryKey().get()).isEqualTo("slack-Ev1");
+        assertThat(verified.deliveryKey().get()).isEqualTo(APP + ":slack-Ev1");
     }
 
     @Test
@@ -133,7 +139,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
              "ts":"1790000000.000100","thread_ts":"1790000000.000100"}}}
             """.formatted(channelType));
 
-        var event = new SlackSubjectKeyDeriver().read(kept);
+        var event = new SlackSubjectKeyDeriver().read(APP, kept);
         assertThat(event.onlyRemoves()).isTrue();
         assertThat(event.whilePaused()).isTrue();
         assertThat(kept.get("event")).isEqualTo(JsonMapper.shared().readTree("""
@@ -144,20 +150,21 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     }
 
     private JsonNode routed(String json) {
-        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        byte[] body = ("{\"api_app_id\":\"A1\"," + json.stripLeading().substring(1)).getBytes(StandardCharsets.UTF_8);
         var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
         return JsonMapper.shared()
                 .readTree(Objects.requireNonNull(verified.content()).get());
     }
 
     @Test
     void validEventCallbackIsVerified() {
-        byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] body =
+                "{\"api_app_id\":\"A1\",\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
+                        .getBytes(StandardCharsets.UTF_8);
 
         VerificationResult result = verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
@@ -167,7 +174,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         byte[] body = "{not json".getBytes(StandardCharsets.UTF_8);
 
         VerificationResult result = verifier.verify(new WebhookRequest(
-                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH, null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
@@ -175,11 +182,11 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     /** HTTP header names have no case, and a proxy can send them in lower case. */
     @Test
     void shouldReadTheSignatureHeadersInAnyCase() {
-        byte[] body = "{\"type\":\"event_callback\"}".getBytes(StandardCharsets.UTF_8);
+        byte[] body = "{\"api_app_id\":\"A1\",\"type\":\"event_callback\"}".getBytes(StandardCharsets.UTF_8);
         long now = Instant.now().getEpochSecond();
 
         VerificationResult result = verifier.verify(new WebhookRequest(
-                "",
+                PATH,
                 null,
                 body,
                 Map.of("x-slack-request-timestamp", String.valueOf(now), "x-slack-signature", signature(body, now))));
@@ -191,33 +198,35 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     void shouldReportAMissingSignatureWhenTheHeadersAreAbsent() {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(verifier.verify(new WebhookRequest("", null, body, Map.of("Content-Type", "application/json"))))
+        assertThat(verifier.verify(new WebhookRequest(PATH, null, body, Map.of("Content-Type", "application/json"))))
                 .isInstanceOf(VerificationResult.MissingSignature.class);
     }
 
     @Test
     void invalidSignatureIsRejected() {
-        byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] body =
+                "{\"api_app_id\":\"A1\",\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
+                        .getBytes(StandardCharsets.UTF_8);
         Map<String, String> headers = Map.of(
                 "X-Slack-Request-Timestamp",
                 String.valueOf(Instant.now().getEpochSecond()),
                 "X-Slack-Signature",
                 "v0=deadbeef");
 
-        VerificationResult result = verifier.verify(new WebhookRequest("", null, body, headers));
+        VerificationResult result = verifier.verify(new WebhookRequest(PATH, null, body, headers));
 
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
     }
 
     @Test
     void expiredTimestampIsRejected() {
-        byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
-                .getBytes(StandardCharsets.UTF_8);
+        byte[] body =
+                "{\"api_app_id\":\"A1\",\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
+                        .getBytes(StandardCharsets.UTF_8);
         long expiredTimestamp = Instant.now().getEpochSecond() - 301;
 
         VerificationResult result =
-                verifier.verify(new WebhookRequest("", null, body, signedHeaders(body, expiredTimestamp)));
+                verifier.verify(new WebhookRequest(PATH, null, body, signedHeaders(body, expiredTimestamp)));
 
         assertThat(result).isInstanceOf(VerificationResult.StaleTimestamp.class);
     }
@@ -225,7 +234,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     @Test
     void shouldReadAClickFromItsFormAndNameNoPerson() {
         String json =
-                "{\"type\":\"block_actions\",\"team\":{\"id\":\"T1\"},\"user\":{\"id\":\"U1\"},\"text\":\"ä & =\"}";
+                "{\"api_app_id\":\"A1\",\"type\":\"block_actions\",\"team\":{\"id\":\"T1\"},\"user\":{\"id\":\"U1\"},\"text\":\"ä & =\"}";
 
         var click = click("token=x&payload=" + URLEncoder.encode(json, StandardCharsets.UTF_8));
 
@@ -236,7 +245,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(click.event().apply(JsonMapper.shared().readTree(json)))
                 .isEqualTo(new VerifiedEvent(
                         "slack.T1.workspace.block_actions",
-                        new Team("https://slack.com", "T1"),
+                        new Team("https://slack.com", "T1", APP),
                         false,
                         true,
                         List.of()));
@@ -266,7 +275,10 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     private VerificationResult.Verified click(String form) {
         byte[] body = form.getBytes(StandardCharsets.UTF_8);
         return (VerificationResult.Verified) verifier.verify(new WebhookRequest(
-                "/interactivity", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
+                PATH + "/interactivity",
+                null,
+                body,
+                signedHeaders(body, Instant.now().getEpochSecond())));
     }
 
     @Test
@@ -276,6 +288,16 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(verifier.verify(new WebhookRequest(
                         "/other", null, body, signedHeaders(body, Instant.now().getEpochSecond()))))
                 .isEqualTo(new VerificationResult.Invalid("unknown-address"));
+    }
+
+    @Test
+    void refusesAnotherRegistrationOrNativeAppEvenWithAValidSignature() {
+        var body = "{\"api_app_id\":\"A2\",\"type\":\"event_callback\"}".getBytes(StandardCharsets.UTF_8);
+        var headers = signedHeaders(body, Instant.now().getEpochSecond());
+        for (String path : List.of(PATH, "/" + UUID.randomUUID(), "", PATH + "/extra")) {
+            assertThat(verifier.verify(new WebhookRequest(path, null, body, headers)))
+                    .isInstanceOf(VerificationResult.Invalid.class);
+        }
     }
 
     private static Map<String, String> signedHeaders(byte[] body, long timestamp) {

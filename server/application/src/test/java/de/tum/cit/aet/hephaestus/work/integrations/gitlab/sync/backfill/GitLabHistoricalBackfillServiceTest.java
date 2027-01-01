@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
@@ -319,11 +320,14 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     void scheduledPassAfterAProductiveOneIsGatedByTheSuccessCooldown() {
         // One page of issues with more to come: the repository is nowhere near backfilled.
         when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
-                .thenReturn(new BackfillBatchResult(25, 100, 124, "cursor-2", false, false));
+                .thenAnswer(invocation -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(SCOPE_ID);
+                    return new BackfillBatchResult(25, 100, 124, "cursor-2", false, false);
+                });
 
-        // No handle: this is the 60s scheduler tick, which the success cooldown exists to space out.
-        int firstPass = service.runBackfillPass(SCOPE_ID, null);
-        int secondPass = service.runBackfillPass(SCOPE_ID, null);
+        int firstPass = service.runBackfillCycle();
+        int secondPass = service.runBackfillCycle();
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
 
         assertThat(firstPass).isEqualTo(1);
         assertThat(secondPass).isZero();

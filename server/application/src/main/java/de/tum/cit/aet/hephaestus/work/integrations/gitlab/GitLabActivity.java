@@ -171,7 +171,7 @@ class GitLabActivity {
         ChangeDiscussion.Said said;
         var writers = new LinkedHashSet<PersonIdentity>();
         if (issue) {
-            details = changes.issue(source, provider, purpose).orElse(null);
+            details = changes.issue(workspace, source, provider, purpose).orElse(null);
             if (details == null) return Optional.empty();
             said = details.said();
         } else {

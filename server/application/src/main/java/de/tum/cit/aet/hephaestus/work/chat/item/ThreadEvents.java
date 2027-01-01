@@ -9,8 +9,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 public final class ThreadEvents {
-    public static final ItemKind THREAD = new ItemKind("chat.thread");
-    public static final ItemEventName SETTLED = new ItemEventName("chat.thread.settled");
+    public static final ItemKind THREAD = new ItemKind("slack.thread");
+    public static final ItemEventName SETTLED = new ItemEventName("slack.thread.settled");
 
     public static ItemVersion version(byte[] messages, String lastTs) {
         try {

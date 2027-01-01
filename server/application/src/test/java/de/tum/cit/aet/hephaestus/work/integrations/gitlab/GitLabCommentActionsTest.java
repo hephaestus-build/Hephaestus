@@ -48,7 +48,7 @@ class GitLabCommentActionsTest implements Requests.Transport {
             new Integration.State(new ProviderVersion("head"), "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
     private final List<Note> messages =
-            new ArrayList<>(List.of(new Note(7, new Author(11, false), "Why?", false, false, 44)));
+            new ArrayList<>(List.of(new Note(7, new Author(11, false), "Why?", false, false, 44, Instant.EPOCH)));
     private final GitLabCalls.Access gitlab = mock(GitLabCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
@@ -64,7 +64,7 @@ class GitLabCommentActionsTest implements Requests.Transport {
             return ResponseEntity.noContent().build();
         }
         String text = (String) call.getArgument(4, Map.class).get("body");
-        var result = new Note(8, new Author(5, true), text, false, false, 44);
+        var result = new Note(8, new Author(5, true), text, false, false, 44, Instant.EPOCH);
         if (HttpMethod.PUT.equals(method)) messages.removeLast();
         messages.add(result);
         if (call.getArgument(4, Map.class).get("position") instanceof GitLabNotes.Position position) {
@@ -199,9 +199,9 @@ class GitLabCommentActionsTest implements Requests.Transport {
     @Test
     void refusesAnInternalNoteOrANoteOfAnotherMergeRequest() {
         var reply = action("reply", "first", new ActionInput.Reply(thread, "A reply"));
-        messages.set(0, new Note(7, new Author(11, false), "Hidden", true, false, 44));
+        messages.set(0, new Note(7, new Author(11, false), "Hidden", true, false, 44, Instant.EPOCH));
         assertThat(dispatcher.perform(reply, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
-        messages.set(0, new Note(7, new Author(11, false), "Other", false, false, 99));
+        messages.set(0, new Note(7, new Author(11, false), "Other", false, false, 99, Instant.EPOCH));
         assertThat(dispatcher.perform(reply, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
         assertThat(writes).isEmpty();
     }

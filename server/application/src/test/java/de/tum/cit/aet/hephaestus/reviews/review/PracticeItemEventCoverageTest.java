@@ -51,7 +51,7 @@ class PracticeItemEventCoverageTest {
     @Test
     void acceptsADeclaredInternalEventWithoutAnIngestionProducer() {
         var definition = mock(ItemEventDefinition.class);
-        when(definition.name()).thenReturn(new ItemEventName("chat.thread.settled"));
+        when(definition.name()).thenReturn(new ItemEventName("slack.thread.settled"));
         when(definition.bindableForAuthoring()).thenReturn(true);
         when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.SCHEDULED);
         when(descriptor.events()).thenReturn(List.of(definition));

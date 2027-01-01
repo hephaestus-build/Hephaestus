@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
@@ -102,14 +103,19 @@ public class SlackConversationService {
 
     /** A message the developer wrote in the DM. */
     public void handleDm(
-            String teamId, String channelId, String slackUserId, DirectMessage message, EventSteps attempt) {
+            Receiver receiver,
+            String teamId,
+            String channelId,
+            String slackUserId,
+            DirectMessage message,
+            EventSteps attempt) {
         String text = message.text();
         String messageTs = message.ts();
         String threadTs = message.threadTs();
         if ((text.isBlank() && !message.withFile()) || slackUserId.isBlank() || attempt.completed(SUBMISSION_RECEIPT)) {
             return;
         }
-        Optional<Source> connected = writes.source(teamId);
+        Optional<Source> connected = writes.source(receiver, teamId);
         if (connected.isEmpty()) {
             log.warn("Slack DM for unknown/inactive team {} — no workspace connection", teamId);
             return;
@@ -211,7 +217,8 @@ public class SlackConversationService {
         } catch (ConnectionEndedException ended) {
             // The erasure of a disconnect tells Hephaestuss that it knows. This message can be the first of its
             // person, and its personal session can start after that. A new token erases nothing.
-            if (writes.storedWorkspace(teamId).isEmpty()) recipient.revise(workspaceId, said, slackUserId, null, null);
+            if (writes.storedWorkspace(receiver, teamId).isEmpty())
+                recipient.revise(workspaceId, said, slackUserId, null, null);
             throw ended;
         }
     }
@@ -221,12 +228,17 @@ public class SlackConversationService {
      * fixed support reply, however late, unless the message already got it.
      */
     public void replyAfterEdit(
-            String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
-        pointToHelp(teamId, channelId, slackUserId, edited, attempt);
+            Receiver receiver,
+            String teamId,
+            String channelId,
+            String slackUserId,
+            EditedMessage edited,
+            EventSteps attempt) {
+        pointToHelp(receiver, teamId, channelId, slackUserId, edited, attempt);
         // The help comes first: it must not wait for a runtime that does not answer.
         var recipient = personal;
         if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
-            writes.storedWorkspace(teamId)
+            writes.storedWorkspace(receiver, teamId)
                     .ifPresent(ws -> recipient.revise(
                             ws,
                             new SlackConversation.Message(teamId, channelId, edited.ts()),
@@ -236,9 +248,14 @@ public class SlackConversationService {
     }
 
     private void pointToHelp(
-            String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
+            Receiver receiver,
+            String teamId,
+            String channelId,
+            String slackUserId,
+            EditedMessage edited,
+            EventSteps attempt) {
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
-        writes.source(teamId)
+        writes.source(receiver, teamId)
                 .ifPresent(source -> inputGuard
                         .supportReply(edited.text())
                         .filter(support -> !isForEarlierConnection(source, edited.editedTs()))
@@ -276,22 +293,27 @@ public class SlackConversationService {
         try {
             slack.isCurrentFullMember(source.workspaceId(), teamId, slackUserId);
         } catch (SlackMembershipUnavailableException unavailable) {
-            if (unavailable.isWithoutToken() || writes.refusesToken(source.workspaceId())) throw unavailable;
+            if (unavailable.isWithoutToken() || writes.refusesToken(source)) throw unavailable;
         }
     }
 
     private boolean isForEarlierConnection(Source source, String ts) {
-        if (!writes.predatesConnection(source.workspaceId(), ts)) return false;
+        if (source.since() == null || !EarlierConnection.owns(ts, source.since())) return false;
         EarlierConnection.logNotAnswered(source.workspaceId());
         return true;
     }
 
     /** The person deleted a message: what waits of it ends, and Hephaestus forgets it. */
     public void handleDelete(
-            String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
+            Receiver receiver,
+            String teamId,
+            String channelId,
+            String slackUserId,
+            String deletedTs,
+            EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
         var recipient = personal;
-        writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
+        writes.storedWorkspace(receiver, teamId).ifPresent(workspaceId -> {
             writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
             if (recipient != null)
                 recipient.revise(

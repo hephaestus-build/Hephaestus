@@ -139,7 +139,7 @@ function addThread(scene: Scene, speakers: Record<Voice, WorldPerson>, at: numbe
 		: need(placesOf(draft, "SLACK", "chat.channel")[0], "channel").id;
 	const thread = newItem(draft, {
 		tool: "SLACK",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		placeId: channel,
 		title:
 			"The pier gauges show every reading twice since the reconnect last night. Is that us or the gateway?",

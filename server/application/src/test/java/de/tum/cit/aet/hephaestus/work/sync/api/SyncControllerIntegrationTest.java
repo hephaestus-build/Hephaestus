@@ -599,7 +599,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldListTheSyncJobsOfTheConnectionNewestFirst() {
         ensureAdminMembership(workspace);
         Connection slack = connectionRepository.save(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-sync-jobs", null, null)));
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-sync-jobs", null, null)));
         syncJobRepository.save(new SyncJob(
                 workspace.getId(),
                 slack.getId(),

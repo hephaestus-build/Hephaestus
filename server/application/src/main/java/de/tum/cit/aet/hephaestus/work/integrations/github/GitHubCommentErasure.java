@@ -22,17 +22,19 @@ class GitHubCommentErasure {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(ScmDomainEvent.ReviewCommentDeleted event) {
-        if (!event.context().isGitHub()) return;
-        comments.mark(event.pullRequestId(), List.of("review:" + event.commentId()));
-        copies.erase(event.pullRequestId(), event.commentId(), true);
+        var workspace = event.context().scopeId();
+        if (workspace == null || !event.context().isGitHub()) return;
+        comments.mark(workspace, event.pullRequestId(), List.of("review:" + event.commentId()));
+        copies.erase(workspace, event.pullRequestId(), event.commentId(), true);
     }
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(ScmDomainEvent.CommentDeleted event) {
         var parent = event.issueId();
-        if (!event.context().isGitHub() || parent == null) return;
-        comments.mark(parent, List.of("issue:" + event.commentId()));
-        copies.erase(parent, event.commentId(), false);
+        var workspace = event.context().scopeId();
+        if (workspace == null || !event.context().isGitHub() || parent == null) return;
+        comments.mark(workspace, parent, List.of("issue:" + event.commentId()));
+        copies.erase(workspace, parent, event.commentId(), false);
     }
 }

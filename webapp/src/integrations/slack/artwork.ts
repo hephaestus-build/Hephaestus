@@ -37,8 +37,8 @@ const activities = new Map<string, NativeActivity>([
 ]);
 
 const kinds = new Map<string, Glyph>([
-	["chat.thread", Thread],
-	["chat.thread.settled", Thread],
+	["slack.thread", Thread],
+	["slack.thread.settled", Thread],
 	["message", Message],
 	["team", Group],
 	["person", Direct],

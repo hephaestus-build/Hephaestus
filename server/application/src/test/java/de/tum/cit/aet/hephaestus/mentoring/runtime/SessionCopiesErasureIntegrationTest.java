@@ -245,7 +245,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow()
                 .getId());
-        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("T-LOOKS", null, null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig("T-LOOKS", null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         // The seeder resolves no foreign keys.
