@@ -74,7 +74,10 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
         var pushed = new ItemEventName(item.kind().value() + ".synchronized");
         items.record(new ItemEventInput(
                 ws, item.itemId(), pushed, "second", at.plusSeconds(1), FoundBy.WEBHOOK, null, null));
-        assertThat(changes.last(ws, connection, reviews.providerKinds()).orElseThrow().event()).isEqualTo(pushed.value());
+        assertThat(changes.last(ws, connection, reviews.providerKinds())
+                        .orElseThrow()
+                        .event())
+                .isEqualTo(pushed.value());
         assertThat(changes.last(data.scenario().workspace().getId(), connection, reviews.providerKinds()))
                 .isEmpty();
         WorkFixtures.withdraw(ws, connection, item.itemId());

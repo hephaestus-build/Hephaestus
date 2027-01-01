@@ -70,7 +70,8 @@ class FigmaFileAuthors implements SourcePeople {
                         row.getLong(1),
                         new PersonIdentity(row.getLong(2), Objects.requireNonNull(row.getString(3)), null)))
                 .list()
-                .forEach(entry -> Objects.requireNonNull(people.get(entry.getKey())).add(entry.getValue()));
+                .forEach(entry ->
+                        Objects.requireNonNull(people.get(entry.getKey())).add(entry.getValue()));
         return people;
     }
 
