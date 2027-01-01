@@ -13,7 +13,7 @@ const meta = preview.meta({
 });
 
 function eventsOf(canvas: StoryContext["canvas"]) {
-	return within(canvas.getByRole("list", { name: "History" }))
+	return within(canvas.getByRole("list", { name: "Work history" }))
 		.getAllByRole("listitem")
 		.map((row) => row.textContent);
 }
@@ -164,7 +164,7 @@ export const BetweenTwoReads = meta.story({
 		})),
 	},
 	play: async ({ canvas }) => {
-		const row = within(canvas.getByRole("list", { name: "History" })).getByRole("listitem");
+		const row = within(canvas.getByRole("list", { name: "Work history" })).getByRole("listitem");
 		await expect(row).toHaveTextContent(/between .+ and .+/u);
 		await expect(row.querySelectorAll("time")).toHaveLength(2);
 		await expect(row).not.toHaveTextContent(/ago/u);

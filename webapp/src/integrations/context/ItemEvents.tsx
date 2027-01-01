@@ -116,7 +116,7 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 		<div className="grid gap-3 text-sm">
 			{events.length > 0 && (
 				<ItemScope items={named}>
-					<Timeline aria-label="History">
+					<Timeline aria-label="Work history">
 						{events.map(({ id, type, time: when, about, actor, changes }) => {
 							const words = wordsOf(about, wordsFor);
 							const { label, icon: Icon } = eventWords(type, words);

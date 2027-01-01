@@ -28,7 +28,9 @@ export const GitHub = meta.story({
 		await expect(rows).toHaveLength(5);
 		await expect(rows[0]).toMatch(/^Closes.*#41/u);
 		await expect(rows[2]).toMatch(/^Project.*Atlas roadmap.*Status: In review/u);
-		await expect(rows[4]).toMatch(/^Mentioned in.*#52.*found in a comment/u);
+		await expect(rows[4]).toMatch(/^Mentioned in.*#52.*found in a comment$/u);
+		// The comment is named once, as the place of the words.
+		await expect(rows[4]).not.toMatch(/comment.*comment/u);
 		await expect(canvas.queryByText("Moss Pier")).toBeNull();
 	},
 });
@@ -72,13 +74,13 @@ export const Outline = meta.story({
 	},
 });
 
-/** A design file. Only Figma has a branch, an instance and a dev resource, so each keeps its name. */
+/** A design file. A branch of a file, an instance and a dev resource are relations of Figma alone. */
 export const Figma = meta.story({
 	args: { here: figma.here, relations: figma.relations },
 	play: async ({ canvas }) => {
 		const rows = rowsOf(canvas);
 		await expect(rows[0]).toMatch(/^Project.*Mobile/u);
-		await expect(rows[1]).toMatch(/^Branch.*Saved stops/u);
+		await expect(rows[1]).toMatch(/^Branch(?! of).*Saved stops/u);
 		await expect(rows.find((row) => row.startsWith("Dev resource"))).toMatch(/#18/u);
 		await expect(rows.find((row) => row.startsWith("Instance of"))).toMatch(
 			/Trail library.*in a layer$/u,
@@ -110,7 +112,7 @@ export const EndNotAvailable = meta.story({
 
 /**
  * The reader cannot see the start of a relation, so its tool is not known.
- * The tool of this work names the relation, and the list keeps one vocabulary.
+ * The tool of this work names the relation: "Is blocked by" in GitLab, not "Blocked by".
  */
 export const StartNotAvailable = meta.story({
 	args: {

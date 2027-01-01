@@ -121,7 +121,7 @@ export function wordsOf(end: ContextEnd, wordsFor?: WordsFor) {
 
 /**
  * The tool at the start of a relation names it.
- * When the reader cannot see the start, the tool of this work names it, so one list keeps one vocabulary.
+ * When the reader cannot see the start, its tool is not known, and the tool of this work names it.
  */
 export function statedIn(relation: ContextRelation, here: Visible, wordsFor?: WordsFor) {
 	return wordsOf(relation.from, wordsFor) ?? wordsFor?.(here.origin.provider);
@@ -141,7 +141,6 @@ const PART_DEFS: Readonly<Record<string, string>> = {
 	file: "file",
 	attachment: "attachment",
 	ci_job: "CI job",
-	node: "layer",
 };
 
 /** A part type that neither the tool nor the common list names keeps its own name. */

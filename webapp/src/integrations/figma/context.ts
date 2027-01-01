@@ -18,4 +18,5 @@ export const context = {
 		"figma.dev_mode_status_update": { label: "Dev status changed", icon: glyph("code") },
 		"figma.branch_merged": { label: "Branch merged", icon: glyph("merge") },
 	},
+	parts: { node: "layer" },
 } satisfies ContextWords;
