@@ -191,3 +191,11 @@ export const LatestUnavailable = meta.story({
 		await expect(args.onChange).toHaveBeenCalledWith(false);
 	},
 });
+
+export const PermissionOnly = meta.story({
+	args: { latest: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch")).toBeEnabled();
+		await expect(canvas.queryByText(/pull request/u)).not.toBeInTheDocument();
+	},
+});

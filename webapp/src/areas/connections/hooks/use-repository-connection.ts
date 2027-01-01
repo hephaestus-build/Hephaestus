@@ -254,15 +254,15 @@ export function useRepositoryConnection(
 			workspaceData &&
 			connectionId !== undefined &&
 			(gitHubRepositories.enabled || gitLabProjects.enabled)
-				? {
+				? ({
 						workspaceSlug,
 						connectionId,
-						source: gitHubRepositories.enabled ? ("GitHub" as const) : ("GitLab" as const),
+						source: gitHubRepositories.enabled ? "GitHub" : "GitLab",
 						reviewsEnabled: workspaceData.practicesEnabled,
 						reading: reviewReading(
 							gitHubRepositories.enabled ? gitHubRepositories : gitLabProjects,
 						),
-					}
+					} as const)
 				: undefined,
 		selectionMissing: catalogQuery.isSuccess && selected === undefined,
 		cleanupConnectionId,

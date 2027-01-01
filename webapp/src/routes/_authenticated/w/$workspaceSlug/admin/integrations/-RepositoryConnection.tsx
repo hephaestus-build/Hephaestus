@@ -1,9 +1,21 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
+import {
+	getConnectionReviewsOptions,
+	getWorkspaceQueryKey,
+	getWorkspaceSetupQueryKey,
+	listWorkspacesQueryKey,
+	setConnectionReviewsMutation,
+} from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import { ConnectionReviews } from "@/areas/connections/admin/integrations/ConnectionReviews";
+import { panelState } from "@/lib/panel-state";
+import { toast } from "@/lib/toast";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { AddEntryForm } from "@/areas/connections/admin/integrations/AddEntryForm";
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
@@ -27,7 +39,7 @@ import {
 } from "@/components/patterns/details/drawer/LevelHeader";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { problemIsRetryable } from "@/lib/problem-detail";
+import { problemIsRetryable, problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 
 import {
 	credentialConfirmation,
@@ -83,6 +95,61 @@ function followSyncJob(
 		activeJob,
 		history.find((job) => job.id === activeJob.id),
 		activeJob,
+	);
+}
+
+function ReviewSetup({
+	workspaceSlug,
+	connectionId,
+	source,
+	reading,
+	reviewsEnabled,
+}: NonNullable<ReturnType<typeof useRepositoryConnection>["reviewSetup"]>) {
+	const id = useId();
+	const client = useQueryClient();
+	const path = { workspaceSlug, id: connectionId };
+	const permissionOptions = getConnectionReviewsOptions({ path });
+	const permission = useQuery({ ...permissionOptions, refetchOnMount: "always" });
+	useQueryReadRefusal(permissionOptions.queryKey, permission.isError, permission.error);
+	const choice = useMutation({
+		...setConnectionReviewsMutation(),
+		onError: (error) => {
+			if (!stepUpChallengeOf(error)) {
+				toast.error("Couldn’t save the permission to comment", {
+					description: problemDetailOf(error),
+				});
+			}
+		},
+		// A lost response can follow a committed choice. Read the stored permission and workspace together.
+		onSettled: async () => {
+			await Promise.all(
+				[
+					permissionOptions.queryKey,
+					getWorkspaceQueryKey({ path: { workspaceSlug } }),
+					getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
+					listWorkspacesQueryKey(),
+				].map((queryKey) => client.invalidateQueries({ queryKey })),
+			);
+		},
+	});
+	return (
+		<div id={id} tabIndex={-1}>
+			{credentialConfirmation(choice, id) ?? (
+				<ConnectionReviews
+					source={source}
+					reading={reading}
+					permission={panelState(permission, ({ enabled }) =>
+						permission.isFetchedAfterMount
+							? { status: "ready" as const, enabled, reviewsEnabled }
+							: { status: "loading" as const },
+					)}
+					saving={
+						choice.isPending ? (choice.variables.body.enabled ? "allow" : "private") : undefined
+					}
+					onChange={(enabled) => choice.mutate({ path, body: { enabled } })}
+				/>
+			)}
+		</div>
 	);
 }
 
@@ -298,6 +365,7 @@ export function RepositoryConnection({
 					)}
 
 					{gitLabProjects && <GitLabProjects projects={gitLabProjects} />}
+					{scm.reviewSetup && <ReviewSetup {...scm.reviewSetup} />}
 				</Fragment>
 
 				{!tokenRequired && token}
