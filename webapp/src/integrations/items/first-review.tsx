@@ -32,7 +32,7 @@ export interface FirstReviewInput {
 	requestReviewLink?: ReactElement;
 	/** The way to Connected accounts in the reader's settings, where they link a GitHub or GitLab account. */
 	connectAccountLink?: ReactElement;
-	/** A workspace admin hid the reader from workspace activity. No review takes the work of a hidden member. */
+	/** A workspace admin hid the reader from workspace activity. Reviews record nothing about a hidden member. */
 	hidden?: boolean;
 	/**
 	 * Links to settings that can unblock reviews. Omit these for members without admin access.
@@ -149,7 +149,7 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 const HIDDEN_MEMBER: BlockerCopy = {
 	title: "You are hidden from workspace activity",
 	description: (name) =>
-		`A workspace admin hid you in ${name}. Hephaestus reviews no work of a hidden member. Ask a workspace admin to show you again.`,
+		`A workspace admin hid you in ${name}. Reviews record nothing about you while you are hidden. Ask a workspace admin to show you again.`,
 };
 
 /** The first review and the actions available to this reader, as the Practice profile shows them. */

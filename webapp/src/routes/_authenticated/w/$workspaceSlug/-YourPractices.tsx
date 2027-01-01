@@ -258,7 +258,9 @@ export function OwnPracticeRecord({
 	);
 
 	const firstRun =
-		overview.reviewReadiness === null
+		overview.reviewReadiness === null ||
+		// A hidden member gets this reason too, so its text waits for the reader's own membership.
+		(overview.reviewReadiness.blocker === "NOT_ELIGIBLE" && hidden === undefined)
 			? undefined
 			: {
 					workspaceName,

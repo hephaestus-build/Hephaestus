@@ -87,8 +87,8 @@ export function useWorkspaceAccess() {
 				? username
 				: membership && (workspaceIdentity(membership.account)?.nativeLabel ?? undefined),
 		userName: membership && accountName(membership.account),
-		// Set by a workspace admin, who hides a member from workspace activity.
-		hidden: membership?.hidden === true,
+		// Set by a workspace admin. Unknown until the reader's own membership has answered.
+		hidden: membership?.hidden,
 		isLoading:
 			administrationTarget === undefined
 				? workspacesLoading || membershipQuery.isLoading

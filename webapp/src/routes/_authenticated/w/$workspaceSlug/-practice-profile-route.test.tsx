@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOwnCheckQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOwnCheckQueryKey, getOwnMembershipQueryKey } from "@/api/@tanstack/react-query.gen";
 import { refText } from "@/integrations/items/ladder";
 import { articleRef } from "@/integrations/items/token-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -47,7 +47,7 @@ import {
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW, daysBefore } from "@/stories/story-clock";
-import { deferred } from "@/test/async";
+import { deferred, pending } from "@/test/async";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
@@ -1080,6 +1080,30 @@ describe("practice profile route", () => {
 
 		expect(screen.queryByText("Hephaestus cannot match your work to you here yet")).toBeNull();
 		expect(screen.queryByRole("link", { name: "Connect an account" })).toBeNull();
+	});
+
+	it("says neither reason while the reader's own membership has not answered", async () => {
+		server.use(
+			dayOneOverview("NOT_ELIGIBLE"),
+			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
+		);
+		const { queryClient } = await renderProfile();
+		await screen.findByText("Hephaestus cannot match your work to you here yet", {}, SETTLE_WAIT);
+
+		server.use(http.get("*/workspaces/:workspaceSlug/members/me", async () => pending()));
+		act(() => {
+			void queryClient.resetQueries({
+				queryKey: getOwnMembershipQueryKey({ path: { workspaceSlug: "acme" } }),
+			});
+		});
+		await waitFor(
+			() =>
+				expect(screen.queryByText("Hephaestus cannot match your work to you here yet")).toBeNull(),
+			SETTLE_WAIT,
+		);
+		expect(screen.queryByRole("link", { name: "Connect an account" })).toBeNull();
+		expect(screen.queryByText("You are hidden from workspace activity")).toBeNull();
+		screen.getByRole("heading", { level: 1, name: "Practices" });
 	});
 
 	it("leads the AI choice back to this page", async () => {
