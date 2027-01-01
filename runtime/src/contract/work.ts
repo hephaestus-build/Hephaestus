@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-schema";
 
 const name = (description: string) =>
-	str({ description, minLength: 1, maxLength: 1024, pattern: "\\S" });
+	str({ description, minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
 const cursor = opt(name("Continue the same query with its returned cursor."));
 const part = {
 	item: name("Use the item reference that the host or a previous read supplied."),

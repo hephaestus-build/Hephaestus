@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -11,11 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -36,9 +35,6 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ScmItemReferences references;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private ConnectionRepository connections;
@@ -109,7 +105,8 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long change = gitHub
                 ? rows.gitHubPullRequest(repository, 1, "Close files", reader, DAY)
                 : rows.gitLabMergeRequest(repository, 1, "Close files", reader, DAY);
-        var item = StoredWorkFixtures.selectWork(space, StoredWorkFixtures.selectPlace(space, first, repository).itemId(), change);
+        var item = StoredWorkFixtures.selectWork(
+                space, StoredWorkFixtures.selectPlace(space, first, repository).itemId(), change);
 
         return new Work(tool, rows, space, first, second, repository, reader, account, item);
     }

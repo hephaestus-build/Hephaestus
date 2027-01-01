@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -65,8 +64,7 @@ class DerivedCheckEraserOrderTest {
     @Test
     void shouldExpireOnlyTheSavedTrialsAndResultsOfTheImportedDocument() {
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
-        var local = List.of(101L);
-        when(items.documentImports(source, local)).thenReturn(List.of(56L));
+        var local = List.of(56L);
         eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
         verify(rows).lockReviews(WORKSPACE, "docs.document", false, new Long[] {56L}, null, null);
         verify(rows).eraseCases(WORKSPACE, "docs.document", new Long[] {56L});
@@ -120,19 +118,15 @@ class DerivedCheckEraserOrderTest {
     }
 
     @Test
-    void shouldResolveSourcesOnceInsideTheFenceAndKeepThePersonForBothSelections() {
+    void shouldKeepTheSameItemsAndPersonForBothSelectionsInsideTheFence() {
         var work = ErasedWork.of(new ItemKind("chat.thread"), List.of(32L, 33L)).about(15L, null);
-        var indexed = new ItemIndexService.Source("chat.thread", 32L);
-        var sources = List.of(indexed, new ItemIndexService.Source("chat.thread", 33L));
-        when(items.idsOfSources(WORKSPACE, sources)).thenReturn(Map.of(41L, indexed));
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, items, rows);
+        var order = inOrder(context, rows);
         order.verify(context).requireExcluded(WORKSPACE);
-        order.verify(items).idsOfSources(WORKSPACE, sources);
-        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L, null);
-        order.verify(rows).checkIds(WORKSPACE, "chat.thread", false, new Long[] {41L}, 15L);
+        order.verify(rows).lockReviews(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L, null);
+        order.verify(rows).checkIds(WORKSPACE, "chat.thread", false, new Long[] {32L, 33L}, 15L);
         verifyNoMoreInteractions(items);
     }
 

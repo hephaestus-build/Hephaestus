@@ -63,7 +63,8 @@ class WorkAdmission {
         var imports = new ArrayList<ItemRef>();
         var previews = new HashMap<Long, Preview>();
         for (var row : rows) {
-            if (row.workspaceId() != workspaceId || !Objects.equals(row.sourceTool(), row.ref().sourceTool())) continue;
+            if (row.workspaceId() != workspaceId
+                    || !Objects.equals(row.sourceTool(), row.ref().sourceTool())) continue;
             var tool = row.sourceTool();
             if (tool == null) {
                 submitted(row).ifPresent(preview -> previews.put(row.id(), preview));
@@ -108,8 +109,11 @@ class WorkAdmission {
                     visible,
                     preview.lastActivityAt(),
                     preview.lastActivityAt() == null ? null : preview.lastActivityKind());
-            var ref = row.sourceTool() == null ? row.ref() : row.selected(visible.origin().sourceKey()).orElse(null);
-            if (ref != null) result.add(new Admitted(ref, row.parent(ref), item, preview.revision(), live.get(row.id())));
+            var ref = row.sourceTool() == null
+                    ? row.ref()
+                    : row.selected(visible.origin().sourceKey()).orElse(null);
+            if (ref != null)
+                result.add(new Admitted(ref, row.parent(ref), item, preview.revision(), live.get(row.id())));
         }
         return result;
     }
@@ -132,8 +136,7 @@ class WorkAdmission {
 
     private Optional<Preview> submitted(Candidate row) {
         var version = row.version();
-        if (version == null || row.capturedAt() == null || row.connections().length != 0)
-            return Optional.empty();
+        if (version == null || row.capturedAt() == null || row.connections().length != 0) return Optional.empty();
         return words.submission(row.kind()).map(source -> {
             var origin = new ProviderReference.Origin(source.sourceKey(), source.tool(), source.toolName(), null);
             var noun = new ProviderReference.Noun(

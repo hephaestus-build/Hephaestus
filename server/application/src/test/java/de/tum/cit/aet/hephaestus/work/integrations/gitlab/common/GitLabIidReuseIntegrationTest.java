@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
@@ -108,7 +108,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         @ValueSource(longs = {86400, 0, -60})
         void shouldKeepTheOriginalIssueWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
             Row original = storeIssueA(true);
-            long itemId = recordItem(ScmItemEvents.ISSUE, original);
+            long itemId = recordItem(original);
             var replacement = issueSync(itemB, "The new issue", CREATED.plusSeconds(secondsNewer));
 
             var result = issueProcessor.processFromSync(replacement, syncContext());
@@ -468,7 +468,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         @ValueSource(longs = {86400, 0, -60})
         void shouldKeepTheOriginalMergeRequestWhenAnotherTakesItsNumber(long secondsNewer) throws IOException {
             Row original = storeMergeRequestA(true);
-            long itemId = recordItem(ScmItemEvents.PULL_REQUEST, original);
+            long itemId = recordItem(original);
             var replacement = mergeRequestSync(itemB, "Another merge request", CREATED.plusSeconds(secondsNewer));
             assertThat(mergeRequestProcessor.processFromSync(replacement, syncContext()))
                     .isInstanceOf(GitLabItemWrite.Stored.class);
@@ -609,18 +609,13 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(rows(kind, itemB)).as("the new item stays unstored").isEmpty();
     }
 
-    private long recordItem(ItemKind kind, Row original) {
+    private long recordItem(Row original) {
         return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), original.id())
                 .itemId();
     }
 
     private void assertItemSource(long itemId, Row original) {
-        assertThat(jdbc.queryForObject(
-                        "SELECT source_id FROM item WHERE workspace_id = ? AND id = ?",
-                        Long.class,
-                        workspaceId,
-                        itemId))
-                .isEqualTo(original.id());
+        assertThat(StoredWorkFixtures.mirrorId(jdbc, workspaceId, itemId)).isEqualTo(original.id());
     }
 
     /** @return the row of the new item */

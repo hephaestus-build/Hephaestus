@@ -64,7 +64,8 @@ class PersonalSessionAbsorptionTest {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("runtime", runtime);
         var listener = new PersonalSessionAbsorption(
-                new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class)), mock(EventPublicationStore.class));
+                new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class)),
+                mock(EventPublicationStore.class));
         var json = new JsonMapper();
         var body = json.readTree("""
                 {"op":"absorb","generation":1,"owner":{"kind":"session","address":"personal:11/7"},"source":"9"}

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository.DocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Authors;
@@ -356,25 +355,13 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
 
     private List<OutlineCommentDTO> comments(Access access, Occurrence first) {
         var server = access.server();
-        var rows = documents.comments(server.workspaceId(), server, access.reader(), first.itemId(), first);
-        if (rows.isEmpty()) return List.of();
-        var subjects = rows.stream()
+        var visible = reading.comments(access, first);
+        var subjects = visible.stream()
                 .flatMap(c -> Stream.of(c.author(), c.resolver()))
                 .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        var permitted = viewers.permittedSubjects(server, subjects);
-        var visible = rows.stream()
-                .filter(c ->
-                        permitted.contains(c.author()) && (c.resolver() == null || permitted.contains(c.resolver())))
-                .toList();
-        var roots = visible.stream()
-                .filter(c -> c.parent() == null)
-                .map(Comment::id)
                 .collect(Collectors.toSet());
-        var authors = new Authors(access.origin(), viewers.links(server, permitted));
+        var authors = new Authors(access.origin(), viewers.links(server, subjects));
         return visible.stream()
-                .filter(c -> c.parent() == null || roots.contains(c.parent()))
                 .map(c -> new OutlineCommentDTO(
                         c.id(),
                         c.parent(),

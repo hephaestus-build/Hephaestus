@@ -155,7 +155,8 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     private String item(Workspace workspace, long board) {
         index.submit(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), board);
-        var ref = index.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, board).orElseThrow();
+        var ref = index.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, board)
+                .orElseThrow();
         return Long.toString(ref.itemId());
     }
 

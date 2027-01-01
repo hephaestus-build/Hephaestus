@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List the Mentoring Plans of the workspace
+ * List Mentoring Plans of the workspace
  */
 export const listMentoringPlans = <ThrowOnError extends boolean = false>(
 	options: Options<ListMentoringPlansData, ThrowOnError>,

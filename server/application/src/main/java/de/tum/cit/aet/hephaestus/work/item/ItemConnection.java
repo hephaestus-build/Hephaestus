@@ -13,9 +13,10 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "item_connection",
-        check = @CheckConstraint(
-                name = "ck_item_connection_parent",
-                constraint = "parent_item_id IS NULL OR parent_item_id <> item_id"),
+        check =
+                @CheckConstraint(
+                        name = "ck_item_connection_parent",
+                        constraint = "parent_item_id IS NULL OR parent_item_id <> item_id"),
         indexes = {
             @Index(name = "idx_item_connection_item", columnList = "workspace_id,item_id,connection_id"),
             @Index(name = "idx_item_connection_parent", columnList = "workspace_id,connection_id,parent_item_id")

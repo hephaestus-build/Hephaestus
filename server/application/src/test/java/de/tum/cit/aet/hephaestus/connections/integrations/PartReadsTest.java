@@ -31,15 +31,12 @@ class PartReadsTest implements ItemReads.Grants {
     private Set<String> allowed = Set.of("1", "2");
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
-    private final NotebookProvider provider = new NotebookProvider(
-                            Map.of(
-                                    "1",
-                                    new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
-                                    "2",
-                                    new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)));
-    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(),
-            this,
-            "read");
+    private final NotebookProvider provider = new NotebookProvider(Map.of(
+            "1",
+            new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
+            "2",
+            new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)));
+    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(), this, "read");
 
     @Override
     public Reader check(Request request) {
@@ -99,11 +96,14 @@ class PartReadsTest implements ItemReads.Grants {
         };
         var imports = List.<ItemReads.Grants>of(this, second);
         var page = PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE));
-        assertEquals(List.of(new ItemParts.Located(7, A, Optional.empty()), new ItemParts.Located(2, B, Optional.empty())), page.items());
+        assertEquals(
+                List.of(new ItemParts.Located(7, A, Optional.empty()), new ItemParts.Located(2, B, Optional.empty())),
+                page.items());
         var next = PartReads.find(provider.integration(), imports, "read", new Find("note", "", new Page(1, 1)));
         assertEquals(List.of(new ItemParts.Located(2, B, Optional.empty())), next.items());
         revokeAt = checks + 4;
-        assertThrows(SecurityException.class,
+        assertThrows(
+                SecurityException.class,
                 () -> PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE)));
     }
 
@@ -118,7 +118,9 @@ class PartReadsTest implements ItemReads.Grants {
         var later = reads.find(new Find("note", "", first.next().orElseThrow()));
         assertTrue(later.next().isEmpty());
         assertTrue(later.completeAt().isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> new ItemParts.Candidates(
-                List.of(), Optional.of(Gap.REFUSED), Optional.empty(), Optional.of("v1")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ItemParts.Candidates(
+                        List.of(), Optional.of(Gap.REFUSED), Optional.empty(), Optional.of("v1")));
     }
 }

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthrea
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -70,9 +68,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private RepositoryReadAccess readers;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private ScmItemService items;
@@ -304,8 +299,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
         list(space, connected, place, Set.of(author.getNativeId()));
-        var root =
-                StoredWorkFixtures.selectPlace(space, connection, place.id());
+        var root = StoredWorkFixtures.selectPlace(space, connection, place.id());
         var work = StoredWorkFixtures.work(
                 jdbc,
                 place,
@@ -319,7 +313,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         if (change)
             StoredWorkFixtures.change(
                     jdbc, work, Map.of(gitlab ? "discussions_read_whole" : "discussion_read_whole", true));
-        var kind = change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE;
         var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var fixture = new Discussed(work, item, author, other, access);

@@ -66,8 +66,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
-        return new Stored(row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(),
-                metadata(workspaceId, row));
+        return new Stored(
+                row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(workspaceId, row));
     }
 
     private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
@@ -134,11 +134,19 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
-    public void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId) {
+    public void recordRead(
+            long workspaceId,
+            UUID object,
+            String kind,
+            UUID owner,
+            String authority,
+            JsonNode address,
+            @Nullable Long connectionId) {
         bind(workspaceId);
         if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
-        if (rows.recordRead(workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId) != 1)
-            throw new SecurityException();
+        if (rows.recordRead(
+                        workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId)
+                != 1) throw new SecurityException();
     }
 
     @Override
@@ -159,7 +167,9 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public List<JsonNode> referring(long workspaceId, String target) {
         bind(workspaceId);
-        return rows.referring(workspaceId, target).stream().map(mapper::readTree).toList();
+        return rows.referring(workspaceId, target).stream()
+                .map(mapper::readTree)
+                .toList();
     }
 
     @Override
@@ -293,7 +303,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         bind(workspaceId);
         if (own && writers.length == 0) return List.of();
         return rows.page(workspaceId, after, writers, own).stream()
-                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey())).toList();
+                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey()))
+                .toList();
     }
 
     /** The replacement has already been published. Move references and destroy the old key in one commit. */
@@ -306,7 +317,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         }
         if (replacement != null) {
             if (replacement.equals(id) || rows.retain(workspaceId, replacement) != 1) throw new SecurityException();
-            if (rows.move(workspaceId, id, replacement) == 0) rows.unreferenced(workspaceId, new UUID[]{replacement});
+            if (rows.move(workspaceId, id, replacement) == 0) rows.unreferenced(workspaceId, new UUID[] {replacement});
         }
         retire(workspaceId, family, Reason.WITHDRAWN);
     }

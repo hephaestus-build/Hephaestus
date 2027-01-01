@@ -36,7 +36,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.PlatformTransactionManager;
 
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
@@ -63,9 +62,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
-
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     @Autowired
     private PracticeVersionService versions;
@@ -336,7 +332,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .as("before=%s, after=%s", before.cost(), after.cost())
                 .isEqualTo(before.cost().statements());
     }
-
 
     @Test
     void shouldKeepTotalsOnAnEmptyPage() {

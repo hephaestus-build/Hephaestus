@@ -34,13 +34,15 @@ public class ItemIndexService {
     }
 
     public Optional<ItemRef> findSubmission(long workspaceId, String kind, long submissionId) {
-        return repository.findByWorkspaceIdAndKindAndSubmissionId(workspaceId, new ItemKind(kind), submissionId)
+        return repository
+                .findByWorkspaceIdAndKindAndSubmissionId(workspaceId, new ItemKind(kind), submissionId)
                 .map(ItemIndexService::ref);
     }
 
     /** Also finds a withdrawn item for erasure. This lookup never grants access to content. */
     public Optional<Long> findNative(long workspaceId, long serverId, ItemKind kind, String nativeId) {
-        return repository.nativeItem(workspaceId, serverId, Objects.requireNonNull(kind.sourceTool()), kind.value(), nativeId);
+        return repository.nativeItem(
+                workspaceId, serverId, Objects.requireNonNull(kind.sourceTool()), kind.value(), nativeId);
     }
 
     public Optional<Long> submissionId(long workspaceId, long itemId) {
@@ -48,19 +50,22 @@ public class ItemIndexService {
     }
 
     public Optional<Long> parentId(ItemRef item) {
-        return item.connectionId() == null ? Optional.empty()
-                : repository.parent(item.workspaceId(),item.connectionId(),item.itemId());
+        return item.connectionId() == null
+                ? Optional.empty()
+                : repository.parent(item.workspaceId(), item.connectionId(), item.itemId());
     }
 
     public Map<Long, Long> submissionIds(long workspaceId, Collection<Long> ids) {
-        return repository.findByWorkspaceIdAndIdIn(workspaceId,List.copyOf(ids)).stream()
+        return repository.findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(ids)).stream()
                 .filter(row -> row.getKind().isCapturedWork())
-                .collect(Collectors.toUnmodifiableMap(Item::getId, row -> Objects.requireNonNull(row.getSubmissionId())));
+                .collect(Collectors.toUnmodifiableMap(
+                        Item::getId, row -> Objects.requireNonNull(row.getSubmissionId())));
     }
 
     /** Work that loses its last copy when this connection is removed. */
     public List<Long> imports(WorkspaceConnectionRef source) {
-        return repository.importedIds(source.workspaceId(), source.connectionId(), source.kind().name());
+        return repository.importedIds(
+                source.workspaceId(), source.connectionId(), source.kind().name());
     }
 
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
@@ -89,7 +94,8 @@ public class ItemIndexService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public ItemRef lock(long workspaceId, long itemId) {
-        return repository.lockByIdAndWorkspaceId(itemId, workspaceId)
+        return repository
+                .lockByIdAndWorkspaceId(itemId, workspaceId)
                 .map(ItemIndexService::ref)
                 .orElseThrow(() -> new IllegalArgumentException("Item does not belong to the workspace"));
     }

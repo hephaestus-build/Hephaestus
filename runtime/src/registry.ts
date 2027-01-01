@@ -19,6 +19,12 @@ interface Registration {
 	/** The time limit removed all other state. */
 	expired?: boolean;
 }
+function hasStartedOrStopped(registration: Registration) {
+	return registration.started || registration.stopped;
+}
+function alreadyExists(error: unknown) {
+	return error instanceof Error && /already exists/iu.test(error.message);
+}
 function permits(binding: Binding, auth: Binding, op: string) {
 	// An erasure can reach the runtime after Java has removed the original account.
 	if (op === "erase" && auth.principal === "system") {
@@ -66,7 +72,7 @@ export class Run extends Erasable<Env> {
 			const { binding } = saved;
 			const registered = await javaRequest(
 				this.env,
-				{ ...binding, owner: "run:" + binding.run },
+				{ ...binding, owner: `run:${binding.run}` },
 				"watch",
 				w.step,
 				{
@@ -77,7 +83,9 @@ export class Run extends Erasable<Env> {
 					selector: await sha(JSON.stringify([w.thread, w.author])),
 				},
 			);
-			if (!registered.ok) throw new Error(registered.reason);
+			if (!registered.ok) {
+				throw new Error(registered.reason);
+			}
 			z.strictObject({ registered: z.literal(true) }).parse(registered.value);
 			return null;
 		});
@@ -92,10 +100,11 @@ export class Run extends Erasable<Env> {
 				saved.stopped ||
 				!saved.pin ||
 				saved.terminal !== undefined
-			)
+			) {
 				return refused("gone");
-			const receipt = "reached:" + step;
-			if (!(await this.ctx.storage.get<boolean>(receipt))) {
+			}
+			const receipt = `reached:${step}`;
+			if ((await this.ctx.storage.get<boolean>(receipt)) !== true) {
 				const handle = await this.env.FLOW.get(instance);
 				await handle.sendEvent({ type: step, payload: { kind: "timeout" } });
 				await this.ctx.storage.put(receipt, true);
@@ -141,7 +150,7 @@ export class Run extends Erasable<Env> {
 						: await sha(JSON.stringify([s.thread, s.author]));
 				const reached = await javaRequest(
 					this.env,
-					{ ...auth, owner: "run:" + auth.run },
+					{ ...auth, owner: `run:${auth.run}` },
 					"reach",
 					identity,
 					{
@@ -151,13 +160,17 @@ export class Run extends Erasable<Env> {
 						selector,
 					},
 				);
-				if (!reached.ok) return refused(reached.reason);
+				if (!reached.ok) {
+					return refused(reached.reason);
+				}
 				const { steps } = z
 					.strictObject({ steps: z.array(z.string().regex(/^[0-9a-f]{64}$/u)) })
 					.parse(reached.value);
 				for (const step of steps) {
-					const receipt = "reached:" + step;
-					if (await storage.get<boolean>(receipt)) continue;
+					const receipt = `reached:${step}`;
+					if ((await storage.get<boolean>(receipt)) === true) {
+						continue;
+					}
 					const handle = await this.env.FLOW.get(instance);
 					await handle.sendEvent({ type: step, payload: s.event });
 					await storage.put(receipt, true);
@@ -173,7 +186,7 @@ export class Run extends Erasable<Env> {
 
 	async finish(terminal: string) {
 		const saved = await this.ctx.storage.get<Registration>("registration");
-		if (saved && !saved.terminal) {
+		if (saved && saved.terminal === undefined) {
 			await this.ctx.storage.setAlarm(Date.now() + AFTER_END);
 			await this.ctx.storage.put("registration", { ...saved, terminal });
 		}
@@ -243,7 +256,9 @@ export class Run extends Erasable<Env> {
 			// The engine gives up an alarm that fails several times.
 			await storage.setAlarm(Date.now() + 3_600_000);
 			const { value } = await this.current(instance, saved);
-			if (["queued", "running", "waiting"].includes(value.state)) return false;
+			if (["queued", "running", "waiting"].includes(value.state)) {
+				return false;
+			}
 			const terminal = value.state;
 			await this.drop(instance);
 			await this.clear("registration", { ...saved, stopped: true, terminal, expired: true });
@@ -269,7 +284,7 @@ export class Run extends Erasable<Env> {
 				if (existing && existing.digest !== digest) {
 					return refused("conflict");
 				}
-				if (existing && (existing.started || existing.stopped)) {
+				if (existing && hasStartedOrStopped(existing)) {
 					return this.current(instance, existing);
 				}
 				const body = start.parse(JSON.parse(raw));
@@ -295,7 +310,7 @@ export class Run extends Erasable<Env> {
 					});
 					return status("queued");
 				} catch (error) {
-					if (!existing || !(error instanceof Error && /already exists/iu.test(error.message))) {
+					if (!existing || !alreadyExists(error)) {
 						throw error;
 					}
 				}
@@ -306,7 +321,9 @@ export class Run extends Erasable<Env> {
 				}
 				return status("absent");
 			} else if (op !== "status") {
-				if (!existing.stopped && !existing.terminal) await storage.setAlarm(Date.now() + AFTER_END);
+				if (!existing.stopped && existing.terminal === undefined) {
+					await storage.setAlarm(Date.now() + AFTER_END);
+				}
 				await storage.put("registration", { ...existing, stopped: true });
 				if (op === "erase") {
 					await this.erase(instance);

@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Tag;
 import org.springframework.context.ApplicationEventPublisher;
 
 @Tag("integration")
-class ConversationHistoryErasureIntegrationTest implements IdempotentListenerIntegrationTest<ConversationHistory, EraseSession> {
+class ConversationHistoryErasureIntegrationTest
+        implements IdempotentListenerIntegrationTest<ConversationHistory, EraseSession> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"state\":\"canceled\"}}");
     private final ConversationHistory listener = new ConversationHistory(
             mock(PersonalSessionAbsorption.class),

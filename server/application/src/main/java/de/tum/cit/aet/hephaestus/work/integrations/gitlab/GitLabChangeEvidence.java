@@ -18,10 +18,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class GitLabChangeEvidence implements ToolChangeEvidence {
-    private static final Kinds KINDS = new Kinds(
-            ItemKind.GITLAB_MERGE_REQUEST,
-            ItemKind.GITLAB_WORK_ITEM,
-            ItemKind.GITLAB_PROJECT);
+    private static final Kinds KINDS =
+            new Kinds(ItemKind.GITLAB_MERGE_REQUEST, ItemKind.GITLAB_WORK_ITEM, ItemKind.GITLAB_PROJECT);
 
     private final GitLabChangeEvidenceRepository rows;
 
@@ -63,9 +61,7 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
 
     @Override
     public List<ThreadState> thread(long workspaceId, long connectionId, long changeId, long threadId) {
-        return rows
-                .findThread(workspaceId, connectionId, ItemKind.GITLAB_MERGE_REQUEST, changeId, threadId)
-                .stream()
+        return rows.findThread(workspaceId, connectionId, ItemKind.GITLAB_MERGE_REQUEST, changeId, threadId).stream()
                 .map(row -> new ThreadState(
                         row.getId(),
                         Boolean.TRUE.equals(row.getResolved()) ? "RESOLVED" : "UNRESOLVED",
