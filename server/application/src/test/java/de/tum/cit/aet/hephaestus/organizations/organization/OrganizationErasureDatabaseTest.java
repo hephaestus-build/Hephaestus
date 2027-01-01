@@ -74,6 +74,17 @@ class OrganizationErasureDatabaseTest {
             owner.execute("UPDATE artifact SET erased_at=now() WHERE organization_id=2");
             assertThat(jdbc.queryForObject(finish, Boolean.class)).isTrue();
             assertThat(jdbc.queryForObject(finish, Boolean.class)).isFalse();
+            jdbc.execute("SET hephaestus.organization_id='1'");
+            for (String statement : new String[] {
+                "SELECT organization_id FROM organization_erasure",
+                "INSERT INTO organization_erasure(organization_id) VALUES (1)",
+                "UPDATE organization_erasure SET erased_at=now()",
+                "DELETE FROM organization_erasure"
+            }) {
+                assertThatThrownBy(() -> jdbc.execute(statement))
+                        .as(statement)
+                        .hasStackTraceContaining("permission denied");
+            }
         }
         assertThat(owner.queryForList(
                         "SELECT organization_id FROM organization_erasure WHERE erased_at IS NOT NULL", Long.class))
