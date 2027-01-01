@@ -10085,10 +10085,6 @@ CREATE INDEX ix_outline_collection_pending_sync ON outline.collection USING btre
 
 CREATE INDEX ix_outline_document_collection ON outline.document USING btree (workspace_id, collection_id);
 
-CREATE INDEX ix_outline_document_eviction ON outline.document USING btree (workspace_id, last_materialized_at NULLS FIRST) WHERE (body_markdown IS NOT NULL);
-
-CREATE INDEX ix_outline_document_fts ON outline.document USING gin (to_tsvector('simple'::regconfig, (((COALESCE(title, ''::character varying))::text || ' '::text) || "left"(COALESCE(body_markdown, ''::text), 900000))));
-
 CREATE INDEX ix_outline_document_projection ON outline.document USING btree (workspace_id, deleted_at NULLS FIRST, outline_updated_at DESC NULLS LAST, id);
 
 CREATE INDEX ix_outline_document_slug ON outline.document USING btree (workspace_id, slug);
