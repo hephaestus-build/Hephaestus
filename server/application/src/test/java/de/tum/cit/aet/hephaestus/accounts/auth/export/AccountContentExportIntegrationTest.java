@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import java.nio.charset.StandardCharsets;
@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
 
     @Autowired
@@ -272,7 +272,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? mentorHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");

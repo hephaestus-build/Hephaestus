@@ -21,11 +21,11 @@ import tools.jackson.databind.JsonNode;
 
 class PersonDataRegistryTest extends BaseUnitTest {
     private static final ErasureOrder.Step PROFILE = new ErasureOrder.Step(Owner.ACCOUNTS, "profile");
-    private static final ErasureOrder.Step GOAL = new ErasureOrder.Step(Owner.MENTOR, "goal");
+    private static final ErasureOrder.Step GOAL = new ErasureOrder.Step(Owner.MENTORING, "goal");
 
     @Test
     void shouldRunTheStoresOfTheModulesInTheGivenOrder() {
-        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("profile"), Owner.MENTOR, List.of("goal")));
+        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("profile"), Owner.MENTORING, List.of("goal")));
 
         assertThat(new PersonDataRegistry(modules, List.of(PROFILE, GOAL)).stores())
                 .extracting(PersonDataRegistry.Store::store)
@@ -37,7 +37,7 @@ class PersonDataRegistryTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAStoreWithoutAPlaceInTheOrder() {
-        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("profile"), Owner.MENTOR, List.of("goal")));
+        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("profile"), Owner.MENTORING, List.of("goal")));
 
         assertThatThrownBy(() -> new PersonDataRegistry(modules, List.of(PROFILE)))
                 .isInstanceOf(IllegalStateException.class)
@@ -57,7 +57,7 @@ class PersonDataRegistryTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAStoreNameThatTwoModulesUse() {
-        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("goal"), Owner.MENTOR, List.of("goal")));
+        var modules = modules(Map.of(Owner.ACCOUNTS, List.of("goal"), Owner.MENTORING, List.of("goal")));
 
         assertThatThrownBy(() ->
                         new PersonDataRegistry(modules, List.of(GOAL, new ErasureOrder.Step(Owner.ACCOUNTS, "goal"))))
@@ -84,11 +84,11 @@ class PersonDataRegistryTest extends BaseUnitTest {
     @Test
     void shouldEraseWhatFindsCopiesLast() {
         var order = ErasureOrder.STEPS;
-        var identities = new ErasureOrder.Step(Owner.MENTOR, "review_item_copied_identity");
+        var identities = new ErasureOrder.Step(Owner.MENTORING, "review_item_copied_identity");
 
         assertThat(order.subList(order.indexOf(identities) + 1, order.size()))
                 .extracting(ErasureOrder.Step::owner)
-                .doesNotContain(Owner.PRACTICES, Owner.REVIEWS, Owner.MENTOR);
+                .doesNotContain(Owner.PRACTICES, Owner.REVIEWS, Owner.MENTORING);
     }
 
     @Test

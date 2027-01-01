@@ -604,7 +604,7 @@ final class PersonErasureAllStoresFixture {
         personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
-        seedMentorContactSettings(person);
+        seedContactSettings(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -1020,13 +1020,13 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** The person's contact settings. Row-level security hides the row from an unbound application role. */
-    private void seedMentorContactSettings(Subject person) {
+    private void seedContactSettings(Subject person) {
         owner.update("""
-                INSERT INTO mentor_contact_settings(account_id, initiative, preferred_route, paused, revision, created_at,
+                INSERT INTO contact_settings(account_id, initiative, preferred_route, paused, revision, created_at,
                     updated_at)
                 VALUES (?, 'OFTEN', 'SLACK_DM', true, 1, now(), now())
                 """, person.account());
-        seeded.add(new SeededRow("mentor_contact_settings", Map.of("account_id", person.account())));
+        seeded.add(new SeededRow("contact_settings", Map.of("account_id", person.account())));
     }
 
     /**

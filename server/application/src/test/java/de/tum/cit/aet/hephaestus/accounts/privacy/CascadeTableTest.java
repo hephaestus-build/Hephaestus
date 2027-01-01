@@ -81,7 +81,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String EXPORTS = "mentoring.runtime.ExportsOfAWorkspaceIntegrationTest#";
 
-    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.MentorSlackTest#";
+    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.SlackConversationTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
@@ -145,8 +145,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentoring.integrations.slack.conversation.MentorSlackTest"
+                            "mentoring.runtime.PersonalSessionOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentoring.integrations.slack.conversation.SlackConversationTest"
                                     + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -166,7 +166,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorHistoryTest"
+                            "mentoring.runtime.ConversationHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
                             "mentoring.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"
@@ -207,7 +207,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.EXPORT,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorOperationsTest"
+                            "mentoring.runtime.PersonalSessionOperationsTest"
                                     + "#shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter",
                             EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted"),
                     "The ready exports of the person end. If nobody knows who wrote the message, the ready exports of"
@@ -465,7 +465,7 @@ class CascadeTableTest extends BaseUnitTest {
             "llm_usage_event",
             "mcp_client_grant",
             "membership",
-            "mentor_contact_settings",
+            "contact_settings",
             "mentoring_plan_person",
             "mentoring_plan_person_milestone",
             "feedback_plan",
