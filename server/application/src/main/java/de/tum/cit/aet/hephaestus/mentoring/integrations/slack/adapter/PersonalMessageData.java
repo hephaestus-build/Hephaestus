@@ -98,6 +98,10 @@ public class PersonalMessageData
     @Override
     @Transactional(readOnly = true)
     public boolean sendingInWorkspace(long workspaceId) {
+        return sending(workspaceId);
+    }
+
+    private boolean sending(long workspaceId) {
         var sending = new AtomicBoolean();
         owners.inWorkspaceJob(
                 workspaceId,
@@ -114,13 +118,13 @@ public class PersonalMessageData
     @Override
     @Transactional(readOnly = true)
     public boolean sendingInOrganization() {
-        return workspaces.allIds().stream().anyMatch(this::sendingInWorkspace);
+        return workspaces.allIds().stream().anyMatch(this::sending);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> reasonToWait(long workspaceId) {
-        return sendingInWorkspace(workspaceId)
+        return sending(workspaceId)
                 ? Optional.of(
                         "Slack has not confirmed a direct message yet. Wait for the reply before you delete this workspace.")
                 : Optional.empty();

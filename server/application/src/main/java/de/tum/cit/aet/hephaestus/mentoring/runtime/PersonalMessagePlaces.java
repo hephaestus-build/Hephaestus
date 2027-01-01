@@ -8,9 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,17 +52,15 @@ public class PersonalMessagePlaces {
         owners.keepWorkspaceJob(workspace);
         jdbc.sql("""
                 UPDATE personal_message_place SET removed=true
-                WHERE organization_id=current_organization() AND workspace_id=? AND id=? AND channel=? AND native_id=?
+                WHERE organization_id=current_organization() AND workspace_id=? AND id=?
                 """)
                 .param(workspace)
                 .param(address(workspace, team, channel, stamp))
-                .param(channel)
-                .param(stamp)
                 .update();
     }
 
     /** Only the verified inbox can allocate a place. A later delivery cannot change its recipient. */
-    Optional<Place> remember(DirectMessage input) {
+    public Optional<Place> remember(DirectMessage input) {
         var source = input.source();
         var receiver = source.cause().receiver();
         var fact = source.event();
@@ -88,8 +83,9 @@ public class PersonalMessagePlaces {
                     .param(fact.message().orElseThrow().value())
                     .param(fact.parent().map(MessageId::value).orElse(null))
                     .param(revision)
-                    .query(PersonalMessagePlaces::place)
-                    .optional();
+                    .query(StoredPlace.class)
+                    .optional()
+                    .map(StoredPlace::place);
         }
         return jdbc.sql("""
                 INSERT INTO personal_message_place AS stored
@@ -116,11 +112,12 @@ public class PersonalMessagePlaces {
                 .param(fact.parent().map(MessageId::value).orElse(null))
                 .param(fact.version().orElseThrow().value())
                 .param(fact.kind() == Kind.MESSAGE_REMOVED)
-                .query(PersonalMessagePlaces::place)
-                .optional();
+                .query(StoredPlace.class)
+                .optional()
+                .map(StoredPlace::place);
     }
 
-    Optional<Place> find(long workspace, long account, UUID id) {
+    public Optional<Place> find(long workspace, long account, UUID id) {
         owners.keepWorkspaceJob(workspace);
         return jdbc.sql("""
                 SELECT * FROM personal_message_place
@@ -129,17 +126,19 @@ public class PersonalMessagePlaces {
                 .param(workspace)
                 .param(account)
                 .param(id)
-                .query(PersonalMessagePlaces::place)
-                .optional();
+                .query(StoredPlace.class)
+                .optional()
+                .map(StoredPlace::place);
     }
 
-    record Attempt(boolean send, String state, @Nullable String nativeId) {}
+    public record Attempt(
+            boolean send, String state, @Nullable String nativeId) {}
 
     private record Receipt(
             UUID place, String key, String state, @Nullable String nativeId) {}
 
     /** Commit the claim before the network call. An unknown outcome cannot safely be retried as a new post. */
-    Attempt claim(Place place, UUID message, String key, boolean removing) {
+    public Attempt claim(Place place, UUID message, String key, boolean removing) {
         long workspace = place.receiver().workspaceId();
         owners.keepWorkspaceJob(workspace);
         var refused = new Attempt(false, "refused", null);
@@ -152,8 +151,9 @@ public class PersonalMessagePlaces {
                         .param(workspace)
                         .param(place.account())
                         .param(place.id())
-                        .query(PersonalMessagePlaces::place)
+                        .query(StoredPlace.class)
                         .optional()
+                        .map(StoredPlace::place)
                         .filter(place::equals)
                         .isEmpty()) return refused;
         String state = removing ? "removed" : "sending";
@@ -200,7 +200,7 @@ public class PersonalMessagePlaces {
         return new Attempt(true, "sending", previous.nativeId());
     }
 
-    void complete(Place place, UUID message, String key, @Nullable String sent, boolean removing) {
+    public void complete(Place place, UUID message, String key, @Nullable String sent, boolean removing) {
         long workspace = place.receiver().workspaceId();
         owners.keepWorkspaceJob(workspace);
         jdbc.sql("""
@@ -218,16 +218,28 @@ public class PersonalMessagePlaces {
                 .update();
     }
 
-    private static Place place(ResultSet row, int index) throws SQLException {
-        return new Place(
-                Objects.requireNonNull(row.getObject("id", UUID.class)),
-                new Receiver(row.getLong("workspace_id"), row.getLong("connection_id")),
-                row.getLong("account_id"),
-                Objects.requireNonNull(row.getString("sender")),
-                Objects.requireNonNull(row.getString("channel")),
-                Objects.requireNonNull(row.getString("native_id")),
-                Optional.ofNullable(row.getString("thread")),
-                Objects.requireNonNull(row.getString("revision")),
-                row.getBoolean("removed"));
+    private record StoredPlace(
+            UUID id,
+            long workspaceId,
+            long connectionId,
+            long accountId,
+            String sender,
+            String channel,
+            String nativeId,
+            @Nullable String thread,
+            String revision,
+            boolean removed) {
+        Place place() {
+            return new Place(
+                    id,
+                    new Receiver(workspaceId, connectionId),
+                    accountId,
+                    sender,
+                    channel,
+                    nativeId,
+                    Optional.ofNullable(thread),
+                    revision,
+                    removed);
+        }
     }
 }

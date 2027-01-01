@@ -23,12 +23,16 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
     @Override
     @Transactional
     public void refreshMentions(long workspaceId, String teamId, String channelId, String stamp) {
+        publishMentions(workspaceId, teamId, channelId, stamp);
+    }
+
+    private void publishMentions(long workspaceId, String teamId, String channelId, String stamp) {
         jdbc.sql("""
             SELECT t.connection_id,t.item_id, c.server_id,t.slack_thread_ts,t.last_ts
             FROM slack.thread t JOIN slack.message m ON t.workspace_id=m.workspace_id AND t.connection_id=m.connection_id
                AND t.slack_team_id=m.slack_team_id AND t.slack_channel_id=m.slack_channel_id
                AND t.slack_thread_ts=coalesce(m.slack_thread_ts,m.slack_ts)
-            JOIN connection c ON c.workspace_id=t.workspace_id AND c.id=t.connection_id AND c.state='ACTIVE'
+            JOIN active_connection c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id
             WHERE t.workspace_id=? AND t.slack_team_id=? AND t.slack_channel_id=? AND m.slack_ts=? FOR UPDATE OF t
             """)
                 .params(workspaceId, teamId, channelId, stamp)
@@ -105,6 +109,6 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
                 .param("slackTs", slackTs)
                 .param("authorAccountId", authorAccountId)
                 .update();
-        refreshMentions(workspaceId, teamId, slackChannelId, slackTs);
+        publishMentions(workspaceId, teamId, slackChannelId, slackTs);
     }
 }

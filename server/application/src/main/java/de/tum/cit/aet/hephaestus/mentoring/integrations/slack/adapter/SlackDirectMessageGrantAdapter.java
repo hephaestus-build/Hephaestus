@@ -45,7 +45,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
                     .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                     .map(server ->
                             new Principal(workspaceId, grant.connectionId(), server, "slack", team.teamId(), bot))
-                    .filter(owner -> allows(owner, accountId, grant.slackUserId()))
+                    .filter(owner -> allowed(owner, accountId, grant.slackUserId()))
                     .map(owner -> new Recipient(owner, grant.slackUserId()));
         });
     }
@@ -53,6 +53,10 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     @Override
     @Transactional
     public boolean allows(Principal owner, long accountId, String subject) {
+        return allowed(owner, accountId, subject);
+    }
+
+    private boolean allowed(Principal owner, long accountId, String subject) {
         return owner.integration().equals("slack")
                 && !owner.account().equals(subject)
                 && teams.findUse(owner.workspace(), owner.connection())

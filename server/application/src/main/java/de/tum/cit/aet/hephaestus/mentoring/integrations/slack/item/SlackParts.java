@@ -66,8 +66,8 @@ public class SlackParts implements ItemParts<Scope> {
     @EventListener
     public void changed(SlackThreadMessages.Changed change) {
         var row = change.selection();
-        var item = new ItemRef(change.workspace(), row.item(), ThreadEvents.THREAD, change.connection());
-        var current = view(change.workspace(), change.connection(), row);
+        var item = new ItemRef(change.workspaceId(), row.item(), ThreadEvents.THREAD, change.connectionId());
+        var current = view(change.workspaceId(), change.connectionId(), row);
         if (current.isEmpty()) {
             itemText.clear(item, MESSAGES);
             return;
