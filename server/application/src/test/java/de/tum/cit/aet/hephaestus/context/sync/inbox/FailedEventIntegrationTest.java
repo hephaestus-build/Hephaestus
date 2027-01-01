@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -230,9 +232,15 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherUser = dead(workspace.getId(), "other-user", "{\"user_id\":900010}", "gitlab");
         long otherProvider = dead(workspace.getId(), "other-provider", payload);
         long otherSource = dead(workspace.getId(), "other-source", payload, "gitlab");
+        String otherUrl = "https://other.gitlab.example.test";
+        long otherServer = Objects.requireNonNull(fixtureSql
+                .asCaller(gitProviderRepository)
+                .save(new IdentityProvider(IdentityProviderType.GITLAB, otherUrl))
+                .getId());
         fixtureRows.update(
-                "UPDATE provider_event SET source_server_url = ? WHERE id = ?",
-                "https://other.gitlab.example.test",
+                "UPDATE provider_event SET server_id = ?, source_server_url = ? WHERE id = ?",
+                otherServer,
+                otherUrl,
                 otherSource);
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "90001", null)), List.of());
 
@@ -330,13 +338,15 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long dead(Long workspaceId, String marker, String payload, String provider) {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
+        // The receiver stores the server that it verified, and an erasure looks for the person of that server only.
+        var server = "gitlab".equals(provider) ? ensureGitLabProvider() : ensureGitHubProvider();
         var arrival = new InboxArrivals.Arrival(
                 workspaceId,
                 IntegrationKind.fromName(provider.toUpperCase(Locale.ROOT)),
                 provider + ".acme.repo.issues",
                 delivery,
                 false,
-                ProviderEvents.from("https://" + provider + ".com"),
+                ProviderEvents.from(Objects.requireNonNull(server.getId()), server.getServerUrl()),
                 payload.getBytes(StandardCharsets.UTF_8));
         fixtureSql.first().bind().run(() -> store.store(List.of(arrival)));
         fixtureRows.update(
