@@ -8577,6 +8577,13 @@ CREATE TABLE public.workspace_slug_reservation (
     slug character varying(64) NOT NULL
 );
 
+CREATE VIEW public.workspace_directory WITH (security_invoker = true) AS
+ SELECT id, organization_id, slug, display_name, kind
+ FROM public.workspace;
+
+REVOKE ALL ON public.workspace_directory FROM hephaestus_app;
+GRANT SELECT ON public.workspace_directory TO hephaestus_app;
+
 CREATE VIEW public.workspace_standing WITH (security_invoker='true') AS
  SELECT id AS workspace_id,
     ((status)::text = 'SUSPENDED'::text) AS paused

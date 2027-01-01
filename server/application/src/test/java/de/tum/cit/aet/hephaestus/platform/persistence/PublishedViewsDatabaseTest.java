@@ -25,6 +25,11 @@ class PublishedViewsDatabaseTest {
                 INSERT INTO workspace(id,slug,display_name,status)
                 VALUES (978101,'other-results','Other results','ACTIVE')
                 """);
+        assertThat(column(first, "SELECT id FROM workspace_directory ORDER BY id"))
+                .containsExactly("978001", "978002");
+        assertThat(column(second, "SELECT id FROM workspace_directory")).containsExactly("978101");
+        assertReadOnly(first, "workspace_directory");
+
         String items = "SELECT id FROM current_item";
         assertThat(column(first, items)).containsExactly("978006");
         assertThat(column(second, items)).isEmpty();

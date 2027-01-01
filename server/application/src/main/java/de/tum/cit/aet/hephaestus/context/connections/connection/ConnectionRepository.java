@@ -44,7 +44,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     @WorkspaceAgnostic("An organization administrator sees the connections that use an app in that organization")
     @NativeQuery("""
             SELECT c.workspace_id,c.id AS connection_id FROM connection c
-            JOIN workspace w ON w.id=c.workspace_id
+            JOIN public.workspace_directory w ON w.id=c.workspace_id
             WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
               AND (CAST(:workspace AS bigint) IS NULL OR c.workspace_id=:workspace)
             ORDER BY c.workspace_id,c.id

@@ -617,7 +617,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     @Query(
-            value = "SELECT " + OWN_PROVIDER_CONNECTED + " FROM workspace w WHERE w.id = :workspaceId",
+            value = "SELECT " + OWN_PROVIDER_CONNECTED + " FROM public.workspace_directory w WHERE w.id = :workspaceId",
             nativeQuery = true)
     boolean isOwnProviderConnected(@Param("workspaceId") Long workspaceId);
 
@@ -736,7 +736,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + OWN_PROVIDER_CONNECTED
                     + " AS ownProviderConnected, "
                     + RUNS
-                    + " AS events FROM workspace w"
+                    + " AS events FROM public.workspace_directory w"
                     + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) shared ON shared.workspace_id = w.id AND shared.purse = 'INSTANCE'"
                     + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) own ON own.workspace_id = w.id AND own.purse = 'WORKSPACE'"
                     + " LEFT JOIN llm_usage_event e ON"

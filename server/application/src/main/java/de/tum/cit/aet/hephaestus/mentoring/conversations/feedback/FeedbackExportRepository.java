@@ -22,7 +22,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
         CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
             workspace_id bigint, item_id bigint, account_id bigint, problem_id uuid, finding_id uuid,
             place text, state text, receipt text, delivered_at timestamptz, took_back boolean)
-        JOIN workspace w ON w.id=p.workspace_id
+        JOIN public.workspace_directory w ON w.id=p.workspace_id
         JOIN finding f ON f.workspace_id=p.workspace_id AND f.id=p.finding_id AND f.problem_id=p.problem_id
         JOIN review_check c ON c.workspace_id=p.workspace_id AND c.id=f.check_id AND c.item_id=p.item_id
         WHERE p.account_id=:accountId AND c.about_account_id=:accountId
@@ -43,7 +43,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
         FROM feedback_response r
         JOIN finding f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
         JOIN review_check c ON c.id=f.check_id AND c.workspace_id=r.workspace_id
-        JOIN workspace w ON w.id=r.workspace_id
+        JOIN public.workspace_directory w ON w.id=r.workspace_id
         WHERE c.about_account_id=:accountId
         ORDER BY r.created_at, r.id::text
         """, nativeQuery = true)
