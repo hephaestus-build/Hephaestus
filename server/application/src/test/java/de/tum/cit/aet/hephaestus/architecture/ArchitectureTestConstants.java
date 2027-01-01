@@ -32,6 +32,7 @@ public final class ArchitectureTestConstants {
     static final String[] PROVIDER_CODE = concat(
             PROVIDER_ADAPTERS,
             BASE_PACKAGE + "..scm..",
+            BASE_PACKAGE + ".context.integrations.git..",
             BASE_PACKAGE + ".context.entities.items.chat..",
             BASE_PACKAGE + ".context.entities.items.docs..",
             BASE_PACKAGE + "..submission..");
@@ -59,7 +60,8 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".ai..",
         BASE_PACKAGE + ".mentoring.adapter..",
         BASE_PACKAGE + ".mentoring.context..",
-        BASE_PACKAGE + ".mentoring.conversations..",
+        BASE_PACKAGE + ".mentoring.conversations",
+        BASE_PACKAGE + ".mentoring.conversations.[adapter|spi|turn|web]..",
         BASE_PACKAGE + ".mentoring.handler..",
         BASE_PACKAGE + ".mentoring.usage.."
     };

@@ -229,7 +229,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** Connections, the sync, and each package of a provider in the modules that use them. */
     private static final Pattern PACKAGES = Pattern.compile("de\\.tum\\.cit\\.aet\\.hephaestus\\."
-            + "(connections|work\\.sync|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
+            + "(context\\.(connections|sync)|(\\w+\\.)+(scm|github|gitlab|slack|outline|figma))\\..*");
 
     @Autowired
     private WebTestClient webTestClient;

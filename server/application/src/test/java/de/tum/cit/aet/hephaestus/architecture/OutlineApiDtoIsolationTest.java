@@ -10,7 +10,10 @@ import org.junit.jupiter.api.Test;
 
 /** Work reads document text. Only the adapter may know the generated models or the client that used the key. */
 class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
-    private static final String PROVIDER = "..context.integrations.outline.connections..";
+    private static final String[] PROVIDER = {
+        "..context.integrations.outline.connections.[client|connection|credential]..",
+        "..context.integrations.outline.sync.webhooks.ingress.."
+    };
     private static final String MODELS = "..context.integrations.outline.connections.client.model..";
 
     @Test
@@ -23,7 +26,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                         "..context.integrations.*.sync.webhooks.ingress..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(PROVIDER)
+                .resideInAnyPackage(PROVIDER)
                 .check(classes);
     }
 

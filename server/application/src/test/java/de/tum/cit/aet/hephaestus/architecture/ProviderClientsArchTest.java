@@ -46,7 +46,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 
 /**
- * Only the client in {@code context.connections.integrations.<tool>.client} calls a provider. It knows the token, the limits and
+ * Only the client in {@code context.integrations.<tool>.connections.client} calls a provider. It knows the token, the limits and
  * the refusals of a connection, so a call beside it would go out without them. No other class builds or holds a client
  * of an HTTP library or of an SDK, or names a header that carries a token. The rule also holds inside Connections, for
  * the removal of a webhook, the check of a new token and the sign-in of an app. Work runs Git, and only {@code
@@ -60,14 +60,16 @@ import reactor.core.publisher.Mono;
 class ProviderClientsArchTest extends HephaestusArchitectureTest {
 
     private static final Pattern CLIENT_FOLDER = Pattern.compile(
-            Pattern.quote(BASE_PACKAGE + ".context.connections.integrations.") + "[a-z0-9]+\\.client(?:\\..*)?");
+            Pattern.quote(BASE_PACKAGE + ".context.integrations.") + "[a-z0-9]+\\.connections\\.client(?:\\..*)?");
 
     private static final String GIT_SIGN_IN = "context.connections.integrations.calls";
 
     /** The other calls of this server, by package and with the reason. None uses the connection of a workspace. */
     private static final Map<String, String> BESIDE = Map.of(
             "ai", "calls AI models with the key of the model, and reads the exchange rates of their prices",
-            "accounts.auth", "signs a person in with the person's own token",
+            "accounts.signin", "signs a person in with the person's own token",
+            "accounts.clients.authorization", "reads the metadata of an OAuth client",
+            "platform.runtime", "calls the runtime that runs the job",
             "operations.releases", "asks for the newest release without a token",
             "platform.testmode", "sends to the collector of an evaluation",
             "platform.http", "builds transports, and knows no provider and no token",
@@ -107,7 +109,7 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
         }
         assertThat(found)
                 .as(
-                        "each call to a provider goes through its client in context.connections.integrations.<tool>.client, which knows"
+                        "each call to a provider goes through its client in context.integrations.<tool>.connections.client, which knows"
                                 + " the token and the limits of the connection")
                 .isEmpty();
     }

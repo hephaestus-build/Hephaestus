@@ -168,6 +168,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
         // The organization was a package of Accounts, and its beans keep the rule.
         return name.startsWith(ROOT + "accounts.")
                 || name.startsWith(ROOT + "operations.")
+                || name.startsWith(ROOT + "evaluation.operations.")
                 || name.startsWith(ROOT + "organizations.organization.");
     }
 

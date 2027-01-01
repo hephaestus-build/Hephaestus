@@ -44,7 +44,7 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
     /** Every interface that a provider client implements is here, because a caller names the interface. */
     private static final Set<String> EGRESS_TYPES = classes.stream()
             .filter(type -> type.isAnnotatedWith(OutboundEgressGateway.class)
-                    || type.getPackageName().matches(".*\\.connections\\.integrations\\.[a-z]+\\.client"))
+                    || type.getPackageName().matches(".*\\.context\\.integrations\\.[a-z0-9]+\\.connections\\.client"))
             .flatMap(type -> type.getAllClassesSelfIsAssignableTo().stream())
             .map(JavaClass::getName)
             .filter(name -> name.startsWith(BASE_PACKAGE + "."))
