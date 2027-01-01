@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,8 +85,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
@@ -310,10 +311,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private CheckRepository checks;
 
     @Autowired
-    private FeedbackRepository feedbacks;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository feedbackBases;
+    private StoredChecks stored;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private LoginProviderService loginProviders;
@@ -1483,14 +1488,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long stayingWaiting = waitingSlackEventBy("T-restore", "U-staying");
         long otherTeam = waitingSlackEventBy("T-other", "U-opted-out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedBoundConversation(
+        var conversation = SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                feedbackBases,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-practice"),
                 thread,
@@ -1504,8 +1507,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackMessagesOf("U-opted-out"))
                 .as("the restore brought the words back")
                 .isOne();
-        assertThat(feedbacks.findById(conversation.feedbackId()))
-                .as("the restore brought the conversation feedback back")
+        assertThat(responses.findById(conversation.responseId()))
+                .as("the restore brought the response back")
                 .isPresent();
 
         recover(manifest);
@@ -1525,8 +1528,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         workspace.getId()))
                 .as("the opt-outs are stored again, so ingestion skips the participants")
                 .containsExactlyInAnyOrder("U-opted-out", "U-also-opted-out");
-        assertThat(feedbacks.findById(conversation.feedbackId()))
-                .as("the feedback about the linked account is erased, as the live opt-out erases it")
+        assertThat(responses.findById(conversation.responseId()))
+                .as("the response by the linked account is erased, as the live opt-out erases it")
                 .isEmpty();
         assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread))
@@ -1569,14 +1572,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
                 + " AND provider_team_id = 'T-restore'");
         long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedBoundConversation(
+        var conversation = SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                feedbackBases,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-off"),
                 thread,
@@ -1589,7 +1590,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         recover(manifest);
 
-        assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
+        assertThat(responses.findById(conversation.responseId())).isEmpty();
         assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread)).doesNotContain(linked);
     }

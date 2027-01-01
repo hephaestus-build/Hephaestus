@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.preferences;
 
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -11,8 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
@@ -59,9 +59,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private WebTestClient http;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -96,10 +93,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private CheckRepository checks;
 
     @Autowired
-    private FeedbackRepository feedbacks;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository bases;
+    private StoredChecks stored;
 
     private Workspace workspace;
     private long account;
@@ -159,10 +156,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(messageTimestamps()).containsExactly("other.1");
         assertThat(participants(thread)).containsExactly(otherAccount);
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            assertThat(feedbacks.findById(own.feedbackId())).isEmpty();
+            assertThat(responses.findById(own.responseId())).isEmpty();
             assertThat(checks.findById(own.checkId())).isEmpty();
         });
-        assertThat(feedbacks.findById(others.feedbackId())).isPresent();
+        assertThat(responses.findById(others.responseId())).isPresent();
         assertThat(checks.findById(others.checkId())).isPresent();
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
@@ -473,15 +470,13 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .toList();
     }
 
-    private SlackThreadTestSupport.BoundConversation bind(Practice practice, long thread, long about) {
-        return SlackThreadTestSupport.seedBoundConversation(
+    private SlackThreadTestSupport.ThreadCheck bind(Practice practice, long thread, long about) {
+        return SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                bases,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 practice,
                 thread,

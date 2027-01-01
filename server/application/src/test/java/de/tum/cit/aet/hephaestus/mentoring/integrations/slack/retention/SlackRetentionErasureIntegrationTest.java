@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -8,8 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
@@ -76,10 +76,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private CheckRepository practiceCheckRepository;
 
     @Autowired
-    private FeedbackRepository feedbackRepository;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository feedbackEvidenceRepository;
+    private StoredChecks stored;
 
     @Autowired
     private UserRepository userRepository;
@@ -154,7 +154,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         String root = tsOf(before);
         long thread = insertThread("C1", root, root);
         insertMessage(root, root, before);
-        UUID check = seedBoundConversation(thread);
+        UUID check = seedThreadCheck(thread);
         String other = tsOf(before.minusSeconds(1));
         long inactive = insertThread("C1", other, other);
         insertMessage(other, other, before);
@@ -177,7 +177,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 .extracting(SlackThread::getLastTs)
                 .isEqualTo(tsOf(reply));
         assertThat(practiceCheckRepository.findById(check)).isPresent();
-        assertThat(feedbackRepository.findById(lastFeedbackId)).isPresent();
+        assertThat(responses.findById(lastResponseId)).isPresent();
     }
 
     @Test
@@ -190,10 +190,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
         long agedItem = itemOf(agedThreadId);
         long freshItem = itemOf(freshThreadId);
-        UUID agedObs = seedBoundConversation(agedThreadId);
-        UUID agedFb = lastFeedbackId;
-        UUID freshObs = seedBoundConversation(freshThreadId);
-        UUID freshFb = lastFeedbackId;
+        UUID agedObs = seedThreadCheck(agedThreadId);
+        UUID agedResponse = lastResponseId;
+        UUID freshObs = seedThreadCheck(freshThreadId);
+        UUID freshResponse = lastResponseId;
 
         // An unrelated PR check for the same workspace — a different artifact type, MUST survive.
         UUID prObs = pullRequestCheck(recipientAccountId);
@@ -208,11 +208,11 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(itemEnded(agedItem)).isTrue();
         assertThat(itemEnded(freshItem)).isFalse();
         assertThat(practiceCheckRepository.findById(agedObs)).isEmpty();
-        assertThat(feedbackRepository.findById(agedFb)).isEmpty();
+        assertThat(responses.findById(agedResponse)).isEmpty();
 
         assertThat(slackThreadRepository.findById(freshThreadId)).isPresent();
         assertThat(practiceCheckRepository.findById(freshObs)).isPresent();
-        assertThat(feedbackRepository.findById(freshFb)).isPresent();
+        assertThat(responses.findById(freshResponse)).isPresent();
 
         assertThat(practiceCheckRepository.findById(prObs)).isPresent();
 
@@ -312,7 +312,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    private UUID lastFeedbackId = UUID.randomUUID();
+    private UUID lastResponseId = UUID.randomUUID();
 
     private boolean itemEnded(long itemId) {
         return Boolean.TRUE.equals(fixtureRows.queryForObject(
@@ -370,20 +370,18 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(ingestedAt));
     }
 
-    private UUID seedBoundConversation(long threadId) {
-        var bound = SlackThreadTestSupport.seedBoundConversation(
+    private UUID seedThreadCheck(long threadId) {
+        var bound = SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbcTemplate,
-                practiceCheckRepository,
-                feedbackRepository,
-                feedbackEvidenceRepository,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 practice,
                 threadId,
                 recipientAccountId);
-        lastFeedbackId = bound.feedbackId();
+        lastResponseId = bound.responseId();
         return bound.checkId();
     }
 
@@ -396,7 +394,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.work(jdbcTemplate, place, true, 1, "Other work", null)
                 .select(space.getId(), connection);
         return SlackThreadTestSupport.seedCheck(
-                reviews, assignments, reviewItems, item, practiceCheckRepository, space.getId(), practice, account);
+                reviews, assignments, reviewItems, item, stored, space.getId(), practice, account).getId();
     }
 
     private Practice savePractice(Workspace ws) {
