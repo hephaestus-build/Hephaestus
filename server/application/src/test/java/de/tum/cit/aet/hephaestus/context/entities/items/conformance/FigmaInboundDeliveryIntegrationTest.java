@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.IntegrationAppDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.RegisterAppDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -12,11 +15,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +48,9 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Autowired
     private AppRegistrations apps;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private ConnectionLifecycle lifecycle;
@@ -82,23 +94,33 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        return fixtureSql.first().bind().call(() -> {
-            var app = apps.create(
-                    workspace.getId(),
-                    new RegisterAppDTO(
-                            "FIGMA",
-                            FigmaApi.ORIGIN.toASCIIString(),
-                            "client",
-                            UUID.randomUUID().toString(),
-                            null,
-                            null,
-                            null));
-            var row = connection(workspace, new FigmaConfig(app.id(), "writer", false, null));
-            row.setCredentials(
-                    new OAuthToken(app.id(), "access", "refresh", Instant.now().plusSeconds(3600)), credentials);
-            lifecycle.bindApp(row);
-            return row;
-        });
+        long admin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Figma admin")).getId());
+        var registered = new AtomicReference<IntegrationAppDTO>();
+        WorkspaceRequest.run(
+                admin,
+                workspace,
+                WorkspaceRole.ADMIN,
+                // The organization has one app for Figma, and an earlier test can have registered it.
+                () -> registered.set(apps.list(workspace.getId()).apps().stream()
+                        .filter(app -> "FIGMA".equals(app.kind()))
+                        .findFirst()
+                        .orElseGet(() -> apps.create(
+                                workspace.getId(),
+                                new RegisterAppDTO(
+                                        "FIGMA",
+                                        FigmaApi.ORIGIN.toASCIIString(),
+                                        "client",
+                                        UUID.randomUUID().toString(),
+                                        null,
+                                        null,
+                                        null)))));
+        var app = registered.get();
+        var row = connection(workspace, new FigmaConfig(app.id(), "writer", false, null));
+        row.setCredentials(
+                new OAuthToken(app.id(), "access", "refresh", Instant.now().plusSeconds(3600)), credentials);
+        lifecycle.bindApp(row);
+        return row;
     }
 
     private String route(String key) {
@@ -184,10 +206,10 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Change change(Connection connection) {
         long workspace = connection.getWorkspaceId();
         long owner = connection.getId();
-        jdbc.update("""
-                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
-                VALUES (?,?,?,'file:abc123',false)
-                """, workspace, owner, selection);
+        inWorkspace(workspace, () -> jdbc.update("""
+                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
+                VALUES (?,?,?,'file:abc123',false,'Checkout',now())
+                """, workspace, owner, selection));
         return new Change() {
             @Override
             public Delivery delivery(int version, String id) {
@@ -203,20 +225,28 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public @Nullable String stored() {
-                return jdbc.queryForObject("""
+                return inWorkspace(
+                        workspace, () -> jdbc.queryForObject("""
                         SELECT max(version) FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=?
-                        """, String.class, workspace, owner, selection);
+                        """, String.class, workspace, owner, selection));
             }
 
             @Override
             public void undo() {
-                assertThat(jdbc.update(
-                                "DELETE FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=?",
+                assertThat(inWorkspace(
                                 workspace,
-                                owner,
-                                selection))
+                                () -> jdbc.update(
+                                        "DELETE FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=?",
+                                        workspace,
+                                        owner,
+                                        selection)))
                         .isOne();
             }
         };
+    }
+
+    /** The database gives the rows of Figma only to their workspace. */
+    private <T extends @Nullable Object> T inWorkspace(long workspace, Supplier<T> rows) {
+        return asCaller(() -> OrganizationJobs.workspace(workspace).call(rows::get));
     }
 }
