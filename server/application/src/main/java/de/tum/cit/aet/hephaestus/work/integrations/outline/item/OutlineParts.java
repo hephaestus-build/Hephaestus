@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Stored;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineOpenedDocuments;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -80,6 +82,7 @@ class OutlineParts implements ItemParts<Scope> {
     private final OutlineDocumentPermission permissions;
     private final ObjectProvider<ConnectionClients> clients;
     private final TransactionOperations transactions;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -190,7 +193,7 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
-        if (!(open(access, address) instanceof Content result)) return Optional.empty();
+        if (!(readable(access, address, false) instanceof Content result)) return Optional.empty();
         var digest =
                 new CanonicalDigest().add(address.part()).add(result.value().version());
         for (var part : result.value().parts())
@@ -200,13 +203,18 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
+        return readable(access, address, true);
+    }
+
+    private Answer readable(ItemAccess<Scope> access, Address address, boolean opens) {
         if (access.parameters().reader().accountId() == 0
                 && address.version().isEmpty()
                 && !INDEPENDENT.contains(address.part())) return Gap.REFUSED;
-        return selected(access, address);
+        return selected(access, address, opens);
     }
 
-    private Answer selected(ItemAccess<Scope> access, Address address) {
+    /** @param opens whether somebody reads this part now. A list of documents only asks whether the part is visible. */
+    private Answer selected(ItemAccess<Scope> access, Address address, boolean opens) {
         var grant = grant(access, address).orElse(null);
         if (grant == null) return Gap.REFUSED;
         var entry = one(access, grant, address).orElse(null);
@@ -228,6 +236,9 @@ class OutlineParts implements ItemParts<Scope> {
         var stored = documents
                 .stored(server.workspaceId(), server.connectionId(), first)
                 .orElse(new Stored(null, null));
+        if (opens && (stored.comments() == null || stored.revisions() == null))
+            events.publishEvent(
+                    new OutlineOpenedDocuments.Opened(server.workspaceId(), server.connectionId(), first.documentId()));
         return switch (address.part()) {
             case "collection" -> page.collection(address, entry.collection());
             case "comments" -> page.comments(address, reading.comments(grant, first), stored.comments());
@@ -247,7 +258,9 @@ class OutlineParts implements ItemParts<Scope> {
         // The shared destination binds this revision before PartReads can open any part of it.
         if (access.parameters().reader().accountId() == 0
                 && !access.parameters().request().fields().equals(Set.of("body"))) return Optional.empty();
-        return selected(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+        return selected(access, address, false) instanceof Content content
+                ? Optional.of(content.value())
+                : Optional.empty();
     }
 
     public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineCollectionSync.CollectionOutcome;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -171,7 +172,8 @@ public class OutlineDocumentSyncService {
             if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
-        syncActivity(ctx, pass, cancelled, attempt);
+        if (ctx.mode() == Mode.JOB) readWaitingLists(ctx, cancelled);
+        readListsAgain(ctx, pass, now, cancelled, attempt);
         long stale = mirrorWriter.dropStaleTombstones(
                 ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
         log.info(
@@ -184,7 +186,8 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Syncs only ENABLED collections still {@code PENDING} — the resume path after a budget-exhausted pass.
+     * Syncs only ENABLED collections still {@code PENDING} — the resume path after a budget-exhausted pass — and then the
+     * comments and saved versions that are not whole.
      * A fully caught-up workspace makes zero API calls.
      *
      * <p>Reports per-collection progress and checks cooperative cancellation between collections through {@code
@@ -198,33 +201,10 @@ public class OutlineDocumentSyncService {
                     handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
-        var collections = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
-        var pending = collections.stream()
-                .filter(c -> c.getSyncStatus() == SyncStatus.PENDING)
-                .toList();
-        if (pending.isEmpty()) {
-            return;
-        }
-        Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         try {
-            // The connection's first scan can finish before the admin selects a collection. New and resumed
-            // collections need a catalog proof before the first document can be marked as read.
-            var steps = EventSteps.untracked();
-            var registrations = enabledRegistrations(pending);
-            var live = refreshCatalog(ctx, now, steps, pending);
-            var selected = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
-            var waiting = selected.stream()
-                    .filter(row -> registrations.contains(row.getId()) && row.getSyncStatus() == SyncStatus.PENDING)
-                    .toList();
-            SyncPass pass = new SyncPass(properties.sync().exportBudget(), selected);
-            Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-            OutlineCollectionSync.syncCollections(handle, waiting, cancelled, collection -> {
-                if (!visible(ctx, collection, live, handle, steps)) return CollectionOutcome.INVISIBLE;
-                return syncOneCollectionRecordingError(
-                        ctx, collection, existing, pass, now, SyncJobType.RECONCILIATION, cancelled, steps);
-            });
-            syncActivity(ctx, pass, cancelled, steps);
+            syncWaitingCollections(ctx, handle, cancelled);
+            readWaitingLists(ctx, cancelled);
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
             OutlineCollectionSync.reportWarning(
@@ -233,6 +213,32 @@ public class OutlineDocumentSyncService {
                     "Collection synchronization stopped at the provider rate limit.",
                     null);
         }
+    }
+
+    private void syncWaitingCollections(
+            SyncContext ctx, @Nullable SyncExecutionHandle handle, BooleanSupplier cancelled) {
+        long workspaceId = ctx.workspaceId();
+        var pending = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED).stream()
+                .filter(c -> c.getSyncStatus() == SyncStatus.PENDING)
+                .toList();
+        if (pending.isEmpty()) return;
+        Instant now = collectionRepository.databaseNow();
+        // The connection's first scan can finish before the admin selects a collection. New and resumed
+        // collections need a catalog proof before the first document can be marked as read.
+        var steps = EventSteps.untracked();
+        var registrations = enabledRegistrations(pending);
+        var live = refreshCatalog(ctx, now, steps, pending);
+        var selected = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
+        var waiting = selected.stream()
+                .filter(row -> registrations.contains(row.getId()) && row.getSyncStatus() == SyncStatus.PENDING)
+                .toList();
+        SyncPass pass = new SyncPass(properties.sync().exportBudget(), selected);
+        Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
+        OutlineCollectionSync.syncCollections(handle, waiting, cancelled, collection -> {
+            if (!visible(ctx, collection, live, handle, steps)) return CollectionOutcome.INVISIBLE;
+            return syncOneCollectionRecordingError(
+                    ctx, collection, existing, pass, now, SyncJobType.RECONCILIATION, cancelled, steps);
+        });
     }
 
     /**
@@ -411,8 +417,8 @@ public class OutlineDocumentSyncService {
                 || !doc.outlineRevision().equals(observedRevision(meta))
                 || !Objects.equals(doc.outlineUpdatedAt(), meta.updatedAt())) return;
         var pass = new SyncPass(0, List.of());
-        if (confirmReaders(ctx, collection, List.of(doc), pass, now, () -> false, steps))
-            syncActivity(ctx, pass, () -> false, steps);
+        if (confirmReaders(ctx, collection, List.of(doc), pass, now, () -> false, steps)
+                && pass.confirmed.contains(doc.id())) readLists(ctx, doc.id(), steps);
     }
 
     private boolean confirmReaders(
@@ -454,7 +460,7 @@ public class OutlineDocumentSyncService {
                 .orElse(null);
         if (stamped == null) return false;
         for (var doc : listed) {
-            if (doc.hasBody() && stamped.contains(doc.id())) pass.activity.put(doc.id(), new Listed(selection, doc));
+            if (doc.hasBody() && stamped.contains(doc.id())) pass.confirmed.add(doc.id());
         }
         return true;
     }
@@ -1136,25 +1142,51 @@ public class OutlineDocumentSyncService {
             readerSync.missedComments(grant, doc.id());
     }
 
-    private static final int ACTIVITY_READS = 16;
+    /** A job asks for the next documents in small groups, because somebody can open another one during the job. */
+    private static final int LISTS_AT_ONCE = 16;
 
-    private record Listed(OutlineCollection.Selection selection, OutlineDocumentSnapshot document) {}
+    /** After this time another workspace has its turn, and the next job of the waiting sources continues. */
+    private static final Duration LISTS_TIME = Duration.ofMinutes(20);
 
-    /** Each pass asks for a few documents. The one that waited longest is first, so every document has its turn. */
-    private void syncActivity(SyncContext ctx, SyncPass pass, BooleanSupplier cancelled, EventSteps steps) {
-        if (pass.activity.isEmpty()) return;
+    /** Outline lists the saved versions only for one document, so each document needs its own requests. */
+    private void readWaitingLists(SyncContext ctx, BooleanSupplier cancelled) {
+        long start = System.nanoTime();
+        while (true) {
+            var turns = documentRepository.listsWaiting(ctx.workspaceId(), ctx.connectionId(), LISTS_AT_ONCE);
+            if (turns.isEmpty()) return;
+            for (long id : turns) {
+                if (cancelled.getAsBoolean() || System.nanoTime() - start > LISTS_TIME.toNanos()) return;
+                if (!readLists(ctx, id, EventSteps.untracked())) return;
+            }
+        }
+    }
+
+    /** A change whose delivery was lost also shows when whole lists are read again, a few in each full pass. */
+    private void readListsAgain(
+            SyncContext ctx, SyncPass pass, Instant since, BooleanSupplier cancelled, EventSteps steps) {
+        if (pass.confirmed.isEmpty()) return;
         var turns = documentRepository.nextForActivity(
-                ctx.workspaceId(), ctx.connectionId(), pass.activity.keySet().toArray(Long[]::new), ACTIVITY_READS);
-        for (var id : turns) {
-            if (cancelled.getAsBoolean()) return;
-            var next = Objects.requireNonNull(pass.activity.get(id));
-            var doc = next.document();
-            readerSync.tried(ctx.grant(), id);
+                ctx.workspaceId(), ctx.connectionId(), pass.confirmed.toArray(Long[]::new), since, LISTS_AT_ONCE);
+        for (long id : turns) if (cancelled.getAsBoolean() || !readLists(ctx, id, steps)) return;
+    }
+
+    /** False when the connection of the grant ended. */
+    private boolean readLists(SyncContext ctx, long id, EventSteps steps) {
+        var doc = documentRepository
+                .snapshot(ctx.workspaceId(), ctx.connectionId(), id)
+                .orElse(null);
+        if (!readerSync.tried(ctx.grant(), id)) return false;
+        if (doc == null || doc.version() == null) return true;
+        var collection = mirroredCollection(ctx, doc.collectionId()).orElse(null);
+        if (collection == null) return true;
+        try {
             var comments = content.comments(ctx.grant(), doc.documentId(), ctx.mode());
             var revisions = content.revisions(ctx.grant(), doc.documentId(), ctx.mode());
-            // confirmListed advanced the version once after the listing.
-            if (doc.version() != null)
-                readerSync.activity(ctx.grant(), next.selection(), doc, comments, revisions, doc.version() + 1, steps);
+            readerSync.activity(ctx.grant(), collection.selection(), doc, comments, revisions, doc.version(), steps);
+            return true;
+        } catch (DeferredUntilException limited) {
+            readerSync.next(ctx.grant(), id);
+            throw limited;
         }
     }
 
@@ -1162,8 +1194,7 @@ public class OutlineDocumentSyncService {
     private static final class SyncPass {
 
         private final Set<String> listed = new HashSet<>();
-        // Limit independent comment and revision calls even on an unchanged, very large collection.
-        private final Map<Long, Listed> activity = new HashMap<>();
+        private final Set<Long> confirmed = new HashSet<>();
         /** One list of a group serves each collection of the pass that names the group. */
         private final Map<String, Optional<List<String>>> groupMembers = new HashMap<>();
 

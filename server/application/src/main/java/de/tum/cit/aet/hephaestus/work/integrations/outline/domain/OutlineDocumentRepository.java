@@ -126,16 +126,41 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("ids") Long[] ids,
             @Param("versions") Long[] versions);
 
-    /** The documents whose comments and revisions nobody asked for, or not for the longest time. */
+    /**
+     * A document whose comments or saved versions are not whole. One that failed waits for an hour, so that it cannot start
+     * one job after the other.
+     */
+    String LISTS_WAIT = """
+            FROM outline.document d
+            JOIN outline.collection r ON r.workspace_id=d.workspace_id AND r.connection_id=d.connection_id
+              AND r.collection_id=d.collection_id AND r.id=d.reader_registration AND r.proof_generation=d.reader_generation
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
+              AND r.state='ENABLED' AND r.archived_at IS NULL AND r.readers_synced_at IS NOT NULL
+              AND d.deleted_at IS NULL AND d.published_at IS NOT NULL AND d.body_markdown IS NOT NULL
+              AND d.outline_revision IS NOT NULL
+              AND (d.comments_revision IS DISTINCT FROM d.outline_revision
+                OR d.revisions_revision IS DISTINCT FROM d.outline_revision)
+              AND (d.activity_tried_at IS NULL OR d.activity_tried_at<clock_timestamp()-INTERVAL '1 hour')
+        """;
+
+    /** A document that is next has the time 'epoch'. Then come those that nobody asked for yet. */
+    @NativeQuery("SELECT d.id " + LISTS_WAIT
+            + " ORDER BY coalesce(d.activity_tried_at,TIMESTAMPTZ '1970-01-02'),d.id LIMIT :size")
+    List<Long> listsWaiting(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("size") int size);
+
+    /** Of these documents, those whose comments and saved versions nobody asked for since, or not for the longest time. */
     @NativeQuery("""
             SELECT id FROM outline.document
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[]))
+              AND (activity_tried_at IS NULL OR activity_tried_at<:since)
             ORDER BY activity_tried_at NULLS FIRST,id LIMIT :size
             """)
     List<Long> nextForActivity(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("ids") Long[] ids,
+            @Param("since") Instant since,
             @Param("size") int size);
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);

@@ -132,6 +132,19 @@ public class OutlineActivityRepository {
         queries.tried(workspaceId, connection, document);
     }
 
+    /** Outline limited the calls before this document was read, so it keeps its turn. */
+    public void next(long workspaceId, long connection, long document) {
+        queries.next(workspaceId, connection, document);
+    }
+
+    /**
+     * Somebody opened this document, so its turn is next. False when its lists are whole, or were asked for a short time
+     * ago.
+     */
+    public boolean opened(long workspaceId, long connection, long document) {
+        return queries.opened(workspaceId, connection, document) == 1;
+    }
+
     /** A comment changed and its list was not stored. The list is no longer whole, and its document is next. */
     public void missedComments(long workspaceId, long connection, long document) {
         queries.missedComments(workspaceId, connection, document);

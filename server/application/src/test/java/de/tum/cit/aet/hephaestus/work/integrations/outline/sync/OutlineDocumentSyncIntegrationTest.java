@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
@@ -121,6 +122,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1928,9 +1930,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(collection.getExportsSkippedForBudget()).isZero();
     }
 
-    /** A list that Outline always refuses, such as one over the page limit, must not keep the others waiting. */
+    /** A list that Outline always refuses, such as one over the page limit, must neither stop nor repeat the job. */
     @Test
-    void shouldAskForTheCommentsOfEveryDocumentInTurnWhenSomeAlwaysFail() {
+    void shouldReadTheListsOfEveryDocumentInOneJobWhenSomeAlwaysFail() {
         var ids = IntStream.range(0, 40).mapToObj("doc-%02d"::formatted).toList();
         var refused = ids.subList(0, 16);
         stubRevised(ids);
@@ -1940,15 +1942,64 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
             asked.merge(id, 1, Integer::sum);
             return refused.contains(id) ? Optional.empty() : Optional.of(List.of());
         });
+        when(outlineApiClient.revisions(any(), anyString(), any())).thenReturn(Optional.of(List.of()));
 
-        for (int pass = 0; pass < 3; pass++) runSync();
+        runSync();
+
         assertThat(asked).containsOnlyKeys(ids);
-
-        for (int pass = 0; pass < 2; pass++) runSync();
-        assertThat(asked.values()).containsOnly(2);
+        assertThat(asked.values()).containsOnly(1);
         assertThat(ids)
                 .allSatisfy(
                         id -> assertThat(wholeLists(id).comments()).as(id).isEqualTo(refused.contains(id) ? null : 0L));
+        assertThat(listsWait())
+                .as("a refused list waits before it is asked again")
+                .isFalse();
+
+        eventJdbc.update(
+                "UPDATE outline.document SET activity_tried_at=activity_tried_at-INTERVAL '2 hours' WHERE workspace_id=?",
+                workspaceId);
+        assertThat(listsWait()).isTrue();
+    }
+
+    @Test
+    void shouldContinueAfterALimitWithTheOpenedDocumentBeforeTheOthers() {
+        var ids = IntStream.range(0, 200).mapToObj("doc-%03d"::formatted).toList();
+        String limited = ids.get(100);
+        String opened = ids.getLast();
+        stubRevised(ids);
+        var asked = new ArrayList<String>();
+        when(outlineApiClient.comments(any(), anyString(), any())).thenReturn(Optional.of(List.of()));
+        when(outlineApiClient.revisions(any(), anyString(), any())).thenAnswer(call -> {
+            String id = call.getArgument(1);
+            asked.add(id);
+            if (id.equals(limited) && asked.indexOf(id) == asked.size() - 1)
+                throw new ThrottleException(Instant.now().plusSeconds(600));
+            return Optional.of(List.of());
+        });
+
+        runSync();
+
+        int first = asked.size();
+        assertThat(asked).endsWith(limited).doesNotHaveDuplicates().doesNotContain(opened);
+        assertThat(wholeLists(asked.getFirst())).isEqualTo(new Stored(0L, 0L));
+        assertThat(wholeLists(limited)).isEqualTo(new Stored(null, null));
+        assertThat(listsWait()).isTrue();
+
+        events.publishEvent(new OutlineOpenedDocuments.Opened(
+                workspaceId, connectionId, documentById(opened).getId()));
+
+        assertThat(asked.subList(first, first + 2)).containsExactlyInAnyOrder(limited, opened);
+        assertThat(asked).hasSize(ids.size() + 1).containsAll(ids);
+        assertThat(ids).allSatisfy(id -> assertThat(wholeLists(id)).as(id).isEqualTo(new Stored(0L, 0L)));
+        assertThat(listsWait()).isFalse();
+
+        events.publishEvent(new OutlineOpenedDocuments.Opened(
+                workspaceId, connectionId, documentById(opened).getId()));
+        assertThat(asked).as("whole lists are not asked for again").hasSize(ids.size() + 1);
+    }
+
+    private boolean listsWait() {
+        return outline.read().sourcesWait(new Receiver(workspaceId, connectionId));
     }
 
     @Test

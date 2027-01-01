@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRep
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Stored;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineOpenedDocuments;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionOperations;
 
 @Tag("unit")
@@ -76,6 +79,7 @@ class OutlinePartsTest {
     private final Occurrence first =
             new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "PUBLISHED", null, null, "");
     private final ObjectProvider<ConnectionClients> clients = mock();
+    private final ApplicationEventPublisher events = mock();
     private Authorized reads;
     private OutlineIntegration reader;
 
@@ -100,7 +104,8 @@ class OutlinePartsTest {
                 viewers,
                 permissions,
                 clients,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(),
+                events);
         reader = new OutlineIntegration(sources, mock(), mock(), parts, mock(), mock());
         var integration = reader.outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
@@ -260,6 +265,19 @@ class OutlinePartsTest {
         when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(1L, 2L)));
         assertThat(gap(COMMENTS)).as("a hidden comment").contains(Gap.INCOMPLETE);
         assertThat(gap(revisions)).as("a hidden revision").contains(Gap.INCOMPLETE);
+    }
+
+    @Test
+    void onlyAnOpenedDocumentWithoutWholeListsIsReadBeforeTheOthers() {
+        assertThat(reads.describe(BODY.at("2"))).isPresent();
+        assertThat(reads.covers(COMMENTS)).isTrue();
+        when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(0L, 0L)));
+        assertThat(reads.open(BODY.at("2"))).isInstanceOf(Content.class);
+        verifyNoInteractions(events);
+
+        when(documents.stored(7, 21, first)).thenReturn(Optional.of(new Stored(0L, null)));
+        assertThat(reads.open(BODY.at("2"))).isInstanceOf(Content.class);
+        verify(events).publishEvent(new OutlineOpenedDocuments.Opened(7, 21, 19));
     }
 
     private Optional<Gap> gap(Address address) {

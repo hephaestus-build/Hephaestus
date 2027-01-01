@@ -66,10 +66,23 @@ class OutlineDocumentAccessSync {
         return ids;
     }
 
+    /** False when the connection of the grant ended, so that the caller stops. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void tried(Access grant, long document) {
-        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
+    public boolean tried(Access grant, long document) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return false;
         activity.tried(grant.workspaceId(), grant.connectionId(), document);
+        return true;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void next(Access grant, long document) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return;
+        activity.next(grant.workspaceId(), grant.connectionId(), document);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean opened(OutlineOpenedDocuments.Opened document) {
+        return activity.opened(document.workspaceId(), document.connectionId(), document.id());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

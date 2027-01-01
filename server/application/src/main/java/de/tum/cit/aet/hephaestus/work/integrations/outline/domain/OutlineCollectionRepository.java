@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -113,12 +114,16 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             @Param("state") MirrorState state);
 
     /**
-     * Whether an ENABLED collection still awaits a clean pass. One whose last read failed is left out: its page shows the
-     * error, and the next job reads it again, whatever asked for that job.
+     * Whether an ENABLED collection still awaits a clean pass, or a document its comments or saved versions. A collection
+     * whose last read failed is left out: its page shows the error, and the next job reads it again, whatever asked for
+     * that job.
      */
-    @Query("SELECT COUNT(c) > 0 FROM OutlineCollection c WHERE c.workspaceId = :workspaceId "
-            + "AND c.connectionId = :connectionId AND c.state = ENABLED AND c.syncStatus = PENDING "
-            + "AND c.lastSyncError IS NULL")
+    @NativeQuery("""
+            SELECT EXISTS (SELECT 1 FROM outline.collection c
+                WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
+                  AND c.state='ENABLED' AND c.sync_status='PENDING' AND c.last_sync_error IS NULL)
+              OR EXISTS (SELECT 1
+            """ + OutlineDocumentRepository.LISTS_WAIT + ")")
     boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** The time of a pass. A job compares it with its own start, which the database wrote. */

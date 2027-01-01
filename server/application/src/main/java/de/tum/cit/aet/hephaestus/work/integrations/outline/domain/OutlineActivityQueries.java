@@ -56,7 +56,30 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            UPDATE outline.document SET comments_revision=NULL,activity_tried_at=NULL,version=version+1
+            UPDATE outline.document SET activity_tried_at='epoch'
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id
+            """)
+    void next(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
+
+    /** A row that a sync holds now is being read or written anyway, and the reader must not wait for it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET activity_tried_at='epoch'
+            WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=(
+                SELECT d.id FROM outline.document d
+                WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.id=:id
+                  AND (d.comments_revision IS DISTINCT FROM d.outline_revision
+                    OR d.revisions_revision IS DISTINCT FROM d.outline_revision)
+                  AND (d.activity_tried_at IS NULL OR d.activity_tried_at<clock_timestamp()-INTERVAL '10 minutes')
+                FOR UPDATE SKIP LOCKED)
+            """)
+    int opened(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE outline.document SET comments_revision=NULL,activity_tried_at='epoch',version=version+1
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id
             """)
     void missedComments(
