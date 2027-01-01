@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -17,8 +20,10 @@ import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.RecentFeedback;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -103,6 +108,19 @@ class ProfileFeedbackQueryTest extends BaseUnitTest {
         assertThat(found.resolutionByFeedback()).isEqualTo(resolutions);
         assertThat(found.resolutionBeforeByFeedback()).isEqualTo(before);
         assertThat(found.addressed()).containsExactlyInAnyOrder(byDeveloper.id(), tie.id(), byWork.id());
+    }
+
+    @Test
+    void shouldReadOpenFeedbackOnlyForTheSignedInDeveloper() {
+        var reader = mock(CurrentDeveloperLookup.class);
+        when(reader.currentDeveloperIdElseThrow()).thenReturn(ACCOUNT);
+        var service = new PracticePageFeedbackService(feedback, basis, responses, mock(), reader, Clock.systemUTC());
+
+        assertThat(service.countOpen(WS, Set.of(ACCOUNT + 1))).isEmpty();
+        verifyNoInteractions(feedback);
+        assertThat(service.countOpen(WS, Set.of(ACCOUNT, ACCOUNT + 1))).containsExactlyEntriesOf(Map.of(ACCOUNT, 0));
+        verify(feedback).read(WS, ACCOUNT);
+        verifyNoMoreInteractions(feedback);
     }
 
     @Test
