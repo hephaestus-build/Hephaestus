@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -202,7 +203,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         row.setNativeId(nativeId);
         row.setParentGroup(parent);
         row.setFullPath(path);
-        row = groups.saveAndFlush(row);
+        OrganizationJobs.workspace(workspace.getId()).run(() -> groups.saveAndFlush(row));
         jdbc.update(
                 "INSERT INTO gitlab.group_member (group_id, user_id, origin) VALUES (?, ?, 'DIRECT')",
                 row.getId(),
@@ -232,8 +233,12 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         var connection = connections
                 .findByIdAndWorkspaceId(WorkspaceTestFixtures.sourceId(workspace.getId()), workspace.getId())
                 .orElseThrow();
-        transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(
-                connection.getKind(), workspace.getId(), connection.getProviderAccountId(), connection.getId())));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(
+                        connection.getKind(),
+                        workspace.getId(),
+                        connection.getProviderAccountId(),
+                        connection.getId()))));
         return true;
     }
 

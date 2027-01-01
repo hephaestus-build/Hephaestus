@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -49,7 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
+class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
 
     @Autowired
     private ReviewPracticeRepository assignments;
@@ -122,6 +123,11 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private Practice practice;
     private IdentityProvider github;
     private long recipientAccountId;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
 
     @BeforeEach
     void setUp() {

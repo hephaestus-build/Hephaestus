@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
@@ -826,7 +827,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         // The person connects just before the date, and the date passes before that commits.
         var reconnect = HeldTransaction.holdIn(transactions, jdbcTemplate, this::reconnect);
         await().until(() -> Instant.now().isAfter(date));
-        var pass = CompletableFuture.runAsync(sweeper::sweepNow);
+        var pass = CompletableFuture.runAsync(OrganizationJobs.capture(sweeper::sweepNow));
         reconnect.commitAfter(pass, () -> assertThat(pass).isNotDone());
         pass.get(20, TimeUnit.SECONDS);
 

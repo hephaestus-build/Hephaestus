@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,11 +40,22 @@ public final class WorkFixtures {
                         default -> throw new IllegalArgumentException("Select the connection for " + tool);
                     };
                     return jdbc.sql("""
-                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin,
+                                           gitlab_group_id,provider_team_id)
                     VALUES (?,?,gen_random_uuid()::text,'ACTIVE',
-                      jsonb_build_object('mode', CASE WHEN ?='GITHUB' THEN 'GITHUB_PAT' ELSE ? END),?,?) RETURNING id
+                      jsonb_build_object('mode', CASE WHEN ?='GITHUB' THEN 'GITHUB_PAT' ELSE ? END),?,?,?,?) RETURNING id
                     """)
-                            .params(workspaceId, tool, tool, tool, origin, origin)
+                            .params(
+                                    workspaceId,
+                                    tool,
+                                    tool,
+                                    tool,
+                                    origin,
+                                    origin,
+                                    tool.equals("GITLAB")
+                                            ? ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
+                                            : null,
+                                    tool.equals("OUTLINE") ? UUID.randomUUID().toString() : null)
                             .query(Long.class)
                             .single();
                 }));

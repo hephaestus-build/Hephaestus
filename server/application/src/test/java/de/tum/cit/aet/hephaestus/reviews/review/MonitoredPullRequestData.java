@@ -45,12 +45,18 @@ public class MonitoredPullRequestData {
      * authored by {@code seed}'s account: an item whose sources a standing can check.
      */
     public ReviewIntegrationData.Scenario of(ReviewIntegrationData.Scenario seed) {
-        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        var connection = new Connection(
-                seed.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
-        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        // The seed can have a connection already, and a second one would make each later read of its work ambiguous.
+        var connection = connections
+                .findActive(seed.workspace().getId(), IntegrationKind.GITHUB)
+                .orElseGet(() -> connect(seed.workspace().getId()));
         return of(seed, IdentityProviderType.GITHUB, "https://github.com", connection.getId());
+    }
+
+    private Connection connect(long workspaceId) {
+        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
+        return connections.saveAndFlush(connection);
     }
 
     /** As above, on a merge request that the workspace reads through a GitLab connection. */

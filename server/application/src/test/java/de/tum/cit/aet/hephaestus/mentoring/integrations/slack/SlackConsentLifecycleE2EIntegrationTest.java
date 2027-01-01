@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
@@ -120,7 +121,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
  * The review fixture therefore uses aged timestamps independently of the live-ingest fixture. */
-class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
+class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
 
     private static final String TEAM = "T1";
     private static final String C1 = "C1";
@@ -233,6 +234,11 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private long u1MemberId;
     private long u2MemberId;
     private Practice practice;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
 
     @BeforeEach
     void setUp() {

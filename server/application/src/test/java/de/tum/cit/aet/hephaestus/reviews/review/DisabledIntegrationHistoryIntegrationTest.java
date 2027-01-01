@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -33,7 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest {
+class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest
+        implements ServiceWorkspace {
     @Autowired
     @FixtureSql.Rows
     JdbcTemplate jdbc;
@@ -67,6 +69,11 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     WebTestClient http;
 
     Scenario scenario;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return scenario.workspace().getId();
+    }
 
     @BeforeEach
     void setUp() {

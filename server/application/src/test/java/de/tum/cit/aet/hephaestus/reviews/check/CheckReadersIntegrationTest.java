@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /** What each member reads of the checks on one pull request, through the real access of its repository. */
-class CheckReadersIntegrationTest extends BaseIntegrationTest {
+class CheckReadersIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     /** Without the receipt of its capture a check shows no words. */
     private static final HistoryCustody CAPTURED = new HistoryCustody(true, false, List.of(), List.of(), List.of());
 
@@ -64,6 +65,11 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
     Scenario scenario;
     long workspace;
     long colleague;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace;
+    }
 
     @BeforeEach
     void aPullRequestThatEachMemberMayOpen(@Autowired MonitoredPullRequestData monitored) {

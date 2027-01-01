@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -127,7 +128,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, own);
         hide(staying, kept);
 
-        eraser.eraseWorkspaceScmMirror(departing.getId());
+        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
 
         assertThat(teams.findById(own.getId())).isEmpty();
         assertThat(teams.findById(kept.getId())).isPresent();
@@ -148,7 +149,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, foreign);
         hide(staying, foreign);
 
-        eraser.eraseWorkspaceScmMirror(departing.getId());
+        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
 
         assertThat(workspacesThatSet(foreign)).containsExactly(staying.getId());
     }
@@ -176,7 +177,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, unrelated);
         hide(staying, unrelated);
 
-        eraser.eraseWorkspaceScmMirror(departing.getId());
+        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
 
         // The team sync of the other workspace can still claim the team for which it has settings.
         assertThat(jdbc.queryForList("SELECT id FROM github.team", Long.class))
@@ -202,8 +203,9 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
                 .findByIdAndWorkspaceId(
                         Objects.requireNonNull(departing.getMembershipConnectionId()), departing.getId())
                 .orElseThrow();
-        transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(
-                ended.getKind(), departing.getId(), ended.getProviderAccountId(), ended.getId())));
+        OrganizationJobs.workspace(departing.getId())
+                .run(() -> transactions.executeWithoutResult(status -> disconnects.erase(new WorkspaceConnectionRef(
+                        ended.getKind(), departing.getId(), ended.getProviderAccountId(), ended.getId()))));
 
         assertThat(teams.findById(ofExclusive.getId())).isEmpty();
         assertThat(teams.findById(ofShared.getId())).isPresent();
@@ -215,7 +217,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         Team reviewers = team(organization, 7103L, "reviewers");
         long asking = askForAReview(reviewers, shared);
 
-        eraser.eraseWorkspaceScmMirror(departing.getId());
+        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
 
         assertThat(teams.findById(reviewers.getId())).isEmpty();
         assertThat(pullRequests.findById(asking)).isPresent();
