@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;

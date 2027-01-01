@@ -127,8 +127,7 @@ class WorkCallbacks implements SessionCallbacks {
             var snapshot = work.current(
                     workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());
             if (snapshot.isPresent())
-                return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow())
-                        .call(() -> invokeSession(b, op, body));
+                return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow()).call(() -> invokeSession(b, op, body));
         }
         return invokeSession(b, op, body);
     }
@@ -138,7 +137,11 @@ class WorkCallbacks implements SessionCallbacks {
         String session = session(b);
         return calls.invoke(
                 new SessionCalls.Caller(
-                        workspace, session, b.account(), () -> hold(workspace, session).go(), _ -> {
+                        workspace,
+                        session,
+                        b.account(),
+                        () -> hold(workspace, session).go(),
+                        _ -> {
                             var held = hold(workspace, session);
                             return models.find(
                                     workspace,

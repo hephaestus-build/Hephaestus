@@ -63,9 +63,12 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     public static final ItemReadRule READS = new ItemReadRule(Map.of(
             ScmItemEvents.REPOSITORY,
             Kind.REPOSITORY,
-            ScmItemEvents.PROJECT, Kind.REPOSITORY,
-            ScmItemEvents.WORK_ITEM, Kind.ISSUE,
-            ScmItemEvents.MERGE_REQUEST, Kind.PULL_REQUEST,
+            ScmItemEvents.PROJECT,
+            Kind.REPOSITORY,
+            ScmItemEvents.WORK_ITEM,
+            Kind.ISSUE,
+            ScmItemEvents.MERGE_REQUEST,
+            Kind.PULL_REQUEST,
             ScmItemEvents.ISSUE,
             Kind.ISSUE,
             ScmItemEvents.PULL_REQUEST,
@@ -252,7 +255,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private Optional<ItemReadRule.Repository> parentRepository(ItemRef item, Facts facts) {
-        var parent = indexed(facts.parent(item, "GITLAB".equals(item.sourceTool()) ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY), facts);
+        var parent = indexed(
+                facts.parent(
+                        item, "GITLAB".equals(item.sourceTool()) ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY),
+                facts);
         if (READS.sourceRefusal(parent, Kind.REPOSITORY).isPresent()) return Optional.empty();
         return repository(parent, facts);
     }

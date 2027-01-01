@@ -173,10 +173,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         customization.createPractice(new CatalogPracticeInputDTO(
                 practice,
                 new CatalogPracticeUpdateDTO(
-                        "change",
-                        first,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        7)));
+                        "change", first, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), 7)));
         var before = catalog.effectiveCatalog();
         String tag = EntityTagPrecondition.format(before.etag());
 
@@ -235,10 +232,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         customization.createPractice(new CatalogPracticeInputDTO(
                 practiceSlug,
                 new CatalogPracticeUpdateDTO(
-                        "change",
-                        null,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        null)));
+                        "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), null)));
 
         client.patch()
                 .uri("/admin/practice-catalog/practices/{slug}/group", practiceSlug)
@@ -266,10 +260,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "change",
-                        null,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        null)));
+                        "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), null)));
 
         client.patch()
                 .uri("/admin/practice-catalog/practices/{slug}/status", slug)
@@ -340,10 +331,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CatalogPracticeUpdateDTO(
-                        "change",
-                        null,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        null))
+                        "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), null))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -546,18 +534,15 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "change",
-                        null,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        0)));
+                        "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), 0)));
         var definition = DefinitionTestFixtures.rename(created.effective().definition(), "Updated through HTTP");
         client.put()
                 .uri("/admin/practice-catalog/practices/{slug}", slug)
                 .headers(TestAuthUtils.withCurrentUser())
                 .header("If-Match", EntityTagPrecondition.format(created.etag()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CatalogPracticeUpdateDTO(
-                        "change", null, DefinitionTestFixtures.authoring(definition), 0))
+                .bodyValue(
+                        new CatalogPracticeUpdateDTO("change", null, DefinitionTestFixtures.authoring(definition), 0))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -577,10 +562,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var body = (ObjectNode) mapper.valueToTree(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "change",
-                        null,
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
-                        0)));
+                        "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), 0)));
         var reviewedBy = (ObjectNode) body.path("definition").path("reviewedBy");
         reviewedBy.put("by", "PEOPLE");
         reviewedBy.putObject("humanReason").put("description", "The team reviews this decision together.");

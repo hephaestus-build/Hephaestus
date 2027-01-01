@@ -11,7 +11,9 @@ import org.jspecify.annotations.Nullable;
 
 public record LastChangeReviewDTO(@Nullable ChangeReviewDTO change) {
     public record ChangeReviewDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long itemId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long itemId,
+
             @NonNull String title,
             @Nullable String url,
             @NonNull Instant seenAt,

@@ -201,10 +201,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     }
 
     private static PracticeDefinition unofferedEvent() {
-        return definition(
-                new ReviewOn(List.of("retired"), Map.of()),
-                REVIEWED.reads(),
-                REVIEWED.reviewedBy());
+        return definition(new ReviewOn(List.of("retired"), Map.of()), REVIEWED.reads(), REVIEWED.reviewedBy());
     }
 
     private static PracticeDefinition uncapturableRead() {

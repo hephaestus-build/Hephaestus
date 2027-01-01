@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
-import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +80,8 @@ public class StoredWorkflows implements PracticeWorkflows {
                 .orElse(Map.of());
     }
 
-    public void requireFit(long workspaceId, PracticeKind kind, PracticeDefinition definition, @Nullable WorkflowPin pin) {
+    public void requireFit(
+            long workspaceId, PracticeKind kind, PracticeDefinition definition, @Nullable WorkflowPin pin) {
         if (pin == null) return;
         var files = files(workspaceId, pin.workflowVersionId());
         if (files.isEmpty()) throw new InvalidInputException("Choose a workflow of this workspace.");

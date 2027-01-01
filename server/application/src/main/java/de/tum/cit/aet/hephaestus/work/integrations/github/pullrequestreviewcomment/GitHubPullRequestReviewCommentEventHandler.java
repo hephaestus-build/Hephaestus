@@ -5,8 +5,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
@@ -47,9 +47,10 @@ public class GitHubPullRequestReviewCommentEventHandler
     GitHubPullRequestReviewCommentEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubPullRequestReviewCommentProcessor commentProcessor,
-            GitHubWaitingEvents waitingEvents,GitHubDeliveries deliveries) {
+            GitHubWaitingEvents waitingEvents,
+            GitHubDeliveries deliveries) {
         this.contextFactory = contextFactory;
-        this.deliveries=deliveries;
+        this.deliveries = deliveries;
         this.commentProcessor = commentProcessor;
         this.waitingEvents = waitingEvents;
     }
@@ -75,7 +76,7 @@ public class GitHubPullRequestReviewCommentEventHandler
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
             waitingEvents.end(delivery, Kind.REVIEW_COMMENT.withId(comment.id()), attempt);
         refresh(attempt, () -> handleEvent(delivery, event));
-        deliveries.review(delivery,event,attempt);
+        deliveries.review(delivery, event, attempt);
     }
 
     private void handleEvent(Event delivery, GitHubPullRequestReviewCommentEventDTO event) {

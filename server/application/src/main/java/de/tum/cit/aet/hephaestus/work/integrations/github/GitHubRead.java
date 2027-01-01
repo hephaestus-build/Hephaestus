@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
+import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -35,14 +35,23 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope> {
-    private static final Pattern PATH = Pattern.compile("/([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)/(pull|issues)/([1-9][0-9]{0,8})");
+    private static final Pattern PATH =
+            Pattern.compile("/([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)/(pull|issues)/([1-9][0-9]{0,8})");
     private static final Map<String, Kind> KINDS = Map.of(
-            GITHUB_PULL_REQUEST, new Kind("change", "Open the description or search the changed files.",
-                    "Search by title, repository or #number.", Map.of("description", "Title and description",
-                    "change", "File patches at a head commit"), Map.of("closes", "Issues this pull request closes")),
-            GITHUB_ISSUE, new Kind("issue", "Open the issue or follow its closing pull requests.",
-                    "Search by title, repository or #number.", Map.of("description", "Title and description"),
-                    Map.of("closes", "Pull requests that close this issue")));
+            GITHUB_PULL_REQUEST,
+                    new Kind(
+                            "change",
+                            "Open the description or search the changed files.",
+                            "Search by title, repository or #number.",
+                            Map.of("description", "Title and description", "change", "File patches at a head commit"),
+                            Map.of("closes", "Issues this pull request closes")),
+            GITHUB_ISSUE,
+                    new Kind(
+                            "issue",
+                            "Open the issue or follow its closing pull requests.",
+                            "Search by title, repository or #number.",
+                            Map.of("description", "Title and description"),
+                            Map.of("closes", "Pull requests that close this issue")));
     private final GitHubSelection selection;
     private final GitHubSubjects subjects;
     private final GitHubChanges changes;
@@ -61,7 +70,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
         var receiver = client.receiver();
-        var subject = subjects.find(receiver.workspaceId(), receiver.connectionId(), Long.parseLong(item)).orElse(null);
+        var subject = subjects.find(receiver.workspaceId(), receiver.connectionId(), Long.parseLong(item))
+                .orElse(null);
         if (subject == null) return Optional.empty();
         boolean pull = GITHUB_PULL_REQUEST.equals(subject.kind().value());
         var at = new Conversation(subject.nameWithOwner(), subject.number(), pull, Optional.empty());
@@ -75,21 +85,29 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             if (review && !pull) return Optional.empty();
             var target = new Conversation(at.repository(), at.number(), review, Optional.empty());
             var messages = client.send(GitHubRequests.MESSAGES, target);
-            if (messages.stream().noneMatch(message -> message.parent() == null
-                    && key.equals(review ? Long.toString(message.id()) : target.prefix() + message.id())))
+            if (messages.stream()
+                    .noneMatch(message -> message.parent() == null
+                            && key.equals(review ? Long.toString(message.id()) : target.prefix() + message.id())))
                 return Optional.empty();
-            messages.stream().filter(message -> key.equals(review
-                            ? Long.toString(message.parent() == null ? message.id() : message.parent())
-                            : target.prefix() + message.id()))
+            messages.stream()
+                    .filter(message -> key.equals(
+                            review
+                                    ? Long.toString(message.parent() == null ? message.id() : message.parent())
+                                    : target.prefix() + message.id()))
                     .sorted(Comparator.comparingLong(GitHubRequests.Message::id))
-                    .forEach(message -> conversation.add(target.prefix() + message.id())
-                            .addNullable(message.user() == null ? null : Long.toString(message.user().id()))
+                    .forEach(message -> conversation
+                            .add(target.prefix() + message.id())
+                            .addNullable(
+                                    message.user() == null
+                                            ? null
+                                            : Long.toString(message.user().id()))
                             .addNullable(message.body()));
         }
         var state = revision.merged() ? "merged" : revision.draft() ? "draft" : revision.state();
         var version = revision.version(pull);
         if (version.isEmpty()) return Optional.empty();
-        return Optional.of(new Integration.State(version.orElseThrow(), "github:" + subject.nodeId(), conversation.hex(), state));
+        return Optional.of(
+                new Integration.State(version.orElseThrow(), "github:" + subject.nodeId(), conversation.hex(), state));
     }
 
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
@@ -97,7 +115,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         boolean files = address.part().equals("change");
         if (!files && address.member().isPresent()) return Optional.empty();
-        return selection.one(access, address.item(), files).filter(row -> row.kind().equals(address.kind()));
+        return selection
+                .one(access, address.item(), files)
+                .filter(row -> row.kind().equals(address.kind()));
     }
 
     @Override
@@ -106,9 +126,12 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private static ItemContent description(Work row) {
-        return new ItemContent(row.id(), row.updated(), List.of(
-                new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()),
-                new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of())));
+        return new ItemContent(
+                row.id(),
+                row.updated(),
+                List.of(
+                        new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()),
+                        new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of())));
     }
 
     @Override
@@ -123,7 +146,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
-        return selection.list(access, offset, limit).stream().map(GitHubRead::description).toList();
+        return selection.list(access, offset, limit).stream()
+                .map(GitHubRead::description)
+                .toList();
     }
 
     @Override
@@ -145,12 +170,17 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Matches find(List<ItemAccess<Scope>> grants, Find find) {
         var page = find.page();
         var rows = selection.find(grants, find);
-        return new Matches(rows.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
-                next(page, rows.size()), Optional.empty());
+        return new Matches(
+                rows.stream().limit(page.limit()).toList(),
+                Optional.of(Gap.INCOMPLETE),
+                next(page, rows.size()),
+                Optional.empty());
     }
 
     private static Optional<Page> next(Page page, int count) {
-        return count > page.limit() ? Optional.of(new Page(page.offset() + page.limit(), page.limit())) : Optional.empty();
+        return count > page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.empty();
     }
 
     private static Candidates gap(Gap gap) {
@@ -161,7 +191,11 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Candidates query(ItemAccess<Scope> access, Query query) {
         if (query instanceof Find find) {
             var result = find(List.of(access), find);
-            return new Candidates(result.items().stream().map(Located::address).toList(), result.gap(), result.next(), result.completeAt());
+            return new Candidates(
+                    result.items().stream().map(Located::address).toList(),
+                    result.gap(),
+                    result.next(),
+                    result.completeAt());
         }
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
@@ -173,29 +207,41 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var page = query.page();
         if (query instanceof Search search) {
             if (page.offset() != 0) return gap(Gap.INCOMPLETE);
-            boolean found = description(row).parts().stream().anyMatch(part ->
-                    part.content().toLowerCase(Locale.ROOT).contains(search.text().toLowerCase(Locale.ROOT)));
-            return new Candidates(found ? List.of(row.address()) : List.of(), Optional.empty(),
-                    Optional.empty(), Optional.of(version));
+            boolean found = description(row).parts().stream()
+                    .anyMatch(part -> part.content()
+                            .toLowerCase(Locale.ROOT)
+                            .contains(search.text().toLowerCase(Locale.ROOT)));
+            return new Candidates(
+                    found ? List.of(row.address()) : List.of(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(version));
         }
         var follow = (Follow) query;
-        if (!follow.relation().equals("closes") || follow.incoming() != row.kind().equals(GITHUB_ISSUE))
-            return gap(Gap.UNSUPPORTED);
+        if (!follow.relation().equals("closes")
+                || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
         // A missing local issue cannot disprove a link to a repository outside the selection.
-        return new Candidates(linked.stream().limit(page.limit()).map(Work::address).toList(),
-                Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty());
+        return new Candidates(
+                linked.stream().limit(page.limit()).map(Work::address).toList(),
+                Optional.of(Gap.INCOMPLETE),
+                next(page, linked.size()),
+                Optional.empty());
     }
 
     @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
-        if (!Objects.equals(origin.getScheme(), link.getScheme()) || !Objects.equals(origin.getRawAuthority(), link.getRawAuthority())
-                || link.getRawQuery() != null || link.getRawFragment() != null || link.getRawPath() == null) return Optional.empty();
+        if (!Objects.equals(origin.getScheme(), link.getScheme())
+                || !Objects.equals(origin.getRawAuthority(), link.getRawAuthority())
+                || link.getRawQuery() != null
+                || link.getRawFragment() != null
+                || link.getRawPath() == null) return Optional.empty();
         var matcher = PATH.matcher(link.getRawPath());
         if (!matcher.matches()) return Optional.empty();
         var scope = access.parameters();
         String expected = matcher.group(2).equals("pull") ? GITHUB_PULL_REQUEST : GITHUB_ISSUE;
-        return subjects.byNumber(scope.workspaceId(), scope.connectionId(), matcher.group(1), Integer.parseInt(matcher.group(3)))
+        return subjects.byNumber(
+                        scope.workspaceId(), scope.connectionId(), matcher.group(1), Integer.parseInt(matcher.group(3)))
                 .filter(subject -> expected.equals(subject.kind().value()))
                 .flatMap(subject -> selection.one(access, Long.toString(subject.itemId()), false))
                 .map(row -> new Target(row.address(), Optional.empty()));
@@ -204,14 +250,18 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     @Override
     public URI link(ItemAccess<Scope> access, URI origin, Target target) {
         var row = selected(access, target.address()).orElseThrow(SecurityException::new);
-        String path = "/" + row.repository() + (row.kind().equals(GITHUB_PULL_REQUEST) ? "/pull/" : "/issues/") + row.number();
+        String path = "/" + row.repository() + (row.kind().equals(GITHUB_PULL_REQUEST) ? "/pull/" : "/issues/")
+                + row.number();
         if (!PATH.matcher(path).matches()) throw new SecurityException("Invalid GitHub link");
         return origin.resolve(path);
     }
 
     @Override
     public Optional<String> locate(String place, ItemContent current) {
-        return current.parts().stream().map(ItemContent.Part::place).filter(place::equals).findFirst();
+        return current.parts().stream()
+                .map(ItemContent.Part::place)
+                .filter(place::equals)
+                .findFirst();
     }
 
     @Override

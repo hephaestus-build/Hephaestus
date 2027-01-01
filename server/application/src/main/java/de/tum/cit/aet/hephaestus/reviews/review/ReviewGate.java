@@ -63,10 +63,19 @@ public class ReviewGate {
 
     record Candidate(PracticeFacts practice, PracticeDefinition definition) {}
 
-    static GateDecision select(ReviewWorkspace workspace, Map<String, String> state, ReviewOrigin origin,
-            Set<ItemEventName> occasions, Set<Long> carried, List<Candidate> candidates) {
+    static GateDecision select(
+            ReviewWorkspace workspace,
+            Map<String, String> state,
+            ReviewOrigin origin,
+            Set<ItemEventName> occasions,
+            Set<Long> carried,
+            List<Candidate> candidates) {
         var matched = candidates.stream()
-                .filter(candidate -> runnable(candidate, state, origin, occasions,
+                .filter(candidate -> runnable(
+                        candidate,
+                        state,
+                        origin,
+                        occasions,
                         carried.contains(candidate.practice().id())))
                 .map(Candidate::practice)
                 .toList();
@@ -125,9 +134,11 @@ public class ReviewGate {
         var definition = candidate.definition();
         if ("DRAFT".equals(state.get("draftStatus"))
                 && !definition.reviewOn().state().containsKey("draftStatus")) return false;
-        return (carried || occasions.stream()
-                        .filter(event -> candidate.practice().kind().matches(event.kind()))
-                        .map(ItemEventName::common).anyMatch(definition.reviewOn().events()::contains))
+        return (carried
+                        || occasions.stream()
+                                .filter(event -> candidate.practice().kind().matches(event.kind()))
+                                .map(ItemEventName::common)
+                                .anyMatch(definition.reviewOn().events()::contains))
                 && definition.reviewOn().state().entrySet().stream()
                         .allMatch(e ->
                                 state.containsKey(e.getKey()) && e.getValue().contains(state.get(e.getKey())));

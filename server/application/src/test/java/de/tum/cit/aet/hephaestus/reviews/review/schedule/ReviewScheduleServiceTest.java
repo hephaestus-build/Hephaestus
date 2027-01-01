@@ -38,8 +38,8 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.create(
                         context, new ReviewScheduleInputDTO("github.pull_request", ReviewCadence.DAILY, 3, true)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() ->
-                        service.create(context, new ReviewScheduleInputDTO("github.issue", ReviewCadence.WEEKLY, 8, true)))
+        assertThatThrownBy(() -> service.create(
+                        context, new ReviewScheduleInputDTO("github.issue", ReviewCadence.WEEKLY, 8, true)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
