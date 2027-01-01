@@ -71,8 +71,8 @@ public final class StoredWorkFixtures {
                     case "GITLAB" -> ItemKind.GITLAB_PROJECT;
                     default -> throw new IllegalArgumentException(tool);
                 });
-        String nativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM " + kind.value() + " WHERE id=?", String.class, rowId));
+        String nativeId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT m.native_id FROM " + kind.value() + " m WHERE m.id=?", String.class, rowId));
         return WorkFixtures.supply(workspace, connection, kind, nativeId, null);
     }
 
@@ -98,7 +98,7 @@ public final class StoredWorkFixtures {
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT acting_connection_id FROM item WHERE workspace_id=? AND id=?", Long.class, workspace, parent));
         String nativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM " + table + " WHERE id=?", String.class, rowId));
+                jdbc.queryForObject("SELECT m.native_id FROM " + table + " m WHERE m.id=?", String.class, rowId));
         return WorkFixtures.supply(workspace, connection, kind, nativeId, parent);
     }
 
@@ -116,7 +116,7 @@ public final class StoredWorkFixtures {
         String table = workTable(jdbc, rowId);
         String owner = table.startsWith("github.") ? "repository_id" : "project_id";
         long repository = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT " + owner + " FROM " + table + " WHERE id=?", Long.class, rowId));
+                jdbc.queryForObject("SELECT m." + owner + " FROM " + table + " m WHERE m.id=?", Long.class, rowId));
         var root = selectPlace(workspace, WorkspaceTestFixtures.sourceId(workspace), repository);
         return selectWork(workspace, root.itemId(), rowId);
     }
@@ -231,7 +231,8 @@ public final class StoredWorkFixtures {
     public static String workUrl(JdbcTemplate jdbc, long workId) {
         String table = workTable(jdbc, workId);
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT " + (table.startsWith("github.") ? "html_url" : "web_url") + " FROM " + table + " WHERE id = ?",
+                "SELECT m." + (table.startsWith("github.") ? "html_url" : "web_url") + " FROM " + table
+                        + " m WHERE m.id = ?",
                 String.class,
                 workId));
     }
