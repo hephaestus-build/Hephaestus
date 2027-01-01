@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateSupportResourcesRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;

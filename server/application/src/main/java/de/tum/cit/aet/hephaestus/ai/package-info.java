@@ -9,8 +9,6 @@
         displayName = "AI",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-spi",
             "accounts::auth-types",
             "accounts::authority",
@@ -20,6 +18,7 @@
             "organizations::contract",
             "organizations::spi",
             "organizations::workspaces",
+            "platform::audited",
             "platform::auditlog",
             "platform::egress",
             "platform::errors",

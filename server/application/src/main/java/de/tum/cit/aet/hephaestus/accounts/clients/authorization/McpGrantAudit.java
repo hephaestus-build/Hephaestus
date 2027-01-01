@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;

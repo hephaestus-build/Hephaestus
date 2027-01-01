@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.commands.emergencystop;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

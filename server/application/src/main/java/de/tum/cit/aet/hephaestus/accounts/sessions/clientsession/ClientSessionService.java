@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrant;
@@ -11,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
@@ -9,6 +7,8 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;

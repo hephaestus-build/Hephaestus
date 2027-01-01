@@ -4,8 +4,6 @@ import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.ite
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
@@ -37,6 +35,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;

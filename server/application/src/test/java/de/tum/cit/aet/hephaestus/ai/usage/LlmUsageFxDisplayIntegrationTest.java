@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.LlmProperties;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.math.BigDecimal;

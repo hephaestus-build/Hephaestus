@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;

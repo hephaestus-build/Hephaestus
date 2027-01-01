@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppRepository.Registered;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;

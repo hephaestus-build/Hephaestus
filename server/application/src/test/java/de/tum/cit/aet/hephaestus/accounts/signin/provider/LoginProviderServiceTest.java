@@ -15,12 +15,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventData;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;

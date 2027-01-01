@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
@@ -22,6 +20,8 @@ import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RecoveredResearchPeriods;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction.Days;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;

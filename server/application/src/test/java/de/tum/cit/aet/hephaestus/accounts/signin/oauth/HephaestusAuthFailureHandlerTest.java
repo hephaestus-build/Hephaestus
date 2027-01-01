@@ -6,11 +6,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventData;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;

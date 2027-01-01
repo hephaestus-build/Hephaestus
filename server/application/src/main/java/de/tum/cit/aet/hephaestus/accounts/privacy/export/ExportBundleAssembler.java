@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyCredentialRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyJson;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditExport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +33,7 @@ public class ExportBundleAssembler {
     private final PasskeyJson passkeyJson;
     private final AccountService accountService;
     private final AccountFeatureRepository accountFeatureRepository;
-    private final AuthEventRepository audit;
+    private final AuditExport audit;
     private final AccountPreferencesQuery preferencesQuery;
     private final GitProviderRegistry gitProviderRegistry;
     private final Clock clock;
@@ -43,7 +43,7 @@ public class ExportBundleAssembler {
     public ExportBundleAssembler(
             AccountService accountService,
             AccountFeatureRepository accountFeatureRepository,
-            AuthEventRepository audit,
+            AuditExport audit,
             AccountPreferencesQuery preferencesQuery,
             GitProviderRegistry gitProviderRegistry,
             Clock clock,

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
@@ -11,6 +9,8 @@ import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsService;
 import de.tum.cit.aet.hephaestus.mentoring.settings.UpdateFeedbackSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.modelcontextprotocol.spec.McpSchema;

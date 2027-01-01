@@ -172,13 +172,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // The config-audit viewer and retention sweep are server-only; the recorder deliberately is
             // not, because every role writes to the trail.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob",
+                    "de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRetentionJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditRetentionJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web.AdminConfigAuditController",
+                    "de.tum.cit.aet.hephaestus.accounts.auth.web.AdminConfigAuditController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync",

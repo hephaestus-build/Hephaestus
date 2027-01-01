@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedWebMvcConfiguration;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;

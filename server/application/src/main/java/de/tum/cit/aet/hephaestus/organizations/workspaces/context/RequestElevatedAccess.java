@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.context;
 
-import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ElevatedAccess;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 

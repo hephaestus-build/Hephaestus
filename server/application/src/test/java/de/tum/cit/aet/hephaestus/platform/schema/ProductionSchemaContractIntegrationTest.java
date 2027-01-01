@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
@@ -20,6 +18,8 @@ import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfigura
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventPartitionMaintenance;
+import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;

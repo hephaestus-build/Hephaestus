@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
@@ -10,6 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClai
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.organizations.organization.OrganizationAdminController.ChangeOrganizationRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.time.Clock;

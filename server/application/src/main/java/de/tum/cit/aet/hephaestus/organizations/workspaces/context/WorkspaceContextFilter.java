@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.context;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSlugHistoryRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO.EmergencyVisitDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

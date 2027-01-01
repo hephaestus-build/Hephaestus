@@ -8,7 +8,7 @@
         displayName = "Profile",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
+            "platform::audited",
             "platform::person-data",
             "platform::runtime",
             "platform::tenancy",

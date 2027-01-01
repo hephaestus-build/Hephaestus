@@ -20,7 +20,7 @@
  *       unique on {@code (server_id, provider_user_key, provider_team_id)}. Lookup is <em>always</em> by
  *       {@code (provider, subject)}, never email (nOAuth defense). Provider mirrors resolve display
  *       data by the exact key.
- *   <li><b>{@link de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent AuthEvent}</b> — append-only
+ *   <li><b>{@link de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent AuthEvent}</b> — append-only
  *       authentication and privileged-access event. Monthly RANGE-partitioned on {@code
  *       occurred_at}, managed by pg_partman (maintain_auth_event_partitions via
  *       AuthEventPartitionMaintenance) with create-ahead and 12-month retention.

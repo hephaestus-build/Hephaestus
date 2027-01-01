@@ -3,8 +3,6 @@
         displayName = "Operations",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-spi",
             "accounts::current-account",
             "accounts::identity",
@@ -24,6 +22,7 @@
             "organizations::event",
             "organizations::spi",
             "organizations::webapp-config",
+            "platform::audited",
             "platform::auditlog",
             "platform::cache",
             "platform::counts",

@@ -10,8 +10,6 @@
         displayName = "Reviews",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-dto",
             "accounts::auth-reference",
             "accounts::auth-spi",
@@ -46,6 +44,7 @@
             "organizations::contract",
             "organizations::spi",
             "organizations::workspaces",
+            "platform::audited",
             "platform::auditlog",
             "platform::counts",
             "platform::egress",

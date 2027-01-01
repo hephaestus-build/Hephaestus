@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.queries.people;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubAccessDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubMemberDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.queries.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireW
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.Operation;

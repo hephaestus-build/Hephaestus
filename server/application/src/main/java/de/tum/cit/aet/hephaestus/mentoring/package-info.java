@@ -9,8 +9,6 @@
         displayName = "Mentoring",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
-            "accounts::auditlog",
             "accounts::auth-dto",
             "accounts::auth-spi",
             "accounts::auth-types",
@@ -57,6 +55,7 @@
             "organizations::resource",
             "organizations::spi",
             "organizations::workspaces",
+            "platform::audited",
             "platform::auditlog",
             "platform::egress",
             "platform::errors",

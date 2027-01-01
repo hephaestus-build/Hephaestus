@@ -2,7 +2,9 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Accounts",
         allowedDependencies = {
+            "platform::audited",
             "platform::auditlog",
+            "platform::auth-audit",
             "platform::cache",
             "platform::counts",
             "platform::errors",

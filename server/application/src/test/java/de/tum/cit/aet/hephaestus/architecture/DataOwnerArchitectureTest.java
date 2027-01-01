@@ -72,7 +72,7 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactly(PersonDataRows.class.getName());
     }
 
-    /** Accounts runs an erasure through each module's one class, so only a store or its owner may name the stores' types. */
+    /** Platform runs erasure through each data owner. Only a store or its owner may name the stores' types. */
     @Test
     void shouldLetTheRunnerOfAnErasureNameOnlyTheOwners() {
         assertThat(classes.stream()

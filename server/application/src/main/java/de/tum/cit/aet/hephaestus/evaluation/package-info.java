@@ -3,7 +3,6 @@
         displayName = "Evaluation",
         allowedDependencies = {
             "accounts::access",
-            "accounts::audited",
             "accounts::auth-spi",
             "accounts::identity",
             "accounts::mcp-spi",
@@ -19,6 +18,7 @@
             "organizations::authorization",
             "organizations::context",
             "organizations::spi",
+            "platform::audited",
             "platform::errors",
             "platform::evaluation",
             "platform::person-data",
