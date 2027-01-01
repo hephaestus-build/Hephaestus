@@ -1943,6 +1943,28 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void firstPendingReadChecksTheCatalogAndMembersEvenWhenTheConnectionAlreadySynced() {
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        service(10).syncPendingCollections(REF, null);
+
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(T2);
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(memberships).store(eq(REF), eq(collection.selection()), eq(T2), any(), any());
+    }
+
+    @Test
+    void firstPendingReadDoesNotCompleteWhenTheCollectionIsHidden() {
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.JOB))
+                .thenReturn(List.of());
+        service(10).syncPendingCollections(REF, null);
+
+        assertThat(collection.getReadersSyncedAt()).isNull();
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString(), any());
+        verifyNoInteractions(memberships);
+    }
+
+    @Test
     void syncPendingCollections_makesNoApiCallsWhenNothingIsPending() {
         when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
                 .thenReturn(List.of());

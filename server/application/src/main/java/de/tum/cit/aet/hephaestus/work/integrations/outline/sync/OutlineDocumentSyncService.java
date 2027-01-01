@@ -166,18 +166,7 @@ public class OutlineDocumentSyncService {
         SyncPass pass = new SyncPass(properties.sync().exportBudget(), collections);
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         int synced = OutlineCollectionSync.syncCollections(handle, collections, cancelled, collection -> {
-            if (!live.containsKey(collection.getCollectionId())) {
-                // Outline did not say that it is deleted, and visibility loss ≠ deletion: never tombstone documents we
-                // merely cannot see.
-                recordCollectionError(
-                        ctx, collection, "Collection is no longer visible to the Outline API key", attempt);
-                OutlineCollectionSync.reportWarning(
-                        handle,
-                        SyncPhase.COLLECTIONS,
-                        "Collection is no longer visible to the Outline API key.",
-                        collection.getName());
-                return CollectionOutcome.INVISIBLE;
-            }
+            if (!visible(ctx, collection, live, handle, attempt)) return CollectionOutcome.INVISIBLE;
             // The stalest come first, so what this job read before its server stopped is at the end.
             if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
@@ -218,24 +207,25 @@ public class OutlineDocumentSyncService {
         }
         Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
-        SyncPass pass = new SyncPass(properties.sync().exportBudget(), collections);
-        Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         try {
-            // Each of these is a full enumeration of its collection, so a clean pass here may sweep.
-            OutlineCollectionSync.syncCollections(
-                    handle,
-                    pending,
-                    cancelled,
-                    collection -> syncOneCollectionRecordingError(
-                            ctx,
-                            collection,
-                            existing,
-                            pass,
-                            now,
-                            SyncJobType.RECONCILIATION,
-                            cancelled,
-                            EventSteps.untracked()));
-            syncActivity(ctx, pass, cancelled, EventSteps.untracked());
+            // The connection's first scan can finish before the admin selects a collection. New and resumed
+            // collections need a catalog proof before the first document can be marked as read.
+            var steps = EventSteps.untracked();
+            var live = refreshCatalog(ctx, now, steps, pending);
+            var registrations = new HashSet<Long>();
+            pending.forEach(row -> registrations.add(row.getId()));
+            var selected = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
+            var waiting = selected.stream()
+                    .filter(row -> registrations.contains(row.getId()) && row.getSyncStatus() == SyncStatus.PENDING)
+                    .toList();
+            SyncPass pass = new SyncPass(properties.sync().exportBudget(), selected);
+            Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
+            OutlineCollectionSync.syncCollections(handle, waiting, cancelled, collection -> {
+                if (!visible(ctx, collection, live, handle, steps)) return CollectionOutcome.INVISIBLE;
+                return syncOneCollectionRecordingError(
+                        ctx, collection, existing, pass, now, SyncJobType.RECONCILIATION, cancelled, steps);
+            });
+            syncActivity(ctx, pass, cancelled, steps);
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
             OutlineCollectionSync.reportWarning(
@@ -520,9 +510,29 @@ public class OutlineDocumentSyncService {
     }
 
     private Map<String, Entry> refreshCatalog(SyncContext ctx, Instant requestedAt, EventSteps attempt) {
-        var selections = mirroredCollections(ctx).stream()
-                .map(OutlineCollection::selection)
-                .toList();
+        return refreshCatalog(ctx, requestedAt, attempt, mirroredCollections(ctx));
+    }
+
+    private boolean visible(
+            SyncContext ctx,
+            OutlineCollection collection,
+            Map<String, Entry> live,
+            @Nullable SyncExecutionHandle handle,
+            EventSteps steps) {
+        if (live.containsKey(collection.getCollectionId()) && collection.getReadersSyncedAt() != null) return true;
+        // A missing grant is not proof of deletion. Keep the documents, but do not complete the first read.
+        recordCollectionError(ctx, collection, "Collection is no longer visible to the Outline API key", steps);
+        OutlineCollectionSync.reportWarning(
+                handle,
+                SyncPhase.COLLECTIONS,
+                "Collection is no longer visible to the Outline API key.",
+                collection.getName());
+        return false;
+    }
+
+    private Map<String, Entry> refreshCatalog(
+            SyncContext ctx, Instant requestedAt, EventSteps attempt, List<OutlineCollection> rows) {
+        var selections = rows.stream().map(OutlineCollection::selection).toList();
         Map<String, Entry> live = new LinkedHashMap<>();
         for (Entry collection : ctx.catalog()) {
             if (collection.id() != null) {
