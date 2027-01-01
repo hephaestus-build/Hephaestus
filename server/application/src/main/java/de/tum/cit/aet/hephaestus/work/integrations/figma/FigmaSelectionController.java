@@ -151,13 +151,14 @@ public class FigmaSelectionController {
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @Valid @RequestBody SelectFigmaFilesDTO request) {
+        // Opening the client can renew an expired grant. Save only against the generation used for the read.
+        var client = client(workspace, connectionId);
         var version = Objects.requireNonNull(transactions.execute(status -> jdbc.sql(
                         "SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
                 .params(workspace.id(), connectionId)
                 .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                 .optional()
                 .orElseThrow(() -> new EntityNotFoundException("Figma connection", connectionId))));
-        var client = client(workspace, connectionId);
         var selection = new FigmaSelectionDTO(UUID.randomUUID(), request.scope(), request.workspaceVisible());
         var page = client.send(
                 FigmaApi.LIST,
