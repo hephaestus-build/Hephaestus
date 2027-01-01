@@ -107,7 +107,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
-		"card_command",
 		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],

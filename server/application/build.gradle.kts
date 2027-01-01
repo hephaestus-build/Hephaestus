@@ -1069,8 +1069,6 @@ for ((taskName, command) in
                 // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
-                // card_command keeps the commands that people confirmed on a feedback card, for
-                // their export and erasure. Only an earlier release wrote it.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionDatabaseTest
@@ -1093,7 +1091,7 @@ for ((taskName, command) in
                 // GitHub writes pull_request_commit and workspace_team with SQL alone, so they
                 // have no entity. Only an upgrade writes stopped_repository, and native queries
                 // read it.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
             )
         }
     }

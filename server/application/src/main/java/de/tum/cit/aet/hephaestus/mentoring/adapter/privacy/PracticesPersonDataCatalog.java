@@ -64,7 +64,6 @@ import tools.jackson.databind.node.ObjectNode;
 @PersonDataStores(
         value = {
             "feedback_response",
-            "card_command",
             "feedback_copy",
             "work_copy_generation",
             "review_feedback",
@@ -225,9 +224,6 @@ public class PracticesPersonDataCatalog
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
                     + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_THAT_NAMES_PERSON + ")";
 
-    /** The person's feedback with every revision of its quiet-edit lineages, which an erasure takes together. */
-    private static final String LINEAGE_IDS = FeedbackPersonDataStore.lineagesOf(FEEDBACK_IDS);
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
@@ -328,7 +324,6 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
                                 "id,workspace_id",
                                 ""),
-                        new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         new SlackReplyDeletionPersonDataStore(copies, places, actions, slackReplyDeletion),
                         copies,
                         places,

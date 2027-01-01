@@ -60,8 +60,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
                     "feedback_basis",
                     "feedback_response",
                     "feedback_copy",
-                    "feedback_decision",
-                    "card_command" -> "feedback";
+                    "feedback_decision" -> "feedback";
             default -> "";
         };
         if (ownerTable.isEmpty() || rows.isEmpty()) return rows;
