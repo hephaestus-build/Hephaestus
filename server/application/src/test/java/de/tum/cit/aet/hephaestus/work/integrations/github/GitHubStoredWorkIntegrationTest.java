@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -80,9 +79,6 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubWorkRows rows;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private IdentityProviderRepository providers;

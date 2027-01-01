@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
@@ -62,9 +61,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConnectedProjectRepository connectedProjects;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private JdbcTemplate jdbc;

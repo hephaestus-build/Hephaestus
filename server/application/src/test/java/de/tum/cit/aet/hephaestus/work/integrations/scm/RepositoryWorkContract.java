@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -28,9 +27,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public abstract class RepositoryWorkContract extends ToolWorkContract {
     @Autowired
     private SyncTargetProvider syncTargets;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private IdentityRepository identities;

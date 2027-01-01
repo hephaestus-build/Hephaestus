@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -56,9 +55,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositoryRepository repositories;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private ConnectionRepository sourceConnections;

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
@@ -64,9 +63,6 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private NoteRepository notes;
-
-    @Autowired
-    private ItemIndexService index;
 
     private long space;
     private long connection;
