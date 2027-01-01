@@ -399,15 +399,15 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
-                  AND a.state='ACTIVE'
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
                 WHERE c.merge_request_id=:row AND t.merge_request_id=:row
                 """)
                 : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
-                  AND a.state='ACTIVE'
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
                 WHERE c.issue_id=:row AND t.issue_id=c.issue_id
                 """);
         return query

@@ -297,22 +297,22 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
                 FROM github.comment c
-                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
-                  AND a.state='ACTIVE'
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 UNION ALL
                 SELECT 'review:' || c.native_id,c.created_at,t.resolved_at
                 FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
                   AND t.pull_request_id=c.pull_request_id
-                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
-                  AND a.state='ACTIVE'
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 """)
                 : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
                 FROM github.comment c
-                JOIN connection a ON a.server_id=c.provider_id AND a.workspace_id=:workspace AND a.id=:connection
-                  AND a.state='ACTIVE'
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.issue_id=:row AND NOT c.authored_text_erased
                 """);
         return query
