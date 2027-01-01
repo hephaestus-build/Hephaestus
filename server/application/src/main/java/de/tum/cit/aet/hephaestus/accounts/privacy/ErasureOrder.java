@@ -155,7 +155,6 @@ final class ErasureOrder {
             new Step(MENTOR, "feedback_plan"),
             new Step(MENTOR, "send_intent"),
             new Step(MENTOR, "item_news"),
-            new Step(MENTOR, "feedback_plan_advice"),
             new Step(MENTOR, "person_quiet"),
             new Step(MENTOR, "send_pass"),
             new Step(MENTOR, "session_item_read"),

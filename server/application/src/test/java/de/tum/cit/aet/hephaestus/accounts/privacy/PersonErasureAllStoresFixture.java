@@ -54,7 +54,6 @@ final class PersonErasureAllStoresFixture {
             "feedback_plan",
             "send_intent",
             "item_news",
-            "feedback_plan_advice",
             "person_quiet",
             "send_pass",
             "session_item_read",
@@ -1093,10 +1092,6 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
                 """, item, workspace, account, name, entry, mentor);
-        owner.update("""
-                INSERT INTO feedback_plan_advice(item_id,workspace_id,account_id,kind,text,n)
-                VALUES (?,?,?,'WAIT',?,1)
-                """, item, workspace, account, CANARY);
         owner.update(
                 "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
                 workspace,
@@ -1123,7 +1118,6 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("feedback_plan", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("send_intent", Map.of("intent_key", name)));
         seeded.add(new SeededRow("item_news", Map.of("news_id", name)));
-        seeded.add(new SeededRow("feedback_plan_advice", Map.of("account_id", account)));
         seeded.add(new SeededRow("send_pass", Map.of("sender", mentor)));
         seeded.add(new SeededRow("session_item_read", Map.of("session", mentor)));
         seeded.add(new SeededRow("feedback_plan_ended_session", Map.of("session", mentor)));

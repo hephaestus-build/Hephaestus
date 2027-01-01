@@ -107,7 +107,6 @@ MENTOR mentoring_plan_person_milestone
 MENTOR feedback_plan
 MENTOR send_intent
 MENTOR item_news
-MENTOR feedback_plan_advice
 MENTOR person_quiet
 MENTOR send_pass
 MENTOR session_item_read

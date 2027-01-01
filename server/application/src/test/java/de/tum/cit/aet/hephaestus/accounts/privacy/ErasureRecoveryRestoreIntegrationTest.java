@@ -2049,7 +2049,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             "calibration_file",
             "calibration_session",
             "feedback_plan",
-            "feedback_plan_advice",
             "feedback_plan_ended_session",
             "feedback_plan_problem",
             "item_news",
