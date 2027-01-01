@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
@@ -15,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -93,8 +97,25 @@ class ObservedChangeTest {
         verify(events)
                 .record(new ItemEventInput(
                         1, 3, name, null, "fence", Instant.EPOCH, FoundBy.SYNC, 4L, null, "{}", "first", null));
+        verify(events, times(2)).opening(ref, name);
+        verify(events).unavailable(ItemCaptureCode.VERSION_UNAVAILABLE);
         verify(events).recordWithheld(ref, name, Instant.EPOCH, FoundBy.SYNC, 4L, "second");
         verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void aLateOpeningCannotPinTheHeadOfALaterPush() {
+        for (var descriptor : List.<ItemDescriptor>of(new PullRequestItemDescriptor(), new GitLabMergeRequestDescriptor())) {
+            var ref = selected(descriptor.kind());
+            var name = new ItemEventName(ref.kind().value() + ".opened");
+            when(events.opening(ref, name)).thenReturn(Optional.of(true));
+            index.recordObservation(
+                    descriptor,
+                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, null, null, null));
+            verify(events).opening(ref, name);
+        }
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(reader);
     }
 
     @Test
@@ -109,6 +130,7 @@ class ObservedChangeTest {
             index.recordObservation(
                     new PullRequestItemDescriptor(),
                     new ProviderOccasion(ref, name, seen, Instant.EPOCH, FoundBy.WEBHOOK, null, null, null));
+        verify(events, times(2)).opening(ref, name);
         verify(events)
                 .record(new ItemEventInput(
                         1,

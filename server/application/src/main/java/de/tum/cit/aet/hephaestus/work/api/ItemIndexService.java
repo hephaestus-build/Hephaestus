@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -120,6 +121,13 @@ public class ItemIndexService {
         var item = event.item();
         if (!descriptor.kind().equals(item.kind()) || !item.equals(lock(item.workspaceId(), item.itemId())))
             throw new SecurityException("The selected connection changed");
+        // An issue or change opens once. A late webhook can see a newer version than the initial sync did.
+        var opening = (item.kind().isIssue() || item.kind().isChange())
+                        && descriptor.events().stream()
+                                .anyMatch(entry -> entry.name().equals(event.name()) && entry.signal() == Signal.OPENED)
+                ? events.opening(item, event.name())
+                : Optional.<Boolean>empty();
+        if (opening.orElse(false)) return;
         var reader = sources.getObject().sourceFor(item);
         ItemVersion version;
         try {
@@ -129,7 +137,10 @@ public class ItemIndexService {
             if (unavailable.code() != ItemCaptureCode.VERSION_UNAVAILABLE
                     && unavailable.code() != ItemCaptureCode.SOURCE_NOT_READY) throw unavailable;
             var fence = fence(reader, item);
+            if (unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY || fence.isEmpty())
+                events.unavailable(unavailable.code());
             if (fence.isEmpty()) {
+                if (opening.isPresent()) return;
                 events.recordWithheld(
                         item,
                         event.name(),

@@ -68,7 +68,7 @@ public final class ScmItemEvents {
     public static final Set<String> LINKED_ISSUE_MATERIAL_FIELDS =
             Set.of("title", "body", "state", "createdAt", "closedAt");
     public static final Set<String> LINKED_PULL_REQUEST_MATERIAL_FIELDS =
-            Set.of("headRefOid", "title", "body", CLOSING_ISSUES_FIELD);
+            Set.of("title", "body", CLOSING_ISSUES_FIELD);
 
     private static final Set<ItemEventName> MILESTONES = Set.of(
             PULL_REQUEST_OPENED,

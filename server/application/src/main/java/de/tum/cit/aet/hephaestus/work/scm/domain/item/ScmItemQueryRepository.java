@@ -195,6 +195,33 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Set<Long> held(long workspaceId, String kind, Long[] ids);
 
+    record Related(long id, long repositoryId) {}
+
+    @WorkspaceAgnostic("A child changed state during import. Its parent has a separate set of readers.")
+    @NativeQuery("""
+            SELECT p.id,p.repository_id FROM github.issue i JOIN github.issue p ON p.id=i.parent_issue_id
+            WHERE i.id=:issueId AND p.deleted_at IS NULL
+            UNION ALL
+            SELECT p.id,p.project_id FROM gitlab.issue i JOIN gitlab.issue p ON p.id=i.parent_issue_id
+            WHERE i.id=:issueId AND p.deleted_at IS NULL AND NOT p.confidential
+            """)
+    Optional<Related> parentIssue(long issueId);
+
+    @NativeQuery("SELECT w.id,place.id " + ROOTS + """
+            JOIN (
+                SELECT p.id,p.repository_id FROM github.pull_request_closing_issue l
+                JOIN github.pull_request p ON p.id=l.pull_request_id
+                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
+                UNION ALL
+                SELECT p.id,p.project_id FROM gitlab.merge_request_closing_issue l
+                JOIN gitlab.merge_request p ON p.id=l.merge_request_id
+                WHERE l.issue_id=:issueId AND p.deleted_at IS NULL
+            ) w ON w.repository_id=place.id
+            WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId
+            ORDER BY place.id,w.id
+            """)
+    List<Related> closingChanges(long workspaceId, long connectionId, long issueId);
+
     record NativeWork(long id, String kind, String nativeId) {}
 
     String SELECTED_WORK = """

@@ -68,6 +68,11 @@ public class ScmRepositoryAccess {
         return connection;
     }
 
+    StoredRepository claim(long repositoryId) {
+        stored.claimForIndex(repositoryId);
+        return require(repositoryId);
+    }
+
     StoredRepository require(long repositoryId) {
         return stored.repository(repositoryId).orElseThrow(ScmItemAccess::gone);
     }
