@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
@@ -37,7 +34,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final ItemIndexService items;
     private final ScmItemQueryRepository places;
     private final UnusedRepositories unusedRepositories;
-    private final ActiveGitLabStops stops;
+    private final ProjectStops stops;
     private final RecordedConnections connections;
     private final IdentityProviderLookup providers;
     private final ApplicationEventPublisher events;
@@ -70,11 +67,11 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         Long connectionId = importingConnection(workspaceId, repositoryId, itemId, recordedConnectionId);
         // An ended group on the same server is also a possible owner. Never prefer its active peer.
         var candidates = connections.findAll(workspaceId).stream()
-                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .filter(source -> stops.kind().equals(source.kind()))
                 .filter(source -> connectionId == null || connectionId == source.connectionId())
                 .filter(source -> repository == null
                         || providers
-                                .findId(IdentityProviderType.GITLAB, source.serverUrl())
+                                .findId(source.kind().scmProviderType(), source.serverUrl())
                                 .filter(serverId -> serverId == repository.serverId())
                                 .isPresent())
                 .toList();
@@ -96,7 +93,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         }
         long owner = candidates.getFirst().connectionId();
         if (!stops.stopAgain(workspaceId, owner, nativeId))
-            throw new IllegalStateException("The restored GitLab connection could not stop the project");
+            throw new IllegalStateException("The restored connection could not stop the project");
         monitors.find(workspaceId, owner, nativeId).ifPresent(monitor -> removeMonitor(workspaceId, monitor.id()));
         unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId));
         return true;
@@ -107,8 +104,8 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         var item = items.find(workspaceId, itemId).orElse(null);
         if (item == null) return recordedConnectionId;
         var ref = item.ref();
-        if (!ref.kind().value().equals(ItemKind.GITLAB_PROJECT))
-            throw new IllegalStateException("Expected a GitLab project");
+        if (!ref.kind().equals(stops.projectKind()))
+            throw new IllegalStateException("Expected a project from the host that recorded the stop");
         if (item.removed()) return recordedConnectionId;
         var owners = places.roots(workspaceId, recordedConnectionId, new Long[] {repositoryId});
         if (owners.size() != 1 || owners.getFirst().itemId() != itemId)

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.inst
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
@@ -85,7 +83,7 @@ public class WorkspaceRepositoryMonitorService {
     private final RecordedConnections recorded;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
-    private final ActiveGitLabStops stops;
+    private final ProjectStops stops;
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readTransactionTemplate;
@@ -103,7 +101,7 @@ public class WorkspaceRepositoryMonitorService {
             RecordedConnections recorded,
             ConnectionLocks locks,
             SyncRunFence fence,
-            ActiveGitLabStops stops,
+            ProjectStops stops,
             InstallationConnections installations,
             InstallationRepositoryListing installationRepositories,
             ApplicationEventPublisher eventPublisher,
@@ -176,12 +174,12 @@ public class WorkspaceRepositoryMonitorService {
             if (locks.hold(workspace.id(), source.fencingToken()).isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(slug);
             }
-            boolean gitLab = IntegrationKind.GITLAB.equals(source.kind());
+            boolean retainIndex = stops.kind().equals(source.kind());
             if (source.authMode() == AuthMode.INSTALLATION_APP) {
                 throw new RepositoryManagementNotAllowedException(slug);
             }
 
-            // Read after the GitLab lock, so a monitor that a concurrent discovery added while Stop waited is seen.
+            // Read after the connection lock, so a monitor that a concurrent discovery added while Stop waited is seen.
             RepositoryMonitor stopping = monitors.findAt(workspace.id(), source.connectionId(), nameWithOwner)
                     .orElse(null);
 
@@ -204,13 +202,13 @@ public class WorkspaceRepositoryMonitorService {
 
             MonitorRemoval removal = removalOf(stopping, false);
             unusedRepositories.lockForRemoval(removal.repositoryIds());
-            if (gitLab) {
+            if (retainIndex) {
                 if (!stops.stop(workspace.id(), connectionId, stopping.nativeId(), UUID.randomUUID())) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
-            // A GitLab Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
-            deleteRepositoryMonitor(workspace.id(), removal, gitLab);
+            // A Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
+            deleteRepositoryMonitor(workspace.id(), removal, retainIndex);
             removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
     }

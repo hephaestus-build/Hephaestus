@@ -4,7 +4,10 @@ import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveCon
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.recorded;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,18 +16,19 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectStops;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService.IndexedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -43,7 +47,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final ItemIndexService items = mock();
     private final ScmItemQueryRepository selections = mock();
     private final UnusedRepositories unused = mock();
-    private final ActiveGitLabStops stops = mock();
+    private final ProjectStops stops = mock();
     private final RecordedConnections connections = mock();
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
@@ -51,6 +55,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
             monitors, work, items, selections, unused, stops, connections, providers, events);
 
     private void differentServers() {
+        when(stops.kind()).thenReturn(IntegrationKind.GITLAB);
         when(connections.findAll(1L))
                 .thenReturn(List.of(
                         recorded(gitLab(3L, 42L, PEER), ConnectionState.ACTIVE),
@@ -61,7 +66,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     void shouldNotStopTheActivePeerWhenAnOldFactDoesNotNameTheServer() {
         differentServers();
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isFalse();
-        verifyNoInteractions(stops, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(events, unused);
     }
 
     @Test
@@ -72,7 +78,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(providers.findId(IdentityProviderType.GITLAB, PEER)).thenReturn(Optional.of(7L));
 
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L)).isFalse();
-        verifyNoInteractions(stops, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(events, unused);
     }
 
     @Test
@@ -90,6 +97,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     void shouldReplayOnlyTheNamedImportTwiceWhenTwoGroupsShareTheServer(long owner) {
         sameServer();
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), owner);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L))
                 .thenReturn(Optional.of(new IndexedItem(root, false)))
                 .thenReturn(Optional.of(new IndexedItem(root, true)));
@@ -103,6 +111,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         verify(stops, times(2)).stopAgain(1L, owner, 5L);
         verify(monitors, times(2)).find(1L, owner, 5L);
         verify(events, times(2)).publishEvent(new RepositoryMonitoringChangedEvent(1L, owner, List.of(4L)));
+        verify(stops, atLeastOnce()).kind();
+        verify(stops, atLeastOnce()).projectKind();
         verifyNoMoreInteractions(stops, monitors, events);
     }
 
@@ -112,6 +122,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         sameServer();
         var before = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
         var after = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 3L);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L))
                 .thenReturn(Optional.of(new IndexedItem(before, false)))
                 .thenReturn(Optional.of(new IndexedItem(after, false)));
@@ -124,6 +135,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
         verify(stops, times(2)).stopAgain(1L, 2L, 5L);
         verify(events, times(2)).publishEvent(new RepositoryMonitoringChangedEvent(1L, 2L, List.of(4L)));
+        verify(stops, atLeastOnce()).kind();
+        verify(stops, atLeastOnce()).projectKind();
         verifyNoMoreInteractions(stops, events);
     }
 
@@ -131,6 +144,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     void shouldBlockRecoveryWhenAnOldFactNamesNoneOfTheGroupsThatReadTheItem() {
         sameServer();
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 3L);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
         when(selections.roots(1L, null, new Long[] {4L}))
                 .thenReturn(List.of(
@@ -140,13 +154,15 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
                                 1L, 3L, root.itemId(), root.kind().value())));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(events, unused);
     }
 
     @Test
     void shouldRecoverTheUniqueImportWhenTheFactDoesNotNameItsConnection() {
         sameServer();
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
         when(selections.roots(1L, null, new Long[] {4L}))
                 .thenReturn(List.of(new ScmItemQueryRepository.Selection(
@@ -155,6 +171,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isTrue();
         verify(stops).stopAgain(1L, 2L, 5L);
+        verify(stops, atLeastOnce()).kind();
+        verify(stops, atLeastOnce()).projectKind();
         verifyNoMoreInteractions(stops);
     }
 
@@ -167,19 +185,23 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenTheNamedItemBelongsToAnotherRepository() {
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, monitors, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(monitors, events, unused);
     }
 
     @Test
     void shouldBlockRecoveryWhenTheFactAndItemNameDifferentGroups() {
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(stops.projectKind()).thenReturn(new ItemKind(ItemKind.GITLAB_PROJECT));
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L));
-        verifyNoInteractions(stops, monitors, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(monitors, events, unused);
     }
 
     @Test
@@ -188,7 +210,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         stillIndexed();
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, monitors, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(monitors, events, unused);
     }
 
     @Test
@@ -199,7 +222,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
                         10L, 1L, 3L, 5L, "group/project", List.of(), null, null, null, false, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, events, unused);
+        verify(stops, never()).stopAgain(anyLong(), anyLong(), anyLong());
+        verifyNoInteractions(events, unused);
     }
 
     @Test
@@ -218,6 +242,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(work.repository(4L))
                 .thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null, null)));
         when(providers.findId(IdentityProviderType.GITLAB, ORIGINAL)).thenReturn(Optional.of(6L));
+        when(stops.kind()).thenReturn(IntegrationKind.GITLAB);
         when(connections.findAll(1L))
                 .thenReturn(List.of(
                         recorded(gitLab(3L, 43L, ORIGINAL), ConnectionState.ACTIVE),
