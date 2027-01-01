@@ -56,6 +56,16 @@ It passes over the provider adapters.
 If no request supplies the key, add the lookup to `mirror-row-lookups.txt` with the origin of the key.
 [ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md) rule 6 owns this rule.
 
+## Organization binding
+
+The application pool sets `row_security=off`.
+For the restricted application role, PostgreSQL refuses a query that needs a row policy, even on an empty table.
+If PostgreSQL reports that a query would be affected by a row security policy, check the transaction boundary.
+Bind the organization before you start the transaction.
+Only work on unassigned installations uses `InstallationWork`.
+The transaction manager enables row policies for the transaction and sets its scope in the same statement.
+Commit and rollback restore the pool settings.
+
 ## Row security for new tables
 
 Declare the [scope of each table](./database-migration.mdx#table-scope) in `TableScope`.

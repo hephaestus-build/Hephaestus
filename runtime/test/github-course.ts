@@ -1,6 +1,6 @@
 import { startCourseRuntime } from "./course-runtime.ts";
 
-export function startGitHubRuntime() {
+export async function startGitHubRuntime() {
 	return startCourseRuntime({
 		title: "limits.ts",
 		passage: "const limit = input || 10;",
