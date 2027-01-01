@@ -91,6 +91,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -213,6 +214,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ItemIndexService itemIndex;
 
     @Autowired
     private OAuthStateNonceStore oauthNonces;
@@ -2479,7 +2483,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstDerived.jobId(),
                 firstCheck.getId(),
                 onWork.getId());
-        allStores.seed(subject);
+        allStores.seed(subject, itemIndex);
         long otherId = Objects.requireNonNull(otherAccount.getId());
         allStores.seedRuntime(subject, otherId);
         var author = new PersonIdentity(
