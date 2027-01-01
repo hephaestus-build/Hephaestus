@@ -74,7 +74,7 @@ class MentorHistoryTest {
     private static SessionRecord mentor(long workspace, long account) {
         var row = mock(SessionRecord.class);
         when(row.getWorkspaceId()).thenReturn(workspace);
-        when(row.getAddress()).thenReturn("mentor:" + workspace + "/" + account);
+        when(row.getAddress()).thenReturn("personal:" + workspace + "/" + account);
         return row;
     }
 
@@ -85,10 +85,10 @@ class MentorHistoryTest {
         history.eraseAccount(7);
         var order = inOrder(owners, events, sessions);
         order.verify(owners).ofJob(7);
-        order.verify(events).publishEvent((Object) new EraseSession(11, "mentor:11/7"));
-        order.verify(events).publishEvent((Object) new EraseSession(12, "mentor:12/7"));
+        order.verify(events).publishEvent((Object) new EraseSession(11, "personal:11/7"));
+        order.verify(events).publishEvent((Object) new EraseSession(12, "personal:12/7"));
         order.verify(sessions).deleteByAccountId(7);
-        assertThatThrownBy(() -> history.erase(new EraseSession(11, "mentor:11/7")))
+        assertThatThrownBy(() -> history.erase(new EraseSession(11, "personal:11/7")))
                 .isInstanceOf(ResponseStatusException.class);
 
         // An export without the runtime says that it is not complete.
@@ -103,24 +103,24 @@ class MentorHistoryTest {
     void shouldEraseTheMentorsAndTheWorkSessionsOfAPurgedWorkspace() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.takeOfWorkspace(12)).thenReturn(List.of("mentor:12/8", "work:5"));
+        when(sessions.takeOfWorkspace(12)).thenReturn(List.of("personal:12/8", "shared:5"));
         var copies = mock(CopyEnds.class);
         new SessionPurgeContributor(sessions, events, copies).deleteWorkspaceData(12L);
         verify(copies).withdrawExports(12);
         var order = inOrder(events);
-        order.verify(events).publishEvent((Object) new EraseSession(12, "mentor:12/8"));
-        order.verify(events).publishEvent((Object) new EraseSession(12, "work:5"));
+        order.verify(events).publishEvent((Object) new EraseSession(12, "personal:12/8"));
+        order.verify(events).publishEvent((Object) new EraseSession(12, "shared:5"));
 
         var done = json.readTree("{\"ok\":true,\"value\":{\"state\":\"canceled\"}}");
-        var mentor = MentorOperations.body("mentor:12/8").put("op", "erase").put("generation", 1);
-        var work = MentorOperations.body("work:5").put("op", "erase").put("generation", 1);
-        when(runtime.post("control", 12, "session:mentor:12/8", "system", "erase", mentor))
+        var mentor = MentorOperations.body("personal:12/8").put("op", "erase").put("generation", 1);
+        var work = MentorOperations.body("shared:5").put("op", "erase").put("generation", 1);
+        when(runtime.post("control", 12, "session:personal:12/8", "system", "erase", mentor))
                 .thenReturn(done);
-        when(runtime.post("control", 12, "session:work:5", "system", "erase", work))
+        when(runtime.post("control", 12, "session:shared:5", "system", "erase", work))
                 .thenReturn(done, json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
-        history.erase(new EraseSession(12, "mentor:12/8"));
-        history.erase(new EraseSession(12, "work:5"));
-        assertThatThrownBy(() -> history.erase(new EraseSession(12, "work:5")))
+        history.erase(new EraseSession(12, "personal:12/8"));
+        history.erase(new EraseSession(12, "shared:5"));
+        assertThatThrownBy(() -> history.erase(new EraseSession(12, "shared:5")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -133,7 +133,7 @@ class MentorHistoryTest {
         when(runtime.post(any(), eq(11L), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
         var body = MentorOperations.body(12, 7).put("op", "export").put("generation", 1);
-        when(runtime.post("control", 12, "session:mentor:12/7", "account:7", "export", body))
+        when(runtime.post("control", 12, "session:personal:12/7", "account:7", "export", body))
                 .thenReturn(json.readTree("""
                         {"ok":true,"value":{"state":"finished","rows":[["note:1",{"text":"Use a small example"}]]}}
                         """));
@@ -156,7 +156,7 @@ class MentorHistoryTest {
         assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
         verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
 
-        when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
+        when(runtime.post(eq("event"), eq(11L), eq("session:personal:11/7"), eq("system"), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":1}}"));
         when(runtime.post(eq("control"), eq(11L), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
@@ -198,7 +198,7 @@ class MentorHistoryTest {
                 .thenReturn(
                         json.readTree(
                                 "{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[[\"note:1\",{\"text\":\"Erased\"}]]}}"));
-        when(sessions.copiesGone(7)).thenReturn("", "mentor:11/7 2026-01-01 2026-01-02 {4}");
+        when(sessions.copiesGone(7)).thenReturn("", "personal:11/7 2026-01-01 2026-01-02 {4}");
         assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
 
         when(sessions.copiesGone(7)).thenReturn("");
@@ -220,8 +220,8 @@ class MentorHistoryTest {
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
         var left = new LinkedHashMap<UUID, Object>();
         left.put(UUID.randomUUID(), new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH));
-        left.put(UUID.randomUUID(), new DeleteAgain(UUID.randomUUID(), 11, "mentor:11/8", "page", null, Instant.EPOCH));
-        left.put(UUID.randomUUID(), SessionSubject.erased(11, "mentor:11/7", "9"));
+        left.put(UUID.randomUUID(), new DeleteAgain(UUID.randomUUID(), 11, "personal:11/8", "page", null, Instant.EPOCH));
+        left.put(UUID.randomUUID(), SessionSubject.erased(11, "personal:11/7", "9"));
         when(publications.open(eq(11L), any())).thenReturn(left);
         when(runtime.post(eq("control"), anyLong(), any(), any(), any(), any()))
                 .thenReturn(
@@ -233,7 +233,7 @@ class MentorHistoryTest {
         verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
 
         var told = new ArrayList<String>();
-        when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
+        when(runtime.post(eq("event"), eq(11L), eq("session:personal:11/7"), eq("system"), any(), any()))
                 .thenAnswer(call -> {
                     told.add(call.<JsonNode>getArgument(5)
                             .required("body")

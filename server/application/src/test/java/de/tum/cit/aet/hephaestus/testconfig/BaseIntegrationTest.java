@@ -70,7 +70,7 @@ import tools.jackson.databind.ObjectMapper;
     StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
-// Tests of the declared actions propose without a work session, so they answer for its owner.
+// Tests of the declared actions propose without a shared session, so they answer for its owner.
 // Spring resets the spies after each test.
 @MockitoSpyBean(
         types = {

@@ -10,7 +10,7 @@ public enum BoardSilence {
     TOO_LARGE,
     /** The workspace, or the person who asked, no longer permits it. */
     NOT_ADMITTED,
-    /** The work session decided that nothing is said. */
+    /** The shared session decided that nothing is said. */
     LEFT,
     TIMED_OUT
 }

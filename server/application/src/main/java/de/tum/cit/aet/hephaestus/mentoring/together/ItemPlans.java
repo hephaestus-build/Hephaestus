@@ -113,7 +113,7 @@ public class ItemPlans {
         return locks.lock(workspaceId, itemId).arrive(id, PlanLock.ENDED_REVIEW, List.of(), Stops.NEVER, null);
     }
 
-    /** A person asked for a review in a comment, and it ended. The work session decides whether and how it answers. */
+    /** A person asked for a review in a comment, and it ended. The shared session decides whether and how it answers. */
     @Transactional
     public long asked(long workspaceId, long itemId, String id, String thread, String what) {
         return locks.lock(workspaceId, itemId).arrive(id, what, List.of(Touch.thread(thread)), Stops.ONCE, null);

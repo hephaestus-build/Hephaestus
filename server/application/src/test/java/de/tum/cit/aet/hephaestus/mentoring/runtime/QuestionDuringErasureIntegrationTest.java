@@ -42,7 +42,7 @@ import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** A work session asks for another look while an erasure ends what the sessions wrote. */
+/** A shared session asks for another look while an erasure ends what the sessions wrote. */
 class QuestionDuringErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     /** The erasures that end the questions of the sessions. */
     private enum Erasure {
@@ -96,7 +96,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractResultAdmissionIntegr
         owner.update(
                 "UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?",
                 scenario.account().getId());
-        owner.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "work:" + item, workspace);
+        owner.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "shared:" + item, workspace);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -186,7 +186,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractResultAdmissionIntegr
 
     private void wake() {
         SessionWakes target = AopTestUtils.getTargetObject(wakes);
-        target.wake(new SessionWoken(workspace, "work:" + item));
+        target.wake(new SessionWoken(workspace, "shared:" + item));
     }
 
     /** The listeners run at once: only the order against the question counts here. */
@@ -203,7 +203,7 @@ class QuestionDuringErasureIntegrationTest extends AbstractResultAdmissionIntegr
 
     private JsonNode ask(String call) {
         return works.invoke(
-                new Binding(workspace, "session:work:" + item, 0, 1, "OPERATIONAL"),
+                new Binding(workspace, "session:shared:" + item, 0, 1, "OPERATIONAL"),
                 "review",
                 json.readTree("""
                         {"key":"%s","item":"%d","question":"Is the retry safe?","cause":{"source":"event","id":"event-1"}}

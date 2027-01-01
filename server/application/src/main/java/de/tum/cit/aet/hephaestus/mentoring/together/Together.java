@@ -184,7 +184,7 @@ class Together implements TogetherCalls {
         return inbox;
     }
 
-    /** A work session follows its item. A Mentor follows the items whose plan has an entry for its person. */
+    /** A shared session follows its item. A Mentor follows the items whose plan has an entry for its person. */
     private List<SessionItemReadRepository.Followed> followed(long workspaceId, String session) {
         Long item = Sessions.itemOf(session);
         if (item != null) {
@@ -226,10 +226,10 @@ class Together implements TogetherCalls {
         return picture;
     }
 
-    /** A person as the work session of an item sees them when it writes to them. */
+    /** A person as the shared session of an item sees them when it writes to them. */
     private ObjectNode person(long workspaceId, String session, JsonNode request) {
         long itemId = PlanJson.item(request.required("item"));
-        if (!Sessions.work(itemId).equals(session)) {
+        if (!Sessions.shared(itemId).equals(session)) {
             throw new SecurityException("denied");
         }
         String person = request.required("person").asString();
@@ -341,7 +341,7 @@ class Together implements TogetherCalls {
 
     private ObjectNode say(long workspaceId, String by, JsonNode request, @Nullable String model) {
         long itemId = PlanJson.item(request.required("item"));
-        if (!Sessions.work(itemId).equals(by)) {
+        if (!Sessions.shared(itemId).equals(by)) {
             throw new SecurityException("denied");
         }
         JsonNode action = request.required("action");
@@ -433,9 +433,9 @@ class Together implements TogetherCalls {
         return circle.equals(wider);
     }
 
-    /** A work session is on its item. A Mentor is on an item whose plan has an entry for its person. */
+    /** A shared session is on its item. A Mentor is on an item whose plan has an entry for its person. */
     private void requireOn(long workspaceId, String session, long itemId) {
-        if (Sessions.work(itemId).equals(session)) {
+        if (Sessions.shared(itemId).equals(session)) {
             return;
         }
         Long person = Sessions.personOf(workspaceId, session);
@@ -456,7 +456,7 @@ class Together implements TogetherCalls {
         }
     }
 
-    /** Those of the items that the person of a Mentor may open now. Not known is no. A work session has no person. */
+    /** Those of the items that the person of a Mentor may open now. Not known is no. A shared session has no person. */
     private Set<Long> open(long workspaceId, String session, Set<Long> items) {
         Long person = Sessions.personOf(workspaceId, session);
         return person == null ? items : access.readableBy(workspaceId, person, items);

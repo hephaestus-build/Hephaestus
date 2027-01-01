@@ -207,7 +207,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 "the review that a person asked for in a comment ended without a result, and the comment has no answer");
     }
 
-    /** The server writes no answer of its own: the work session learns that one is due, and decides. */
+    /** The server writes no answer of its own: the shared session learns that one is due, and decides. */
     private void assertAsked(ReplyTarget target, String news) {
         assertThat(answers(target)).isEmpty();
         assertThat(asked(target)).containsExactly(news);
@@ -257,7 +257,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now)));
     }
 
-    /** The refusal is news too: the work session decides whether the comment gets the reason as its answer. */
+    /** The refusal is news too: the shared session decides whether the comment gets the reason as its answer. */
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
         ActionTestSupport.drain(executor, jdbc);

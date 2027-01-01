@@ -93,7 +93,7 @@ class MigratedSendTest {
     private static Send again() {
         return new Send(
                 "again",
-                Sessions.work(ITEM),
+                Sessions.shared(ITEM),
                 Intent.Kind.TELL,
                 List.of(UNPROVEN),
                 List.of(),

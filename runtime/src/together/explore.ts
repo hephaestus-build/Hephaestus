@@ -32,13 +32,13 @@ export interface World {
 	/** Comments that the tool holds, by the marker that the sender wrote into them. */
 	tool: { marker: string; key: string }[];
 	net: Message[];
-	/** The work session's own object. `seen` and `view` are lost in a crash; `calls` is durable. */
+	/** The shared session's own object. `seen` and `view` are lost in a crash; `calls` is durable. */
 	work: {
 		up: boolean;
 		seen: number;
 		view: string[];
 		calls: number;
-		/** The people whose Mentor said "wait" when the work session read. */
+		/** The people whose Mentor said "wait" when the shared session read. */
 		refused: number;
 		checked?: true;
 		last?: Parameters<typeof protocol.send>[1];
@@ -51,7 +51,7 @@ export interface World {
 		reviewed: number;
 		/** Texts that were let through although their person wanted quiet. */
 		disturbed: string[];
-		/** What the work session decided not to say. */
+		/** What the shared session decided not to say. */
 		leftOut: string[];
 		/** Who wants quiet now. */
 		quiet?: string;
@@ -74,7 +74,7 @@ export interface Budget {
 	refuse: number;
 	/** The sender stops looking and nobody can prove what the try did. */
 	unproven: number;
-	/** The work session leaves a finding out, with a reason. */
+	/** The shared session leaves a finding out, with a reason. */
 	leave: number;
 	/** A person says "not now"; the time ends later. */
 	quiet: number;
@@ -98,7 +98,7 @@ export interface Scenario {
 	/** Two threads: the first problem is in the first thread, the others in the second. */
 	threads?: 2;
 	/**
-	 * The Mentors have left everything to the work session: all of them, or only the first one.
+	 * The Mentors have left everything to the shared session: all of them, or only the first one.
 	 * Use it where a Mentor is not the subject: it keeps the number of states small.
 	 */
 	quiet?: true | 1;
@@ -117,7 +117,7 @@ interface Step {
 const everyone = ["maya", "jonas"];
 const workspace = "team";
 const mentorOf = (person: string) => protocol.mentorOf({ workspace }, person);
-const writer = "work:pr-7";
+const writer = "shared:pr-7";
 const personOf = (entry: string) => entry.split("|")[1] ?? "";
 const problemOf = (entry: string) => entry.split("|")[0] ?? "";
 /** The thread in which a problem is discussed. */
@@ -161,7 +161,7 @@ function start(scenario: Scenario): World {
 	if (scenario.quiet !== undefined) {
 		for (const person of scenario.quiet === true ? people : people.slice(0, 1)) {
 			for (const key of open(db, "private", person)) {
-				protocol.leave(db, mentorOf(person), key, "left to the work session");
+				protocol.leave(db, mentorOf(person), key, "left to the shared session");
 			}
 		}
 	}
@@ -400,18 +400,18 @@ function sender(world: World, fault: Fault | undefined, add: Add, spend: Spend) 
 function workSession(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
 	const { db, work } = world;
 	if (!work.up) {
-		add("the work session restarts", true, (next) => {
+		add("the shared session restarts", true, (next) => {
 			next.work.up = true;
 		});
 		return;
 	}
-	spend("crashWork", "the work session crashes", (next) => {
+	spend("crashWork", "the shared session crashes", (next) => {
 		next.work = { ...next.work, up: false, seen: 0, view: [] };
 		delete next.work.last;
 	});
 	// It decides on what it read. News can arrive between its reading and its send.
 	if (work.seen < db.n) {
-		add("the work session reads", true, (next) => {
+		add("the shared session reads", true, (next) => {
 			next.work.seen = next.db.n;
 			next.work.view = open(next.db, "work");
 		});
@@ -427,7 +427,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 	}
 	const planned = work.view.find((key) => db.entries[key]?.state === "planned");
 	if (planned !== undefined) {
-		spend("leave", `the work session leaves out ${planned}`, (next) => {
+		spend("leave", `the shared session leaves out ${planned}`, (next) => {
 			if (protocol.leave(next.db, writer, planned, "it is known", "saidThere").ok) {
 				next.truth.leftOut.push(problemOf(planned));
 				next.work.view = next.work.view.filter((key) => key !== planned);
@@ -441,7 +441,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 			continue;
 		}
 		if (fault === "check and intent in two steps" && work.checked !== true) {
-			add("the work session compares the state", true, (next) => {
+			add("the shared session compares the state", true, (next) => {
 				const probe = structuredClone(next.db);
 				const answer = protocol.send(probe, {
 					key: "probe",
@@ -463,8 +463,8 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		}
 		add(
 			work.checked === true
-				? "the work session saves its intent"
-				: `the work session sends in the thread ${thread}`,
+				? "the shared session saves its intent"
+				: `the shared session sends in the thread ${thread}`,
 			true,
 			(next) => {
 				sendNow(next, fault, thread);
@@ -679,7 +679,7 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 		}
 	}
 	if (world.work.refused > 1 + hard(db)) {
-		return `the work session was refused ${String(world.work.refused)} times in a row; only ${String(hard(db))} pieces of news can stop it always`;
+		return `the shared session was refused ${String(world.work.refused)} times in a row; only ${String(hard(db))} pieces of news can stop it always`;
 	}
 	return undefined;
 }
@@ -743,7 +743,7 @@ function atRest(world: World): string | undefined {
 		}
 	}
 	if (world.work.seen < db.n) {
-		return "the work session has not read the last news";
+		return "the shared session has not read the last news";
 	}
 	return undefined;
 }

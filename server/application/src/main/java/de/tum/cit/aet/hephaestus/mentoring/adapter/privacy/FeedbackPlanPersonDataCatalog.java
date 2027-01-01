@@ -196,7 +196,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
     private void tell(JsonNode gone, PersonScope scope) {
         long workspaceId = gone.path("workspace_id").asLong();
         String session = gone.path("session").asString();
-        if (session.equals("mentor:" + workspaceId + "/" + scope.accountId())) return;
+        if (session.equals("personal:" + workspaceId + "/" + scope.accountId())) return;
         events.publishEvent(
                 SessionSubject.erased(workspaceId, session, gone.path("subject").asString()));
     }

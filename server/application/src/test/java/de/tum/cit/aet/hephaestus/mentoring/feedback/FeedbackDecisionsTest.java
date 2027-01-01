@@ -60,19 +60,19 @@ class FeedbackDecisionsTest extends BaseUnitTest {
     @Test
     void shouldEndTheRecordOfTheWorkOnlyWithWhatTheWorkSessionSaidThere() {
         when(points.reviews(WS, Set.of(onWork.problem()))).thenReturn(Set.of(told));
-        when(records.findDecided(WS, ITEM, "WORK", null, Sessions.work(ITEM))).thenReturn(List.of(read));
+        when(records.findDecided(WS, ITEM, "WORK", null, Sessions.shared(ITEM))).thenReturn(List.of(read));
 
-        decisions.on(new SessionDecided(WS, ITEM, Sessions.work(ITEM), null));
+        decisions.on(new SessionDecided(WS, ITEM, Sessions.shared(ITEM), null));
 
         verify(records).write(WS, told, "WORK", null, "FEEDBACK", null, true);
-        verify(records).findDecided(WS, ITEM, "WORK", null, Sessions.work(ITEM));
+        verify(records).findDecided(WS, ITEM, "WORK", null, Sessions.shared(ITEM));
         verify(records).write(WS, read, "WORK", null, "SILENT", "NO_FEEDBACK", true);
         verifyNoMoreInteractions(records);
     }
 
     @Test
     void shouldEndOnlyTheRecordOfThePersonWhoseMentorDecided() {
-        String mentor = Sessions.mentor(WS, MAYA);
+        String mentor = Sessions.personal(WS, MAYA);
         when(points.reviews(WS, Set.of(toMaya.problem()))).thenReturn(Set.of(told));
         when(records.findDecided(WS, ITEM, "PERSON", MAYA, mentor)).thenReturn(List.of(read));
 
@@ -88,7 +88,7 @@ class FeedbackDecisionsTest extends BaseUnitTest {
     void shouldSayNothingAboutTheWorkWhileATextWaitsForItsEnd() {
         when(sends.waits(WS, ITEM)).thenReturn(true);
 
-        decisions.on(new SessionDecided(WS, ITEM, Sessions.work(ITEM), null));
+        decisions.on(new SessionDecided(WS, ITEM, Sessions.shared(ITEM), null));
 
         verifyNoInteractions(records);
     }

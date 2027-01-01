@@ -118,7 +118,7 @@ const facts = {
 	items: { pr1: { place: "repo", readers: ["7"], people: ["7"], revision: "A" } },
 	history: {},
 };
-const work = "work:pr1" as const;
+const work = "shared:pr1" as const;
 {
 	await using world = new World(facts);
 	const news = async (text: string) => {
@@ -141,7 +141,7 @@ const work = "work:pr1" as const;
 	assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply .*- 3: reply /u);
 	assert.deepEqual(world.ends, [`session:${work}|limited`, `session:${work}|decided`]);
 }
-console.log("ok a work session that cannot write yet, and one that never ends its turn");
+console.log("ok a shared session that cannot write yet, and one that never ends its turn");
 // Stand-ins for a model that never comes to an end. Each also runs with a stop of the process in the middle.
 // The news costs at most this many requests. The one that a stop interrupted counts, and it reached the model.
 for (const { label, answer, most, stopped, end, reason } of [
@@ -349,7 +349,7 @@ console.log("ok an emergency stop ends the turn of a Mentor, and nothing repeats
 	);
 	assert.deepEqual(world.ends, [`session:${work}|decided`]);
 }
-console.log("ok an emergency stop keeps the news of a work session, and costs it no request");
+console.log("ok an emergency stop keeps the news of a shared session, and costs it no request");
 {
 	await using world = new World(facts);
 	world.script = ({ results }) =>
@@ -361,13 +361,13 @@ console.log("ok an emergency stop keeps the news of a work session, and costs it
 	world.db.reviewCompleted("pr1", "r1", "A", [
 		{ problem: "p1", people: ["7"], state: "open", text: "The name is long.", names: ["name"] },
 	]);
-	await world.until("the work session decided", () => world.ends.length > 0);
+	await world.until("the shared session decided", () => world.ends.length > 0);
 	await world.settled("the end of the turn", work);
 	const own = world.prompts.filter(({ owner }) => owner === `session:${work}`);
 	assert.equal(own.length, 2, "a turn that decided and forgot to end is not tried again");
 	assert.ok(world.ends.includes(`session:${work}|decided`));
 }
-console.log("ok a work session that decided and then only wrote words has ended its turn");
+console.log("ok a shared session that decided and then only wrote words has ended its turn");
 {
 	await using world = new World(facts);
 	const mentor = world.mentor("7");

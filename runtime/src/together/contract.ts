@@ -45,7 +45,7 @@ export interface Picture {
 	};
 }
 /**
- * A person as a work session sees them when it writes to them. Computed for each call from
+ * A person as a shared session sees them when it writes to them. Computed for each call from
  * what the readers of the work may open. It is never stored.
  */
 export interface PersonPicture {
@@ -58,7 +58,7 @@ export interface PersonPicture {
 	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
 	/** Their earlier work in the open, as far as the readers of this work may open it. */
 	history: { text: string; sources: Ref[] }[];
-	/** Problems that are for this person only. The work session learns that they exist, not what they say. */
+	/** Problems that are for this person only. The shared session learns that they exist, not what they say. */
 	personal: number;
 }
 /** Everything that is new for a session since it last read, in one answer. */
@@ -179,7 +179,7 @@ export interface Together {
 			/** 1 to 200 characters of `A-Z a-z 0-9 . _ : -`. It is also the key of the action. */
 			key: string;
 			by: Address;
-			/** A person in whose name a Mentor asked for it. The work session still decides and sends. */
+			/** A person in whose name a Mentor asked for it. The shared session still decides and sends. */
 			for?: Id;
 			kind: Intent["kind"];
 			covers: string[];

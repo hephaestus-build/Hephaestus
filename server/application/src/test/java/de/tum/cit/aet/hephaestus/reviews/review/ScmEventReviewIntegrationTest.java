@@ -5893,7 +5893,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         });
     }
 
-    /** The commands that started no review, as news for the work session. */
+    /** The commands that started no review, as news for the shared session. */
     private static int refusedCommands(Prepared prepared) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(

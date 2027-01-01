@@ -139,7 +139,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
         owner.update("INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A')", item, workspace);
         for (long person : people) {
             UUID problem = UUID.randomUUID();
-            String mentor = Sessions.mentor(workspace, person);
+            String mentor = Sessions.personal(workspace, person);
             owner.update("""
                     INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,
                         serious,places,names) VALUES (?,?,?,'OPEN',1,'A',false,false,'{}','{}')
@@ -177,7 +177,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
             owner.update(
                     "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,CAST(? AS text))",
                     workspace,
-                    Sessions.work(item),
+                    Sessions.shared(item),
                     person);
         }
     }

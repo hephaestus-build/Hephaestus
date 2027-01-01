@@ -80,7 +80,7 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(review.getItemId()).isEqualTo(item);
         assertThat(review.getQuestion()).isEqualTo(QUESTION);
         assertThat(review.getRequestedById()).as("no person asked").isNull();
-        assertThat(review.cause()).isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "work:" + item, "message-1"));
+        assertThat(review.cause()).isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "shared:" + item, "message-1"));
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
 
         assertThat(ask("call-1", null, QUESTION)).as("the same call").isEqualTo(asked);
@@ -231,7 +231,7 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     private Answer ask(long item, String key, @Nullable String revision, String question) {
         return looks.request(
-                new AnotherLook.Look(workspace, item, "work:" + item, key, revision, question, "message-1"),
+                new AnotherLook.Look(workspace, item, "shared:" + item, key, revision, question, "message-1"),
                 () -> true);
     }
 

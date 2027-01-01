@@ -211,7 +211,9 @@ export class World extends AsyncDisposableStack {
 			return same;
 		}
 		if (op === "asked") {
-			const { messages } = this.db.call("inbox", { session: `work:${owner.slice(13)}` });
+			const { messages } = this.db.call("inbox", {
+				session: `shared:${owner.slice("session:shared:".length)}`,
+			});
 			const waits = this.requests.length === 0 || this.otherNews || messages.length > 0;
 			return {
 				requests: this.requests
@@ -258,7 +260,12 @@ export class World extends AsyncDisposableStack {
 					if (goal) {
 						Object.assign(goal, { words: asked.words, state: asked.state });
 					} else if (asked.id === undefined) {
-						this.goals.push({ id, words: asked.words, startedBy: "hephaestus", state: asked.state });
+						this.goals.push({
+							id,
+							words: asked.words,
+							startedBy: "hephaestus",
+							state: asked.state,
+						});
 					}
 				}
 				return {
@@ -365,12 +372,12 @@ export class World extends AsyncDisposableStack {
 				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
 			raw,
 		};
-		// The rows of now name the session: a Mentor's profile and a work session's item. A direct
+		// The rows of now name the session: a Mentor's profile and a shared session's item. A direct
 		// message holds neither, so there the call to Java before the request names it.
-		let owner = `session:work:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
+		let owner = `session:shared:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
 		if (view.mentor) {
 			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
-			owner = String(direct ? sender : /session:mentor:\d+\/\d+/u.exec(raw)?.[0]);
+			owner = String(direct ? sender : /session:personal:\d+\/\d+/u.exec(raw)?.[0]);
 		}
 		this.prompts.push({ owner, raw });
 		return this.script(view, owner);
@@ -580,7 +587,7 @@ export class World extends AsyncDisposableStack {
 					"x-runtime-principal": person === undefined ? "system" : `account:${person}`,
 					"x-runtime-generation": "1",
 					"x-runtime-owner": `session:${address}`,
-					"x-runtime-audience": address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
+					"x-runtime-audience": address.startsWith("personal:") ? "PERSONAL" : "OPERATIONAL",
 					...headers,
 				},
 				body: JSON.stringify({ workspace: this.workspace, key, body, op }),
@@ -636,7 +643,7 @@ export class World extends AsyncDisposableStack {
 		return all;
 	}
 	mentor(person: string): Address {
-		return `mentor:${this.workspace}/${person}`;
+		return `personal:${this.workspace}/${person}`;
 	}
 	// A person writes to their Mentor in the app.
 	async say(
@@ -699,7 +706,7 @@ export class World extends AsyncDisposableStack {
 	// Java wakes a session until the session has taken the wake. A wake has one key.
 	private async pump() {
 		for (const wake of this.db.takeWakes()) {
-			if (!wake.session.startsWith("mentor:") && !wake.session.startsWith("work:")) {
+			if (!wake.session.startsWith("personal:") && !wake.session.startsWith("shared:")) {
 				this.elsewhere.push(wake.session);
 			} else if (!this.waking.some((one) => one.session === wake.session)) {
 				this.wakes += 1;

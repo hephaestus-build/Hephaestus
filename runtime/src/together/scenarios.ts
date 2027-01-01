@@ -63,11 +63,11 @@ export async function play(scenario: Scenario, turn: RunTurn) {
 }
 
 const pr7: Ref = { kind: "item", id: "pr-7" };
-const work7: Address = "work:pr-7";
+const work7: Address = "shared:pr-7";
 // The wire takes only numbers for a workspace and a person: Maya is 7, Jonas is 8, Lea is 9.
 const team: Address = "workspace:17";
-const mayas: Address = "mentor:17/7";
-const jonas: Address = "mentor:17/8";
+const mayas: Address = "personal:17/7";
+const jonas: Address = "personal:17/8";
 const facts: Facts = {
 	workspace: "17",
 	members: ["7", "8", "9"],
@@ -120,12 +120,12 @@ export const scenarios: Scenario[] = [
 					{
 						tool: "send",
 						args: {
-							to: ["mentors of item:pr-7"],
+							to: ["personal of item:pr-7"],
 							about: ["item:pr-7"],
 							text: "Does the author know why a retry needs a limit?",
 							expects: "answer",
 						},
-						answers: /mentor:17\/7: delivered mentor:17\/8: delivered/u,
+						answers: /personal:17\/7: delivered personal:17\/8: delivered/u,
 					},
 				],
 			},
@@ -147,8 +147,8 @@ export const scenarios: Scenario[] = [
 							expects: "nothing",
 							answers: "message-1",
 						},
-						// It was written in a private conversation, so the work session does not get it.
-						answers: /work:pr-7: NOT delivered/u,
+						// It was written in a private conversation, so the shared session does not get it.
+						answers: /shared:pr-7: NOT delivered/u,
 					},
 				],
 			},
@@ -178,7 +178,7 @@ export const scenarios: Scenario[] = [
 					{
 						tool: "send",
 						args: {
-							to: ["work:pr-7"],
+							to: ["shared:pr-7"],
 							about: ["item:pr-7"],
 							text: "Is the retry settled?",
 							expects: "answer",

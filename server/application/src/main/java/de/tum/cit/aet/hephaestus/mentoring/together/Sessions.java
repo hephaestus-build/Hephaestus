@@ -4,31 +4,31 @@ import org.jspecify.annotations.Nullable;
 
 /** The address of a session. It never changes. */
 public final class Sessions {
-    private static final String MENTOR = "mentor:";
-    private static final String WORK = "work:";
+    private static final String PERSONAL = "personal:";
+    private static final String SHARED = "shared:";
     /** The sender of a removal that the author of the work asked for. It is no session, and it names no person. */
     static final String AUTHOR = "author";
 
     private Sessions() {}
 
-    /** A person has one Mentor in each workspace. */
-    public static String mentor(long workspaceId, long person) {
-        return MENTOR + workspaceId + "/" + person;
+    /** A person has one personal session in each workspace. */
+    public static String personal(long workspaceId, long person) {
+        return PERSONAL + workspaceId + "/" + person;
     }
 
     /** The one session that writes on the item. */
-    public static String work(long itemId) {
-        return WORK + itemId;
+    public static String shared(long itemId) {
+        return SHARED + itemId;
     }
 
-    /** The item of a work session's address. Null for another kind of session. */
+    /** The item of a shared session's address. Null for another kind of session. */
     static @Nullable Long itemOf(String session) {
-        return session.startsWith(WORK) ? Long.valueOf(session.substring(WORK.length())) : null;
+        return session.startsWith(SHARED) ? Long.valueOf(session.substring(SHARED.length())) : null;
     }
 
-    /** The person of a Mentor's address in this workspace. Null for another kind of session or another workspace. */
+    /** The person of a personal session's address in this workspace. Null for another kind of session or another workspace. */
     public static @Nullable Long personOf(long workspaceId, String session) {
-        String prefix = MENTOR + workspaceId + "/";
+        String prefix = PERSONAL + workspaceId + "/";
         return session.startsWith(prefix) ? Long.valueOf(session.substring(prefix.length())) : null;
     }
 }

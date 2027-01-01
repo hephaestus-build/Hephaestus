@@ -237,7 +237,7 @@ export function seat(desk: Desk): Seat {
 		},
 	};
 }
-// A work session does not end its turn over a serious finding that it neither said nor left
+// A shared session does not end its turn over a serious finding that it neither said nor left
 // out. It is told once for each finding, and again only when a review changes the finding.
 export async function unsaidNow(
 	{ storage, journal, java }: Desk,
@@ -246,7 +246,7 @@ export async function unsaidNow(
 	tells = true,
 ) {
 	const { kind, subject } = parts(java.address);
-	if (kind !== "work") {
+	if (kind !== "shared") {
 		return [];
 	}
 	const { item } = await java.together("look", `end:${callId}`, {

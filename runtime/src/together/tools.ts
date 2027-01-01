@@ -58,7 +58,7 @@ const define =
 				}),
 			}),
 	});
-const kinds = new Set(["mentor", "work", "place", "workspace"]);
+const kinds = new Set(["personal", "shared", "place", "workspace"]);
 const isAddress = (text: string): text is Address => {
 	const at = text.indexOf(":");
 	return kinds.has(text.slice(0, at)) && text.length > at + 1;
@@ -69,8 +69,8 @@ function ref(text: string): Ref | undefined {
 		? { kind: text.slice(0, at), id: text.slice(at + 1) }
 		: undefined;
 }
-const isRole = (text: string): text is Role["role"] => ["mentors", "work", "all"].includes(text);
-/** `work:pr-7`, or a role: `mentors of item:pr-7`. */
+const isRole = (text: string): text is Role["role"] => ["personal", "shared", "all"].includes(text);
+/** `shared:pr-7`, or a role: `personal of item:pr-7`. */
 function receiver(text: string): Address | Role | undefined {
 	const trimmed = text.trim();
 	if (isAddress(trimmed)) {
@@ -104,7 +104,7 @@ function each<I, T>(inputs: readonly I[], parse: (input: I) => T | undefined) {
 	}
 	return parsed;
 }
-const forms = `Name a session as mentor:<workspace>/<person>, work:<item>, place:<place> or workspace:<workspace>. Name a subject as item:<id>, place:<id> or workspace:<id>.`;
+const forms = `Name a session as personal:<workspace>/<person>, shared:<item>, place:<place> or workspace:<workspace>. Name a subject as item:<id>, place:<id> or workspace:<id>.`;
 
 /** One write: its key is stored before it, and its answer after it. */
 const writer =
@@ -160,7 +160,7 @@ export function together<C>(seat: Seat<C>) {
 		}),
 		send: tool({
 			name: "send",
-			description: `Tell or ask other sessions. "to" takes sessions, or a role such as "mentors of item:pr-7" or "work of place:repo". To answer a message, give its id in "answers" and leave "to" empty. "expects" is nothing, answer, decision or takeOver. "urgency" is next (default: it wakes the receiver, which reads it after its current turn) or whenThere (it is read with the next wake). "until" is answered (default), always, or an event such as "merged on item:pr-7". "replaces" is the id of your older message that this one corrects. Set "for_person" only when your person asked you to pass this on in their name. ${forms}`,
+			description: `Tell or ask other sessions. "to" takes sessions, or a role such as "personal of item:pr-7" or "shared of place:repo". To answer a message, give its id in "answers" and leave "to" empty. "expects" is nothing, answer, decision or takeOver. "urgency" is next (default: it wakes the receiver, which reads it after its current turn) or whenThere (it is read with the next wake). "until" is answered (default), always, or an event such as "merged on item:pr-7". "replaces" is the id of your older message that this one corrects. Set "for_person" only when your person asked you to pass this on in their name. ${forms}`,
 			parameters: obj({
 				to: opt(arr(str())),
 				about: arr(str()),

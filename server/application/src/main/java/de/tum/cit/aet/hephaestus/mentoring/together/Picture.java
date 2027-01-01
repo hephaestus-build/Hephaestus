@@ -11,7 +11,7 @@ public record Picture(long n, String revision, List<Problem> problems, List<Entr
     /**
      * The part that a session may show. A personal problem and its entries are for its person only.
      *
-     * @param person the person of a Mentor; null for the work session
+     * @param person the person of a Mentor; null for the shared session
      */
     Picture seenBy(@Nullable String person) {
         Set<UUID> own = entries.stream()

@@ -47,9 +47,9 @@ const sorted = (list: readonly string[]) => [...list].toSorted();
 const keyOf = (ref: Ref) => `${ref.kind}:${ref.id}`;
 const kindOf = (address: Address) => address.slice(0, address.indexOf(":"));
 const subjectOf = (address: Address) => address.slice(address.indexOf(":") + 1);
-/** The person of a Mentor's address, `mentor:<workspace>/<person>`. */
+/** The person of a Mentor's address, `personal:<workspace>/<person>`. */
 const personOf = (address: Address) => address.slice(address.indexOf("/") + 1);
-const work = (item: Id): Address => `work:${item}`;
+const work = (item: Id): Address => `shared:${item}`;
 /** The first cause of a chain. */
 const rootOf = ({ root, id }: Cause) => root ?? id;
 const done = (state: Delivery["state"]) => state !== "waiting" && state !== "read";
@@ -58,10 +58,10 @@ const done = (state: Delivery["state"]) => state !== "waiting" && state !== "rea
 function circles(address: Address): Readers[] {
 	const subject = subjectOf(address);
 	switch (kindOf(address)) {
-		case "mentor": {
+		case "personal": {
 			return [{ people: [personOf(address)] }];
 		}
-		case "work": {
+		case "shared": {
 			return [{ item: subject }];
 		}
 		case "place": {
@@ -78,7 +78,7 @@ function circles(address: Address): Readers[] {
  * for them, or their reaction. It reads the rest with its next turn.
  */
 function concerns(item: protocol.Item, session: Address, news: protocol.News, about?: Id) {
-	if (kindOf(session) !== "mentor") {
+	if (kindOf(session) !== "personal") {
 		return true;
 	}
 	const person = personOf(session);
@@ -158,7 +158,7 @@ export class Database {
 	// Who may open what.
 
 	mentor(person: Id): Address {
-		return `mentor:${this.facts.workspace}/${person}`;
+		return `personal:${this.facts.workspace}/${person}`;
 	}
 	people(readers: Readers): Id[] {
 		if ("people" in readers) {
@@ -217,11 +217,11 @@ export class Database {
 		const mentors = items.flatMap((id) =>
 			(this.facts.items[id]?.people ?? []).map((person) => this.mentor(person)),
 		);
-		if (role.role === "mentors") {
+		if (role.role === "personal") {
 			return [...new Set(mentors)];
 		}
 		const works = role.of.kind === "item" ? [] : items.map(work);
-		return role.role === "work" ? works : [...new Set([...works, ...mentors])];
+		return role.role === "shared" ? works : [...new Set([...works, ...mentors])];
 	}
 
 	// What Java does without a session.
@@ -321,7 +321,7 @@ export class Database {
 		}
 		for (const [id, item] of this.items) {
 			if (
-				kindOf(address) === "mentor" &&
+				kindOf(address) === "personal" &&
 				this.facts.items[id]?.people.includes(personOf(address)) === true
 			) {
 				this.news(id, protocol.ended(item, address));

@@ -7,14 +7,14 @@ import { explore, type Fault, type Scenario } from "./explore.ts";
 // thread. This file is apart from `explore.test.ts` so that the test runner runs both at once.
 const two = { problems: 2, people: 2 } as const;
 const holds: Record<string, Scenario> = {
-	"one Mentor talks while the work session writes in both threads": {
+	"one Mentor talks while the shared session writes in both threads": {
 		...two,
 		threads: 2,
 		quiet: 1,
 		budget: {},
 	},
-	"both Mentors talk while the work session writes one text": { ...two, budget: {} },
-	"the work session crashes between two threads, with a second delivery": {
+	"both Mentors talk while the shared session writes one text": { ...two, budget: {} },
+	"the shared session crashes between two threads, with a second delivery": {
 		...two,
 		threads: 2,
 		quiet: true,

@@ -33,7 +33,7 @@ class PlanLock {
     static final String STARTED_REVIEW = "review started";
     static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
-    /** They stop no send. The work session and the Mentors of the people with an open private entry learn them. */
+    /** They stop no send. The shared session and the Mentors of the people with an open private entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
@@ -84,7 +84,7 @@ class PlanLock {
 
     static String writerOf(long workspaceId, long itemId, PlanEntry entry) {
         return entry.place() == Place.WORK
-                ? Sessions.work(itemId)
+                ? Sessions.shared(itemId)
                 : Objects.requireNonNull(People.mentor(workspaceId, entry.person()));
     }
 
@@ -144,7 +144,7 @@ class PlanLock {
             return n;
         }
 
-        /** Known only, so it stops no send, and the work session learns it now. */
+        /** Known only, so it stops no send, and the shared session learns it now. */
         long tellWork(String id, String what, List<String> touches) {
             Long known = arrived(id);
             if (known != null) {
@@ -157,11 +157,11 @@ class PlanLock {
 
         /**
          * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
-         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the work session.
+         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the shared session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();
-            sessions.add(Sessions.work(itemId));
+            sessions.add(Sessions.shared(itemId));
             for (PlanEntry entry : entries.values()) {
                 String mentor = People.mentor(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)

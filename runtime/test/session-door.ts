@@ -60,7 +60,7 @@ const timeline = async (section: string, options: object = {}) =>
 {
 	const event = said("door", "Hello");
 	const wrong: Record<string, string>[] = [
-		{ "x-runtime-owner": "session:mentor:17/8" },
+		{ "x-runtime-owner": "session:personal:17/8" },
 		{ "x-runtime-workspace": "18" },
 		{ "x-runtime-generation": "2" },
 		{ "x-runtime-audience": "OPERATIONAL" },
@@ -93,7 +93,7 @@ const timeline = async (section: string, options: object = {}) =>
 		assert.deepEqual(await world.post(maya, op, op, body, "8"), denied);
 		assert.notDeepEqual(await world.post(maya, op, op, body, "7"), denied, op);
 	}
-	const work = "work:pr1" as const;
+	const work = "shared:pr1" as const;
 	const words = { ...event, to: work };
 	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);
 	assert.equal(world.prompts.length, 0);

@@ -71,16 +71,16 @@ export class Java {
 			workspace,
 			// A Mentor acts for its person. Every other session acts as Hephaestus.
 			principal:
-				kind === "mentor" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
+				kind === "personal" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
 			owner: `session:${address}`,
 			generation: 1,
-			audience: kind === "mentor" ? "PERSONAL" : "OPERATIONAL",
+			audience: kind === "personal" ? "PERSONAL" : "OPERATIONAL",
 		};
 	}
 	// The person of a Mentor. Every other session has none.
 	get person() {
 		const { kind, subject } = parts(this.address);
-		return kind === "mentor" ? subject.slice(subject.indexOf("/") + 1) : undefined;
+		return kind === "personal" ? subject.slice(subject.indexOf("/") + 1) : undefined;
 	}
 	get owner() {
 		return { kind: "session" as const, address: this.address };

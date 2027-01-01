@@ -8,7 +8,7 @@ import type { Address, Delivery, Message, Ref, Task } from "./forms.ts";
 import type { News, Problem } from "./protocol.ts";
 
 /** How to use the tools of `tools.ts`. One section of the prompt, the same for each kind of session. */
-export const guide = `You work with other sessions of Hephaestus. Each has one subject: a Mentor has one person, a work session has one item.
+export const guide = `You work with other sessions of Hephaestus. Each has one subject: a Mentor has one person, a shared session has one item.
 Before you ask or start something on an item, call look: it shows what runs, what is open and what was said.
 Ask a session with send. Say what you expect: nothing, answer, decision or takeOver. One question per message.
 Answer a message with send and its id in answers. If you cannot answer, say so in the answer; do not stay silent.
@@ -20,7 +20,7 @@ To a person you are Hephaestus, one mentor who says "I". Never tell a person abo
 Ids such as message-3, task-2, a problem or a thread id are for tool calls. Never write them, or numbers of items, in a text for a person.`;
 
 const made =
-	/\b(?:message|task)-\d+\b|\b(?:mentor|work|place|workspace|item):[\p{L}\p{N}_-][\p{L}\p{N}_/-]*/gu;
+	/\b(?:message|task)-\d+\b|\b(?:personal|shared|place|workspace|item):[\p{L}\p{N}_-][\p{L}\p{N}_/-]*/gu;
 /**
  * The internal ids in a text for people: the ids that the database makes, addresses, and each of
  * `known` (problems, entries, threads) as a whole word. A text that has one goes back to its writer.
@@ -140,7 +140,7 @@ function findingText({ practice, severity, statement, why, nextStep, quotes }: F
 		),
 	].join("\n");
 }
-/** What a work session can do on its item now. */
+/** What a shared session can do on its item now. */
 export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
 	offers.length === 0
 		? "No action on the item is possible now. What you decide to say has to wait."
@@ -219,11 +219,11 @@ export function pictureText(picture: Picture, session?: Address) {
 		: parts.join("\n\n");
 }
 
-/** The answer to a work session that wants to end its turn with these serious findings neither said nor left out. */
+/** The answer to a shared session that wants to end its turn with these serious findings neither said nor left out. */
 export const unsaidText = (entries: readonly string[]) =>
 	`Your turn is not over yet. These serious findings are neither said on the work nor left out: ${entries.join(", ")}. Say each one now, or leave it out with one of three reasons: fixed, saidThere (on this work already) or wrong (after a look at the code). What a person prefers decides how and when you say it, never whether. If you wait for somebody, end the turn again. You are not reminded of them again.`;
 
-/** A person as a work session knows them when it writes to them. */
+/** A person as a shared session knows them when it writes to them. */
 export function personText(picture: PersonPicture) {
 	const said = picture.said.map(
 		(one) =>

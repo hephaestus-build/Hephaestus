@@ -56,7 +56,7 @@ export interface Entry {
 	unsure?: true;
 	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
-	/** The kind of the reason, for a serious finding that the work session left out. */
+	/** The kind of the reason, for a serious finding that the shared session left out. */
 	because?: Because;
 }
 export interface Intent {
@@ -76,7 +76,7 @@ export interface Intent {
 export interface Item {
 	n: number;
 	revision: string;
-	/** A person has one Mentor in each workspace: `mentor:<workspace>/<person>`. */
+	/** A person has one Mentor in each workspace: `personal:<workspace>/<person>`. */
 	workspace: string;
 	/** The one session that writes on the work. */
 	writer: string;
@@ -115,7 +115,7 @@ type Ok<T> = { ok: true; n: number } & T;
 export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
 export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
-	`mentor:${item.workspace}/${person}`;
+	`personal:${item.workspace}/${person}`;
 /** A tool account without a person has no Mentor, so nothing is planned for it in private. */
 const hasMentor = (person: string) => !person.startsWith("tool:");
 export function newItem(workspace: string, writer: string, revision: string): Item {
@@ -448,7 +448,7 @@ export function leave(
 }
 
 /**
- * The serious findings that a work session neither said nor left out. When it wants to end its turn
+ * The serious findings that a shared session neither said nor left out. When it wants to end its turn
  * with one, it is reminded first. The same finding in the same version has the same `key`, so it is
  * reminded once, also after a restart.
  */

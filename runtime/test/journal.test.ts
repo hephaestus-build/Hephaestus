@@ -73,7 +73,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
 		const ended = (kv: SyncKvStorage) => {
-			const journal = new Journal(kv, "work:pr1", standing);
+			const journal = new Journal(kv, "shared:pr1", standing);
 			const { position = 0 } = journal.pending()[0] ?? {};
 			const goesOn = journal.step(position);
 			const acts = journal.rows<{ body: { reason?: string } }>("entry:");
@@ -84,7 +84,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			{ every: longest / 10, reason: "The turn took too long.", count: 10 },
 		]) {
 			const kv = store();
-			const journal = new Journal(kv, "work:pr1", standing);
+			const journal = new Journal(kv, "shared:pr1", standing);
 			wake(journal);
 			const turn = journal.wake();
 			assert.ok(turn);
@@ -93,7 +93,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 				// Each request sees a new journal over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
 				if (n === 3 || n === 7) {
-					fail(new Journal(kv, "work:pr1", standing), turn);
+					fail(new Journal(kv, "shared:pr1", standing), turn);
 				}
 				mock.timers.tick(every);
 			}
@@ -110,7 +110,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 	}
 });
 // A session whose turns all fail because a call threw. Each access sees a new journal, as after a stop.
-function thrower(address: "work:pr1" | "mentor:17/7", requests: number) {
+function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 	const kv = store();
 	const open = () => new Journal(kv, address, standing);
 	let asked = 0;
@@ -145,7 +145,7 @@ await test("news whose turns all fail has one count of requests and ends", () =>
 			// The fifth turn would be the first over the limit of turns. The requests end before.
 			{ requests: 5, asked: steps, turns: 3 },
 		]) {
-			const { open, run } = thrower("work:pr1", requests);
+			const { open, run } = thrower("shared:pr1", requests);
 			wake(open());
 			assert.deepEqual(run(), { asked, turns });
 			assert.equal(open().unread, false);
@@ -167,7 +167,7 @@ await test("news whose turns all fail has one count of requests and ends", () =>
 	}
 });
 await test("news that arrives during a turn does not start the count of that turn again", () => {
-	const journal = new Journal(store(), "work:pr1", standing);
+	const journal = new Journal(store(), "shared:pr1", standing);
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
@@ -187,7 +187,7 @@ await test("news that arrives during a turn does not start the count of that tur
 await test("a turn that decided nothing ends its news, and an emergency stop costs nothing", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
-		const journal = new Journal(store(), "work:pr1", standing);
+		const journal = new Journal(store(), "shared:pr1", standing);
 		wake(journal);
 		const start = () => {
 			const turn = journal.wake();
@@ -214,7 +214,7 @@ await test("a turn that decided nothing ends its news, and an emergency stop cos
 	}
 });
 await test("a claimed account is the person, and an erasure that arrived first wins", () => {
-	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
 	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
 		journal.memory.write({ id, text: id, sources: [], about, readers, by }, null);
 	note("both", ["tool:80", "8"]);
@@ -242,7 +242,7 @@ await test("a claimed account is the person, and an erasure that arrived first w
 	assert.deepEqual(journal.memory.current(), []);
 });
 await test("a stop of the process takes no try, and a turn that brings it down each time ends", () => {
-	const journal = new Journal(store(), "mentor:17/7", standing);
+	const journal = new Journal(store(), "personal:17/7", standing);
 	wake(journal);
 	const { position } = journal.wake() ?? {};
 	assert.ok(position !== undefined);
@@ -261,7 +261,7 @@ await test("a stop of the process takes no try, and a turn that brings it down e
 	assert.deepEqual(journal.pending(), []);
 });
 await test("a turn that never decides ends after three tries and gives back what it holds", () => {
-	const journal = new Journal(store(), "mentor:17/7", standing);
+	const journal = new Journal(store(), "personal:17/7", standing);
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
@@ -289,7 +289,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
 });
 await test("an answer that ends by its age loses the sentence of its link", () => {
-	const journal = new Journal(store(), "mentor:17/7", standing);
+	const journal = new Journal(store(), "personal:17/7", standing);
 	journal.post({
 		conversation: "main",
 		surface: { kind: "app" },
@@ -320,7 +320,7 @@ await test("what rests on a message that ended by its age still goes when the me
 		{ cause: system, body: { kind: "forget", connection: "T" } },
 	];
 	for (const { cause, body } of erasures) {
-		const journal = new Journal(store(), "mentor:17/7", standing);
+		const journal = new Journal(store(), "personal:17/7", standing);
 		const said = (nativeId: string, sender: string, at: string, uses?: number[]) => {
 			const words = { nativeId, sender, at, text: `Words of ${nativeId}` };
 			journal.post(
@@ -345,7 +345,7 @@ await test("a deletion that a restore undid is done again, up to its time", () =
 	const at = "2026-01-02T00:00:00Z";
 	const cause = { source: "event", id: "e", at } as const;
 	const left = (body: Extract<Envelope["body"], { kind: "deleted" }>) => {
-		const journal = new Journal(store(), "mentor:17/7", standing);
+		const journal = new Journal(store(), "personal:17/7", standing);
 		const said = (nativeId: string, sender: string, time: string, uses?: number[]) => {
 			journal.post(
 				{
@@ -384,7 +384,7 @@ await test("a conversation that is deleted again takes the notes that rest on it
 	const at = "2026-01-02T00:00:00Z";
 	const cause = { source: "event", id: "e", at } as const;
 	const left = (times: Record<string, string>) => {
-		const journal = new Journal(store(), "mentor:17/7", standing);
+		const journal = new Journal(store(), "personal:17/7", standing);
 		journal.open("main");
 		for (const [nativeId, time] of Object.entries(times)) {
 			journal.post({
@@ -416,7 +416,7 @@ await test("a conversation that is deleted again takes the notes that rest on it
 	assert.deepEqual(left({}), ["elsewhere"]);
 });
 await test("each failure in a row waits longer, and a decision ends it", () => {
-	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
 	const next = () => {
 		const turn = journal.wake(journal.retryAt + 1);
@@ -447,9 +447,9 @@ await test("a finding that may not be said now gives no reminder, and one that m
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reminder uses only these parts
 	const desk = {
 		storage: { transactionSync: <T>(run: () => T) => run() },
-		journal: new Journal(kv, "work:pr1", { ...standing, readers: item, members: [] }),
+		journal: new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] }),
 		java: {
-			address: "work:pr1",
+			address: "shared:pr1",
 			together: async () => ({
 				item: {
 					entries,
@@ -465,7 +465,7 @@ await test("a finding that may not be said now gives no reminder, and one that m
 	assert.deepEqual(await unsaidNow(desk, "three"), ["old|7|work"]);
 });
 await test("a source that is gone takes the words of a call without an answer with it", () => {
-	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
 	const started = journal.wake();
 	assert.ok(started);
@@ -500,7 +500,7 @@ await test("a source that is gone takes the words of a call without an answer wi
 	);
 });
 const answerStays = (looked: (journal: Journal, position: number) => void) => {
-	const journal = new Journal(store(), "mentor:1/7", standing);
+	const journal = new Journal(store(), "personal:1/7", standing);
 	const at = new Date().toISOString();
 	const message = {
 		conversation: "main",
@@ -548,7 +548,7 @@ await test("the end of an item keeps what rests only on other items", () => {
 });
 await test("a session that shows nothing of what ends keeps its open turns and its transcripts", () => {
 	const kv = store();
-	const journal = new Journal(kv, "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
@@ -566,7 +566,7 @@ await test("a session that shows nothing of what ends keeps its open turns and i
 	assert.equal(journal.turn(turn.position)?.epoch, turn.epoch + 1);
 });
 await test("a look that a stop of the process left open counts for the next transcript", () => {
-	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
@@ -577,7 +577,7 @@ await test("a look that a stop of the process left open counts for the next tran
 	assert.equal(copied.items, undefined, "nobody can say what it showed");
 });
 await test("the end of an item starts a turn again whose call still looks", () => {
-	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
@@ -590,7 +590,7 @@ await test("the end of an item starts a turn again whose call still looks", () =
 	assert.deepEqual(journal.turn(turn.position)?.calls, []);
 });
 await test("a deleted question names its answer on the way to a tool", () => {
-	const journal = new Journal(store(), "mentor:1/7", standing);
+	const journal = new Journal(store(), "personal:1/7", standing);
 	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
 	const at = new Date().toISOString();
 	const cause = { source: "event", id: "e", at } as const;
@@ -611,7 +611,7 @@ await test("a deleted question names its answer on the way to a tool", () => {
 	journal.sending(turn, "one", { text: "An answer" });
 	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "asked" } }, "gone");
 	assert.deepEqual(journal.pending(), []);
-	const session = "mentor:1/7";
+	const session = "personal:1/7";
 	assert.deepEqual(
 		journal.owed().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
 		[

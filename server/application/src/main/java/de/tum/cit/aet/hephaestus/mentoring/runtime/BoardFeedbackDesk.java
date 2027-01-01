@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Gives the work session of a board what it needs for the feedback, and stores what the session decides. The open
+ * Gives the shared session of a board what it needs for the feedback, and stores what the session decides. The open
  * record of a review is the state: a review without one gets no feedback any more. The words are stored only if the
  * board still reads as the session read it.
  *

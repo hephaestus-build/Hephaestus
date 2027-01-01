@@ -16,14 +16,14 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
-| Work session | `work:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
+| Mentor | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
+| Shared session | `shared:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
 
 A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
-A work session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
-A work session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
+A shared session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
+A shared session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
 
 Hephaestus speaks as one.
 A text that names a session or an internal ID goes back to the model once, and the model writes it again (`returned` in `tools.ts`).
@@ -111,7 +111,7 @@ News that arrives during a turn is a new cause too, and it does not give that tu
 A model can make the same call a second time in a turn and get the same answer.
 The second answer then says that it does not change in this turn.
 
-A work session can say or leave an entry of the plan and then write only words. That turn ends as decided, unless a serious finding is still open and the model was not told about it.
+A shared session can say or leave an entry of the plan and then write only words. That turn ends as decided, unless a serious finding is still open and the model was not told about it.
 
 If the server refuses the operation `model`, each open turn ends as failed. The session asks again after 15 minutes, or when something arrives.
 
@@ -121,7 +121,7 @@ While an admin stops the instance, the server refuses each model call with `paus
 The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.
 
 A Mentor does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
-A work session keeps its news unread. It looks again after five minutes, or when something arrives.
+A shared session keeps its news unread. It looks again after five minutes, or when something arrives.
 The refused calls do not count against the limit.
 
 A person can stop a turn. A stopped turn gets no more tools.
@@ -144,7 +144,7 @@ It stores each such call with its reason and repeats it until the server confirm
 1. The instructions of the kind. They are the same for each turn.
 2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
 3. The input of the turn: what the person wrote, or what arrived.
-4. The rows of now, as the last message. For a Mentor, this is the profile. For a work session, it is the state of the item.
+4. The rows of now, as the last message. For a Mentor, this is the profile. For a shared session, it is the state of the item.
    Each session also adds its notes that every reader of this conversation may open.
 
 The rows of now go into one request only. The transcript keeps no copy, because an old copy could be wrong later.
@@ -197,7 +197,7 @@ A new transcript opens with the newest messages of its conversation. They fill a
 ### Model calls and cost [#billing]
 
 A session pays for a call as a review does ([Model calls](./practice-review-runtime.mdx#model-calls)).
-The server checks access at each call. A Mentor uses the conversation model, and a work session uses the review model.
+The server checks access at each call. A Mentor uses the conversation model, and a shared session uses the review model.
 The usage row has the cause of the turn.
 
 ## Feedback in a conversation [#delivery-of-shown-feedback]

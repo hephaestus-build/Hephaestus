@@ -67,7 +67,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
         if (end.forBoard()) {
-            // The work session of the board ends the record, also when the review did not complete. The results of a
+            // The shared session of the board ends the record, also when the review did not complete. The results of a
             // board name no person, so its plan has no entry of them.
             var board = producers.boardPinned(workspace, review)
                     ? snapshots.audienceFacts(workspace, review).orElse(null)

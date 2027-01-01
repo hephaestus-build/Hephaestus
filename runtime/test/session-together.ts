@@ -124,8 +124,8 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 			await host.settled(`the turn of ${step.turn}`, step.turn);
 			host.hold = () => true;
 			assert.deepEqual(script.wrong, []);
-			// The server answers no direct read of a work session, so the model never sees the tool.
-			const work = host.prompts.filter(({ owner }) => owner.startsWith("session:work:"));
+			// The server answers no direct read of a shared session, so the model never sees the tool.
+			const work = host.prompts.filter(({ owner }) => owner.startsWith("session:shared:"));
 			assert.ok(work.every(({ raw }) => !toolsOf(raw).includes("read")));
 			// A turn with nothing new does not ask the model.
 			assert.ok(step.acts.length === 0 || script.inputs.length > 0, "the acts ran");

@@ -111,7 +111,7 @@ export const longest = 3_600_000;
 // So many turns for the same news may fail because a call threw. The waits between them add up to
 // half an hour, so the news outlives a short failure of the provider.
 export const failures = 4;
-// After a release of the emergency stop, a work session goes on within this time.
+// After a release of the emergency stop, a shared session goes on within this time.
 const pause = 300_000;
 const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 // The model answered and called no tool that ends a turn. Another turn would do the same again.
@@ -285,7 +285,7 @@ export class Journal {
 			this.save({ ...turn, used: { ...turn.used, steps: turn.used.steps - 1 } });
 		}
 		this.finish(turn, { state: "stopped", reason: paused });
-		if (turn.woke > 0 && turn.asked === undefined && !this.address.startsWith("mentor:")) {
+		if (turn.woke > 0 && turn.asked === undefined && !this.address.startsWith("personal:")) {
 			this.kv.put("retry", { at: Date.now() + pause, paused });
 		} else if (turn.woke > 0) {
 			this.park();

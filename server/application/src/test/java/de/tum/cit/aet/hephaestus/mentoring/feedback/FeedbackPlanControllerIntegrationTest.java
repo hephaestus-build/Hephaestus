@@ -75,7 +75,7 @@ class FeedbackPlanControllerIntegrationTest extends AbstractWorkspaceIntegration
                 item,
                 new Send(
                         "w1",
-                        Sessions.work(item),
+                        Sessions.shared(item),
                         Intent.Kind.TELL,
                         List.of(entry),
                         List.of(),

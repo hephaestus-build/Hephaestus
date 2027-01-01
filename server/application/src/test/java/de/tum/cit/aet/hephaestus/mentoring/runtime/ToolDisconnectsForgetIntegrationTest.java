@@ -53,8 +53,8 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     /** The workspace has one Mentor. */
     private ToolDisconnects disconnects(long workspace) {
         var sessions = mock(SessionRecordRepository.class);
-        when(sessions.findMentors(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
-        when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        when(sessions.findPersonalSessions(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
+        when(sessions.findAddresses(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
         new MarkedSessions(sessions);
         var owners = mock(OwnerScope.class);
         var exports = mock(ExportSources.class);
@@ -82,7 +82,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
     @Override
     public Object stateAfter(Events<ForgetTool> events) {
-        return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
     }
 
     /** Two messages without a known sender are deleted. */
@@ -105,7 +105,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ForgetMessage> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+            return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }
 
@@ -114,7 +114,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     class Removals implements IdempotentListenerIntegrationTest<ToolDisconnects, SessionMessageRemoved> {
         private SessionMessageRemoved event(int person) {
             return new SessionMessageRemoved(
-                    UUID.randomUUID(), subject, "mentor:" + subject + "/" + (subject * 10 + person), "main", "m-1");
+                    UUID.randomUUID(), subject, "personal:" + subject + "/" + (subject * 10 + person), "main", "m-1");
         }
 
         @Override
@@ -140,7 +140,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     class Deletions implements IdempotentListenerIntegrationTest<ToolDisconnects, DeleteAgain> {
         private DeleteAgain event(@Nullable String message) {
             return new DeleteAgain(
-                    UUID.randomUUID(), subject, "mentor:" + subject + "/7", "main", message, Instant.EPOCH);
+                    UUID.randomUUID(), subject, "personal:" + subject + "/7", "main", message, Instant.EPOCH);
         }
 
         @Override
@@ -180,7 +180,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ForgetLooks> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+            return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }
 
@@ -204,7 +204,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ResultsErased> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+            return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }
 
@@ -228,7 +228,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ItemsErased> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+            return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }
 
@@ -252,7 +252,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<PersonWorkErased> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+            return requests.takenBy("personal:" + events.first().workspaceId() + "/7");
         }
     }
 }

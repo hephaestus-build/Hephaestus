@@ -41,7 +41,7 @@ class ErasureMarksIntegrationTest implements IdempotentListenerIntegrationTest<E
     /** The workspace has one Mentor, whose person has a ready export. */
     private ErasureMarks marks(long workspace) {
         var sessions = mock(SessionRecordRepository.class);
-        when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        when(sessions.findAddresses(anyLong())).thenReturn(List.of("personal:" + workspace + "/7"));
         when(sessions.findPeople(anyLong())).thenReturn(List.of(7L));
         doAnswer(call -> marks.add(new Mark(workspace, call.getArgument(2), List.of(call.<Long[]>getArgument(4)))))
                 .when(sessions)

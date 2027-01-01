@@ -44,7 +44,7 @@ class MentorCallbacks implements SessionCallbacks {
 
     @Override
     public String kind() {
-        return "mentor";
+        return "personal";
     }
 
     private ServingAnswer.Go hold(Binding b) {

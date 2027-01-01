@@ -148,7 +148,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
                 .param("review", review)
                 .query(Long.class)
                 .single();
-        assertThat(events.of(SessionWoken.class, SessionWoken::session, "work:" + board))
+        assertThat(events.of(SessionWoken.class, SessionWoken::session, "shared:" + board))
                 .hasSize(1);
         assertThat(requesters.ofBoard(workspace, board)).containsExactly(review);
         assertThat(requesters.ofBoard(workspace + 1, board))

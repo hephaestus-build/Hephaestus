@@ -105,7 +105,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         + " RETURNING id",
                 Long.class,
                 ws));
-        work = Sessions.work(item);
+        work = Sessions.shared(item);
     }
 
     @Test
@@ -192,7 +192,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldLeaveNothingOfAnErasedPersonAndKeepWhatTheOthersAreTold() {
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         review(found(P1, People.person(maya)), found(P2, People.person(jonas)), found(P3, People.toolAccount(maya)));
         assertThat(send("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
                 .isInstanceOf(Done.class);

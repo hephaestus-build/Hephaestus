@@ -2,7 +2,7 @@ import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
 
 import type { Cause, Detail, Ref as Stored } from "./review.ts";
 
-// The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
+// The owner of a session on the wire. `personal:<workspace>/<person>` · `shared:<item>`.
 export interface Owner {
 	kind: "session";
 	address: Address;

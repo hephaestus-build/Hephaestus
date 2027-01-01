@@ -89,7 +89,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         maya = accountId(author);
         jonas = accountId(persistUser("plan-jonas"));
         item = newItem(ws, 7001);
-        work = Sessions.work(item);
+        work = Sessions.shared(item);
     }
 
     @Test
@@ -108,10 +108,10 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldWakeOnlyTheSessionsThatTheNewsConcerns() {
-        String mayas = Sessions.mentor(ws, maya);
+        String mayas = Sessions.personal(ws, maya);
 
         assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya), open(P2, jonas))))
-                .containsExactlyInAnyOrder(work, mayas, Sessions.mentor(ws, jonas));
+                .containsExactlyInAnyOrder(work, mayas, Sessions.personal(ws, jonas));
         assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya)))).isEmpty();
         assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-1", P1, Look.CONFIRMED)))
                 .isEmpty();
@@ -566,7 +566,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "review-1",
                 "A",
                 new Result(P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         EntryKey own = key(P1, maya, Place.PRIVATE);
 
         assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, jonas, Place.PRIVATE)), false))
@@ -592,7 +592,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldFreeAPrivateEntryWhoseAnswerNeverCame() {
         review("review-1", "A", open(P1, maya));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
 
         plans.spoken(ws, item, mentor, "turn-1", null);
@@ -608,7 +608,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldAllowACommentDuringAPrivateTurnAndARequestedExplanationAfterAComment() {
         review("review-1", "A", open(P1, maya), open(P2, maya));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
 
         assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
@@ -640,7 +640,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepASeriousProblemOnTheWorkWhenItIsToldInPrivate() {
         review("review-1", "A", new Result(P1, List.of(People.person(maya)), true, false, true, null, null));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
 
         plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
         plans.spoken(ws, item, mentor, "turn-1", "An answer.");
@@ -661,7 +661,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 open(P1, maya),
                 new Result(P2, List.of(People.person(maya)), true, false, true, null, null),
                 open(P3, jonas));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         long seen = n();
         Instant day = Instant.now().plus(3, ChronoUnit.DAYS);
 
@@ -680,7 +680,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.QUIET));
         assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
-        // The work session may leave out a serious finding, with a reason.
+        // The shared session may leave out a serious finding, with a reason.
         sends.notAttempted(ws, item, "w2", "the tool was not reached");
         assertThat(plans.leave(ws, item, work, key(P2, maya, Place.WORK), "not now", null))
                 .isInstanceOfSatisfying(
@@ -710,7 +710,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldEndAQuietTimeWhenItsDayHasCome() {
         review("review-1", "A", open(P1, maya));
         plans.quiet(
-                ws, "quiet-1", Sessions.mentor(ws, maya), maya, Instant.now().minus(1, ChronoUnit.MINUTES));
+                ws, "quiet-1", Sessions.personal(ws, maya), maya, Instant.now().minus(1, ChronoUnit.MINUTES));
         long before = n();
 
         // A quiet time whose day has come holds nothing back, also before the clock has run.
@@ -727,7 +727,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepALongerQuietTimeThatThePersonSetWhileTheClockRan() {
         review("review-1", "A", open(P1, maya));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         plans.quiet(ws, "quiet-1", mentor, maya, Instant.now().minus(1, ChronoUnit.MINUTES));
         List<ItemPlans.Over> read = plans.quietTimesOver(ws, Instant.now());
         plans.quiet(ws, "quiet-2", mentor, maya, Instant.now().plus(3, ChronoUnit.DAYS));
@@ -795,7 +795,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "A",
                 new Result(P1, List.of(People.person(maya)), true, false, false, null, List.of("nightly")),
                 new Result(P2, List.of(People.person(maya)), true, false, false, null, List.of("toCsv")));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         plans.take(
                 ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE), key(P2, maya, Place.PRIVATE)), false);
 
@@ -819,7 +819,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldCloseWhatOnlyAnEndedMentorCouldTell() {
         review("review-1", "A", open(P1, maya));
-        String mentor = Sessions.mentor(ws, maya);
+        String mentor = Sessions.personal(ws, maya);
         plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
 
         long ended = plans.ended(ws, item, mentor);
@@ -851,7 +851,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLetTheWriterOfAPlaceLeaveAProblemOutThere() {
         review("review-1", "A", open(P1, maya));
 
-        assertThat(plans.leave(ws, item, Sessions.mentor(ws, maya), key(P1, maya, Place.WORK), "", null))
+        assertThat(plans.leave(ws, item, Sessions.personal(ws, maya), key(P1, maya, Place.WORK), "", null))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
         assertThat(plans.leave(ws, item, work, key(P1, maya, Place.WORK), " ", null))
@@ -956,7 +956,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new EntryKey(problem, People.person(person), place);
     }
 
-    /** The work session has read the news of the item up to this number. */
+    /** The shared session has read the news of the item up to this number. */
     private void read(long upTo) {
         transactions.executeWithoutResult(_ -> {
             owners.ofWorkspaceJob(ws);

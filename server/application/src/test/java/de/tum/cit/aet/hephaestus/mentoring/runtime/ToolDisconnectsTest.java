@@ -97,7 +97,7 @@ class ToolDisconnectsTest {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         // The claim moves the history of 8 to 7 after the first read. The Mentor of 8 is erased then.
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/8")).thenReturn(List.of("mentor:11/7"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/8")).thenReturn(List.of("personal:11/7"));
         var asked = new ArrayList<String>();
         var bodies = new ArrayList<JsonNode>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
@@ -112,10 +112,10 @@ class ToolDisconnectsTest {
         var event = stored();
         // The Mentor of 7 could have been told before the history came, so the event stays open for one more run.
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
-        assertThat(asked).containsExactly("session:mentor:11/8", "session:mentor:11/7");
+        assertThat(asked).containsExactly("session:personal:11/8", "session:personal:11/7");
         disconnects.forget(event);
-        assertThat(asked).hasSize(3).last().isEqualTo("session:mentor:11/7");
-        assertThat(bodies.getLast().required("to").asString()).isEqualTo("mentor:11/7");
+        assertThat(asked).hasSize(3).last().isEqualTo("session:personal:11/7");
+        assertThat(bodies.getLast().required("to").asString()).isEqualTo("personal:11/7");
         assertThat(bodies.getLast().required("at").asString()).isEqualTo(at.toString());
         assertThat(bodies.getLast().required("body"))
                 .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
@@ -127,9 +127,9 @@ class ToolDisconnectsTest {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         when(sessions.findAddresses(11))
-                .thenReturn(List.of("mentor:11/7", "mentor:11/8"))
-                .thenReturn(List.of("mentor:11/7"));
-        when(sessions.findByWorkspaceIdAndAddress(11, "mentor:11/8")).thenReturn(Optional.empty());
+                .thenReturn(List.of("personal:11/7", "personal:11/8"))
+                .thenReturn(List.of("personal:11/7"));
+        when(sessions.findByWorkspaceIdAndAddress(11, "personal:11/8")).thenReturn(Optional.empty());
         var asked = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
@@ -141,14 +141,14 @@ class ToolDisconnectsTest {
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         disconnects.forget(event);
 
-        assertThat(asked).containsExactly("session:mentor:11/7", "session:mentor:11/7");
+        assertThat(asked).containsExactly("session:personal:11/7", "session:personal:11/7");
     }
 
     @Test
     void shouldNotTellAMentorWhileAHistoryIsOnItsWayToIt() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7", "shared:4"));
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
                 .when(absorption)
                 .check(11, 7);
@@ -162,14 +162,14 @@ class ToolDisconnectsTest {
         assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH)))
                 .isInstanceOf(ResponseStatusException.class);
 
-        assertThat(asked).containsExactly("session:work:4");
+        assertThat(asked).containsExactly("session:shared:4");
     }
 
     @Test
     void shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7", "shared:4"));
         var told = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
@@ -183,14 +183,14 @@ class ToolDisconnectsTest {
         disconnects.forgetLooks(11, from, to);
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
-        assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+        assertThat(told).hasSize(4).containsOnly("session:personal:11/7" + body, "session:shared:4" + body);
     }
 
     @Test
     void shouldEraseTheWordsOnThePlansAndTheQuestionsBeforeAndAfterTheSessionsEndTheirs() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("work:4"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("shared:4"));
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenReturn(TAKEN);
         disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at));
@@ -204,9 +204,9 @@ class ToolDisconnectsTest {
 
     @Test
     void shouldEndTheExportsOfThePersonWhoseMessageIsGone() {
-        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "work:4", "main", "reply:3"));
+        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "shared:4", "main", "reply:3"));
         verifyNoInteractions(exports);
-        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "mentor:11/7", "main", "reply:3"));
+        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "personal:11/7", "main", "reply:3"));
         verify(exports).changed(7);
     }
 
@@ -214,7 +214,7 @@ class ToolDisconnectsTest {
     void shouldDeleteAgainAfterARestoreOnlyInTheMentorOfThePerson() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7", "personal:11/8"));
         var told = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
@@ -227,7 +227,7 @@ class ToolDisconnectsTest {
         disconnects.deleteAgain(11, 7, "main", "m-1", through);
         disconnects.deleteAgain(11, 7, "main", null, through);
         events.forEach(event -> disconnects.forget((DeleteAgain) event));
-        String to = "session:mentor:11/7 " + through + " {\"kind\":\"deleted\",\"conversation\":\"main\"";
+        String to = "session:personal:11/7 " + through + " {\"kind\":\"deleted\",\"conversation\":\"main\"";
         assertThat(told).containsExactly(to + ",\"message\":\"m-1\"}", to + "}");
     }
 
@@ -252,7 +252,7 @@ class ToolDisconnectsTest {
     void shouldTellEachSessionTheItemsOfErasedResultsAndOfDocuments() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/8", "work:5"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/8", "shared:5"));
         var told = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
@@ -270,19 +270,19 @@ class ToolDisconnectsTest {
         disconnects.forget(new ItemsErased(UUID.randomUUID(), 11, Set.of(6L), since, null));
         assertThat(told)
                 .containsExactly(
-                        "session:mentor:11/8 [\"3\",\"4\"]",
-                        "session:work:5 [\"3\",\"4\"]",
-                        "session:mentor:11/8 [\"9\"]",
-                        "session:work:5 [\"9\"]",
-                        "session:mentor:11/8 [\"6\"]",
-                        "session:work:5 [\"6\"]");
+                        "session:personal:11/8 [\"3\",\"4\"]",
+                        "session:shared:5 [\"3\",\"4\"]",
+                        "session:personal:11/8 [\"9\"]",
+                        "session:shared:5 [\"9\"]",
+                        "session:personal:11/8 [\"6\"]",
+                        "session:shared:5 [\"6\"]");
     }
 
     @Test
     void shouldNameEachItemOfALargeCollectionInSeveralInputs() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("work:5"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("shared:5"));
         var told = new ArrayList<String>();
         var keys = new HashSet<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
@@ -301,7 +301,7 @@ class ToolDisconnectsTest {
     @Test
     void shouldEndEveryLookWhenOneOfTheOpenEndsNamesNoItem() {
         var since = Instant.parse("2026-01-01T00:00:00Z");
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
         assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, since)))
                 .isInstanceOf(ResponseStatusException.class);
         var runtime = mock(RuntimeClient.class);
@@ -315,12 +315,12 @@ class ToolDisconnectsTest {
         assertThat(told)
                 .singleElement()
                 .satisfies(body -> assertThat(body.has("items")).isFalse());
-        assertThat(marks.isMarked("mentor:11/7")).isFalse();
+        assertThat(marks.isMarked("personal:11/7")).isFalse();
     }
 
     @Test
     void shouldEndTheExportsBeforeItTellsAMentorThatAToolIsGone() {
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7"));
         assertThatThrownBy(() -> disconnects.forget(stored())).isInstanceOf(ResponseStatusException.class);
         verify(exports).changed(7);
     }
@@ -329,7 +329,7 @@ class ToolDisconnectsTest {
     void shouldTellEachMentorOfADeletedMessageAndTheRecordedEndOfAConnection() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7", "personal:11/8"));
         var told = new ArrayList<String>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
@@ -348,10 +348,10 @@ class ToolDisconnectsTest {
         String tool = " 2026-01-01T00:00:00Z {\"kind\":\"forget\",\"connection\":\"T\"}";
         assertThat(told)
                 .containsExactly(
-                        "session:mentor:11/7" + message,
-                        "session:mentor:11/8" + message,
-                        "session:mentor:11/7" + tool,
-                        "session:mentor:11/8" + tool);
+                        "session:personal:11/7" + message,
+                        "session:personal:11/8" + message,
+                        "session:personal:11/7" + tool,
+                        "session:personal:11/8" + tool);
     }
 
     /** Nobody knows whose message it was. The people of another workspace keep their exports. */
@@ -359,7 +359,7 @@ class ToolDisconnectsTest {
     void shouldEndTheExportsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
         when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
         when(sessions.findPeople(12)).thenReturn(List.of(9L));
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7", "personal:11/8"));
         disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", at);
         var event = (ForgetMessage) events.getFirst();
         verify(exports).withdrawReady(7);
@@ -374,7 +374,7 @@ class ToolDisconnectsTest {
     @Test
     void shouldStayOpenWhileAMentorHasNotConfirmed() {
         var event = stored();
-        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7"));
+        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7"));
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
@@ -392,7 +392,7 @@ class ToolDisconnectsTest {
     @Test
     void shouldWithdrawTheReadyExportsWithoutTheRuntime() {
         var from = Instant.parse("2026-01-01T00:00:00Z");
-        var all = List.of("mentor:11/7", "mentor:11/8", "work:4");
+        var all = List.of("personal:11/7", "personal:11/8", "shared:4");
         when(sessions.findAddresses(11)).thenReturn(all);
         when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
         new ErasureMarks(copies).mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
@@ -413,25 +413,25 @@ class ToolDisconnectsTest {
     void shouldEndTheExportsOfAPersonBeforeItAsksTheirSession() {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7", "shared:4"));
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenReturn(TAKEN);
         disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z")));
         var order = inOrder(exports, runtime);
         order.verify(exports).changed(7);
-        order.verify(runtime).post(any(), anyLong(), eq("session:mentor:11/7"), any(), any(), any());
-        order.verify(runtime).post(any(), anyLong(), eq("session:work:4"), any(), any(), any());
+        order.verify(runtime).post(any(), anyLong(), eq("session:personal:11/7"), any(), any(), any());
+        order.verify(runtime).post(any(), anyLong(), eq("session:shared:4"), any(), any(), any());
         verifyNoMoreInteractions(exports);
-        assertThat(marks.isMarked("mentor:11/7")).isFalse();
+        assertThat(marks.isMarked("personal:11/7")).isFalse();
     }
 
     /** The session gets the whole time that is open, and the mark stays until the session has confirmed it. */
     @Test
     void shouldKeepTheMarkUntilTheSessionHasEndedEverythingInIt() {
         var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z"));
-        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
-        assertThat(marks.isMarked("mentor:11/7")).isTrue();
+        assertThat(marks.isMarked("personal:11/7")).isTrue();
         verify(exports).changed(7);
 
         var runtime = mock(RuntimeClient.class);
@@ -443,6 +443,6 @@ class ToolDisconnectsTest {
         });
         disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T12:00:00Z")));
         assertThat(told).containsExactly("2026-01-01T00:00:00Z");
-        assertThat(marks.isMarked("mentor:11/7")).isFalse();
+        assertThat(marks.isMarked("personal:11/7")).isFalse();
     }
 }

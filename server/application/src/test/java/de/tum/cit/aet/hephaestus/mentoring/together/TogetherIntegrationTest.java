@@ -73,13 +73,13 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Scenario scenario = monitored.of(data.scenario());
         ws = scenario.workspace().getId();
         long maya = Objects.requireNonNull(scenario.account().getId());
-        mentor = Sessions.mentor(ws, maya);
+        mentor = Sessions.personal(ws, maya);
         jonas = Objects.requireNonNull(data.member(ws).getId());
-        other = Sessions.mentor(ws, jonas);
+        other = Sessions.personal(ws, jonas);
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         item = scenario.item().getId();
         openTheRepository();
-        work = Sessions.work(item);
+        work = Sessions.shared(item);
         String person = People.person(maya);
         onWork = new EntryKey(P1, person, Place.WORK).text();
         inPrivate = new EntryKey(P1, person, Place.PRIVATE).text();
@@ -182,7 +182,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
-    /** The Mentor saw a free point, and then the work session decided to tell it. One of the two tells it. */
+    /** The Mentor saw a free point, and then the shared session decided to tell it. One of the two tells it. */
     @Test
     void shouldRefuseAMentorThePointThatTheWorkSessionTookMeanwhile() {
         var telling = new Send(

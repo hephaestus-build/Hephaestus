@@ -106,7 +106,7 @@ class ReviewOperationPrivacyDatabaseTest {
         jdbc.execute("""
             INSERT INTO review_person(workspace_id,review_id,account_id,role)
             VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR') ON CONFLICT DO NOTHING;
-            UPDATE review SET cause_source='SESSION',cause_id='work:5',question='Does the author handle this error?'
+            UPDATE review SET cause_source='SESSION',cause_id='shared:5',question='Does the author handle this error?'
             WHERE id='00000000-0000-0000-0000-000000978011';
             """);
         var reviews = stores.stream()

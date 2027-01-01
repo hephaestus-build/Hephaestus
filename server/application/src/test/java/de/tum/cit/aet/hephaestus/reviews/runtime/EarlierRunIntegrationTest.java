@@ -133,7 +133,7 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         jdbc.update(
-                "UPDATE review SET requested_by_id=NULL,cause_source='SESSION',cause_id='work:5' WHERE id=?", review);
+                "UPDATE review SET requested_by_id=NULL,cause_source='SESSION',cause_id='shared:5' WHERE id=?", review);
 
         assertThat(requesters.requesterOf(workspace, review))
                 .as("the question of a session")

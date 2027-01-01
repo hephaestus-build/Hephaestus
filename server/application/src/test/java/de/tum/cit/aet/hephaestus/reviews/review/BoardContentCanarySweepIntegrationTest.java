@@ -174,7 +174,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             "measure=merge");
 
     /**
-     * The reads of a person's own Mentor session. A stand-in for the runtime answers each session with other words: the
+     * The reads of a person's own Personal session. A stand-in for the runtime answers each session with other words: the
      * sender's session holds the board's marker, so a route that asks another person's session leaks it.
      */
     private static final Set<String> OWN_SESSION = Set.of(
@@ -335,22 +335,22 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(
                     W + "/conversation",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/conversation/entries",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/conversation/events",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/conversations",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/mentor/activity",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
                     W + "/mentor/notes",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+                    "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
                     W + "/work/figma/insights",
@@ -1474,7 +1474,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     assertThat("session:" + body.at("/owner/address").asString())
                             .isEqualTo(owner);
                     String text = words.entrySet().stream()
-                            .filter(own -> owner.equals("session:mentor:" + ws + "/" + own.getKey()))
+                            .filter(own -> owner.equals("session:personal:" + ws + "/" + own.getKey()))
                             .map(Map.Entry::getValue)
                             .findFirst()
                             .orElse("Other words");

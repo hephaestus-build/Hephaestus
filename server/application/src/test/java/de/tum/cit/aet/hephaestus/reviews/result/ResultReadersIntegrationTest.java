@@ -257,7 +257,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
 
     /** Takes the person's private entry as their Mentor. The same token gives the same answer again. */
     private JsonNode evidence(long person, Result result, UUID problem) {
-        String session = Sessions.mentor(workspace, person);
+        String session = Sessions.personal(workspace, person);
         var request = JsonNodeFactory.instance
                 .objectNode()
                 .put("item", Long.toString(result.getItemId()))

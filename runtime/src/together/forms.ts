@@ -9,11 +9,11 @@ export interface Ref {
 	kind: string;
 	id: Id;
 }
-/** A session's address. It never changes: `mentor:<workspace>/<person>`, `work:<item>`, `place:<place>`, `workspace:<workspace>`. */
-export type Address = `${"mentor" | "work" | "place" | "workspace"}:${string}`;
+/** A session's address. It never changes: `personal:<workspace>/<person>`, `shared:<item>`, `place:<place>`, `workspace:<workspace>`. */
+export type Address = `${"personal" | "shared" | "place" | "workspace"}:${string}`;
 /** Sessions by what they are to a subject, resolved when a message is delivered. */
 export interface Role {
-	role: "mentors" | "work" | "all";
+	role: "personal" | "shared" | "all";
 	of: Ref;
 }
 /** The people who may open a text. The tool answers for an item and a place; unknown is no. */

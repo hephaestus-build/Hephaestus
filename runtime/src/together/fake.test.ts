@@ -42,9 +42,9 @@ const facts = (): Facts => ({
 	},
 });
 const pr7: Ref = { kind: "item", id: "pr-7" };
-const work7: Address = "work:pr-7";
-const mayas: Address = "mentor:team/maya";
-const jonas: Address = "mentor:team/jonas";
+const work7: Address = "shared:pr-7";
+const mayas: Address = "personal:team/maya";
+const jonas: Address = "personal:team/jonas";
 const privateOf = (person: string): Source => ({
 	kind: "conversation",
 	id: `private-${person}`,
@@ -211,7 +211,7 @@ await test("a newer notice replaces the unread older one; a question only when i
 await test("an open question is in the picture until it ends, and a second send is the first", () => {
 	const db = new Database(facts());
 	const question = draft(
-		[{ role: "mentors", of: pr7 }],
+		[{ role: "personal", of: pr7 }],
 		"Who can say why the retry has no limit?",
 		{
 			expects: "answer",
@@ -231,7 +231,7 @@ await test("an open question is in the picture until it ends, and a second send 
 	);
 
 	// A third session sees who has it. So does a restarted sender: the question is a row, not a memory.
-	const [open] = db.call("look", { session: "work:pr-9", matter: pr7 }).open;
+	const [open] = db.call("look", { session: "shared:pr-9", matter: pr7 }).open;
 	assert.equal(open?.message.id, first.id);
 	assert.equal(open.deliveries.length, 2);
 
@@ -377,7 +377,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		"P1|maya|work",
 		"P2|jonas|private",
 	]);
-	// The work session learns that a problem for Jonas only exists. No row that it reads has the words.
+	// The shared session learns that a problem for Jonas only exists. No row that it reads has the words.
 	assert.equal(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).personal, 1);
 	assert.equal(
 		JSON.stringify(db.call("look", { session: work7, matter: pr7 })).includes("review comments"),
@@ -411,7 +411,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		outcome: "said",
 		text: "Reasons.",
 	});
-	// What was said in private is not in the picture of Jonas that the work session gets.
+	// What was said in private is not in the picture of Jonas that the shared session gets.
 	assert.deepEqual(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).said, []);
 	// A text that rests on it reaches Jonas only.
 	const rests = draft([work7, jonas], "Jonas knows about his comments.", {
@@ -422,7 +422,7 @@ await test("the review of an item: what each session gets, and what stays with o
 		["impossible", "waiting"],
 	);
 
-	// The work session says P1 on the work. Maya answers. The result is withdrawn after that.
+	// The shared session says P1 on the work. Maya answers. The result is withdrawn after that.
 	const n = db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0;
 	const said = db.call("say", {
 		item: "pr-7",
@@ -620,7 +620,7 @@ const tell = (db: Database, key: string, covers: string[], item = "pr-7") =>
 	db.call("say", {
 		item,
 		key,
-		by: `work:${item}`,
+		by: `shared:${item}`,
 		kind: "tell",
 		covers,
 		dependsOn: [],
@@ -668,7 +668,7 @@ await test("not now: every session holds back until the day, and something serio
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
 	// Also on work that she joins later.
 	const picture = personText(
-		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }),
+		db.call("person", { session: "shared:pr-9", item: "pr-9", person: "maya" }),
 	);
 	assert.match(picture, /They want quiet until 2027-01-04/u);
 	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), { ok: false, reason: "quiet" });
@@ -694,7 +694,7 @@ await test("not now: every session holds back until the day, and something serio
 		outcome: "said",
 		text: "The retry has no test.",
 	});
-	// A talk in private leaves the serious point open on the work, and the work session decides.
+	// A talk in private leaves the serious point open on the work, and the shared session decides.
 	db.call("take", { item: "pr-7", mentor: mayas, token: "m2", entries: ["P2|maya|private"] });
 	const p2 = "P2|maya|work";
 	assert.equal(db.items.get("pr-7")?.entries[p2]?.state, "planned");
@@ -730,7 +730,7 @@ await test("not now: every session holds back until the day, and something serio
 	assert.equal(tell(db, "w3", ["P1|maya|work"]).ok, true);
 });
 
-await test("a new work session knows what its author was asked and answered on other work", () => {
+await test("a new shared session knows what its author was asked and answered on other work", () => {
 	const db = new Database(facts());
 	db.reviewCompleted("pr-9", "review-9", "A", [
 		{ problem: "P9", people: ["maya"], state: "open", text: "Based on another branch" },
@@ -744,7 +744,7 @@ await test("a new work session knows what its author was asked and answered on o
 	);
 	// What was said here is in the plan of this work, not in the list of other work.
 	assert.deepEqual(
-		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }).asked,
+		db.call("person", { session: "shared:pr-9", item: "pr-9", person: "maya" }).asked,
 		[],
 	);
 	assert.match(
@@ -753,7 +753,7 @@ await test("a new work session knows what its author was asked and answered on o
 	);
 	// Tom reads the document and cannot open the pull request.
 	assert.deepEqual(
-		db.call("person", { session: "work:doc-3", item: "doc-3", person: "maya" }).asked,
+		db.call("person", { session: "shared:doc-3", item: "doc-3", person: "maya" }).asked,
 		[],
 	);
 });
