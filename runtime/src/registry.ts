@@ -2,8 +2,9 @@ import { z } from "zod";
 import type { Pin } from "#src/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
 import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
-import { matches, type Signal, type Subscription } from "./signals.ts";
-import { javaRequest, sha, type Env, type Binding } from "./transport.ts";
+import type { Signal, Reached } from "./signals.ts";
+import { permission, startDigest } from "./start.ts";
+import { javaRequest, type Env, type Binding } from "./transport.ts";
 
 export const refused = (reason: string) => ({ ok: false, reason });
 const AFTER_END = 7 * 86_400_000;
@@ -18,12 +19,6 @@ interface Registration {
 	terminal?: string;
 	/** The time limit removed all other state. */
 	expired?: boolean;
-}
-function hasStartedOrStopped(registration: Registration) {
-	return registration.started || registration.stopped;
-}
-function alreadyExists(error: unknown) {
-	return error instanceof Error && /already exists/iu.test(error.message);
 }
 function permits(binding: Binding, auth: Binding, op: string) {
 	// An erasure can reach the runtime after Java has removed the original account.
@@ -47,51 +42,8 @@ function invalidSignal(pin: Pin | undefined, s: Signal) {
 	);
 }
 
-type Arrival = Signal & { receivedAt: number };
-
 export class Run extends Erasable<Env> {
-	async watch(w: Subscription) {
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const saved = await this.ctx.storage.get<Registration>("registration");
-			if (
-				!saved ||
-				saved.stopped ||
-				saved.terminal !== undefined ||
-				!saved.pin ||
-				saved.binding.workspace !== w.workspace ||
-				saved.binding.run !== w.run
-			) {
-				throw new Error("STOPPED");
-			}
-			const events = await this.ctx.storage.list<Arrival>({ prefix: "event:" });
-			for (const s of events.values()) {
-				if (s.receivedAt <= w.until && matches(s, w)) {
-					return s.event;
-				}
-			}
-			const { binding } = saved;
-			const registered = await javaRequest(
-				this.env,
-				{ ...binding, owner: `run:${binding.run}` },
-				"watch",
-				w.step,
-				{
-					owner: { kind: "run", id: binding.run },
-					step: w.step,
-					cause: w.cause,
-					until: new Date(w.until).toISOString(),
-					selector: await sha(JSON.stringify([w.thread, w.author])),
-				},
-			);
-			if (!registered.ok) {
-				throw new Error(registered.reason);
-			}
-			z.strictObject({ registered: z.literal(true) }).parse(registered.value);
-			return null;
-		});
-	}
-
-	async reached(instance: string, auth: Binding, step: string) {
+	async reached(instance: string, auth: Binding, { step, payload }: Reached) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const saved = await this.ctx.storage.get<Registration>("registration");
 			if (
@@ -106,78 +58,44 @@ export class Run extends Erasable<Env> {
 			const receipt = `reached:${step}`;
 			if ((await this.ctx.storage.get<boolean>(receipt)) !== true) {
 				const handle = await this.env.FLOW.get(instance);
-				await handle.sendEvent({ type: step, payload: { kind: "timeout" } });
+				await handle.sendEvent({ type: step, payload });
 				await this.ctx.storage.put(receipt, true);
 			}
 			return { ok: true, value: { position: 0 } };
 		});
 	}
-	async signal(instance: string, auth: Binding, s: Signal) {
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const { storage } = this.ctx;
-			const saved = await storage.get<Registration>("registration");
-			if (!saved || !equal(saved.binding, auth) || saved.stopped) {
-				return refused("denied");
-			}
-			const { pin } = saved;
-			if (invalidSignal(pin, s)) {
-				return refused("invalid");
-			}
-			const identity = `cause:${await sha(JSON.stringify([s.cause.source, s.cause.id]))}`;
-			const digest = await sha(JSON.stringify(s));
-			const prior = await storage.get<{ position: number; digest: string; receivedAt: number }>(
-				identity,
-			);
-			if (prior && prior.digest !== digest) {
-				return refused("conflict");
-			}
-			const receivedAt = prior?.receivedAt ?? Date.now();
-			const position = prior?.position ?? ((await storage.get<number>("sequence")) ?? 0) + 1;
-			if (!prior) {
-				if (saved.terminal !== undefined || position > 4096) {
-					return refused("gone");
-				}
-				await storage.put({
-					sequence: position,
-					[identity]: { position, digest, receivedAt },
-					[`event:${String(position).padStart(6, "0")}`]: { ...s, receivedAt },
-				});
-			}
-			if (s.event.kind !== "checks") {
-				const selector =
-					s.event.kind === "revision"
-						? "revision"
-						: await sha(JSON.stringify([s.thread, s.author]));
-				const reached = await javaRequest(
-					this.env,
-					{ ...auth, owner: `run:${auth.run}` },
-					"reach",
-					identity,
-					{
-						owner: { kind: "run", id: auth.run },
-						id: identity,
-						at: s.cause.at,
-						selector,
-					},
-				);
-				if (!reached.ok) {
-					return refused(reached.reason);
-				}
-				const { steps } = z
-					.strictObject({ steps: z.array(z.string().regex(/^[0-9a-f]{64}$/u)) })
-					.parse(reached.value);
-				for (const step of steps) {
-					const receipt = `reached:${step}`;
-					if ((await storage.get<boolean>(receipt)) === true) {
-						continue;
-					}
-					const handle = await this.env.FLOW.get(instance);
-					await handle.sendEvent({ type: step, payload: s.event });
-					await storage.put(receipt, true);
-				}
-			}
-			return { ok: true, value: { position } };
-		});
+	async signal(auth: Binding, s: Signal) {
+		const saved = await this.ctx.storage.get<Registration>("registration");
+		if (!saved || !equal(saved.binding, auth) || saved.stopped || saved.terminal !== undefined) {
+			return refused("denied");
+		}
+		if (invalidSignal(saved.pin, s)) {
+			return refused("invalid");
+		}
+		const { cause, event } = s;
+		const selector =
+			event.kind === "revision"
+				? "revision"
+				: { thread: z.string().parse(s.thread), author: z.string().parse(s.author) };
+		// Java saves the first winner with its delivery and retries reached until acknowledgment.
+		const accepted = await javaRequest(
+			this.env,
+			{ ...auth, owner: `run:${auth.run}` },
+			"reach",
+			cause.id,
+			{
+				owner: { kind: "run", id: auth.run },
+				id: cause.id,
+				at: cause.at,
+				selector,
+				payload: event,
+			},
+		);
+		if (!accepted.ok) {
+			return refused(accepted.reason);
+		}
+		z.strictObject({ steps: z.array(z.string().regex(/^[0-9a-f]{64}$/u)) }).parse(accepted.value);
+		return { ok: true, value: { position: 0 } };
 	}
 	async stopped() {
 		const saved = await this.ctx.storage.get<Registration>("registration");
@@ -269,6 +187,60 @@ export class Run extends Erasable<Env> {
 			await this.leave();
 		}
 	}
+	private async begin(instance: string, auth: Binding, raw: string, existing?: Registration) {
+		const { storage } = this.ctx;
+		const body = start.parse(JSON.parse(raw));
+		const digest = await startDigest(body);
+		if (existing && existing.digest !== digest) {
+			return refused("conflict");
+		}
+		if (existing && (existing.started || existing.stopped)) {
+			return this.current(instance, existing);
+		}
+		if (body.mode !== "text") {
+			const reply = await javaRequest(
+				this.env,
+				{ ...auth, owner: `run:${auth.run}` },
+				"start",
+				digest,
+				{ owner: { kind: "run", id: auth.run }, digest },
+			);
+			if (!reply.ok) {
+				return refused(reply.reason);
+			}
+			const decision = permission.parse(reply.value);
+			if (!decision.accepted) {
+				return decision.outcome ? status(decision.outcome) : refused("gone");
+			}
+		}
+		const pin = pinOf(body);
+		if (!existing) {
+			await storage.put("registration", {
+				binding: auth,
+				pin,
+				digest,
+				stopped: false,
+				started: false,
+			});
+		}
+
+		try {
+			await this.env.FLOW.create({ id: instance, params: { binding: auth, body } });
+			await storage.put("registration", {
+				binding: auth,
+				pin,
+				digest,
+				stopped: false,
+				started: true,
+			});
+			return status("queued");
+		} catch (error) {
+			if (!existing || !(error instanceof Error && /already exists/iu.test(error.message))) {
+				throw error;
+			}
+		}
+		return this.current(instance, existing);
+	}
 	async accept(instance: string, auth: Binding, op: string, raw: string) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
@@ -280,40 +252,7 @@ export class Run extends Erasable<Env> {
 				return refused("denied");
 			}
 			if (op === "start") {
-				const digest = await sha(raw);
-				if (existing && existing.digest !== digest) {
-					return refused("conflict");
-				}
-				if (existing && hasStartedOrStopped(existing)) {
-					return this.current(instance, existing);
-				}
-				const body = start.parse(JSON.parse(raw));
-				const pin = pinOf(body);
-				if (!existing) {
-					await storage.put("registration", {
-						binding: auth,
-						pin,
-						digest,
-						stopped: false,
-						started: false,
-					});
-				}
-
-				try {
-					await this.env.FLOW.create({ id: instance, params: { binding: auth, body } });
-					await storage.put("registration", {
-						binding: auth,
-						pin,
-						digest,
-						stopped: false,
-						started: true,
-					});
-					return status("queued");
-				} catch (error) {
-					if (!existing || !alreadyExists(error)) {
-						throw error;
-					}
-				}
+				return this.begin(instance, auth, raw, existing);
 			} else if (!existing) {
 				// An earlier start may still be in transit when Java retires its owner.
 				if (op !== "status") {

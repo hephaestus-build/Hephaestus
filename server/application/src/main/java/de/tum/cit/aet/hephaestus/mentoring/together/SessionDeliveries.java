@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -120,9 +121,6 @@ public class SessionDeliveries {
         return jdbc.sql("""
                 UPDATE item_news SET decided_at=coalesce(decided_at,?)
                  WHERE workspace_id=? AND item_id=? AND delivery_id=?
-                """)
-                        .params(java.sql.Timestamp.from(at), workspace, item, id)
-                        .update()
-                == 1;
+                """).params(Timestamp.from(at), workspace, item, id).update() == 1;
     }
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Java } from "#src/contract/boundary.ts";
 import { WorkflowError } from "./channel.ts";
 import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
+import { readNames } from "./reads.ts";
 import { id, type Start } from "./schema.ts";
 import { bounded, type Host, policy, sha, within } from "./transport.ts";
 
@@ -43,7 +44,7 @@ const completion = z.object({
 const oneResponse = z.tuple([
 	z.object({
 		type: z.literal("function"),
-		function: z.object({ name: z.literal("respond"), arguments: z.string().min(1) }),
+		function: z.object({ name: z.enum(["respond", ...readNames]), arguments: z.string().min(1) }),
 	}),
 ]);
 const measured = z.strictObject({ input: count, output: count, cached: count, elapsedMs: count });
@@ -151,7 +152,7 @@ export async function purchase(
 				? { state: "uncertain", reason: "UNCERTAIN" }
 				: { state: "throttled", cooldownMs };
 		}
-		return await providerResult(r, started, request !== undefined);
+		return await providerResult(r, started, request);
 	} catch {
 		return { state: "uncertain", reason: "UNCERTAIN" };
 	}
@@ -310,10 +311,31 @@ export async function model(
 	}
 }
 
+function toolAnswer(calls: unknown, structured: ResponseTool) {
+	const parsed = oneResponse.safeParse(calls);
+	if (parsed.success) {
+		const { name, arguments: args } = parsed.data[0].function;
+		if (name === "respond") {
+			return args;
+		}
+		if (structured.tools.some((tool) => tool.function.name === name)) {
+			let input: unknown;
+			try {
+				input = JSON.parse(args);
+			} catch {
+				input = undefined;
+			}
+			const fields = z.record(z.string(), z.unknown()).safeParse(input);
+			const request =
+				fields.success && !("op" in fields.data) ? { op: name, ...fields.data } : { op: name };
+			return JSON.stringify(request);
+		}
+	}
+}
 async function providerResult(
 	r: Response,
 	started: number,
-	structured: boolean,
+	structured?: ResponseTool,
 ): Promise<z.infer<typeof reply>> {
 	const {
 		choices: [choice],
@@ -335,14 +357,17 @@ async function providerResult(
 		(content == null || content === "") &&
 		["stop", "tool_calls"].includes(choice.finish_reason)
 	) {
-		const parsed = oneResponse.safeParse(tool_calls);
-		if (parsed.success) {
-			return { state: "usable", answer: parsed.data[0].function.arguments, usage: totals };
+		const answer = toolAnswer(tool_calls, structured);
+		if (answer !== undefined) {
+			return { state: "usable", answer, usage: totals };
 		}
 	}
 	if (choice.finish_reason === "length") {
 		const call = oneResponse.safeParse(tool_calls);
-		const partial = call.success ? call.data[0].function.arguments : (content ?? "");
+		const partial =
+			call.success && call.data[0].function.name === "respond"
+				? call.data[0].function.arguments
+				: (content ?? "");
 		return { state: "truncated", partial, usage: totals };
 	}
 	if (

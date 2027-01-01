@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -170,7 +171,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                                 new ActionInput.React(address, location, "eyes"),
                                 null,
                                 null,
-                                cause.at().plus(java.time.Duration.ofMinutes(30)));
+                                cause.at().plus(Duration.ofMinutes(30)));
                     });
             }
         }

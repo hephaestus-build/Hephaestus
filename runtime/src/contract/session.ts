@@ -74,8 +74,7 @@ export type Delivery =
 	| { state: "confirmed"; nativeId: string }
 	| { state: "pending" | "uncertain" | "refused" | "failed"; reason: string };
 
-// What Java delivers to a session. News, messages, tasks and briefings are rows of the
-// database: a wake says only that the inbox holds something that needs a decision.
+// Java keeps the message and findings. An event identifies the exact versions for this turn.
 export type Input =
 	| { kind: "said"; message: Said }
 	| {
@@ -94,7 +93,18 @@ export type Input =
 			op: "read" | "up" | "down" | "clearVote" | "erase";
 	  }
 	| { kind: "note"; id: Id; expectedRevision: number | null; text: string | null }
-	| { kind: "wake"; about?: Ref }
+	| {
+			kind: "wake";
+			item?: Id;
+			seen?: number;
+			cause: Id;
+			effect: "NOTE" | "TURN" | "REVIEW" | "RECHECK" | "CLARIFY" | "WAKE";
+			version?: Id;
+			message?: Id;
+			thread?: Id;
+			parent?: Id;
+			findings?: readonly { check: Id; finding: Id; version: Id }[];
+	  }
 	// The end of a call that this session made, found by the key that the session wrote before it.
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
 	// A person or a tool account. The session ends what it holds about them and says what it ended.

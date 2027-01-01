@@ -29,16 +29,13 @@ import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered, PausedError, wire } from "#src/session-model.ts";
 import * as work from "#src/shared/kind.ts";
-import type { Inbox } from "#src/together/contract.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
-	guide,
 	inboxText,
 	isEmpty,
 	offersText,
 	pictureText,
 	quote,
-	readOf,
 	refText,
 } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
@@ -48,7 +45,7 @@ import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, final, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared, unsaidNow } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -64,9 +61,9 @@ const model = z.strictObject({
 	// The operations of working together that Java has.
 	operations: z.array(z.string()),
 });
-type Model = z.infer<typeof model>;
-const date = z.iso.datetime();
-const retention = z.strictObject({ messages: date, copies: date, next: date });
+type Model = z.infer<typeof model> & {
+	actions: work.Offer[];
+};
 const requested = z.object({
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
@@ -101,13 +98,8 @@ const askedText = (
 		...(asked.about === undefined || now === undefined ? [] : [subjectText(asked.about, now)]),
 		...(asked.unreadFile === true ? [unreadFile] : []),
 	].join("\n\n");
-const instructions = (person: boolean, { operations }: Model) =>
-	[
-		character,
-		person ? personal.place : work.place,
-		...(person ? [personal.keep] : []),
-		...(works("send", operations) ? [guide] : []),
-	].join("\n");
+const instructions = (person: boolean) =>
+	[character, person ? personal.place : work.place, ...(person ? [personal.keep] : [])].join("\n");
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -135,7 +127,7 @@ const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 // The tools of a shared session whose answer is about its own item only.
-const onlyOwnItem = new Set(["act", "leave", "another_look"]);
+const onlyOwnItem = new Set(["leave", "another_look"]);
 const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -173,24 +165,33 @@ async function rowsOf(turn: Turn, java: Java) {
 	});
 	const { offers: offered } =
 		kind === "shared" ? await java.call("offers", {}, offers) : { offers: [] };
-	const text = [
-		pictureText(picture, java.address),
-		...(kind === "shared" ? [offersText(offered)] : []),
-	].join("\n\n");
+	const text = [pictureText(picture), ...(kind === "shared" ? [offersText(offered)] : [])].join(
+		"\n\n",
+	);
 	// Another session can write about other work here.
-	const others =
-		picture.tasks.length + picture.open.length > 0 ||
-		picture.item?.entries.some((one) => one.reason !== undefined) === true;
+	const others = picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
 }
-// The items that a new input is about, or nothing if some of its words can be about any work.
-function itemsOf(inbox: Inbox | undefined, about: string | undefined) {
-	const { news = [], ...others } = inbox ?? {};
-	return Object.values(others).some((rows) => rows.length > 0)
-		? undefined
-		: [...news.map(({ item }) => item), ...(about === undefined ? [] : [about])];
+function acceptsInput(
+	{ cause, body: input }: Envelope,
+	person: string | undefined,
+	principal: string | null,
+	own: boolean,
+) {
+	if (input.kind === "wake" && input.effect !== "WAKE" && person !== undefined) {
+		return false;
+	}
+	if (!personalInputs.has(input.kind)) {
+		return principal === "system";
+	}
+	// A person acts in their own name and only in their personal session.
+	return (
+		own &&
+		cause.source === "person" &&
+		cause.id === person &&
+		(input.kind !== "said" || input.message.sender === person)
+	);
 }
-
 function permitted(
 	headers: Headers,
 	workspace: string,
@@ -213,17 +214,7 @@ function permitted(
 	}
 	const own = person !== undefined && principal === `account:${person}`;
 	if ("body" in body) {
-		const { cause, body: input } = body;
-		if (!personalInputs.has(input.kind)) {
-			return principal === "system";
-		}
-		// What a person does reaches only their own personal session, in their own name.
-		return (
-			own &&
-			cause.source === "person" &&
-			cause.id === person &&
-			(input.kind !== "said" || input.message.sender === person)
-		);
+		return acceptsInput(body, person, principal, own);
 	}
 	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
@@ -257,6 +248,9 @@ export async function receiveSession(
 	const at = { workspace, address };
 	try {
 		if ("to" in body) {
+			if (body.body.kind === "wake" && key !== body.cause.id) {
+				return Response.json(refused("invalid"));
+			}
 			return Response.json(await session.accept(at, key, body));
 		}
 		if ("query" in body) {
@@ -690,44 +684,44 @@ export class Session extends Erasable<Env> {
 			showed: new Map<string, readonly string[]>(),
 		};
 	}
-	private tools(java: Java, { operations }: Model) {
+	private tools(java: Java, { actions }: Model) {
 		const desk = this.desk(java);
 		const { storage, journal } = desk;
-		// The server opens a source in the name of a person, and a shared session has none. It asks for another look.
+
 		const all: ToolRegistration[] =
 			java.person === undefined
-				? [...shared(desk).filter((tool) => tool.name !== "read"), ...work.tools(desk)]
+				? [...shared(desk), ...work.tools(desk, actions)]
 				: [...shared(desk), ...personal.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
-		return all
-			.filter((tool) => works(tool.name, operations))
-			.map((tool) => ({
-				...tool,
-				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
-					const run = async () =>
-						final(desk, api, [tool.name, args], async () =>
-							refusable(desk, api, async () => tool.execute(args, api, context)),
-						);
-					if (sightless.has(tool.name)) {
-						return run();
-					}
-					const { turn } = placed(desk, api);
-					storage.transactionSync(() => {
-						journal.looks(turn.position, api.callId);
-					});
-					try {
-						return await run();
-					} finally {
-						const items = onlyOwnItem.has(tool.name)
+		return all.map((tool) => ({
+			...tool,
+			execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
+				const run = async () =>
+					final(desk, api, [tool.name, args], async () =>
+						refusable(desk, api, async () => tool.execute(args, api, context)),
+					);
+				const action = actions.some((one) => one.name === tool.name);
+				if (!action && sightless.has(tool.name)) {
+					return run();
+				}
+				const { turn } = placed(desk, api);
+				storage.transactionSync(() => {
+					journal.looks(turn.position, api.callId);
+				});
+				try {
+					return await run();
+				} finally {
+					const items =
+						action || onlyOwnItem.has(tool.name)
 							? [parts(java.address).subject]
 							: desk.showed.get(api.callId);
-						desk.showed.delete(api.callId);
-						storage.transactionSync(() => {
-							journal.looked(turn.position, api.callId, items);
-						});
-					}
-				},
-			}));
+					desk.showed.delete(api.callId);
+					storage.transactionSync(() => {
+						journal.looked(turn.position, api.callId, items);
+					});
+				}
+			},
+		}));
 	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
@@ -863,12 +857,7 @@ export class Session extends Erasable<Env> {
 		const stored = kv.get<ConversationId>(key);
 		const opened =
 			toolOf(turn.asked?.surface) === undefined
-				? await conversation(
-						harness,
-						stored,
-						instructions(java.person !== undefined, sizes),
-						"session",
-					)
+				? await conversation(harness, stored, instructions(java.person !== undefined), "session")
 				: await conversation(
 						harness,
 						stored,
@@ -878,9 +867,6 @@ export class Session extends Erasable<Env> {
 						this.tools(java, sizes).filter((tool) => personal.allowed.has(tool.name)),
 					);
 		kv.put(key, opened.id);
-		if (kv.get("pi:since") === undefined) {
-			kv.put("pi:since", new Date().toISOString());
-		}
 		return opened;
 	}
 	// A new transcript never starts from zero: it opens with the newest messages of its
@@ -949,9 +935,7 @@ export class Session extends Erasable<Env> {
 		const content = [
 			"Input of this turn.",
 			asked ? askedText(asked, java.person, now) : "Nobody wrote here. Something arrived for you.",
-			...(inbox && !(isEmpty(inbox) && inbox.owed.length === 0)
-				? [inboxText(inbox, java.address)]
-				: []),
+			...(inbox && !isEmpty(inbox) ? [inboxText(inbox)] : []),
 			...(turn.calls.length === 0
 				? []
 				: [
@@ -978,8 +962,8 @@ export class Session extends Erasable<Env> {
 					]),
 		].join("\n\n");
 		return storage.transactionSync(() => {
-			const { messages, items } = inbox ? readOf(java.address, inbox) : { messages: [], items: [] };
-			journal.begin(turn, { messages, items }, inbox?.news);
+			const items = inbox?.news.map(({ item, n }) => ({ item, n })) ?? [];
+			journal.begin(turn, { items }, inbox?.news);
 			if (nothing) {
 				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
 				return;
@@ -987,11 +971,10 @@ export class Session extends Erasable<Env> {
 			journal.rests(turn, earlier, opens);
 			// The words of a result are a look at work, as what the inbox holds is.
 			const words = now !== undefined && now.state !== "unavailable" && now.words !== undefined;
-			journal.looked(
-				turn.position,
-				"input",
-				itemsOf(inbox, words ? asked?.about?.item : undefined),
-			);
+			journal.looked(turn.position, "input", [
+				...items.map(({ item }) => item),
+				...(words && asked?.about ? [asked.about.item] : []),
+			]);
 			if (turn.copied) {
 				// The transcript is new, and this turn has looked before.
 				journal.took(turn.position, turn.copied);
@@ -1092,19 +1075,6 @@ export class Session extends Erasable<Env> {
 		await run;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
-	// Erases by age, whether the session is open or closed. Nothing else
-	// does it: PostgreSQL holds no copy of these messages.
-	private async expire(java: Java) {
-		const { storage } = this.ctx;
-		if (Date.now() < (storage.kv.get<number>("expires") ?? 0)) {
-			return;
-		}
-		const { next, ...before } = await java.call("retention", {}, retention);
-		storage.transactionSync(() => {
-			this.journal.expire(before);
-			storage.kv.put("expires", Date.parse(next));
-		});
-	}
 	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
@@ -1150,7 +1120,6 @@ export class Session extends Erasable<Env> {
 			const turn = journal.woken === woken ? journal.wake() : undefined;
 			if (turn) {
 				journal.begin(turn, {
-					messages: [],
 					items: [{ item: parts(java.address).subject, n: read }],
 				});
 				journal.finish(turn, {
@@ -1180,7 +1149,7 @@ export class Session extends Erasable<Env> {
 	// A shared session that could not write on its item starts nothing. What arrives stays unread
 	// until it can.
 	private parked(java: Java, { operations }: Model) {
-		if (java.person !== undefined || works("act", operations)) {
+		if (java.person !== undefined || operations.includes("say")) {
 			return false;
 		}
 		const { journal } = this;
@@ -1219,7 +1188,6 @@ export class Session extends Erasable<Env> {
 		this.halt();
 		let { sizes } = this;
 		try {
-			await this.expire(java);
 			await this.decideRequests(java);
 			await this.pay(java);
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
@@ -1253,9 +1221,7 @@ export class Session extends Erasable<Env> {
 			await this.rest();
 		}
 	}
-	// Java is away. The alarm that is already set tries again, and later when only the retention waits
-	// for it. Java can also refuse, such as while practice review is off. The same call has the same
-	// answer now, so nobody waits for it.
+	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.
 	private async later(error: unknown) {
 		const { storage } = this.ctx;
 		const { journal } = this;
@@ -1276,9 +1242,19 @@ export class Session extends Erasable<Env> {
 	// Between turns, reads which model Java binds now.
 	private async bound(java: Java) {
 		const { storage } = this.ctx;
-		const sizes = await java.call("model", {}, model);
+		const binding = await java.call("model", {}, model);
+		const { offers: available } =
+			java.person === undefined && binding.operations.includes("say")
+				? await java.call("offers", {}, offers)
+				: { offers: [] };
+		const actions = available.map(({ name: action, words, inputs }) => ({
+			name: action,
+			words,
+			inputs,
+		}));
+		const sizes = { ...binding, actions };
 		const context = await sha(
-			JSON.stringify([form, character, guide, personal.place, personal.keep, work.place, sizes]),
+			JSON.stringify([form, character, personal.place, personal.keep, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.
@@ -1290,14 +1266,14 @@ export class Session extends Erasable<Env> {
 		this.sizes = sizes;
 		return sizes;
 	}
-	// Nothing is open. The next alarm is the retention's, or that of a wake that waits for its
-	// next try.
 	private async rest() {
 		const { storage } = this.ctx;
 		const { journal } = this;
 		const closed = storage.kv.get<boolean>("closed") === true;
-		const retry = journal.unread && !closed ? journal.retryAt : Infinity;
-		const expires = storage.kv.get<number>("expires") ?? 0;
-		await storage.setAlarm(Math.max(Math.min(retry, expires), Date.now() + 1));
+		if (journal.unread && !closed) {
+			await storage.setAlarm(Math.max(journal.retryAt, Date.now() + 1));
+		} else {
+			await storage.deleteAlarm();
+		}
 	}
 }

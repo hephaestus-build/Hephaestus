@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { build } from "esbuild";
+import { z } from "zod";
+import { Workers, answered } from "./workers.ts";
+
+using disk = mkdtempDisposableSync(path.join(tmpdir(), "recovery-"));
+await using workers = new Workers();
+const name = "recovery";
+await build({
+	entryPoints: ["test/recovery-worker.ts"],
+	outfile: "dist/recovery.js",
+	bundle: true,
+	format: "esm",
+	platform: "neutral",
+	mainFields: ["module", "main"],
+	conditions: ["worker", "workerd", "import"],
+	external: ["cloudflare:*", "node:*"],
+});
+writeFileSync(
+	"dist/recovery.capnp",
+	`using Workerd = import "/workerd.capnp";
+const config :Workerd.Config = (
+ sockets=[(name="h",address="127.0.0.1:0",http=(),service="app")],
+ services=[
+  (name="do-storage",disk=(writable=true,path="/state")),
+  (name="app",worker=(modules=[(name="recovery.js",esModule=embed "recovery.js")],
+   compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
+   durableObjectNamespaces=[(className="Room",uniqueKey="room",enableSql=true),(className="Receiver",uniqueKey="receiver",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
+   bindings=[(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
+ ]);`,
+);
+const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);
+let host = await start();
+async function request(body?: string) {
+	const r = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/`, body === undefined ? {} : { method: "POST", body }),
+	);
+	assert.ok(r.ok);
+	return r.json();
+}
+const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
+const state = z.object({
+	question: attempts,
+	open: attempts,
+	receipt: attempts,
+	reply: attempts,
+	done: attempts,
+});
+async function wait(kind: keyof z.infer<typeof state>, count: number) {
+	for (let i = 0; i < 300; i += 1) {
+		const current = state.parse(await request());
+		if (current[kind].length >= count) {
+			return current;
+		}
+		await delay(50);
+	}
+	assert.fail(`Missing ${kind} attempt ${count}`);
+}
+const id = crypto.randomUUID();
+const at = "2026-04-04T12:00:00Z";
+const cause = { source: "event", id, at, root: "event" };
+const wake = {
+	to: "shared:42",
+	at,
+	cause,
+	body: {
+		kind: "wake",
+		cause: "event",
+		item: "42",
+		seen: 3,
+		effect: "TURN",
+		version: "v1",
+		message: "review:11",
+		thread: "9",
+		findings: [],
+	},
+};
+const question = JSON.stringify(wake);
+assert.equal(await request(JSON.stringify({ ...wake, to: "shared:43" })), "invalid");
+assert.equal(
+	await request(JSON.stringify({ ...wake, body: { ...wake.body, thread: undefined } })),
+	"invalid",
+);
+const [first, second] = await Promise.all([request(question), request(question)]);
+assert.equal(typeof first, "number");
+assert.equal(first, second);
+for (const kind of ["question", "open", "receipt", "reply", "done"] as const) {
+	await wait(kind, 1);
+	const exit = once(host.worker, "exit");
+	host.worker.kill("SIGKILL");
+	await exit;
+	host = await start();
+	// Only the independently committed receiver is polled. The room must resume by alarm.
+}
+const final = await wait("done", 2);
+assert.equal(final.question.length, 2);
+assert.deepEqual(final.question[0], final.question[1]);
+const { turn } = z
+	.object({ turn: z.uuid() })
+	.parse(JSON.parse(final.question[0]?.details ?? "null"));
+assert.notEqual(turn, id);
+assert.deepEqual(JSON.parse(final.question[0]?.details ?? "null"), {
+	turn,
+	input: { item: "item:42", part: "discussion", member: "review:11", version: "v1" },
+	cause,
+});
+assert.equal(final.open.length, 2);
+assert.deepEqual(final.open[0], final.open[1]);
+assert.equal(final.receipt.length, 3);
+assert.equal(new Set(final.receipt.map((call) => call.key)).size, 1);
+assert.deepEqual(final.reply, [
+	{
+		key: `reply:${id}`,
+		details: JSON.stringify({
+			item: "42",
+			by: "shared:42",
+			key: `reply:${id}`,
+			kind: "tell",
+			covers: [],
+			dependsOn: ["revision", "thread:9"],
+			seen: 3,
+			text: "CI passed.",
+			action: { name: "reply", input: { text: "CI passed.", message: "review:11", thread: "9" } },
+		}),
+	},
+]);
+assert.deepEqual(
+	final.done,
+	Array.from({ length: 2 }, () => ({ key: id, details: JSON.stringify(id) })),
+);
+assert.equal(await request(question), first);
+assert.equal(
+	await request(JSON.stringify({ ...wake, body: { ...wake.body, version: "v2" } })),
+	"conflict",
+);
+for (const version of ["withdrawn", "v2"]) {
+	const previous = state.parse(await request());
+	const next = crypto.randomUUID();
+	await request(
+		JSON.stringify({
+			...wake,
+			cause: { ...cause, id: next },
+			body: { ...wake.body, version, effect: "CLARIFY" },
+		}),
+	);
+	const after = await wait("done", previous.done.length + 1);
+	assert.equal(after.done.at(-1)?.key, next);
+	const last = z
+		.object({ turn: z.uuid() })
+		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
+	assert.notEqual(last.turn, turn);
+	assert.deepEqual(after.open, previous.open);
+	assert.deepEqual(after.reply, previous.reply);
+}
