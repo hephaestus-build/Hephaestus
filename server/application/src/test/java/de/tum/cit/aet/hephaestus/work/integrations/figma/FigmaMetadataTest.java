@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Access;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Selected;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class FigmaMetadataTest {
     private static final Address TITLE = new Address("figma.file", "9", "metadata", Optional.empty(), Optional.empty());
-    private final FigmaFiles files = mock();
+    private final FigmaFileRepository files = mock();
     private final ConnectionClients clients = mock();
     private final Selected file =
             new Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");

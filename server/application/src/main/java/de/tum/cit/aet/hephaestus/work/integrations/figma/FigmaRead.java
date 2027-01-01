@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.Fil
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaMembers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Access;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFiles.Selected;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileRepository.Selected;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members)
+record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync refresh, FigmaMembers members)
         implements Integration.Read<File, List<File>, Access>, ItemParts<Access> {
     @Override
     public ItemParts<Access> parts() {

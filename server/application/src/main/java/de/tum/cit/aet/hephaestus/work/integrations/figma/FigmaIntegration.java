@@ -16,14 +16,14 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnServerRole
 class FigmaIntegration implements Integration.Connect, Integration.Listen<FigmaEvent> {
     @Bean
-    Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> figma(FigmaRead read, FigmaFiles files) {
+    Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> figma(FigmaRead read, FigmaFileRepository files) {
         return new Integration<>(
                 this,
                 read,
-                FigmaFiles.Access::new,
+                FigmaFileRepository.Access::new,
                 this,
                 FigmaActions.declarations(
-                        (owner, item) -> files.shared(owner, item).map(FigmaFiles.Selected::key)));
+                        (owner, item) -> files.shared(owner, item).map(FigmaFileRepository.Selected::key)));
     }
 
     @Override

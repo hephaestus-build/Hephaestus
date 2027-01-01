@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -17,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSelectionRepository.Selection;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -31,7 +30,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,9 +39,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -84,10 +79,6 @@ public class FigmaSelectionController {
         return client;
     }
 
-    private final ItemImports imports;
-    private final JdbcClient jdbc;
-    private final TransactionTemplate transactions;
-
     public record FigmaCheckDTO(@NonNull String name, int files) {}
 
     public record FigmaSelectionDTO(
@@ -124,14 +115,10 @@ public class FigmaSelectionController {
     @GetMapping("/selections")
     @ApiResponse(responseCode = "200", description = "The included files and folders", useReturnTypeSchema = true)
     @Operation(operationId = "listFigmaSelections", summary = "List the files and folders included from Figma")
-    @Transactional(readOnly = true)
     public List<FigmaSelectionDTO> list(WorkspaceContext workspace, @PathVariable long connectionId) {
-        return jdbc.sql(
-                        "SELECT id,scope,workspace_visible FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY scope")
-                .params(workspace.id(), connectionId)
-                .query((row, index) ->
-                        new FigmaSelectionDTO(row.getObject(1, UUID.class), row.getString(2), row.getBoolean(3)))
-                .list();
+        return sync.list(workspace.id(), connectionId).stream()
+                .map(row -> new FigmaSelectionDTO(row.id(), row.scope(), row.workspaceVisible()))
+                .toList();
     }
 
     @PostMapping("/selections")
@@ -153,13 +140,8 @@ public class FigmaSelectionController {
             @Valid @RequestBody SelectFigmaFilesDTO request) {
         // Opening the client can renew an expired grant. Save only against the generation used for the read.
         var client = client(workspace, connectionId);
-        var version = Objects.requireNonNull(transactions.execute(status -> jdbc.sql(
-                        "SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
-                .params(workspace.id(), connectionId)
-                .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
-                .optional()
-                .orElseThrow(() -> new EntityNotFoundException("Figma connection", connectionId))));
-        var selection = new FigmaSelectionDTO(UUID.randomUUID(), request.scope(), request.workspaceVisible());
+        var version = sync.version(workspace.id(), connectionId);
+        var selection = new Selection(UUID.randomUUID(), request.scope(), request.workspaceVisible());
         var page = client.send(
                 FigmaApi.LIST,
                 new SyncRun.FullPageRequest(
@@ -171,18 +153,9 @@ public class FigmaSelectionController {
                     "Choose a file or a folder with files that Figma lets this connection read.");
         var source = new WorkspaceConnectionRef(
                 IntegrationKind.FIGMA, workspace.id(), client.principal().team(), connectionId);
-        transactions.executeWithoutResult(status -> {
-            int inserted = jdbc.sql("""
-                    INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
-                    VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING
-                    """)
-                    .params(workspace.id(), connectionId, selection.id(), request.scope(), selection.workspaceVisible())
-                    .update();
-            if (inserted == 0) throw new InvalidInputException("This selection is already included.");
-            for (var file : page.content()) sync.save(version, source, selection.id(), file);
-        });
+        sync.include(version, source, selection, page.content());
         events.publishEvent(new FigmaScopes.Changed(client.receiver()));
-        return selection;
+        return new FigmaSelectionDTO(selection.id(), selection.scope(), selection.workspaceVisible());
     }
 
     @DeleteMapping("/selections/{selection}")
@@ -194,23 +167,7 @@ public class FigmaSelectionController {
             operationId = "removeFigmaSelection",
             summary = "Stop reading a file or folder and remove its files from Work")
     public void remove(WorkspaceContext workspace, @PathVariable long connectionId, @PathVariable UUID selection) {
-        transactions.executeWithoutResult(status -> {
-            var owner = jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' FOR UPDATE")
-                    .params(workspace.id(), connectionId)
-                    .query(Long.class)
-                    .optional();
-            if (owner.isEmpty()) throw new EntityNotFoundException("Figma connection", connectionId);
-            var source = new WorkspaceConnectionRef(IntegrationKind.FIGMA, workspace.id(), null, connectionId);
-            var items = jdbc.sql(
-                            "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=? ORDER BY item_id")
-                    .params(workspace.id(), connectionId, selection)
-                    .query(Long.class)
-                    .list();
-            items.forEach(item -> imports.withdraw(source, item));
-            jdbc.sql("DELETE FROM figma.selection WHERE workspace_id=? AND connection_id=? AND id=?")
-                    .params(workspace.id(), connectionId, selection)
-                    .update();
-        });
+        sync.remove(workspace.id(), connectionId, selection);
         events.publishEvent(new FigmaScopes.Changed(new Receiver(workspace.id(), connectionId)));
     }
 }
