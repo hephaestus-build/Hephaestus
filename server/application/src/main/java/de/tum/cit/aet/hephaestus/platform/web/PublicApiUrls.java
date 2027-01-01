@@ -36,6 +36,11 @@ public class PublicApiUrls {
         return own.isPresent() && own.equals(ScmOrigin.of(url));
     }
 
+    /** The normalized origin of the installation itself, also while an organization on another host is bound. */
+    public String installationOrigin() {
+        return ScmOrigin.of(originUrl).orElse(originUrl);
+    }
+
     /** A readable {@code url} with this server's public scheme, host and port in place of its own. */
     public String atOwnOrigin(String url) {
         int path = url.indexOf('/', url.indexOf("://") + 3);

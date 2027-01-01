@@ -62,6 +62,7 @@ class ProviderChangesAdapter implements InstanceWebhooks {
     @Transactional
     public void decideBy(@Nullable String url) {
         ScmOrigin.of(url)
+                .map(address -> urls.hasOwnOrigin(address) ? urls.installationOrigin() : address)
                 .filter(address -> settings.storePublicAddressIfMissing(address) == 1)
                 .ifPresent(address -> log.atInfo()
                         .addKeyValue("event.name", "instance.public_address.stored")

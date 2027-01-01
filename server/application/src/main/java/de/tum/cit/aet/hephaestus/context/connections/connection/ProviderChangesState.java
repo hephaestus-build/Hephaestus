@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +23,11 @@ public enum ProviderChangesState {
     static ProviderChangesState of(boolean held, @Nullable String storedAddress, PublicApiUrls urls) {
         if (held) return HELD;
         if (storedAddress == null) return ADDRESS_UNKNOWN;
-        return urls.hasOwnOrigin(storedAddress) ? ALLOWED : ADDRESS_CHANGED;
+        // The one stored address is that of the installation. Every organization on its own host belongs to it.
+        return ScmOrigin.of(storedAddress)
+                        .filter(urls.installationOrigin()::equals)
+                        .isPresent()
+                ? ALLOWED
+                : ADDRESS_CHANGED;
     }
 }
