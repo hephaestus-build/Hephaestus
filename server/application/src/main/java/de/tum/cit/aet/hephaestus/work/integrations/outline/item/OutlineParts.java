@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -24,13 +27,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Component
 @ConditionalOnServerRole
@@ -56,7 +63,7 @@ class OutlineParts implements ItemParts<Scope> {
                             "revisions",
                             "List saved revisions by ID and time.",
                             "attachments",
-                            "List image and file references without downloading them."),
+                            "List image and file references. Open an image by its ID at this revision."),
                     Map.of(
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
@@ -69,6 +76,24 @@ class OutlineParts implements ItemParts<Scope> {
     private final OutlineReaders viewers;
     private final OutlineDocumentPermission permissions;
     private final GitProviderRegistry providers;
+    private final ObjectProvider<ConnectionClients> clients;
+    private final TransactionOperations transactions;
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ImageRead image(ItemAccess<Scope> access, Address address) {
+        if (!"attachments".equals(address.part())
+                || address.version().isEmpty()
+                || address.member().isEmpty()) return Gap.REFUSED;
+        var before = transactions.execute(status -> open(access, address));
+        if (!(before instanceof Content selected) || selected.value().parts().size() != 1) return Gap.REFUSED;
+        var part = selected.value().parts().getFirst();
+        if (part.kind() != ItemContent.Kind.IMAGE) return Gap.UNSUPPORTED;
+        var reader = access.parameters().reader();
+        var client = clients.getObject().open(new Receiver(reader.workspaceId(), reader.connectionId()));
+        return client.send(
+                OutlineRequests.IMAGE, new OutlineRequests.Attachment(UUID.fromString(part.place()), reader.version()));
+    }
 
     @Override
     public Map<String, Kind> kinds() {

@@ -29,13 +29,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
         var references = OutlineLinks.references(origin, markdown);
         if (address.part().equals("attachments")) {
             var files = references.attachments();
-            // The references identify the files, but do not supply their contents as evidence.
-            return select(
-                    address,
-                    revision,
-                    files,
-                    writers,
-                    files.isEmpty() ? Optional.empty() : Optional.of(Gap.UNAVAILABLE));
+            return select(address, revision, files, writers, Optional.empty());
         }
         var parts = new ArrayList<Part>();
         if (title != null) parts.add(text("title", title));

@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequ
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.CREATE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DELETE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DOCUMENT;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.IMAGE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.REACT;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.RESOLVE;
 import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UNREACT;
@@ -15,6 +16,7 @@ import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequ
 
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Attachment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Create;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Delete;
@@ -92,6 +94,11 @@ class OutlineTransport implements ProviderTransport {
                 return (R) OutlineKeys.Attempt.call(keys, access, () -> {
                     if (operation == AUTH && receiver.equals(request))
                         return new Server(origin, Optional.empty(), owner, Set.of("auth.info"), allowed);
+                    if (operation == IMAGE && request instanceof Attachment file) {
+                        if (!version.equals(file.version()))
+                            throw new SecurityException("The Outline connection changed");
+                        return client.image(url, key, file.id());
+                    }
                     if (!(request instanceof UUID id)) throw new IllegalArgumentException("Expected an Outline ID");
                     if (operation == DOCUMENT)
                         return client.findReadableDocument(url, key, id.toString())

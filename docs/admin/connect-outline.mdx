@@ -7,7 +7,7 @@ page_type: how-to
 Turn on Outline so that workspace admins can mirror Outline collections into a workspace.
 Hephaestus then uses the mirrored documents in its answers to members, and reviews the documents themselves.
 Members also find the documents and their activity under **Work**.
-Hephaestus lists references to Outline attachments. It does not download the files or read the images in a document.
+Hephaestus lists references to Outline attachments. It can read PNG and JPEG images up to 5 MiB from the same Outline origin.
 
 Hephaestus must confirm that the linked Outline account of the member can read a document.
 If it cannot, it does not show the document to that member or use it in an answer to them.
@@ -23,6 +23,7 @@ A public link to a document does not give a member access to it in Hephaestus.
 | Read the account and team | Check that Outline accepts the API key and that it belongs to the connected team |
 | Read collections and documents | List the collections that you can select and read their documents |
 | Read document users, collection memberships and group members | Check who can read each document and which collection details they can see |
+| Read attachments (`attachments.redirect`) | Read images in a document that the member can open |
 | Read comments and revisions | Show discussions and the revision history in **Work** |
 | Manage webhook subscriptions | Receive changes between syncs and restore a missing subscription |
 | Create comments | Reply in a thread or comment on a passage that occurs once in the document |

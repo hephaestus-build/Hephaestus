@@ -7,15 +7,19 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
@@ -27,6 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
@@ -40,9 +46,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Tag("unit")
 class OutlinePartsTest {
@@ -63,6 +72,7 @@ class OutlinePartsTest {
             new OutlineReaders.Reader(List.of("reader"), List.of(1L), NOW.minusSeconds(60), NOW, 3, 4);
     private final Occurrence first =
             new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "PUBLISHED", null, null, "");
+    private final ObjectProvider<ConnectionClients> clients = mock();
     private Authorized reads;
     private OutlineIntegration reader;
 
@@ -84,7 +94,13 @@ class OutlinePartsTest {
                 .thenReturn(Optional.of(new OutlineWorkRepository.Content(
                         19, "[Plan](/doc/plan)\n![Diagram](/api/attachments.redirect?id=" + FILE + ")", null, null)));
         var parts = new OutlineParts(
-                new OutlineAccess(sources, viewers, documents), documents, viewers, permissions, providers);
+                new OutlineAccess(sources, viewers, documents),
+                documents,
+                viewers,
+                permissions,
+                providers,
+                clients,
+                TransactionOperations.withoutTransaction());
         reader = new OutlineIntegration(sources, mock(), mock(), parts, mock());
         var integration = reader.outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
@@ -200,15 +216,36 @@ class OutlinePartsTest {
     }
 
     @Test
-    void anAttachmentReferenceDoesNotProveTheContentsOfAnImage() {
+    void anImageHasACaptionAndRemainsBoundToItsDocumentAndRevision() {
         var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
         var result = (Content) reads.open(address);
         assertThat(result.value().parts())
-                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, FILE, List.of()));
-        assertThat(result.gap()).contains(Gap.UNAVAILABLE);
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, "Diagram", List.of()));
+        assertThat(result.gap()).isEmpty();
         assertThat(reads.open(address.at("1"))).isEqualTo(Gap.REFUSED);
         when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
         assertThat(reads.open(address)).isEqualTo(Gap.REFUSED);
+    }
+
+    @Test
+    void theImageReadRequiresTheSameDocumentGrantAfterTheDownload() {
+        var address = new Address(KIND, "41", "attachments", Optional.of(FILE), Optional.of("2"));
+        assertThat(reads.image(address.at("1"))).isEqualTo(Gap.REFUSED);
+        assertThat(reads.image(new Address(KIND, "41", "attachments", Optional.of(COMMENT), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        verifyNoInteractions(clients);
+        var connections = mock(ConnectionClients.class);
+        var client = mock(ConnectionClient.class);
+        when(clients.getObject()).thenReturn(connections);
+        when(connections.open(new Receiver(7, 21))).thenReturn(client);
+        var request = new OutlineRequests.Attachment(UUID.fromString(FILE), new ConnectionVersion(3, 4));
+        var image = new ItemParts.Image(new byte[] {1, 2});
+        when(client.send(OutlineRequests.IMAGE, request)).thenReturn(image).thenAnswer(call -> {
+            when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
+            return image;
+        });
+        assertThat(reads.image(address)).isSameAs(image);
+        assertThat(reads.image(address)).isEqualTo(Gap.REFUSED);
     }
 
     @Test
@@ -220,7 +257,7 @@ class OutlinePartsTest {
                         + "[redirect](/doc/plan?redirect=other)\n"
                         + "![image](/api/attachments.redirect?id=" + FILE + ")");
         assertThat(references.attachments())
-                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, FILE, List.of()));
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, "image", List.of()));
         assertThat(references.links()).isEmpty();
     }
 }
