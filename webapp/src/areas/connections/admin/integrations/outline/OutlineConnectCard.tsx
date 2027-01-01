@@ -51,6 +51,7 @@ export interface OutlineConnectCardProps {
 	connection?: Pick<ConnectionSummary, "displayName" | "reference" | "state">;
 	apiKeyStatus?: ConnectionTokenState;
 	tokenState?: LoadState;
+	checkConnection?: { pending: boolean; onCheck: () => void };
 	connectPending?: boolean;
 	disconnectPending?: boolean;
 	/** The caller reports a refusal in a toast if the form has gone away. */
@@ -100,6 +101,7 @@ export function OutlineConnectCard({
 	connection,
 	apiKeyStatus,
 	tokenState,
+	checkConnection,
 	connectPending = false,
 	disconnectPending = false,
 	connectFormRef,
@@ -167,6 +169,17 @@ export function OutlineConnectCard({
 								apiKeyStatus={apiKeyStatus}
 								loading={tokenState?.status === "loading"}
 							/>
+							{isConnectionActive && checkConnection && (
+								<Button
+									type="button"
+									variant="outline"
+									pending={checkConnection.pending}
+									disabled={replaceTokenPending || disconnectPending}
+									onClick={checkConnection.onCheck}
+								>
+									{checkConnection.pending ? "Checking…" : "Check connection"}
+								</Button>
+							)}
 
 							{isConnectionActive && (
 								<ReplaceOutlineKeyForm

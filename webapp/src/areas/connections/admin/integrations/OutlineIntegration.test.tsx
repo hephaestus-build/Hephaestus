@@ -614,17 +614,11 @@ describe("Outline integration — token lifecycle", () => {
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
 			);
 			server.use(answer);
-			const { queryClient } = renderContainer();
+			renderContainer();
 			await screen.findByText(verdict);
 
 			server.use(outage);
-			await act(async () =>
-				queryClient.invalidateQueries({
-					queryKey: getConnectionTokenStateQueryKey({
-						path: { workspaceSlug: "demo", connectionId: 7 },
-					}),
-				}),
-			);
+			fireEvent.click(screen.getByRole("button", { name: "Check connection" }));
 			await screen.findByText(/couldn’t verify the outline api key/iu);
 			expect(screen.queryByText(verdict)).toBeNull();
 
