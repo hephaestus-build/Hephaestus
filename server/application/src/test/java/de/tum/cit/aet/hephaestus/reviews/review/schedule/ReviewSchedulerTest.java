@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -28,13 +29,17 @@ class ReviewSchedulerTest extends BaseUnitTest {
     private static final UUID SECOND = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
 
     @Mock
+    private Workspaces workspaces;
+
+    @Mock
     private ReviewScheduleRepository scheduleRepository;
 
     @Mock
     private ReviewScheduleBatchOpener opener;
 
     private ReviewScheduler scheduler() {
-        return new ReviewScheduler(scheduleRepository, opener, Clock.systemUTC());
+        when(workspaces.allIds()).thenReturn(List.of(1L, 2L));
+        return new ReviewScheduler(workspaces, scheduleRepository, opener, Clock.systemUTC());
     }
 
     /** Without a runtime no review could run, so no schedule opens one. */
@@ -42,6 +47,7 @@ class ReviewSchedulerTest extends BaseUnitTest {
     void shouldRunWithTheRuntimeAndWithoutTheOldAgentSetting() {
         var server = new ApplicationContextRunner()
                 .withBean(Clock.class, Clock::systemUTC)
+                .withBean(Workspaces.class, () -> mock(Workspaces.class))
                 .withBean(ReviewScheduleRepository.class, () -> mock(ReviewScheduleRepository.class))
                 .withBean(ReviewScheduleBatchOpener.class, () -> mock(ReviewScheduleBatchOpener.class))
                 .withUserConfiguration(ReviewScheduler.class);
@@ -53,7 +59,8 @@ class ReviewSchedulerTest extends BaseUnitTest {
 
     @Test
     void oneWorkspacesFailedSweepDoesNotStopTheNext() {
-        when(scheduleRepository.findDue(any(), any())).thenReturn(List.of(schedule(FIRST), schedule(SECOND)));
+        due(1, schedule(FIRST));
+        due(2, schedule(SECOND));
         when(opener.openDueRun(eq(FIRST), any())).thenThrow(new IllegalStateException("scope query blew up"));
         when(opener.openDueRun(eq(SECOND), any())).thenAnswer(call -> {
             assertThat(OrganizationJobs.currentWorkspace()).contains(2L);
@@ -67,7 +74,7 @@ class ReviewSchedulerTest extends BaseUnitTest {
 
     @Test
     void aSweepThatThrewIsPushedToItsNextOccurrenceInsteadOfRetryingEveryFiveMinutes() {
-        when(scheduleRepository.findDue(any(), any())).thenReturn(List.of(schedule(FIRST)));
+        due(1, schedule(FIRST));
         when(opener.openDueRun(eq(FIRST), any())).thenThrow(new IllegalStateException("scope query blew up"));
 
         scheduler().tick();
@@ -77,7 +84,8 @@ class ReviewSchedulerTest extends BaseUnitTest {
 
     @Test
     void aFailedDeferralIsSwallowedSoTheRemainingSchedulesStillRun() {
-        when(scheduleRepository.findDue(any(), any())).thenReturn(List.of(schedule(FIRST), schedule(SECOND)));
+        due(1, schedule(FIRST));
+        due(2, schedule(SECOND));
         when(opener.openDueRun(eq(FIRST), any())).thenThrow(new IllegalStateException("scope query blew up"));
         doThrow(new IllegalStateException("and so did the deferral"))
                 .when(opener)
@@ -97,7 +105,7 @@ class ReviewSchedulerTest extends BaseUnitTest {
         var secondPage = IntStream.range(0, 20)
                 .mapToObj(i -> schedule(UUID.randomUUID()))
                 .toList();
-        when(scheduleRepository.findDue(any(), any()))
+        when(scheduleRepository.findDue(eq(1L), any(), any()))
                 .thenReturn(firstPage)
                 .thenReturn(secondPage)
                 .thenReturn(List.of());
@@ -110,7 +118,7 @@ class ReviewSchedulerTest extends BaseUnitTest {
 
     @Test
     void aScheduleThatStaysDueIsTriedOnceInATick() {
-        when(scheduleRepository.findDue(any(), any())).thenReturn(List.of(schedule(FIRST)));
+        due(1, schedule(FIRST));
         when(opener.openDueRun(eq(FIRST), any())).thenThrow(new IllegalStateException("scope query blew up"));
         doThrow(new IllegalStateException("and so did the deferral"))
                 .when(opener)
@@ -119,6 +127,24 @@ class ReviewSchedulerTest extends BaseUnitTest {
         scheduler().tick();
 
         verify(opener, times(1)).openDueRun(eq(FIRST), any());
+    }
+
+    @Test
+    void shouldOpenTheSchedulesOfTheNextWorkspaceWhenOneReadFails() {
+        when(scheduleRepository.findDue(eq(1L), any(), any())).thenThrow(new IllegalStateException("no answer"));
+        due(2, schedule(SECOND));
+
+        scheduler().tick();
+
+        verify(opener).openDueRun(eq(SECOND), any());
+    }
+
+    /** The moment of a schedule has a row policy for its workspace, so a read outside of it fails. */
+    private void due(long workspace, ReviewSchedule schedule) {
+        when(scheduleRepository.findDue(eq(workspace), any(), any())).thenAnswer(read -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(workspace);
+            return List.of(schedule);
+        });
     }
 
     private static ReviewSchedule schedule(UUID id) {

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,11 +34,17 @@ public class ReviewScheduler {
     /** Under the lock's ten minutes, and past it the next tick picks up what is still due. */
     private static final Duration TICK_BUDGET = Duration.ofMinutes(5);
 
+    private final Workspaces workspaces;
     private final ReviewScheduleRepository scheduleRepository;
     private final ReviewScheduleBatchOpener opener;
     private final Clock clock;
 
-    public ReviewScheduler(ReviewScheduleRepository scheduleRepository, ReviewScheduleBatchOpener opener, Clock clock) {
+    public ReviewScheduler(
+            Workspaces workspaces,
+            ReviewScheduleRepository scheduleRepository,
+            ReviewScheduleBatchOpener opener,
+            Clock clock) {
+        this.workspaces = workspaces;
         this.clock = clock;
         this.scheduleRepository = scheduleRepository;
         this.opener = opener;
@@ -49,11 +56,23 @@ public class ReviewScheduler {
     public void tick() {
         Instant now = clock.instant();
         Instant deadline = Instant.now().plus(TICK_BUDGET);
+        // The moment of a schedule can be read only in its workspace. A schedule of a paused workspace moves on too.
+        for (long workspace : workspaces.allIds()) {
+            if (!Instant.now().isBefore(deadline)) return;
+            try {
+                OrganizationJobs.workspace(workspace).run(() -> openDue(workspace, now, deadline));
+            } catch (RuntimeException e) {
+                log.warn("Due review schedules could not be read: workspaceId={}", workspace, e);
+            }
+        }
+    }
+
+    private void openDue(long workspace, Instant now, Instant deadline) {
         // A schedule that could not even be deferred stays due, so one read of it is the end of the work.
         Set<UUID> tried = new HashSet<>();
         List<ReviewSchedule> due;
         do {
-            due = scheduleRepository.findDue(now, PageRequest.ofSize(PAGE_SIZE)).stream()
+            due = scheduleRepository.findDue(workspace, now, PageRequest.ofSize(PAGE_SIZE)).stream()
                     .filter(schedule -> tried.add(schedule.getId()))
                     .toList();
             openAll(due, now);
@@ -63,8 +82,7 @@ public class ReviewScheduler {
     private void openAll(List<ReviewSchedule> due, Instant now) {
         for (ReviewSchedule schedule : due) {
             try {
-                ReviewScheduleOutcome outcome = OrganizationJobs.workspace(schedule.getWorkspaceId())
-                        .call(() -> opener.openDueRun(schedule.getId(), now));
+                ReviewScheduleOutcome outcome = opener.openDueRun(schedule.getId(), now);
                 if (outcome != ReviewScheduleOutcome.OPENED) {
                     log.debug("Review schedule skipped: scheduleId={}, outcome={}", schedule.getId(), outcome);
                 }
@@ -76,8 +94,7 @@ public class ReviewScheduler {
                         schedule.getId(),
                         e);
                 try {
-                    OrganizationJobs.workspace(schedule.getWorkspaceId())
-                            .run(() -> opener.deferAfterFailure(schedule.getId(), now));
+                    opener.deferAfterFailure(schedule.getId(), now);
                 } catch (RuntimeException deferFailure) {
                     log.warn("Review schedule could not be deferred: scheduleId={}", schedule.getId(), deferFailure);
                 }
