@@ -260,7 +260,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_CHECK,
                     Action.ERASE,
                     List.of("accounts.privacy.AccountErasureIntegrationTest"
-                            + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult"),
+                            + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsCheck"),
                     "The person's own results go with their problems and their feedback."
                             + " Another person's result loses the proof that names the person."),
             new Cell(
@@ -324,6 +324,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub repository readers",
             "PostgreSQL GitLab project readers",
             "PostgreSQL Slack channel members",
+            "PostgreSQL Slack team members",
             "PostgreSQL Slack mirror",
             "PostgreSQL Slack personal context grants",
             "PostgreSQL `llm_usage_event`",
@@ -337,7 +338,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",
-            "PostgreSQL lists of work",
             "PostgreSQL mentor contact settings",
             "PostgreSQL notification subscriptions",
             "PostgreSQL operation history",
@@ -521,6 +521,7 @@ class CascadeTableTest extends BaseUnitTest {
             "silent_mode",
             "slack_channel_consent_event",
             "slack_channel_member",
+            "slack_team_member",
             "slack_message",
             "slack_monitored_channel",
             "slack_participant_consent",
