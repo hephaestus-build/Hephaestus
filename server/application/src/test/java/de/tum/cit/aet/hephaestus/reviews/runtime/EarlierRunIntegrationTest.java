@@ -99,7 +99,7 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                         ReviewTargetRepository.Answered::getPractice,
                         ReviewTargetRepository.Answered::getPerson,
                         ReviewTargetRepository.Answered::getRole,
-                        ReviewTargetRepository.Answered::getResult,
+                        ReviewTargetRepository.Answered::getCheck,
                         ReviewTargetRepository.Answered::getRevision)
                 .containsExactly(tuple(
                         scenario.practice().getId(),

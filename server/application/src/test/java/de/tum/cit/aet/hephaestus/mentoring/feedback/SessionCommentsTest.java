@@ -187,7 +187,7 @@ class SessionCommentsTest {
                 Map.of(entry, send.text()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        when(sends.send(1, 4, correction, Map.of(entry, finding))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, correction, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var covered = Set.of(new Finding(check.toString(), finding.toString(), "head"));
         var source = new IntegrationActions.Source(
                 owner,

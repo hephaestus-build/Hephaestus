@@ -61,8 +61,8 @@ class GitHubObjectionTest {
         when(client.receiver()).thenReturn(receiver);
         when(client.principal()).thenReturn(owner);
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
-        var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L);
-        var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null);
+        var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L, Instant.EPOCH);
+        var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH);
         when(client.send(GitHubRequests.MESSAGES, conversation))
                 .thenReturn(List.of(parent))
                 .thenReturn(List.of(parent, reply));
@@ -85,12 +85,13 @@ class GitHubObjectionTest {
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
         var steps = mock(EventSteps.class);
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
-        when(steps.eventId()).thenReturn(42L, 42L, 43L);
-        when(steps.claimEvent()).thenReturn(true, true);
+        when(steps.eventId()).thenReturn(42L);
+        when(steps.claimEvent()).thenReturn(true);
         // The reply is missing from the first live read. The second matches, and the third has a different delivery ID.
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
+        when(steps.eventId()).thenReturn(43L);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         var route = ArgumentCaptor.forClass(EventRouter.Route.class);
         verify(routing, times(2)).apply(route.capture(), eq(owner), eq(state));
