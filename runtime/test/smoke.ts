@@ -201,6 +201,7 @@ const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
 const reservations = new Set<string>();
+const readAttempts: string[] = [];
 const queries: unknown[] = [];
 const kept = new Map<string, string[]>();
 const continued: unknown[] = [];
@@ -497,6 +498,12 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			return ok({ state: "available", value: packageFor(body) });
 		}
 		case "open": {
+			if (fault === "read-outage") {
+				readAttempts.push(raw);
+				res.writeHead(503).end();
+				return;
+			}
+
 			assert.ok("input" in body);
 			const query = { op, ...z.record(z.string(), z.unknown()).parse(body.input) };
 			queries.push(query);
@@ -886,7 +893,7 @@ async function exercise() {
 		await wake();
 	}
 	// Another engine waits for the lease of a lost one to expire.
-	const tries = bucket === undefined ? 150 : 600;
+	const tries = bucket === undefined && fault !== "read-outage" ? 150 : 600;
 	for (let n = 0; n < tries && !received.includes("end"); n += 1) {
 		if (failures.length > 0) {
 			break;
@@ -898,6 +905,13 @@ async function exercise() {
 	}
 	await stopping;
 	await pendingTimeout;
+	if (fault === "read-outage") {
+		assert.ok(received.includes("end"));
+		assert.equal(readAttempts.length, 5);
+		assert.equal(new Set(readAttempts).size, 1);
+		assert.deepEqual(calls.toSorted(), ["a=WORKFLOW_FAILED", "b=WORKFLOW_FAILED"]);
+		return;
+	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
 	if (fault === "timeout") {

@@ -200,35 +200,26 @@ export class Host {
 		schema: z.ZodType<T>,
 	) {
 		const stable = await sha(JSON.stringify([op, key]));
-		for (let i = 0; ; i += 1) {
-			const result = await this.step.do(`${op}-${stable}-${i}`, policy, async () => {
-				try {
-					return JSON.stringify(await this.request(op, stable, body));
-				} catch {
-					return null;
-				}
-			});
-			if (result !== null) {
-				const r = envelope.parse(JSON.parse(result));
-				if (!r.ok) {
-					const reasons = new Map<string, Reason>([
-						["budget", "BUDGET_REACHED"],
-						["paused", "STOPPED"],
-						["unbound", "MODEL_UNBOUND"],
-						["denied", "WITHHELD"],
-						["conflict", "WORKFLOW_FAILED"],
-						["stale", "SUPERSEDED"],
-						["gone", "UNAVAILABLE"],
-					] as const);
-					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
-				}
-				const parsed = schema.safeParse(r.value);
-				if (!parsed.success) {
-					throw new WorkflowError("INVALID_ANSWER");
-				}
-				return parsed.data;
-			}
-			await this.step.sleep(`retry-${stable}-${i}`, Math.min(30_000, 1000 * 2 ** Math.min(i, 5)));
+		const result = await this.step.do(`${op}-${stable}`, policy, async () =>
+			JSON.stringify(await this.request(op, stable, body)),
+		);
+		const r = envelope.parse(JSON.parse(result));
+		if (!r.ok) {
+			const reasons = new Map<string, Reason>([
+				["budget", "BUDGET_REACHED"],
+				["paused", "STOPPED"],
+				["unbound", "MODEL_UNBOUND"],
+				["denied", "WITHHELD"],
+				["conflict", "WORKFLOW_FAILED"],
+				["stale", "SUPERSEDED"],
+				["gone", "UNAVAILABLE"],
+			] as const);
+			throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
 		}
+		const parsed = schema.safeParse(r.value);
+		if (!parsed.success) {
+			throw new WorkflowError("INVALID_ANSWER");
+		}
+		return parsed.data;
 	}
 }

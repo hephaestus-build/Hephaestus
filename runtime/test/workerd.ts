@@ -7,6 +7,7 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
+	"read-outage",
 	"wide",
 	"parts",
 	"overlap",
