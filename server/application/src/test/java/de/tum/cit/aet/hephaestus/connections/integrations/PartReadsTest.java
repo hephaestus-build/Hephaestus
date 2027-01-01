@@ -27,18 +27,18 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class PartReadsTest implements ItemReads.Grants {
-    private static final Address A = new Address("note", "a", "body", Optional.empty(), Optional.of("v1"));
-    private static final Address B = new Address("note", "b", "body", Optional.empty(), Optional.of("v1"));
+    private static final Address A = new Address("note", "1", 11, "body", Optional.empty(), Optional.of("v1"));
+    private static final Address B = new Address("note", "2", 11, "body", Optional.empty(), Optional.of("v1"));
     private static final Page PAGE = new Page(0, 10);
-    private Set<String> allowed = Set.of("a", "b");
+    private Set<String> allowed = Set.of("1", "2");
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
     private final NotebookProvider provider = new NotebookProvider(
                             Map.of(
-                                    "a",
-                                    new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
-                                    "b",
-                                    new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)),
+                                    "1",
+                                    new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
+                                    "2",
+                                    new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)),
                             mock(NotebookTables.class));
     private final PartReads<Visibility> reads = new PartReads<>(provider.integration(),
             this,
@@ -60,7 +60,7 @@ class PartReadsTest implements ItemReads.Grants {
         var incoming = new Follow(B, "mentions", true, PAGE);
         assertEquals(List.of(B), reads.follow(outgoing).items());
         assertEquals(List.of(A), reads.follow(incoming).items());
-        for (String visible : List.of("a", "b")) {
+        for (String visible : List.of("1", "2")) {
             allowed = Set.of(visible);
             assertTrue(reads.follow(outgoing).items().isEmpty());
             assertTrue(reads.follow(incoming).items().isEmpty());
@@ -73,9 +73,10 @@ class PartReadsTest implements ItemReads.Grants {
         assertEquals(
                 Gap.INCOMPLETE,
                 reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
-        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "a", "private", Optional.empty(), A.version())));
+        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "1", 11, "private", Optional.empty(), A.version())));
         assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
-        allowed = Set.of("b");
+        assertEquals(Gap.REFUSED, reads.open(new Address("note", "1", 12, "body", Optional.empty(), A.version())));
+        allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
         assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());
     }
@@ -88,7 +89,7 @@ class PartReadsTest implements ItemReads.Grants {
 
     @Test
     void selectsOnePermittedImportPerItemBeforePaging() {
-        allowed = Set.of("b");
+        allowed = Set.of("2");
         var second = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {

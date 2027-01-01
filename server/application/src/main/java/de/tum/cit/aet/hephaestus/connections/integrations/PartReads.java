@@ -140,6 +140,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
             if (query instanceof Search search
                     && (!search.root().item().equals(item.item())
+                            || search.root().importId() != item.importId()
                             || !search.root().kind().equals(item.kind())
                             || !search.root().part().equals(item.part())
                             || (search.root().version().isPresent()
