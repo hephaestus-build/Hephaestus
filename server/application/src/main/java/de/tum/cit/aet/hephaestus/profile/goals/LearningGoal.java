@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What a person works on: a goal in their own words, a competency of one workspace, or both. It belongs to the account.
- * Without a competency it goes with the person to every workspace.
+ * Without a workspace it goes with the person to every workspace.
  */
 @Entity
 @PersonOwned
@@ -65,6 +65,7 @@ public class LearningGoal {
     @Column(columnDefinition = "text")
     private @Nullable String words;
 
+    /** Stays when the goal loses its competency, so that no other workspace gets the goal. */
     private @Nullable Long workspaceId;
 
     private @Nullable Long competencyId;
@@ -127,7 +128,7 @@ public class LearningGoal {
     }
 
     private void choose(@Nullable Chosen competency) {
-        workspaceId = competency == null ? null : competency.workspaceId();
+        if (competency != null) workspaceId = competency.workspaceId();
         competencyId = competency == null ? null : competency.competencyId();
         competencyChosenAs = competency == null ? null : competency.name();
     }

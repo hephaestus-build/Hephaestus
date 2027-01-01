@@ -68,7 +68,7 @@ public class Profiles {
     /**
      * What the personal session of this account reads in this workspace. The session's door has checked that it is theirs.
      * An ended goal stays on the person's page, and no model gets it. Nor does a goal without words: a session does not
-     * know competencies. A goal with a competency of another workspace is not for the models of this one.
+     * know competencies. A goal of another workspace is not for the models of this one.
      */
     @Transactional(readOnly = true)
     public ProfileDTO forSession(long workspace, long account) {
@@ -91,7 +91,7 @@ public class Profiles {
         return preferences.onItem(workspace, item);
     }
 
-    /** The goals with a competency of this workspace, and those without one. Never a goal of another workspace. */
+    /** The goals of this workspace, and those that belong to none. Never a goal of another workspace. */
     @Transactional(readOnly = true)
     public List<LearningGoalDTO> goalsIn(long workspace) {
         long account = owners.fromPrincipal(PersonAct.fromPrincipal());
@@ -177,7 +177,9 @@ public class Profiles {
         boolean there = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                 .anyMatch(goal -> goal.getState() == LearningGoal.State.ACTIVE
                         && Objects.equals(goal.getWords(), words)
-                        && Objects.equals(goal.getCompetencyId(), id));
+                        && Objects.equals(goal.getCompetencyId(), id)
+                        // The same words in a goal of another workspace do not show here.
+                        && (workspace == null ? goal.getWorkspaceId() == null : isIn(workspace, goal)));
         if (!there) {
             if (competency != null && competency.state() != LearningState.ACTIVE) throw notInUse();
             requireOneActive(account, null, id, LearningGoal.State.ACTIVE);

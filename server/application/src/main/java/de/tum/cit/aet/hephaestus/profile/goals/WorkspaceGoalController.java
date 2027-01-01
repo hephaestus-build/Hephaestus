@@ -37,7 +37,9 @@ public class WorkspaceGoalController {
     @Operation(
             operationId = "listWorkspaceGoals",
             summary = "List what you work on in this workspace",
-            description = "Your goals with a competency of this workspace, and your goals without a competency.")
+            description =
+                    "Your goals that you tied to a competency of this workspace, and your goals for every workspace. A goal stays"
+                            + " in its workspace when the competency is deleted.")
     public List<LearningGoalDTO> goals(WorkspaceContext ctx) {
         return profiles.goalsIn(ctx.id());
     }

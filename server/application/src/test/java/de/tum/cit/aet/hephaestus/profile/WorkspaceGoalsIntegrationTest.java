@@ -243,7 +243,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             });
         else owner.update("DELETE FROM learning_entry WHERE id IN (?, ?)", testing, reviews);
 
-        assertThat(goals(home))
+        assertThat(ofTheAccount())
                 .extracting(
                         LearningGoalDTO::words,
                         LearningGoalDTO::state,
@@ -252,13 +252,76 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(
                         tuple("Small tests", LearningGoal.State.ACTIVE, null, null),
                         tuple("Reviews", LearningGoal.State.REACHED, null, null));
+        // No other workspace gets them, neither its page nor its Mentor.
+        long account = Objects.requireNonNull(
+                owner.queryForObject("SELECT DISTINCT account_id FROM learning_goal", Long.class));
+        assertThat(goals(home)).isEmpty();
+        assertThat(wordsForMentor(home, account)).isEmpty();
+        if (!wholeWorkspace) {
+            assertThat(goals(workspace)).isEqualTo(ofTheAccount());
+            assertThat(wordsForMentor(workspace, account)).containsExactly("Small tests", "Reviews");
+        }
 
         // From now on the person changes it like each goal in their own words. An old page must load it again first.
-        var kept = goals(home).getLast();
-        var change = new SaveLearningGoalDTO(shown, LearningGoal.State.ACTIVE, "Kinder reviews", null);
-        send(HttpMethod.PUT, home, "/" + kept.id(), change, HttpStatus.CONFLICT);
-        save(home, kept, new SaveLearningGoalDTO(kept.revision(), LearningGoal.State.ACTIVE, "Kinder reviews", null));
-        assertThat(goals(home).getLast().words()).isEqualTo("Kinder reviews");
+        var kept = ofTheAccount().getLast();
+        ofTheAccount(
+                HttpMethod.PUT,
+                "/goals/" + kept.id(),
+                new SaveLearningGoalDTO(shown, LearningGoal.State.ACTIVE, "Kinder reviews", null),
+                HttpStatus.CONFLICT);
+        ofTheAccount(
+                HttpMethod.PUT,
+                "/goals/" + kept.id(),
+                new SaveLearningGoalDTO(kept.revision(), LearningGoal.State.ACTIVE, "Kinder reviews", null),
+                HttpStatus.OK);
+        assertThat(ofTheAccount().getLast().words()).isEqualTo("Kinder reviews");
+        assertThat(goals(home)).isEmpty();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldKeepAGoalInItsWorkspaceWhenThePersonTakesTheCompetencyOut() {
+        var home = joined("goals-other");
+        var workspace = joined("goals-taken-out");
+        competency(workspace, TESTING, "Testing");
+        add(workspace, new AddLearningGoalDTO("Small tests", TESTING));
+        var tied = goals(workspace).getFirst();
+
+        save(workspace, tied, new SaveLearningGoalDTO(tied.revision(), LearningGoal.State.ACTIVE, null, ""));
+
+        assertThat(goals(workspace)).singleElement().satisfies(goal -> {
+            assertThat(goal.words()).isEqualTo("Small tests");
+            assertThat(goal.competency()).isNull();
+        });
+        assertThat(goals(home)).isEmpty();
+
+        // The same words are a new goal elsewhere, and no second one here.
+        assertThat(add(workspace, new AddLearningGoalDTO("Small tests", null))).hasSize(1);
+        assertThat(add(home, new AddLearningGoalDTO("Small tests", null))).hasSize(1);
+    }
+
+    private List<LearningGoalDTO> ofTheAccount() {
+        return Objects.requireNonNull(client.get()
+                        .uri("/user/profile")
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(ProfileDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .goals();
+    }
+
+    private void ofTheAccount(HttpMethod method, String path, Object body, HttpStatus expected) {
+        client.method(method)
+                .uri("/user/profile" + path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(expected);
     }
 
     /** What the routes never send, the database refuses too. */
@@ -273,7 +336,7 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long account = Objects.requireNonNull(owner.queryForObject("SELECT account_id FROM learning_goal", Long.class));
 
         refused("ck_learning_goal_named", account, null, null, null);
-        refused("ck_learning_goal_competency", account, "Words", id(workspace), null);
+        refused("ck_learning_goal_competency", account, null, null, testing);
         refused("sfk_learning_goal_competency", account, null, id(workspace), practice);
         refused("uk_learning_goal_active", account, "Words", id(workspace), testing);
         owner.update("UPDATE learning_goal SET state = 'ENDED'");
