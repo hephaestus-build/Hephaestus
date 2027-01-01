@@ -1,6 +1,7 @@
 import {
 	GitLabCheckCircleIcon,
 	GitLabCommentIcon,
+	GitLabCommentsIcon,
 	GitLabMergeIcon,
 	GitLabMergeRequestClosedIcon,
 	GitLabMergeRequestIcon,
@@ -37,6 +38,7 @@ export const context = {
 		approval_withdrawn: { label: "Unapproved", icon: Unapproval },
 		comment_added: { label: "Commented", icon: GitLabCommentIcon },
 		thread_resolved: { label: "Resolved thread", icon: GitLabCheckCircleIcon },
+		thread_reopened: { label: "Reopened thread", icon: GitLabCommentsIcon },
 		"gitlab.approved": { label: "Approved", icon: ApprovalSolid },
 		"gitlab.label_added": { label: "Label added", icon: Label },
 		"gitlab.label_removed": { label: "Label removed", icon: Label },

@@ -1,12 +1,13 @@
+import type { ItemPartsGap } from "@/api/types.gen";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import {
 	missingText,
 	ownName,
 	RELATION_GROUPS,
-	partName,
+	partPhrase,
 	sameEnd,
-	withArticle,
+	statedIn,
 	type ContextRelation,
 	type WordsFor,
 	wordsOf,
@@ -20,31 +21,30 @@ export interface ItemRelationsProps {
 	/** The tool that states a relation names it, and the tool of a part names the part. */
 	wordsFor?: WordsFor;
 	/** Set when the read returned less than the tool has. */
-	missing?: string;
+	missing?: ItemPartsGap;
 }
 
 /**
  * What a piece of work is connected to: one row for each relation, read from the work itself.
- * People have their own list, and a relation between two parts of this work is drawn by its thread.
+ * People have their own list. A relation between two parts of this work is not a row.
  */
 export function ItemRelations({ here, relations, wordsFor, missing }: ItemRelationsProps) {
 	const found = relations.flatMap((relation) => {
 		const outgoing = sameEnd(relation.from, here);
 		const other = outgoing ? relation.to : relation.from;
-		const words = wordsOf(relation.from, wordsFor);
+		const words = statedIn(relation, here, wordsFor);
 		const named = relationWords(relation.type, words);
-		// A relation of other work is not a row here, and one between two parts of this work is its thread.
+		// Exactly one end is this work.
 		if (named.group === "people" || outgoing === sameEnd(relation.to, here)) {
 			return [];
 		}
-		const writtenIn = relation.from.part?.type ?? "text";
 		const stated =
 			relation.origin === "TEXT"
-				? `found in ${writtenIn === "text" ? "the text" : withArticle(partName(writtenIn, words))}`
+				? `found in ${partPhrase(relation.from.part?.type ?? "text", words)}`
 				: undefined;
 		const inside =
 			other.part !== undefined && (outgoing || stated === undefined)
-				? `in ${withArticle(partName(other.part.type, wordsOf(other, wordsFor)))}`
+				? `in ${partPhrase(other.part.type, wordsOf(other, wordsFor))}`
 				: undefined;
 		const unnamed = outgoing || named.to !== undefined ? undefined : ownName(relation.type);
 		return [
@@ -79,7 +79,7 @@ export function ItemRelations({ here, relations, wordsFor, missing }: ItemRelati
 								<span className="grid min-w-0 gap-0.5">
 									<ItemReference to={other.reference} level="named" />
 									{(notes.length > 0 || Object.keys(relation.fields).length > 0) && (
-										<span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+										<span className="flex flex-wrap gap-x-3 text-xs wrap-anywhere text-muted-foreground">
 											{Object.entries(relation.fields).map(([name, value]) => (
 												<span key={name}>
 													{fieldLabel(name)}: <bdi className="text-foreground">{value}</bdi>

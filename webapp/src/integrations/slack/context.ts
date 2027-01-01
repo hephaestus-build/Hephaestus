@@ -1,3 +1,4 @@
+import { MessageSquareOffIcon } from "lucide-react";
 import type { ContextWords } from "@/integrations/context/context";
 import {
 	Broadcast,
@@ -25,6 +26,7 @@ export const context = {
 		opened: { label: "Posted first message", icon: Message },
 		comment_added: { label: "Replied", icon: Thread },
 		comment_edited: { label: "Message edited", icon: Write },
+		comment_removed: { label: "Message removed", icon: MessageSquareOffIcon },
 		reaction_added: { label: "Reaction added", icon: Reaction },
 		"slack.channel_join": { label: "Joined the channel", icon: Group },
 		"slack.channel_leave": { label: "Left the channel", icon: Group },

@@ -1,3 +1,4 @@
+import type { ItemPartsGap } from "@/api/types.gen";
 import {
 	Timeline,
 	TimelineConnector,
@@ -13,9 +14,8 @@ import { formatDate, formatTime, timeAgo } from "@/lib/dates";
 import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import {
 	missingText,
-	partName,
+	partPhrase,
 	sameEnd,
-	withArticle,
 	wordsOf,
 	type ChangeSide,
 	type ContextEvent,
@@ -35,7 +35,7 @@ export interface ItemEventsProps {
 	/** Since when Hephaestus follows this work, and when it did not. */
 	coverage?: Coverage;
 	/** Set when the read returned less than the tool has. */
-	missing?: string;
+	missing?: ItemPartsGap;
 }
 
 function Side({ side }: { side: ChangeSide }) {
@@ -60,13 +60,21 @@ function moment(when: Date) {
 	return <time dateTime={when.toISOString()}>{exact(when)}</time>;
 }
 
+/** A gap within one day names the day once. */
+function gapText(from: string, until?: string) {
+	if (until === undefined) {
+		return `Not seen after ${from}.`;
+	}
+	return from === until ? `Not seen for a time on ${from}.` : `Not seen from ${from} to ${until}.`;
+}
+
 function leftOut(reason: string) {
 	return reason === "too_long" ? "too long to show" : "not shown";
 }
 
 function Change({ old, next }: { old?: ChangeSide; next?: ChangeSide }) {
-	if (old !== undefined && next !== undefined && "omitted" in old && "omitted" in next) {
-		return `changed, ${leftOut(next.omitted)}`;
+	if (old !== undefined && "omitted" in old && (next === undefined || "omitted" in next)) {
+		return `${next === undefined ? "removed" : "changed"}, ${leftOut(old.omitted)}`;
 	}
 	return (
 		<>
@@ -148,7 +156,7 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 												)}
 												{elsewhere && <ItemReference to={about.reference} level="named" />}
 												{about.part !== undefined && (
-													<span>in {withArticle(partName(about.part.type, words))}</span>
+													<span>in {partPhrase(about.part.type, words)}</span>
 												)}
 												{shown.map(({ field, old, new: next }, index) => (
 													<span key={index}>
@@ -169,9 +177,7 @@ export function ItemEvents({ events, here, wordsFor, coverage, missing }: ItemEv
 					{[
 						`Seen since ${formatDate(coverage.followedSince)}.`,
 						...(coverage.gaps ?? []).map(({ from, until }) =>
-							until === undefined
-								? `Not seen after ${formatDate(from)}.`
-								: `Not seen from ${formatDate(from)} to ${formatDate(until)}.`,
+							gapText(formatDate(from), until === undefined ? undefined : formatDate(until)),
 						),
 					].join(" ")}
 				</p>

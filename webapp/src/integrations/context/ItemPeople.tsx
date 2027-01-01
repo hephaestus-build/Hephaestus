@@ -1,8 +1,9 @@
 import { LockKeyholeIcon } from "lucide-react";
+import type { ItemPartsGap } from "@/api/types.gen";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { NOTICE_TRAITS } from "@/domain/items/ladder";
 import { isVisibleReference, type Visible } from "@/domain/items/item-reference";
-import { missingText, sameEnd, wordsOf, type ContextRelation, type WordsFor } from "./context";
+import { missingText, sameEnd, statedIn, type ContextRelation, type WordsFor } from "./context";
 import { fieldLabel, relationWords } from "./relation-defs";
 
 export interface ItemPeopleProps {
@@ -13,7 +14,7 @@ export interface ItemPeopleProps {
 	/** The tool that states a relation names the role. */
 	wordsFor?: WordsFor;
 	/** Set when the read returned less than the tool has. */
-	missing?: string;
+	missing?: ItemPartsGap;
 }
 
 /**
@@ -24,11 +25,11 @@ export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeoplePro
 	const roles = new Map<string, { relation: ContextRelation; other: ContextRelation["to"] }[]>();
 	for (const relation of relations) {
 		const outgoing = sameEnd(relation.from, here);
-		const named = relationWords(relation.type, wordsOf(relation.from, wordsFor));
-		if (named.group !== "people" || outgoing === sameEnd(relation.to, here)) {
+		const named = relationWords(relation.type, statedIn(relation, here, wordsFor));
+		const role = outgoing ? named.from : named.to;
+		if (named.group !== "people" || role === undefined || outgoing === sameEnd(relation.to, here)) {
 			continue;
 		}
-		const role = outgoing ? named.from : (named.to ?? named.from);
 		const entry = { relation, other: outgoing ? relation.to : relation.from };
 		roles.set(role, [...(roles.get(role) ?? []), entry]);
 	}
@@ -56,7 +57,7 @@ export function ItemPeople({ here, relations, wordsFor, missing }: ItemPeoplePro
 									{entries.map(({ relation, other }, index) => (
 										<dd
 											key={index}
-											className="col-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3 @sm/people:col-start-2"
+											className="col-start-1 flex min-w-0 flex-wrap items-baseline gap-x-3 wrap-anywhere @sm/people:col-start-2"
 										>
 											{isVisibleReference(other.reference) ? (
 												<>

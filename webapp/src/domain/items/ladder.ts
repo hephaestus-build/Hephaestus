@@ -219,7 +219,7 @@ function spelling(to: VisibleRef, level: RefLevel, scope: RefIndex) {
 	return { label, suffix, path, tool, server, ordinal, needsOrigin, expanded, text, extra, placed };
 }
 
-/** The traits that a reference shows in words beside its name. Every other trait is in its accessible name only. */
+/** The traits that a reference names in its own text. */
 export const NOTICE_TRAITS: readonly string[] = ["DISCONNECTED", "MOVED", "RENAMED"];
 
 export function describeRef(to: VisibleRef, level: RefLevel, scope: RefIndex) {

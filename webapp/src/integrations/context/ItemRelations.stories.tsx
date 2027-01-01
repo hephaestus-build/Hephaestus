@@ -108,6 +108,31 @@ export const EndNotAvailable = meta.story({
 	},
 });
 
+/**
+ * The reader cannot see the start of a relation, so its tool is not known.
+ * The tool of this work names the relation, and the list keeps one vocabulary.
+ */
+export const StartNotAvailable = meta.story({
+	args: {
+		here: gitlab.here,
+		relations: [
+			...gitlab.relations.filter(({ type }) => type === "blocks"),
+			{
+				from: { reference: { availability: "UNAVAILABLE" } },
+				type: "blocks",
+				to: { reference: gitlab.here },
+				fields: {},
+				origin: "PROVIDER",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const rows = rowsOf(canvas);
+		await expect(rows).toContain("Is blocked byWork unavailable");
+		await expect(rows.filter((row) => row.startsWith("Blocked by"))).toHaveLength(0);
+	},
+});
+
 /** A type that this build does not know keeps its own name. */
 export const UnknownType = meta.story({
 	args: {
@@ -161,7 +186,7 @@ export const OnlyThisWork = meta.story({
 
 /** The read gave less than the tool has. The list says so and concludes nothing from it. */
 export const Missing = meta.story({
-	args: { missing: "refused" },
+	args: { missing: "REFUSED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The tool refused to give part of this.")).toBeVisible();
 	},
@@ -175,7 +200,15 @@ export const Empty = meta.story({
 	},
 });
 
+/** A value without a space, such as a branch name, breaks inside the narrow page. */
 export const Reflow = meta.story({
+	args: {
+		relations: github.relations.map((relation) =>
+			relation.type === "planned_in"
+				? { ...relation, fields: { ...relation.fields, branch: "release_candidate_".repeat(6) } }
+				: relation,
+		),
+	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(rowsOf(canvas)).toHaveLength(5);

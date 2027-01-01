@@ -122,7 +122,10 @@ export const ValueRemoved = meta.story({
 	},
 });
 
-/** A description is too long to keep in an event. The row says that it changed and shows no text. */
+/**
+ * A description is too long to keep in an event. The row says that it changed and shows no text.
+ * A value that was removed and is too long says that it was removed.
+ */
 export const ValueLeftOut = meta.story({
 	args: {
 		events: github.events.slice(7, 8).map((event) => ({
@@ -131,12 +134,13 @@ export const ValueLeftOut = meta.story({
 			changes: [
 				{ field: "title", old: { text: "Save the stop" }, new: { text: "Save the last stop" } },
 				{ field: "description", old: { omitted: "too_long" }, new: { omitted: "too_long" } },
+				{ field: "note", old: { omitted: "too_long" } },
 			],
 		})),
 	},
 	play: async ({ canvas }) => {
 		await expect(eventsOf(canvas)[0]).toMatch(
-			/^Edited.*Title: Save the stop.*Save the last stop.*Description: changed, too long to show$/u,
+			/^Edited.*Title: Save the stop.*Save the last stop.*Description: changed, too long to showNote: removed, too long to show$/u,
 		);
 	},
 });
@@ -196,6 +200,22 @@ export const SeenSinceWithGaps = meta.story({
 	},
 });
 
+/** Hephaestus lost the connection for some hours of one day. The sentence names the day once. */
+export const SeenSinceWithAShortGap = meta.story({
+	args: {
+		events: github.events.slice(0, 3),
+		coverage: {
+			followedSince: daysBefore(40),
+			gaps: [{ from: daysBefore(20), until: daysBefore(20) }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/^Seen since .+\. Not seen for a time on [^.]+\.$/u),
+		).toBeVisible();
+	},
+});
+
 /** A type that this build does not know keeps its own name, in words, and a neutral icon. */
 export const UnknownType = meta.story({
 	args: {
@@ -230,7 +250,7 @@ export const NotAvailable = meta.story({
 	},
 });
 
-/** Nothing happened since Hephaestus follows the work. The sentence stands alone. */
+/** Hephaestus follows the work and has no event of it yet. The sentence stands alone. */
 export const SeenSinceAndNothingYet = meta.story({
 	args: { events: [], coverage: { followedSince: daysBefore(3) } },
 	play: async ({ canvas }) => {
@@ -240,7 +260,7 @@ export const SeenSinceAndNothingYet = meta.story({
 });
 
 export const Missing = meta.story({
-	args: { events: [], missing: "incomplete" },
+	args: { events: [], missing: "INCOMPLETE" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus has not read all of this yet.")).toBeVisible();
 		await expect(canvas.queryByRole("list")).toBeNull();

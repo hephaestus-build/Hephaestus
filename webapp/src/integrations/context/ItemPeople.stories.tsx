@@ -77,21 +77,25 @@ export const Figma = meta.story({
 	},
 });
 
-/** The reader cannot see one person. The role stays, and the entry says so in one sentence. */
+/**
+ * The reader cannot see one person. The entry says so, and the role keeps the word of the tool
+ * of this work: "Created by" in Outline, not "Author".
+ */
 export const PersonNotAvailable = meta.story({
 	args: {
+		here: outline.here,
 		relations: [
 			{
 				from: { reference: { availability: "UNAVAILABLE" } },
 				type: "author_of",
-				to: { reference: github.here },
+				to: { reference: outline.here },
 				fields: {},
 				origin: "PROVIDER",
 			},
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(rolesOf(canvas)).toEqual(["Author: Not available"]);
+		await expect(rolesOf(canvas)).toEqual(["Created by: Not available"]);
 	},
 });
 
@@ -123,7 +127,7 @@ export const OnlyThisWork = meta.story({
 });
 
 export const Missing = meta.story({
-	args: { relations: [], missing: "unsupported" },
+	args: { relations: [], missing: "UNSUPPORTED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The tool does not give this.")).toBeVisible();
 	},
@@ -137,7 +141,15 @@ export const Empty = meta.story({
 	},
 });
 
+/** A value without a space breaks inside the narrow page. */
 export const Reflow = meta.story({
+	args: {
+		relations: github.relations.map((relation) =>
+			relation.type === "requested_from"
+				? { ...relation, fields: { state: "awaiting_review_".repeat(6) } }
+				: relation,
+		),
+	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(rolesOf(canvas)).toHaveLength(4);

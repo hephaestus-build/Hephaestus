@@ -1,3 +1,4 @@
+import type { ItemPartsGap } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import type { Glyph } from "@/domain/integrations/contract/define-integration";
 import {
@@ -55,24 +56,18 @@ export interface Coverage {
 	gaps?: readonly { from: Date; until?: Date }[];
 }
 
-/** Why a read returned less than was asked for. Nothing may be concluded from what is missing. */
-type Missing =
-	| "unavailable"
-	| "unresolved"
-	| "refused"
-	| "too_large"
-	| "unsupported"
-	| "incomplete";
-
-/** One sentence for each reason. "Deleted" and "no access" stay one sentence. */
+/**
+ * Why a read returned less than was asked for, in one sentence for each reason.
+ * Nothing may be concluded from what is missing. "Deleted" and "no access" stay one sentence.
+ */
 const MISSING_DEFS = {
-	unavailable: "Part of this is deleted or not open to you.",
-	unresolved: "Part of this names something that Hephaestus did not find.",
-	refused: "The tool refused to give part of this.",
-	too_large: "This is too large to show whole.",
-	unsupported: "The tool does not give this.",
-	incomplete: "Hephaestus has not read all of this yet.",
-} as const satisfies Record<Missing, string>;
+	UNAVAILABLE: "Part of this is deleted or not open to you.",
+	UNRESOLVED: "Part of this names something that Hephaestus did not find.",
+	REFUSED: "The tool refused to give part of this.",
+	TOO_LARGE: "This is too large to show whole.",
+	UNSUPPORTED: "The tool does not give this.",
+	INCOMPLETE: "Hephaestus has not read all of this yet.",
+} as const satisfies Record<ItemPartsGap, string>;
 
 /** A newer server can name a reason that this build does not know. */
 export function missingText(reason: string) {
@@ -124,19 +119,21 @@ export function wordsOf(end: ContextEnd, wordsFor?: WordsFor) {
 	return isVisibleReference(end.reference) ? wordsFor?.(end.reference.origin.provider) : undefined;
 }
 
+/**
+ * The tool at the start of a relation names it.
+ * When the reader cannot see the start, the tool of this work names it, so one list keeps one vocabulary.
+ */
+export function statedIn(relation: ContextRelation, here: Visible, wordsFor?: WordsFor) {
+	return wordsOf(relation.from, wordsFor) ?? wordsFor?.(here.origin.provider);
+}
+
 /** The words of a type that nobody named: its key without the tool. */
 export function ownName(type: string) {
 	return type.slice(type.indexOf(".") + 1).replaceAll(/[._]/gu, " ");
 }
 
-/** "a comment", "an attachment". */
-export function withArticle(noun: string) {
-	return `${/^[aeiou]/iu.test(noun) ? "an" : "a"} ${noun}`;
-}
-
 /** The common part types, as a row names one of them. */
 const PART_DEFS: Readonly<Record<string, string>> = {
-	text: "description",
 	comment: "comment",
 	review: "review",
 	commit: "commit",
@@ -148,11 +145,20 @@ const PART_DEFS: Readonly<Record<string, string>> = {
 };
 
 /** A part type that neither the tool nor the common list names keeps its own name. */
-export function partName(type: string, words?: ContextWords) {
+function partName(type: string, words?: ContextWords) {
 	return (
 		definitionFor(words?.parts ?? {}, type, undefined) ??
 		definitionFor(PART_DEFS, type, ownName(type))
 	);
+}
+
+/** Where in a piece of work something is: "the text", "a comment", "an attachment". */
+export function partPhrase(type: string, words?: ContextWords) {
+	if (type === "text") {
+		return "the text";
+	}
+	const name = partName(type, words);
+	return `${/^[aeiou]/iu.test(name) ? "an" : "a"} ${name}`;
 }
 
 /** The same thing at the tool, whichever read returned it. */
