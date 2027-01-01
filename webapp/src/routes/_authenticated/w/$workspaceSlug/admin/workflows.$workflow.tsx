@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import {
 	calibrationAdopt,
@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/dates";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { problemDetailOf } from "@/lib/problem-detail";
 
 import { useWorkflowTests } from "./-use-workflow-tests";
 
@@ -171,6 +172,13 @@ function WorkspaceWorkflow({
 			await router.invalidate();
 		},
 	});
+	const diagnostic = useMemo(() => {
+		const match = /^workflow[.]ts:([1-9]\d{0,5}): (.+)$/u.exec(problemDetailOf(save.error, ""));
+		if (!match || !save.variables || !match[2]) return;
+		const line = Number(match[1]);
+		if (line > save.variables.split("\n").length) return;
+		return { line, message: match[2], source: save.variables };
+	}, [save.error, save.variables]);
 	const source = view.files["workflow.ts"];
 	const { version } = view;
 	if (source === undefined || version === undefined) {
@@ -178,7 +186,7 @@ function WorkspaceWorkflow({
 	}
 	const graph = workflowGraph.safeParse(view.graph).data;
 	let error: string | undefined;
-	if (save.isError) {
+	if (save.isError && !diagnostic) {
 		error = "We could not save the draft. Check the source and the latest version.";
 	}
 	if (useVersion.isError) {
@@ -203,6 +211,7 @@ function WorkspaceWorkflow({
 			original={original}
 			pending={save.isPending || useVersion.isPending}
 			error={error}
+			diagnostic={diagnostic}
 			testsOpen={stack.length > 0}
 			onTests={showTests}
 			tests={

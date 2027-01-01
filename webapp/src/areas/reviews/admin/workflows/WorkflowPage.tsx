@@ -36,6 +36,7 @@ export interface WorkflowPageProps {
 	guidance: ReactNode;
 	pending: boolean;
 	error?: string;
+	diagnostic?: WorkflowEditorProps["diagnostic"] & { source: string };
 	onSave: (source: string) => Promise<void> | void;
 	onSelect: (version: string) => void;
 	onUse?: () => void;
@@ -186,6 +187,7 @@ function VersionContent(props: WorkflowPageProps & { label: (id: string) => stri
 						<Suspense fallback={<p>Loading source…</p>}>
 							<Editor
 								source={source}
+								diagnostic={props.diagnostic?.source === edited ? props.diagnostic : undefined}
 								onEdit={editing ? edit : undefined}
 								onLine={highlight}
 								selection={selection}
