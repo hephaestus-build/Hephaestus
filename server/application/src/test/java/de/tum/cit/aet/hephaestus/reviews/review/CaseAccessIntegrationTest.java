@@ -92,14 +92,18 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
         var scope = OrganizationJobs.workspace(ws);
-        item = scope.call(() -> items.require(ws, Objects.requireNonNull(scenario.item().getId())));
+        item = scope.call(
+                () -> items.require(ws, Objects.requireNonNull(scenario.item().getId())));
         capture = scope.call(() -> {
             pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
-            comment = Objects.requireNonNull(fixtureRows.queryForObject("""
+            comment =
+                    Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request pr WHERE pr.id=?
+            SELECT pr.native_id,pr.provider_id,pr.id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+                AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
             RETURNING id
-            """, Long.class, pullRequest));
+            """, Long.class, ws, pullRequest, item.itemId()));
             var pinned = items.pin(item, null);
             fixtureRows.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
@@ -114,6 +118,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                     item.kind().value(),
                     CaseAccess.connection(pinned),
                     List.of(),
+                    Set.of(),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -183,6 +188,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                 item.kind().value(),
                 connection,
                 List.of(),
+                Set.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -210,8 +216,10 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
         fixtureRows.update("UPDATE github.comment SET body=? WHERE id=?", "Edited words", comment);
         fixtureRows.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request pr WHERE pr.id=?
-            """, pullRequest);
+            SELECT pr.native_id+1,pr.provider_id,pr.id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+                AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
+            """, item.workspaceId(), pullRequest, item.itemId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 

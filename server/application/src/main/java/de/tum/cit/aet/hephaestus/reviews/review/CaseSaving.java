@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -82,9 +81,11 @@ class CaseSaving {
                         request.practiceIds().getFirst(),
                         item.kind().value(),
                         CaseAccess.connection(pinned),
-                        Stream.concat(pinned.roles().stream().map(RoleHolder::identity), references.writers().stream())
+                        pinned.roles().stream()
+                                .map(RoleHolder::identity)
                                 .distinct()
                                 .toList(),
+                        references.writers(),
                         copied.identities(),
                         copied.writers(),
                         copied.repositoryIds(),

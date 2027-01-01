@@ -36,6 +36,7 @@ class CaseAccess {
             String kind,
             @Nullable Long connection,
             List<PersonIdentity> roles,
+            Set<PersonIdentity> partWriters,
             List<PersonCopyIdentity> identities,
             List<PersonCopyIdentity> writers,
             List<Long> repositories,
@@ -46,6 +47,7 @@ class CaseAccess {
             if (practiceId <= 0) throw new IllegalArgumentException("A saved case needs its practice");
             Objects.requireNonNull(kind);
             roles = List.copyOf(roles);
+            partWriters = Set.copyOf(partWriters);
             identities = List.copyOf(identities);
             writers = List.copyOf(writers);
             repositories = List.copyOf(repositories);

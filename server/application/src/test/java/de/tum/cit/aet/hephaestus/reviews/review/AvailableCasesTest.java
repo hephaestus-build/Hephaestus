@@ -66,6 +66,7 @@ class AvailableCasesTest extends BaseUnitTest {
                 DocumentEvents.DOCUMENT.value(),
                 22L,
                 List.of(),
+                Set.of(),
                 List.of(),
                 List.of(),
                 List.of(),
