@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
 import java.util.Locale;
@@ -52,7 +53,8 @@ abstract class RepositoryObservationRules {
         this.tool = tool;
         var db = PostgreSQLTestContainer.createApplicationDatabase(
                 "observations_" + tool.name().toLowerCase(Locale.ROOT));
-        var source = new DriverManagerDataSource(db.jdbcUrl(), db.username(), db.password());
+        NativeOrganization.seed(PostgreSQLTestContainer.asOwner(db));
+        var source = new DriverManagerDataSource(NativeOrganization.jdbcUrl(db), db.username(), db.password());
         jdbc = new JdbcTemplate(source);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
@@ -61,7 +63,7 @@ abstract class RepositoryObservationRules {
     void createFixtures() {
         jdbc.execute(tool.sql("""
                 INSERT INTO integration_server(type, server_url)
-                VALUES ('GITHUB','https://other.example.test') ON CONFLICT DO NOTHING;
+                VALUES ('GITHUB','https://github.com'), ('GITHUB','https://other.example.test') ON CONFLICT DO NOTHING;
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (979601, 'observation-a', 'Observation A', 'test', 'ORG', 'ACTIVE'),
                        (979602, 'observation-b', 'Observation B', 'test', 'ORG', 'ACTIVE'),

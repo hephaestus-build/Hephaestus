@@ -14,7 +14,11 @@ import { Block, type BlockProps, Streamdown } from "streamdown";
 import styles from "./UntrustedMarkdownRenderer.module.css";
 
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
-import { linkIsAllowed, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import {
+	linkIsAllowed,
+	MarkdownWorkLink,
+	ModelLinkHostsContext,
+} from "@/components/patterns/content/model-links";
 import type {
 	UntrustedMarkdownImage,
 	UntrustedMarkdownProps,
@@ -37,8 +41,13 @@ const RenderTextContext = createContext(plainText);
  * code, so the reader sees where it points but cannot follow it by a click (OWASP LLM05).
  * A link opens in a new tab, so it carries the outbound icon and says so to a screen reader.
  */
-function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+function SafeAnchor({
+	href,
+	children,
+	className,
+}: AnchorHTMLAttributes<HTMLAnchorElement>): ReactNode {
 	const hosts = useContext(LinkRuleContext);
+	const workLink = useContext(MarkdownWorkLink);
 	if (typeof href !== "string" || !HTTP_URL.test(href)) {
 		return <span className={className}>{children}</span>;
 	}
@@ -52,11 +61,14 @@ function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnch
 			</span>
 		);
 	}
+	// A rewrite of the link's words must not nest another anchor.
+	const label = <RenderTextContext value={plainText}>{children}</RenderTextContext>;
 	return (
-		<InlineLink href={href} external>
-			{/* A link's own words are left as written: a rewrite that links them would nest anchors. */}
-			<RenderTextContext value={plainText}>{children}</RenderTextContext>
-		</InlineLink>
+		workLink?.(href, label) ?? (
+			<InlineLink href={href} external>
+				{label}
+			</InlineLink>
+		)
 	);
 }
 

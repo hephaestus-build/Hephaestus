@@ -57,9 +57,10 @@ export interface WorkColumn {
 }
 
 export interface ActivityMeasure {
+	common?: "change" | "review" | "issue";
 	/** Native type key, for example gitlab.merge_request. */
 	key: string;
-	/** Kind on the API reference, for example scm.pull_request. */
+	/** Kind on the API reference, for example github.pull_request. */
 	kind: string;
 	label: string;
 	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */
@@ -106,6 +107,7 @@ export interface OwnItem extends WorkItemPage {
 export type OwnItemRead = (
 	path: { workspaceSlug: string; itemId: string },
 	signal: AbortSignal,
+	type?: string,
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */

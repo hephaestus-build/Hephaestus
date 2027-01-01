@@ -4,22 +4,24 @@ import { byProvider } from "@/integrations/registry";
 
 import { activityKind } from "./activity-kind-defs";
 
-it.each(["GITHUB", "GITLAB"])("draws activity from %s", async (provider) => {
+it.each([
+	["GITHUB", "github.pull_request", "github.issue", "github.pull_request_review"],
+	["GITLAB", "gitlab.merge_request", "gitlab.work_item", "gitlab.approval"],
+])("draws activity from %s", async (provider, change, issue, review) => {
 	const adapter = byProvider.get(provider);
 	const artwork = await loadArtwork(provider);
 	const grammar = { adapter, artwork };
+
 	expect(activityKind("PULL_REQUEST_MERGED", { adapter })?.icon).toBe(adapter?.mark);
 	expect(activityKind("PULL_REQUEST_MERGED", grammar)?.icon).toBe(
-		artwork?.state?.("scm.pull_request", "MERGED")?.icon,
+		artwork?.state?.(change, "MERGED")?.icon,
 	);
 	expect(activityKind("PULL_REQUEST_MERGED", grammar)?.ink).toBe(
-		artwork?.state?.("scm.pull_request", "MERGED")?.ink,
+		artwork?.state?.(change, "MERGED")?.ink,
 	);
-	expect(activityKind("ISSUE_CLOSED", grammar)?.icon).toBe(
-		artwork?.state?.("scm.issue", "CLOSED")?.icon,
-	);
+	expect(activityKind("ISSUE_CLOSED", grammar)?.icon).toBe(artwork?.state?.(issue, "CLOSED")?.icon);
 	expect(activityKind("REVIEW_APPROVED", grammar)?.icon).toBe(
-		artwork?.state?.("scm.pull_request_review", "APPROVED")?.icon,
+		artwork?.state?.(review, "APPROVED")?.icon,
 	);
 });
 

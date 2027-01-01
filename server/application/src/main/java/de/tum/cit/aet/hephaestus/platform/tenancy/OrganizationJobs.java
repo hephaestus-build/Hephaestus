@@ -18,6 +18,21 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 public class OrganizationJobs {
+    private static final ScopedValue<Long> WORKSPACE = ScopedValue.newInstance();
+
+    /** Enter after the membership check or with the workspace from a stored job. */
+    public static ScopedValue.Carrier workspace(long id) {
+        if (id <= 0) throw new IllegalArgumentException("Invalid workspace");
+        if (WORKSPACE.isBound() && WORKSPACE.get() != id) {
+            throw new IllegalStateException("Cannot switch workspaces inside a request or job");
+        }
+        return ScopedValue.where(WORKSPACE, id);
+    }
+
+    public static Optional<Long> currentWorkspace() {
+        return WORKSPACE.isBound() ? Optional.of(WORKSPACE.get()) : Optional.empty();
+    }
+
     private static final String DIRECTORY = "SELECT id, host, first_organization FROM organization";
     private static final RowMapper<OrganizationContext> CONTEXT = (row, index) ->
             new OrganizationContext(row.getLong("id"), row.getString("host"), row.getBoolean("first_organization"));

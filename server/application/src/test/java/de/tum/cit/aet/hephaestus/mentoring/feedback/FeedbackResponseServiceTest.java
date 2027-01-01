@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
@@ -33,6 +32,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,9 +44,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class FeedbackResponseServiceTest {
 
-    final FeedbackRepository feedback = mock(FeedbackRepository.class);
+    final DeliveredFeedback feedback = mock(DeliveredFeedback.class);
     final FeedbackResponseRepository responses = mock(FeedbackResponseRepository.class);
-    final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
+
     final CurrentDeveloperLookup current = mock(CurrentDeveloperLookup.class);
     final Removals removals = mock(Removals.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
@@ -54,11 +54,10 @@ class FeedbackResponseServiceTest {
     final FeedbackResponseService service = new FeedbackResponseService(
             responses,
             feedback,
-            visibility,
+
             current,
             removals,
-            new FeedbackResponseMeters(meters),
-            mock(CommentRemoval.class));
+            new FeedbackResponseMeters(meters));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach
@@ -94,14 +93,9 @@ class FeedbackResponseServiceTest {
     }
 
     void shown(@Nullable Instant at) {
-        var row = Feedback.builder()
-                .id(id)
-                .developerId(2)
-                .state(FeedbackState.UNCONFIRMED)
-                .deliveredAt(at)
-                .build();
-        when(feedback.findShown(id, 1)).thenReturn(Optional.of(row));
-        when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
+        var card = mock(DeliveredFeedback.Card.class);
+        when(card.id()).thenReturn(id);
+        when(feedback.read(1, 2)).thenReturn(at == null ? List.of() : List.of(card));
     }
 
     @Test
@@ -124,7 +118,7 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
-    void shouldAllowAResponseToAConfirmedSiblingDespiteOtherUnknownVisibility() {
+    void shouldAllowAResponseToAConfirmedDelivery() {
         shown(now);
         var response = service.respond(
                 1,
@@ -236,10 +230,9 @@ class FeedbackResponseServiceTest {
 
     @Test
     void shouldRejectResponsesAfterWithdrawal() {
-        shown(now);
-        when(visibility.withdrawn(1, id)).thenReturn(true);
+        shown(null);
         assertThatThrownBy(() -> service.respond(1, id, 2, FeedbackResolution.ADDRESSED, null, null))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test

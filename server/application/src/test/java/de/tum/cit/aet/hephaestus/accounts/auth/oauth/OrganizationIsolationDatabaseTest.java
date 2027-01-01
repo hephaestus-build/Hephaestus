@@ -26,6 +26,37 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(TestDatabaseCleanup.class)
 class OrganizationIsolationDatabaseTest {
     @Test
+    void shouldRefuseAConnectionOrItemFromAnotherOrganizationsServerEvenForTheSchemaOwner() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_links");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        var b = organization(owner, "two.example.test");
+        owner.update(
+                "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '123')",
+                a.workspace(),
+                a.server());
+        refuse(owner, "UPDATE connection SET server_id = ? WHERE workspace_id = ?", b.server(), a.workspace());
+        String insertItem =
+                "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '456')";
+        refuse(owner, insertItem, a.workspace(), b.server());
+        long workspaceServer = insert(owner, """
+                INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
+                SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=? RETURNING id
+                """, a.workspace());
+        long another = insert(owner, """
+                INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
+                VALUES (?, 'Another', 'another', 'ACTIVE', now()) RETURNING id
+                """, a.id());
+        owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
+        owner.update(insertItem, a.workspace(), workspaceServer);
+        refuse(owner, insertItem, another, workspaceServer);
+        refuse(owner, """
+                INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
+                VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
+                """, another, workspaceServer);
+    }
+
+    @Test
     void shouldKeepTheSamePersonAndProjectSeparateOnTwoHosts() {
         var database = TestDatabaseCleanup.createMigratedDatabase("organization_isolation");
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
@@ -34,6 +65,7 @@ class OrganizationIsolationDatabaseTest {
         assertThat(a.account()).isNotEqualTo(b.account());
         assertThat(a.workspace()).isNotEqualTo(b.workspace());
         assertThat(a.server()).isNotEqualTo(b.server());
+        assertThat(a.repository()).isNotEqualTo(b.repository());
 
         // Use the schema owner so row policies cannot hide a missing foreign key.
         refuse(owner, "UPDATE membership SET account_id = ? WHERE workspace_id = ?", b.account(), a.workspace());
@@ -57,6 +89,17 @@ class OrganizationIsolationDatabaseTest {
                     bind(jdbc, "hephaestus.organization_id", customer.id());
                     bind(jdbc, "hephaestus.owner_account", customer.account());
                     bind(jdbc, "hephaestus.owner_workspace", customer.workspace());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM github.repository WHERE native_id = 123 AND name_with_owner = 'course/editor'",
+                                    Long.class))
+                            .containsExactly(customer.repository());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM git_repository WHERE native_id = 123", Long.class))
+                            .containsExactly(customer.repository());
+                    checks.assertThat(jdbc.update(
+                                    "UPDATE github.repository SET description = 'Renamed' WHERE id = ?",
+                                    other.repository()))
+                            .isZero();
                     checks.assertThat(jdbc.queryForList(
                                     "SELECT id FROM account WHERE display_name ILIKE '%sam%'", Long.class))
                             .containsExactly(customer.account());
@@ -143,26 +186,10 @@ class OrganizationIsolationDatabaseTest {
 
     private static Customer organization(JdbcTemplate owner, String host) {
         long id = insert(owner, "INSERT INTO organization(name, host) VALUES ('Course', ?) RETURNING id", host);
-        long account = insert(owner, """
-                INSERT INTO account(organization_id, display_name, primary_email, primary_email_verified_at)
-                VALUES (?, 'Sam', 'sam@example.test', now()) RETURNING id
-                """, id);
-        long workspace = insert(owner, """
-                INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
-                VALUES (?, 'Project', 'project', 'ACTIVE', now()) RETURNING id
-                """, id);
-        long server = insert(owner, """
-                INSERT INTO integration_server(organization_id, type, server_url, created_at)
-                VALUES (?, 'GITHUB', 'https://github.com', now()) RETURNING id
-                """, id);
-        owner.update("""
-                INSERT INTO membership(organization_id, workspace_id, account_id, joined_at)
-                VALUES (?, ?, ?, now())
-                """, id, workspace, account);
-        owner.update("""
-                INSERT INTO identity(organization_id, account_id, provider_id, provider_user_key, linked_via, linked_at)
-                VALUES (?, ?, ?, '321', 'SIGN_IN', now())
-                """, id, account, server);
+        var project = OrganizationProject.create(owner, id);
+        long account = project.account();
+        long workspace = project.workspace();
+        long server = project.server();
         var app = UUID.randomUUID();
         owner.update("""
                 INSERT INTO integration_app(id,organization_id,server_id,client_id,client_secret,scopes,version)
@@ -191,20 +218,22 @@ class OrganizationIsolationDatabaseTest {
                     account);
             owner.update("INSERT INTO auth_event(account_id,event_type,result) VALUES (?,'LOGIN','SUCCESS')", account);
             long connection = insert(owner, """
-                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,origin,server_url)
-                    VALUES (?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com') RETURNING id
+                    INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
+                    SELECT w.id, s.id,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',s.server_url,s.server_url
+                    FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id AND s.workspace_id IS NULL
+                    WHERE w.id=? RETURNING id
                     """, workspace);
             owner.update(
                     "INSERT INTO sync_job(workspace_id,connection_id,kind,type,trigger_source) VALUES (?,?,'GITHUB','INITIAL','SCHEDULED')",
                     workspace,
                     connection);
         });
-        return new Customer(id, account, workspace, server, app);
+        return new Customer(id, account, workspace, server, app, project.repository());
     }
 
     private static long insert(JdbcTemplate owner, String statement, Object value) {
         return Objects.requireNonNull(owner.queryForObject(statement, Long.class, value));
     }
 
-    private record Customer(long id, long account, long workspace, long server, UUID app) {}
+    private record Customer(long id, long account, long workspace, long server, UUID app, long repository) {}
 }

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.response;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -57,16 +56,7 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
     List<FeedbackResponse> findCurrentForFeedbackIds(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
-    @Query(value = """
-        SELECT DISTINCT ON (r.feedback_id) r.* FROM feedback_response r
-        JOIN feedback f ON f.workspace_id = r.workspace_id AND f.id = r.feedback_id
-        JOIN feedback successor ON successor.workspace_id = r.workspace_id AND successor.replaces_id = r.feedback_id
-        WHERE r.workspace_id = :workspaceId AND r.feedback_id IN (:feedbackIds)
-          AND r.created_at < successor.created_at
-          AND f.destination = 'PRACTICE_PAGE' AND f.state = 'REPLACED' AND\s""" + FeedbackAudience.SHOWN + """
-        ORDER BY r.feedback_id, r.created_at DESC, r.id DESC
-        """, nativeQuery = true)
-    List<FeedbackResponse> findAtReplacement(long workspaceId, Collection<UUID> feedbackIds);
+
 
     /** When the developer first marked each feedback addressed or not applicable, at or before {@code until}. */
     @Query(value = """

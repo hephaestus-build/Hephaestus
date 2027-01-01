@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage;
@@ -348,12 +350,8 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private void review(Workspace workspace, UUID id) {
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',?,now())"
-                        + " RETURNING id",
-                Long.class,
-                workspace.getId(),
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(workspace.getId(), WorkFixtures.active(workspace.getId(), selectedKind), selectedKind, Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)), null).itemId();
         jdbc.update(
                 "INSERT INTO"
                         + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,version_kind,audience)"

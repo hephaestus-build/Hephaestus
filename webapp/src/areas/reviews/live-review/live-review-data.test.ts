@@ -293,10 +293,7 @@ it("keeps the open check, step or run in the address", () => {
 });
 
 it.each([
-	[
-		`scm.pull_request:v1:${"a".repeat(40)}:${"b".repeat(40)}:${"c".repeat(64)}`,
-		"Reviewed version bbbbbbb",
-	],
+	[`change:v1:${"a".repeat(40)}:${"b".repeat(40)}:${"c".repeat(64)}`, "Reviewed version bbbbbbb"],
 	["d".repeat(40), "Reviewed version ddddddd"],
 	["4", "Reviewed version 4"],
 	[`scm.content:v1:${"e".repeat(64)}`, undefined],

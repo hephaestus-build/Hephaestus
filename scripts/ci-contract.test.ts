@@ -368,7 +368,8 @@ void describe("ci-contract: tooling", () => {
 			["jobs", "extension-e2e"],
 			"Run extension end-to-end tests against the built server",
 		);
-		assert.equal(e2eStep.getIn(["env", "E2E_SERVER_URL"]), "http://127.0.0.1:8080");
+		assert.equal(e2eStep.getIn(["env", "E2E_SERVER_URL"]), "http://localhost:8080");
+		assert.equal(e2eStep.getIn(["env", "E2E_WEB_APP_URL"]), "http://localhost:4200");
 		assert.match(String(e2eStep.get("run")), /SERVER_PORT=8080 /u);
 		const leg = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 		const upload = namedStep(leg, ["jobs", "quality"], "Upload the extension package");

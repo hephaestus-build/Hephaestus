@@ -153,7 +153,7 @@ class WorkflowMoments {
 
     @OrganizationJob
     @Scheduled(fixedDelay = 2000)
-    @SchedulerLock(name = "workflow-moments", lockAtMostFor = "PT2M")
+    @SchedulerLock(name = "workflow-moments", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Each workflow deadline is claimed and acknowledged in its own workspace")
     public void dispatch() {
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {

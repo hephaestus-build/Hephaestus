@@ -15,7 +15,8 @@ function placesOf(placeId: string | undefined): readonly string[] | undefined {
 	return placeId === undefined ? undefined : findPlace(world, placeId).repositoryIds;
 }
 
-const isRequest = (item: WorldItem) => item.kind === "scm.pull_request";
+const isRequest = (item: WorldItem) =>
+	item.kind === "github.pull_request" || item.kind === "gitlab.merge_request";
 const byText = (one: string, other: string) => one.localeCompare(other);
 const sum = (numbers: readonly (number | undefined)[]) => {
 	let total = 0;

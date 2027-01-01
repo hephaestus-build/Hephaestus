@@ -80,7 +80,7 @@ function serveTwoReviewPages(): string[] {
 }
 
 describe("the page a comment on the work links to", () => {
-	it.each(["scm.pull_request/902", "scm.issue/902", "scm.repository/902"])(
+	it.each(["github.pull_request/902", "github.issue/902", "github.repository/902"])(
 		"shows no page for an address that names no item ID: %s",
 		async (tail) => {
 			renderRouteAt(`/w/acme/feedback/${tail}`);

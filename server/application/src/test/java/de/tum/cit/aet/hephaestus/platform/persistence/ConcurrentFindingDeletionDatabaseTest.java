@@ -15,14 +15,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
-class PracticeV1ConcurrentResultDatabaseTest {
+class ConcurrentFindingDeletionDatabaseTest {
     @ParameterizedTest
     @ValueSource(ints = {Connection.TRANSACTION_READ_COMMITTED, Connection.TRANSACTION_REPEATABLE_READ})
     void shouldPreventConcurrentDeletionOfTheLastTwoProblems(int isolation) throws Exception {
         var database = NativePracticeFixture.checkParent("prod");
         PracticeDatabase.execute(
                 database,
-                "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
+                "BEGIN; " + NativePracticeFixture.insertCheck("NOT_MET", "NULL") + ";"
                         + NativePracticeFixture.insertProblem(
                                 "00000000-0000-0000-0000-000000978031", 0, "CRITICAL", "{}", "first")
                         + NativePracticeFixture.insertProblem(

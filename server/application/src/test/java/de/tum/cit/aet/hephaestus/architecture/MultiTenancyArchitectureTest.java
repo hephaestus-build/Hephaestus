@@ -16,6 +16,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesController;
@@ -74,6 +75,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -885,6 +887,18 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             // rather than a controller name so the exemption states its own reason. Cross-workspace
                             // reads behind it still need @WorkspaceAgnostic on the repository.
                             if (isInstanceAdminGated(method.getOwner()) || isInstanceAdminGated(method)) {
+                                return;
+                            }
+
+                            // Administration spans the workspaces of the organization selected by the request host.
+                            // The same role on a workspace route still needs that workspace's scope.
+                            if (method.getOwner().isAnnotatedWith(RequireOrganizationAdmin.class)
+                                    && !method.isAnnotatedWith(PreAuthorize.class)
+                                    && method.getOwner().tryGetAnnotationOfType(RequestMapping.class)
+                                            .map(mapping -> mapping.value().length > 0
+                                                    && Arrays.stream(mapping.value())
+                                                            .allMatch(path -> path.startsWith("/admin/")))
+                                            .orElse(false)) {
                                 return;
                             }
 

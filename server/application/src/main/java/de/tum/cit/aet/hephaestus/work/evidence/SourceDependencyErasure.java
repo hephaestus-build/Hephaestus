@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
@@ -48,7 +47,7 @@ class SourceDependencyErasure implements ItemErasure, ConnectionDataErasure {
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return kind.family() != IntegrationFamily.SUBMISSION;
+        return true;
     }
 
     @Override

@@ -608,14 +608,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         return Instant.now().minus(properties.feedbackRetention());
     }
 
-    /** Feedback for the check's developer past the retention, whose complete copy record names these people. */
+    /** Feedback for the check's developer past the retention, whose review item names these people. */
     private UUID deliveredLongAgo(String... quoted) {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
         fixtureRows.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at,copied_identities_recorded)"
-                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
+                        + "created_at,delivered_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?)",
                 id,
                 check.getWorkspaceId(),
                 check.getReviewId(),
@@ -627,10 +627,12 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 delivered);
         for (String subject : quoted)
             fixtureRows.update(
-                    "INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_type,provider_origin,subject)"
-                            + " VALUES(?,?,'GITLAB',?,?)",
+                    "INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject)"
+                            + " VALUES(?,?,?,?,'GITLAB',?,?)",
                     check.getWorkspaceId(),
-                    id,
+                    check.getReviewId(),
+                    check.getPracticeId(),
+                    check.getItemId(),
                     provider.getServerUrl(),
                     subject);
         return id;

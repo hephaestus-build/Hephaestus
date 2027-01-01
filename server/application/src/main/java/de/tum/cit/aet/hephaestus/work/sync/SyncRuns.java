@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
@@ -193,6 +194,10 @@ public class SyncRuns implements SyncSourceRequests {
     }
 
     private void askIfDue(SyncConnections.Active connection, Instant now) {
+        OrganizationJobs.workspace(connection.workspaceId()).run(() -> schedule(connection, now));
+    }
+
+    private void schedule(SyncConnections.Active connection, Instant now) {
         long workspaceId = connection.workspaceId();
         long connectionId = connection.connectionId();
         try {
@@ -276,7 +281,8 @@ public class SyncRuns implements SyncSourceRequests {
             // Another thread takes the next job while this one runs.
             wake(kind);
             SyncJob job = claim.started().job();
-            jobs.runClaimed(claim.started(), handle -> read(claim, handle));
+            OrganizationJobs.workspace(job.getWorkspaceId())
+                    .run(() -> jobs.runClaimed(claim.started(), handle -> read(claim, handle)));
             connections.findActive(Set.of(job.getKind())).stream()
                     .filter(connection -> connection.connectionId() == job.getConnectionId())
                     .forEach(connection -> askIfDue(connection, rows.databaseNow()));
@@ -298,7 +304,8 @@ public class SyncRuns implements SyncSourceRequests {
             // This server can still end the body of a job that it lost.
             if (jobs.runsHere(waiting.getId())) continue;
             try {
-                Claim claim = transactions.execute(status -> claim(waiting));
+                Claim claim = OrganizationJobs.workspace(waiting.getWorkspaceId())
+                        .call(() -> Optional.ofNullable(transactions.execute(status -> claim(waiting)))).orElse(null);
                 if (claim != null) return claim;
             } catch (SyncStateConflictException | EntityNotFoundException waits) {
                 // The workspace, the connection or its provider is paused. The job waits for its end.

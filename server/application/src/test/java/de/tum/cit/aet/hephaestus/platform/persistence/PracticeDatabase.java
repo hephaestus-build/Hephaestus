@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -23,16 +24,24 @@ public final class PracticeDatabase {
     public static synchronized TestDatabase withHistory(String context) throws Exception {
         var template = NATIVE_TEMPLATES.get(context);
         if (template == null) {
-            template =
-                    PostgreSQLTestContainer.copyDatabase("history_" + context, NativePracticeFixture.schema(context));
+            String name = "history_" + context;
+            template = PostgreSQLTestContainer.copyDatabase(name, NativePracticeFixture.schema(context));
             try (var input = Objects.requireNonNull(
                     PracticeDatabase.class.getResourceAsStream("/db/practice-native/history-rows.sql"))) {
+                NativeOrganization.seed(template);
                 execute(template, new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            } catch (Exception failure) {
+                try {
+                    PostgreSQLTestContainer.dropDatabase(name);
+                } catch (java.sql.SQLException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
             }
             NATIVE_TEMPLATES.put(context, template);
         }
-        return TestDatabaseCleanup.copyDatabase(
-                "practice_history_" + UUID.randomUUID().toString().replace("-", ""), template);
+        return NativeOrganization.bind(TestDatabaseCleanup.copyDatabase(
+                "practice_history_" + UUID.randomUUID().toString().replace("-", ""), template));
     }
 
     public static DriverManagerDataSource dataSource(TestDatabase database) {

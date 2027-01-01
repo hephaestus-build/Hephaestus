@@ -70,6 +70,12 @@ function serveRoleChanges(earlierAccounts: AdminAccountView[] = [], failFirstCha
 				accountPage(all.slice(page * 25, (page + 1) * 25), page, Math.ceil(all.length / 25)),
 			);
 		}),
+		http.patch("*/admin/users/:id/organization-admin", async ({ params, request }) => {
+			const body = await request.json();
+			changes.push({ id: String(params.id), body });
+			account = { ...account, organizationAdmin: !account.organizationAdmin };
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.patch("*/admin/users/:id", async ({ params, request }) => {
 			changes.push({ id: String(params.id), body: await request.json() });
 			if (failFirstChange && changes.length === 1) {
@@ -135,6 +141,22 @@ describe("instance users route", () => {
 		}
 		await screen.findByText("Grace Hopper");
 		expect(screen.queryByText("We could not load more users")).toBeNull();
+	});
+
+	it("grants and revokes organization admin without changing the instance role", async () => {
+		const { reads, changes } = serveRoleChanges();
+		renderRouteAt("/admin/users");
+		for (const action of ["Grant organization admin", "Revoke organization admin"]) {
+			const user = await chooseRowAction("Actions for Ada Lovelace", action);
+			const dialog = await screen.findByRole("alertdialog", { name: action + "?" });
+			await user.click(within(dialog).getByRole("button", { name: action }));
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		}
+		expect(changes).toStrictEqual([
+			{ id: "7", body: { granted: true } },
+			{ id: "7", body: { granted: false } },
+		]);
+		expect(reads).toStrictEqual(["USER", "USER", "USER"]);
 	});
 
 	it("shows the saved role and its inverse action after a successful role change", async () => {

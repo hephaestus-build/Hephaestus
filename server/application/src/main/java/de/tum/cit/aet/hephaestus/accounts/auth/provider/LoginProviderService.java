@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.ToLongBiFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -153,6 +154,29 @@ public class LoginProviderService implements SystemSecretOwner {
      * discovery document is read first, with no transaction open.
      */
     public LoginProvider create(Draft draft) {
+        String identifierClaim = prepare(draft);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            LoginProvider saved = insert(draft, identifierClaim, servers::resolveProviderId);
+            audit(AuthEvent.EventType.LOGIN_PROVIDER_CREATED, saved, null);
+            return saved;
+        }));
+    }
+
+    /** Discovery can make an external request. Complete it before the directory lock is taken. */
+    public FirstSignIn prepareFirstSignIn(Draft draft) {
+        String claim = prepare(draft);
+        if (!draft.type().signsIn())
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "Choose a provider that supports sign-in.");
+        return register -> insert(draft, claim, register);
+    }
+
+    @FunctionalInterface
+    public interface FirstSignIn {
+        LoginProvider install(ToLongBiFunction<String, String> register);
+    }
+
+    private @Nullable String prepare(Draft draft) {
         if (draft.type().operatorPinned() || registrationCache.isPinnedSlot(blankToNull(draft.registrationId())))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "The instance operator configures this app.");
@@ -163,10 +187,11 @@ public class LoginProviderService implements SystemSecretOwner {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, discovered.reason());
             }
         }
-        return Objects.requireNonNull(transactions.execute(status -> insert(draft, identifierClaim)));
+        return identifierClaim;
     }
 
-    private LoginProvider insert(Draft draft, @Nullable String identifierClaim) {
+    private LoginProvider insert(
+            Draft draft, @Nullable String identifierClaim, ToLongBiFunction<String, String> register) {
         String registrationId =
                 draft.registrationId() == null ? "" : draft.registrationId().trim();
         if (!registrationId.matches("^[a-z][a-z0-9-]{1,62}$")) {
@@ -185,17 +210,14 @@ public class LoginProviderService implements SystemSecretOwner {
         String displayName = blankToNull(draft.displayName());
         provider.setDisplayName(displayName == null ? registrationId : displayName);
         provider.setBaseUrl(resolveBaseUrl(draft.type(), draft.baseUrl()));
-        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(register.applyAsLong(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(requireValue(draft.clientId(), "clientId"));
         provider.replaceClientSecret(requireValue(draft.clientSecret(), "clientSecret"), secrets);
         provider.setScopes(resolveScopes(draft.type(), draft.scopes()));
         provider.setIdentifierClaim(identifierClaim);
         provider.setEnabled(true);
         provider.setSeededFromEnv(false);
-        LoginProvider saved = persist(provider);
-        audit(AuthEvent.EventType.LOGIN_PROVIDER_CREATED, saved, null);
-        log.info("auth.login-provider: admin created '{}' ({})", registrationId, saved.getType());
-        return saved;
+        return persist(provider);
     }
 
     /**

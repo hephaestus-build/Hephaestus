@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class WorkspaceAppLookup implements WorkspaceApps {
@@ -65,5 +67,10 @@ public class WorkspaceAppLookup implements WorkspaceApps {
             String clientId,
             String clientSecret,
             String scopes,
-            @Nullable String nativeAppId) {}
+            @Nullable String nativeAppId) {
+        @Override
+        public String toString() {
+            return "Candidate[id=" + id + "]";
+        }
+    }
 }

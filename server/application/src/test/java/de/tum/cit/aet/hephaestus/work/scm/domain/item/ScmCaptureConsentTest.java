@@ -336,8 +336,13 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setBaseRefOid("a".repeat(40));
         work.setHtmlUrl("https://scm.example/owner/repo/pull/42");
         var mapper = new ObjectMapper();
-        var holder = new ItemRef(99, 123, ScmItemEvents.REPOSITORY, 1L);
-        var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 1L);
+        var holder = new ItemRef(
+                99, 123, kind == IdentityProviderType.GITLAB ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY, 1L);
+        var item = new ItemRef(
+                99,
+                456,
+                kind == IdentityProviderType.GITLAB ? ScmItemEvents.MERGE_REQUEST : ScmItemEvents.PULL_REQUEST,
+                1L);
         var items = ScmLabelFixtures.items(holder, item);
         var access = mock(ScmRepositoryAccess.class);
         when(access.authorize(

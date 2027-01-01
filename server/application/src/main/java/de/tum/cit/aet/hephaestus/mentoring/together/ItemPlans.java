@@ -85,6 +85,17 @@ public class ItemPlans {
 
     public record Held(EntryKey key, @Nullable String hold) {}
 
+    public record Delivery(long item, EntryKey key, @Nullable UUID finding, String receipt) {}
+
+    @Transactional(readOnly = true)
+    public List<Delivery> delivered(long workspaceId, long accountId) {
+        locks.bind(workspaceId);
+        return entryRows.delivered(workspaceId, accountId, Entry.State.SAID).stream()
+                .map(row -> new Delivery(row.getId().itemId(), row.key(), row.getFindingId(),
+                        Objects.requireNonNull(row.getReceipt())))
+                .toList();
+    }
+
     /** A new revision. It stops every send that was decided before it. */
     @Transactional
     public long push(long workspaceId, long itemId, String id, String revision) {
@@ -372,7 +383,7 @@ public class ItemPlans {
      * free again. A second call changes nothing.
      */
     @Transactional
-    public long spoken(long workspaceId, long itemId, String by, String token, @Nullable String text) {
+    public long spoken(long workspaceId, long itemId, String by, String token, @Nullable String text, @Nullable UUID receipt) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
         if (step == null) return 0;
         List<Problem> problems =
@@ -403,10 +414,11 @@ public class ItemPlans {
             EntryKey key = entry.key();
             Long taken = step.arrived("taken:" + key.text() + ":" + token);
             entry.said();
+            // The token identifies this attempt. Only the app confirms a readable transcript entry.
             step.tell(
                     entry,
                     correction ? Intent.Kind.TAKE_BACK : Intent.Kind.TELL,
-                    token,
+                    receipt == null ? "turn:" + token : receipt.toString(),
                     taken == null ? step.n() : taken);
             step.arrive(
                     "spoken:" + token + ":" + key.text(), "said privately", List.of(Touch.entry(key)), Stops.NEVER, by);

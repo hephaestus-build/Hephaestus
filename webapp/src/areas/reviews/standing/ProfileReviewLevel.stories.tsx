@@ -245,7 +245,7 @@ export const TitleWithNumber = meta.story({
 					...review.item,
 					reference: exampleReference({
 						id: "19",
-						kind: "scm.pull_request",
+						kind: "github.pull_request",
 						provider: "GITHUB",
 						nativeLabel: "#19",
 						title: "Add rate limiting",

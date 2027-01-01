@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.sql.DriverManager;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * The writes that the migrated schema refuses, whatever code sends them. {@link StoredTransitionQualificationTest} is
  * the other direction: the writes that it must accept.
  *
- * <p>Each write starts from the rows of {@link NativePracticeFixture#seedFeedbackParent}, in a transaction of its own
+ * <p>Each write starts from the rows of {@link NativePracticeFixture#feedbackParent}, in a transaction of its own
  * that rolls back. It names the check, key, message or SQLSTATE that refuses it, so a write that fails for another
  * reason fails the test.
  */
@@ -90,10 +89,10 @@ class StoredRefusalDatabaseTest {
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
                     "an assignment to a different pull request in the same workspace",
-                    "INSERT INTO item(id,workspace_id,kind,source_tool,source_id) VALUES(978110,978001,'scm.pull_request','GITHUB',4210)",
+                    "INSERT INTO item(id,workspace_id,kind,source_tool,server_id,native_id) VALUES(978110,978001,'github.pull_request','GITHUB',978007,'4210')",
                     """
                     INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
-                    VALUES('%s',978001,978004,978110,'scm.pull_request','v1')""".formatted(REVIEW),
+                    VALUES('%s',978001,978004,978110,'github.pull_request','v1')""".formatted(REVIEW),
                     "outside review scope"),
             new Refusal(
                     "a repository that is visible to the workspace without a proof",
@@ -251,7 +250,7 @@ class StoredRefusalDatabaseTest {
                         "ck_llm_usage_event_call_failure"));
 
         assertThat(accepted(
-                        seeded("stored_refusals"),
+                        NativePracticeFixture.feedbackParent("dev"),
                         Stream.concat(REFUSALS.stream(), failures).toList()))
                 .isEmpty();
     }
@@ -273,7 +272,7 @@ class StoredRefusalDatabaseTest {
                 }
             }
         }
-        var database = seeded("final_statuses");
+        var database = NativePracticeFixture.feedbackParent("dev");
 
         assertThat(accepted(database, refused)).isEmpty();
         assertThat(accepted(database, allowed)).hasSameSizeAs(allowed).allMatch(line -> line.endsWith(": accepted"));
@@ -310,7 +309,7 @@ class StoredRefusalDatabaseTest {
                     """
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,
                     status,completed_at,stop_reason)
-                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'scm.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
+                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'github.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
                     'PERSONAL',':status',CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END""",
                     """
@@ -331,12 +330,6 @@ class StoredRefusalDatabaseTest {
         return Stream.of(values).map(Enum::name).toList();
     }
 
-    private static TestDatabase seeded(String name) {
-        var database = PostgreSQLTestContainer.createMigratedDatabase(name);
-        NativePracticeFixture.seedFeedbackParent(database);
-        return database;
-    }
-
     /**
      * The writes that the database accepted or refused for another reason. Deferred constraints are checked at once
      * after the rows are arranged, so a refusal that would come at commit counts too.
@@ -348,6 +341,7 @@ class StoredRefusalDatabaseTest {
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = connection.createStatement()) {
                 connection.setAutoCommit(false);
+                statement.execute("SET LOCAL hephaestus.organization_id = '978000'");
                 if (!write.arrange().isEmpty()) statement.execute(write.arrange());
                 statement.execute("SET CONSTRAINTS ALL IMMEDIATE");
                 try {

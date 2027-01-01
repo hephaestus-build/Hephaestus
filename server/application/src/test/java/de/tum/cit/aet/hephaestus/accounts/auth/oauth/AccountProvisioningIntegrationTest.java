@@ -70,6 +70,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     @Autowired
+    private FirstAdministrator firstAdministrator;
+
+    @Autowired
     private SystemSecrets systemSecrets;
 
     @Autowired
@@ -328,7 +331,8 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 removals,
                 people,
-                AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)));
+                AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)),
+                firstAdministrator);
     }
 
     @Test

@@ -9,8 +9,8 @@ import { FilterToggle } from "./FilterToggle";
 
 const OPTIONS = [
 	{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
-	{ value: "scm.pull_request", label: "Pull or merge requests" },
-	{ value: "scm.issue", label: "Issues" },
+	{ value: "github.pull_request", label: "Pull or merge requests" },
+	{ value: "github.issue", label: "Issues" },
 	{ value: "docs.document", label: "Documents" },
 ] as const;
 
@@ -41,7 +41,7 @@ export const Default = meta.story({
 		const { user, pointerSource } = changeSourceInput(userEvent);
 		await user.click(within(filter).getByRole("radio", { name: "Issues" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith(
-			"scm.issue",
+			"github.issue",
 			expect.objectContaining({ source: pointerSource }),
 		);
 	},
@@ -55,7 +55,7 @@ export const KeyboardChangeSaysSo = meta.story({
 		within(filter).getByRole("radio", { name: "All work" }).focus();
 		await user.keyboard("{ArrowRight}");
 		await expect(args.onChange).toHaveBeenLastCalledWith(
-			"scm.pull_request",
+			"github.pull_request",
 			expect.objectContaining({ source: keyboardSource }),
 		);
 	},
