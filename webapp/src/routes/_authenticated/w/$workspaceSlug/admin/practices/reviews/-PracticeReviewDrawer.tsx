@@ -86,6 +86,8 @@ export interface PracticeReviewDrawerProps {
 	onClose: (depth: number) => void;
 	/** Opens a record's sheet over the trace, the one level a trace has above it. */
 	onOpenOverTrace: (record: RecordRef) => void;
+	/** The heading of the page, which takes focus when no control of the page can (`DetailDrawerStack`). */
+	removedFocusId: string;
 }
 
 const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[entry.kind];
@@ -101,10 +103,11 @@ export function PracticeReviewDrawer({
 	stack,
 	onClose,
 	onOpenOverTrace,
+	removedFocusId,
 }: PracticeReviewDrawerProps) {
 	const pathAt = levelPathAt(stack, { pageLabel: "Reviews", labelOf });
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack stack={stack} onClose={onClose} removedFocusId={removedFocusId}>
 			{(entry, level) => {
 				const record = levelRecord(entry);
 				if (record === undefined) {

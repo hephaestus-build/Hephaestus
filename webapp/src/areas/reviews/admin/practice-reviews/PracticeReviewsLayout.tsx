@@ -14,6 +14,8 @@ export interface PracticeReviewsLayoutProps {
 	/** The count behind each list tab's name, under the shared scope. */
 	counts?: ReviewTabCounts;
 	description?: ReactNode;
+	/** The id of the page's heading, for a page that gives it focus when a drawer closes. */
+	headingId?: string;
 	/**
 	 * The record tracked from a row (`ReviewSelectionBar`). It goes in the row of the
 	 * scope, because it narrows every list.
@@ -27,6 +29,7 @@ export function PracticeReviewsLayout({
 	overview = false,
 	counts,
 	description,
+	headingId,
 	selection,
 	children,
 }: PracticeReviewsLayoutProps) {
@@ -36,12 +39,17 @@ export function PracticeReviewsLayout({
 			<GlobalScopeSlot element={scopeElement} selection={selection} label="Applies to every list">
 				<div className="space-y-4">
 					{overview ? (
-						<PageHeader title={PAGE_LABELS["practice-reviews"]} description={description} />
+						<PageHeader
+							title={PAGE_LABELS["practice-reviews"]}
+							description={description}
+							headingId={headingId}
+						/>
 					) : (
 						<PageHeader
 							title={entryLabel("all-reviews")}
 							tabs={<ReviewTabs workspaceSlug={workspaceSlug} counts={counts} />}
 							description={description}
+							headingId={headingId}
 						/>
 					)}
 					<div ref={setScopeElement} className="empty:hidden" />

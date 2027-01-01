@@ -395,6 +395,17 @@ describe("a row's own record and its menu", () => {
 		);
 	});
 
+	it("gives focus to the heading of the page when a trace that the address opened closes", async () => {
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
+		await traceSheet();
+		pressEscape();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+		await waitFor(
+			() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })),
+			ROUTE_RENDER_WAIT,
+		);
+	});
+
 	it("keeps the mark where it started when every step opens", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
 		const sheet = await traceSheet();

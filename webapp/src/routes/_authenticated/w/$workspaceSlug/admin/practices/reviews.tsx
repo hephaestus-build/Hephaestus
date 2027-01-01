@@ -66,6 +66,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	component: ReviewsLayoutRoute,
 });
 
+const HEADING_ID = "practice-reviews-heading";
+
 /** The tabs, the tracked record below them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
 	const { workspaceSlug } = Route.useParams();
@@ -119,6 +121,7 @@ function ReviewsLayoutRoute() {
 				overview={onOverview}
 				counts={counts}
 				description={onFeedback && <SendingStatus workspaceSlug={workspaceSlug} />}
+				headingId={HEADING_ID}
 				selection={
 					// The overview is no list, so a record tracked from a row narrows nothing there.
 					!onOverview &&
@@ -144,6 +147,7 @@ function ReviewsLayoutRoute() {
 				stack={stack}
 				onClose={controls.close}
 				onOpenOverTrace={openOverTrace}
+				removedFocusId={HEADING_ID}
 			/>
 		</>
 	);
