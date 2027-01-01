@@ -6,6 +6,7 @@ import {
 	FolderTreeIcon,
 	GitPullRequestIcon,
 	HistoryIcon,
+	ImageIcon,
 	Layers2Icon,
 	LibraryIcon,
 	LinkIcon,
@@ -31,8 +32,68 @@ export interface EvidenceSourceDef extends StatusDef {
 	workKind?: string;
 }
 
+function fileSource(
+	label: string,
+	description: string,
+	icon: EvidenceSourceDef["icon"],
+): EvidenceSourceDef {
+	return {
+		workKind: "figma.file",
+		label,
+		description,
+		icon,
+		badgeVariant: "outline",
+		locator: "object",
+	};
+}
+
 /** sourceKind is an open wire string; use evidenceSourceDef for its unknown-kind fallback. */
 const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
+	"design.content": {
+		label: "Design in reading order",
+		icon: Layers2Icon,
+		badgeVariant: "outline",
+		description: "The text and layout of the design or the selection sent from FigJam.",
+		locator: "object",
+	},
+	"design.work.elements": {
+		workKind: "design.board",
+		label: "Submitted selection",
+		icon: Layers2Icon,
+		badgeVariant: "outline",
+		description: "The items the sender selected in FigJam.",
+		locator: "object",
+	},
+	"design.file.metadata": fileSource(
+		"File name and version",
+		"The file name and the latest version in Work.",
+		FileTextIcon,
+	),
+	"design.file.pages": fileSource(
+		"Design pages and frames",
+		"The pages and their top-level frames or sections.",
+		Layers2Icon,
+	),
+	"design.file.frame": fileSource(
+		"Frame contents",
+		"The text and components in one frame or section.",
+		Layers2Icon,
+	),
+	"design.file.image": fileSource(
+		"Frame image",
+		"A picture of one frame or section in the selected version.",
+		ImageIcon,
+	),
+	"design.file.comments": fileSource(
+		"File comments",
+		"Comments and replies with their locations in the design.",
+		MessagesSquareIcon,
+	),
+	"design.file.versions": fileSource(
+		"File versions",
+		"Earlier versions with their dates and authors.",
+		HistoryIcon,
+	),
 	"scm.pull-request.core": {
 		workKind: "change",
 		label: "The reviewed work itself",

@@ -99,14 +99,19 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var original = design("design.file.pages", true);
         for (var part : List.of("design.file.frame", "design.file.image")) {
             for (var need : ReadNeed.values()) {
-                var definition = withReads(original, new PracticeReads(List.of(
-                        original.reads().sources().getFirst(), new PracticeReadSource(new SourceKind(part), need))));
+                var definition = withReads(
+                        original,
+                        new PracticeReads(List.of(
+                                original.reads().sources().getFirst(),
+                                new PracticeReadSource(new SourceKind(part), need))));
                 if (need == ReadNeed.OPTIONAL) {
                     designs.validate(kind, definition);
                     designs.validate(10L, kind, definition);
                 } else {
-                    assertThatThrownBy(() -> designs.validate(kind, definition)).isInstanceOf(InvalidInputException.class);
-                    assertThatThrownBy(() -> designs.validate(10L, kind, definition)).isInstanceOf(InvalidInputException.class);
+                    assertThatThrownBy(() -> designs.validate(kind, definition))
+                            .isInstanceOf(InvalidInputException.class);
+                    assertThatThrownBy(() -> designs.validate(10L, kind, definition))
+                            .isInstanceOf(InvalidInputException.class);
                 }
             }
         }

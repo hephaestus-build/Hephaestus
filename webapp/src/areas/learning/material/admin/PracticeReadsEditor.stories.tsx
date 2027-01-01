@@ -43,6 +43,35 @@ export const RequiredAndOptional = meta.story({
 	},
 });
 
+export const IndividualFrame = meta.story({
+	args: {
+		readSources: [
+			{
+				source: "design.file.pages",
+				label: "Design pages and frames",
+				needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
+				citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+			},
+			{
+				source: "design.file.image",
+				label: "Frame image",
+				needs: ["OPTIONAL"],
+				citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+			},
+		],
+		sources: [{ source: "design.file.pages", need: "REQUIRED" }],
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Choose sources" }));
+		const image = within(canvas.getByRole("radiogroup", { name: "How Frame image is read" }));
+		await expect(image.queryByRole("radio", { name: "Required" })).toBeNull();
+		await userEvent.click(image.getByRole("radio", { name: "Optional" }));
+		await expect(image.getByRole("radio", { name: "Optional" })).toBeChecked();
+		await userEvent.click(image.getByRole("radio", { name: "Off" }));
+		await expect(image.getByRole("radio", { name: "Off" })).toBeChecked();
+	},
+});
+
 export const SourcesAreGrouped = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose sources" }));

@@ -240,7 +240,9 @@ function SourceRow({
 				value={segmentOf(choice)}
 				onValueChange={onSegmentChange}
 			>
-				{READ_CHOICE_OPTIONS.map((segment) => (
+				{READ_CHOICE_OPTIONS.filter(
+					({ value }) => value === "NOT_USED" || option.needs.includes(value),
+				).map((segment) => (
 					<label
 						key={segment.value}
 						htmlFor={`${controlId}-${segment.value}`}

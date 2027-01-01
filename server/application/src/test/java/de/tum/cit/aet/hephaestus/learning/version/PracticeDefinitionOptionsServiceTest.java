@@ -68,11 +68,13 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(work.connected(10L)).thenReturn(List.of(file));
         for (var choices : List.of(options.options(null), options.options(10L))) {
             var reads = choices.itemTypes().getFirst().readSources();
-            assertThat(reads).filteredOn(source -> source.source().equals("design.file.frame")
+            assertThat(reads)
+                    .filteredOn(source -> source.source().equals("design.file.frame")
                             || source.source().equals("design.file.image"))
                     .hasSize(2)
                     .allSatisfy(source -> assertThat(source.needs()).containsExactly(ReadNeed.OPTIONAL));
-            assertThat(reads).filteredOn(source -> source.source().equals("design.file.pages"))
+            assertThat(reads)
+                    .filteredOn(source -> source.source().equals("design.file.pages"))
                     .singleElement()
                     .satisfies(source -> assertThat(source.needs()).contains(ReadNeed.REQUIRED, ReadNeed.COMPLETE));
         }

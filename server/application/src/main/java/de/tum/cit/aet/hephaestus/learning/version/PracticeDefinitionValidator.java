@@ -156,7 +156,8 @@ public class PracticeDefinitionValidator {
             if (!applicable.contains(source.source())) {
                 throw new InvalidInputException("Choose read sources offered for this item kind.");
             }
-            if (source.need() != ReadNeed.OPTIONAL && items.requireSource(source.source()).memberOnly()) {
+            if (source.need() != ReadNeed.OPTIONAL
+                    && items.requireSource(source.source()).memberOnly()) {
                 throw new InvalidInputException("This source covers one part of the work. Choose Optional or Off.");
             }
         }
