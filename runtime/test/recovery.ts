@@ -111,6 +111,11 @@ assert.deepEqual(JSON.parse(final.question[0]?.details ?? "null"), {
 });
 assert.equal(final.open.length, 2);
 assert.deepEqual(final.open[0], final.open[1]);
+assert.deepEqual(JSON.parse(final.open[0]?.details ?? "null"), {
+	input: { item: "item:42", part: "checks" },
+	turn,
+	cause,
+});
 assert.equal(final.receipt.length, 3);
 assert.equal(new Set(final.receipt.map((call) => call.key)).size, 1);
 assert.deepEqual(final.reply, [
@@ -148,6 +153,41 @@ assert.equal(
 	),
 	"invalid",
 );
+const followUps = [
+	{ id: crypto.randomUUID(), message: "review:12", thread: "10", text: "CI." },
+	{ id: crypto.randomUUID(), message: "review:13", thread: "11", text: "No." },
+];
+const accepted = await Promise.all(
+	followUps.map(async ({ id: event, message, thread }) =>
+		request(
+			JSON.stringify({
+				...wake,
+				cause: { ...cause, id: event },
+				body: { ...wake.body, message, thread, effect: "CLARIFY" },
+			}),
+		),
+	),
+);
+assert.equal(new Set(accepted).size, followUps.length);
+const settled = await wait("done", final.done.length + followUps.length);
+assert.equal(settled.reply.length, final.reply.length + followUps.length);
+assert.equal(settled.open.length, final.open.length + followUps.length);
+const read = z.object({ turn: z.uuid(), cause: z.object({ id: z.uuid() }) });
+const details = ({ details: raw }: { details: string }) => read.parse(JSON.parse(raw));
+for (const { id: event, message, thread, text } of followUps) {
+	const assigned = settled.question.map(details).find((row) => row.cause.id === event);
+	assert.ok(assigned);
+	assert.notEqual(assigned.turn, turn);
+	assert.deepEqual(
+		settled.open.map(details).find((row) => row.cause.id === event),
+		assigned,
+	);
+	const reply = settled.reply.find((row) => row.key === `reply:${event}`);
+	assert.ok(reply);
+	const { action } = z.object({ action: z.unknown() }).parse(JSON.parse(reply.details));
+	assert.deepEqual(action, { name: "reply", input: { text, message, thread } });
+	assert.equal(settled.done.filter((row) => row.key === event).length, 1);
+}
 for (const version of ["withdrawn", "v2", "truncated", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
