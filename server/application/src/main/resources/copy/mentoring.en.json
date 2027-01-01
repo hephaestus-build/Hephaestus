@@ -146,7 +146,7 @@
   "review-request.reason.quiet-window": "It waits briefly for more changes to the same work, so that they are decided together.",
   "review-request.reason.request-cooldown-active": "A review was requested recently, so another request waits.",
   "review-request.reason.requester-quota-exhausted": "The person who asked has used their review requests for now.",
-  "review-request.reason.requester-unlinked": "No account in a tool that this workspace uses is linked to you, so Hephaestus cannot review for you here. Link one in your settings, under Connected accounts, then ask again.",
+  "review-request.reason.requester-unlinked": "None of your connected accounts is in a tool that this workspace uses, so Hephaestus cannot review for you here. Connect one in Settings, under Connected accounts, then ask again.",
   "review-request.reason.review-in-progress": "An earlier review of the same work still includes a practice that this event selects, or an earlier automatic review has not started yet. This event is decided again after that review starts, ends or is replaced.",
   "review-request.reason.review-model-unbound": "No AI model is assigned to practice review.",
   "review-request.reason.stale-rollout-revision": "Review settings changed before the review could start.",

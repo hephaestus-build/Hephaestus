@@ -146,7 +146,7 @@
   "review-request.reason.quiet-window": "Es wartet kurz auf weitere Änderungen an derselben Arbeit, damit sie gemeinsam entschieden werden.",
   "review-request.reason.request-cooldown-active": "Ein Review wurde kürzlich angefordert, deshalb wartet eine weitere Anforderung.",
   "review-request.reason.requester-quota-exhausted": "Die anfragende Person hat ihre Review-Anforderungen vorerst aufgebraucht.",
-  "review-request.reason.requester-unlinked": "Mit dir ist kein Konto in einem Tool verknüpft, das dieser Workspace nutzt. Deshalb kann Hephaestus hier nicht für dich prüfen. Verknüpfe eines in deinen Einstellungen unter „Verbundene Konten“ und frage dann erneut.",
+  "review-request.reason.requester-unlinked": "Keines deiner verbundenen Konten ist in einem Tool, das dieser Workspace nutzt. Deshalb kann Hephaestus hier nicht für dich prüfen. Verbinde eines in den Einstellungen unter „Verbundene Konten“ und frage dann erneut.",
   "review-request.reason.review-in-progress": "Ein früheres Review derselben Arbeit enthält noch eine Praktik, die dieses Ereignis auswählt, oder ein früheres automatisches Review hat noch nicht begonnen. Dieses Ereignis wird neu entschieden, sobald dieses Review beginnt, endet oder ersetzt wird.",
   "review-request.reason.review-model-unbound": "Dem Review von Praktiken ist kein KI-Modell zugewiesen.",
   "review-request.reason.stale-rollout-revision": "Die Review-Einstellungen änderten sich, bevor das Review starten konnte.",
