@@ -14,7 +14,10 @@ import java.util.Set;
  * checks access itself.
  */
 public interface SourceSuppressions {
-    SourceSuppression document(ItemRef item);
+    /** Resolve the exact source of an item before checking its people. A missing source withholds the item. */
+    SourceSuppression cause(ItemRef item);
+
+    Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items);
 
     boolean isSuppressed(long workspaceId, String itemKind, long sourceId);
 
