@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { combineReadFailures, panelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState, readInFlight } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
@@ -171,6 +171,10 @@ export function useSlackIntegration(
 					status: "ready" as const,
 					accepted,
 					missingScopes: missingPermissions ?? [],
+					pending: readInFlight(tokenQuery),
+					onRetry: () => {
+						void tokenQuery.refetch({ cancelRefetch: false });
+					},
 				})),
 				onReconnect: startSlackOAuth,
 				reconnectPending: connect.isPending,

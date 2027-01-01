@@ -89,6 +89,7 @@ class SlackDiscussionTest extends BaseUnitTest {
 
     @Test
     void shouldDateTheLastPermittedTurnOnlyAfterCheckingLiveAccess() {
+        when(threads.threadId(item)).thenReturn(19L);
         var words = mock(ItemOrigins.References.class);
         var references = new ThreadReferences(
                 threads,
@@ -130,6 +131,27 @@ class SlackDiscussionTest extends BaseUnitTest {
                 .isEqualTo("EDIT");
         when(thread.getConnectionId()).thenReturn(23L);
         assertThat(references.preview(7, 55, page)).isEmpty();
+    }
+
+    @Test
+    void shouldWithholdOlderPlainTextUntilSlackConfirmsTheSameMessage() {
+        allow(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        String old = "1700000000.000001";
+        when(thread.getSlackThreadTs()).thenReturn(old);
+        var stored = turn(old, null);
+        when(rows.messages(
+                        ArgumentMatchers.eq(7L),
+                        ArgumentMatchers.eq(21L),
+                        ArgumentMatchers.eq("T1"),
+                        ArgumentMatchers.any()))
+                .thenReturn(List.of(stored));
+        when(live.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C1"), ArgumentMatchers.any()))
+                .thenReturn(Map.of())
+                .thenReturn(Map.of(old, new SlackMessageDetails(Map.of(), Map.of())));
+        assertThat(discussion.current(7, 55, item)).isEmpty();
+        assertThat(discussion.current(7, 55, item).orElseThrow().messages())
+                .singleElement()
+                .satisfies(message -> assertThat(message.text()).isEqualTo("turn"));
     }
 
     @Test
@@ -191,6 +213,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     }
 
     private void allow(SourceUsePurpose purpose) {
+        when(threads.threadId(item)).thenReturn(19L);
         when(source.supports(item)).thenReturn(true);
         when(live.check(7, 55, 19)).thenReturn(Optional.of((account, team, channel) -> channel.equals("C1")));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
@@ -212,8 +235,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
-        assertThat(discussion.authorize(
-                        new SourceOperations.Access(7, 55, "case", "1", 1, "PERSONAL"), item, "v"))
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 55, "case", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         verifyNoInteractions(live, messages, projector);
     }
@@ -263,6 +285,35 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(live.check(7, 55, 19)).thenReturn(Optional.empty());
         assertThat(discussion.authorize(access, item, version)).isEmpty();
         assertThat(discussion.standing(saved, item)).isEmpty();
+    }
+
+    @Test
+    void shouldCheckAnOlderPinnedQuoteAndRefuseItAfterAccessChanges() {
+        allow();
+        String root = "1700000000.000001";
+        when(thread.getSlackThreadTs()).thenReturn(root);
+        when(thread.getLastTs()).thenReturn(root);
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", root)).thenReturn(true);
+        var payload = json.createObjectNode().put("truncated", false);
+        payload.putArray("messages")
+                .addObject()
+                .put("ts", root)
+                .put("author", "U1")
+                .put("text", "decision");
+        when(projector.threadPayload(7, "T1", "C1", root)).thenReturn(payload);
+        var pinned = ItemFixtures.snapshot(item, Map.of())
+                .integration(connection)
+                .version(ThreadEvents.version(json.writeValueAsBytes(payload), root))
+                .build();
+        when(live.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C1"), ArgumentMatchers.any()))
+                .thenReturn(Map.of())
+                .thenReturn(Map.of(root, new SlackMessageDetails(Map.of(), Map.of())));
+        assertThat(discussion.open(access, pinned)).isEmpty();
+        assertThat(discussion.open(access, pinned)).isPresent();
+        when(live.check(7, 55, 19))
+                .thenReturn(Optional.of((account, team, channel) -> true))
+                .thenReturn(Optional.empty());
+        assertThat(discussion.open(access, pinned)).isEmpty();
     }
 
     @Test

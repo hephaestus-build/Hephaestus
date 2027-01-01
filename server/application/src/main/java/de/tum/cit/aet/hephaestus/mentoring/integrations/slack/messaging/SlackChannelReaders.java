@@ -377,6 +377,7 @@ class SlackChannelReaders implements ChannelReaders {
         var seen = new HashSet<String>();
         for (var row : page.messages()) {
             if (row == null || row.getTs() == null || !seen.add(row.getTs())) return Map.of();
+            if (row.getBotId() != null || (row.getChannel() != null && !channel.equals(row.getChannel()))) continue;
             if (!root.equals(row.getThreadTs() == null ? row.getTs() : row.getThreadTs())) continue;
             var exact = discussion.messages().stream()
                     .anyMatch(turn -> turn.ts().equals(row.getTs())
@@ -385,7 +386,7 @@ class SlackChannelReaders implements ChannelReaders {
                             && turn.edited() == (row.getEdited() != null));
             if (!exact) continue;
             var details = SlackMessageDetails.observed(row, team.teamId(), channel, page.scopes());
-            if (details != null) confirmed.put(row.getTs(), details);
+            confirmed.put(row.getTs(), details == null ? new SlackMessageDetails(Map.of(), Map.of()) : details);
         }
         return Map.copyOf(confirmed);
     }

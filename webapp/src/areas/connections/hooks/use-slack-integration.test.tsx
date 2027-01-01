@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
@@ -26,6 +26,14 @@ const activeSlack = {
 	connectionState: "ACTIVE",
 } satisfies IntegrationCatalogEntry;
 
+beforeEach(() => {
+	server.use(
+		http.get("*/workspaces/acme/connections/7/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
+		),
+	);
+});
+
 function mountSlack(connectionId?: number) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const { result, unmount } = renderHook(() => useSlackIntegration("acme", { connectionId }), {
@@ -39,6 +47,33 @@ function mountSlack(connectionId?: number) {
 	});
 	return { result };
 }
+
+it("checks the connected team again and shows missing permissions from the new answer", async () => {
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([activeSlack])),
+		http.get("*/workspaces/acme/connections/7/sync", missing),
+		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+		http.get("*/workspaces/acme/slack/*", missing),
+		http.get("*/workspaces/acme/connections/7/channels", missing),
+		http.get("*/workspaces/acme/connections/7/opt-outs", missing),
+		http.get("*/workspaces/acme/tools", missing),
+	);
+	const { result } = mountSlack();
+	function permissions() {
+		const settings = result.current.connectionSettingsProps;
+		assert(settings.state === "connected");
+		assert(settings.scopeCheck.status === "ready");
+		return settings.scopeCheck;
+	}
+	await waitFor(() => expect(permissions().missingScopes).toStrictEqual([]));
+	server.use(
+		http.get("*/workspaces/acme/connections/7/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: ["files:read"] }),
+		),
+	);
+	act(() => permissions().onRetry());
+	await waitFor(() => expect(permissions().missingScopes).toStrictEqual(["files:read"]));
+});
 
 it("disconnects only the state of the connection that the page shows", async () => {
 	const sent: (string | null)[] = [];

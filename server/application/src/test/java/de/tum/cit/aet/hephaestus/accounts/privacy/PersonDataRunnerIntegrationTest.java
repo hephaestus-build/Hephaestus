@@ -32,11 +32,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -206,12 +209,17 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
                 .getId());
-        jdbc.update(
-                "INSERT INTO slack.thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids) VALUES (?, 'C1', '1.0', '1.0', '1.0', 0,"
-                        + " ARRAY[?]::bigint[])",
+        var thread = WorkFixtures.supply(
                 workspaceId,
-                personId);
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", "1.0"),
+                null);
+        jdbc.update("""
+                INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 0, ARRAY[?]::bigint[])
+                """, workspaceId, thread.connectionId(), thread.itemId(), personId);
         var late = new Step("late_step");
         late.afterFirstErase = () -> {
             assertThat(holdsThePerson(store))
@@ -446,9 +454,17 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))
                 .getId());
-        jdbc.update(
-                "INSERT INTO slack.thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'T1','C1','1.0','1.0','1.0',1,'{}')",
-                workspaceId);
+        var thread = WorkFixtures.supply(
+                workspaceId,
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", "1.0"),
+                null);
+        jdbc.update("""
+                INSERT INTO slack.thread(workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 1, '{}')
+                """, workspaceId, thread.connectionId(), thread.itemId());
         insertMessage(subject, "1.0");
         var late = new Step("late");
         late.afterFirstErase = () -> {

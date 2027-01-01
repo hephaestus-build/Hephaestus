@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -125,7 +127,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         userRepository.saveAndFlush(TestUserFactory.createUser(5622L, "erased-developer", provider));
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5622", null);
 
-        var copying = modelFixtures.work(workspace, "export-pending-practice", "scm.pull_request", 56_221L);
+        var copying = modelFixtures.work(workspace, "export-pending-practice", "github.pull_request", 56_221L);
         var copyingCheck = modelFixtures.check(copying, teammate, "Derived check");
         // Admission records the people that a copying check's receipt names as the check's own copied identities.
         modelFixtures.copied(copyingCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
@@ -133,7 +135,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         copy(derived, PIECE);
         response(derived, RESPONSE, AT.plusSeconds(20));
 
-        var unrelated = modelFixtures.work(workspace, "export-pending-own", "scm.pull_request", 56_222L);
+        var unrelated = modelFixtures.work(workspace, "export-pending-own", "github.pull_request", 56_222L);
         own = delivered(modelFixtures.check(unrelated, teammate, "Own check"), OWN, AT.plusSeconds(1));
         copy(own, "The teammate's own piece.");
         // A later time, so the export orders the two responses the same way in every run.
@@ -421,10 +423,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=5622", Long.class, erased.providerId()));
         var project = StoredWorkFixtures.place(jdbc, provider, "team/export", 5622L, "PRIVATE");
         var change = StoredWorkFixtures.work(jdbc, project, true, 1, "Change", null, author, AT);
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_id,source_tool) VALUES (?,'scm.pull_request',?,'GITLAB')",
-                workspace.getId(),
-                change.id());
+        connectActivitySource(workspace, provider);
+        change.select(
+                workspace.getId(), WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITLAB_MERGE_REQUEST)));
     }
 
     /**
