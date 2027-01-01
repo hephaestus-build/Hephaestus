@@ -109,7 +109,7 @@ class CommitAdmissionImpl implements CommitAdmission {
                 .param("erased", erased)
                 .query(Long.class)
                 .single();
-        stored.forEach((credit, actor) -> actors.credit(repository, id, credit, actor));
+        actors.credit(repository, id, stored);
     }
 
     private static @Nullable Timestamp timestamp(@Nullable Instant at) {

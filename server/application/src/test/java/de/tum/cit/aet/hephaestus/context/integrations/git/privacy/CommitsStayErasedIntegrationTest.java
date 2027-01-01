@@ -137,6 +137,21 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepAnActorThatTheCaptureMovesToAnotherRole() {
+        var ada = new CommitObservation.Actor(null, "ada@example.org", "Ada");
+        var bea = new CommitObservation.Actor(null, "bea@example.org", "Bea");
+        new CommitObservation(repository, SHA, "Title", null, AT, AT, ada, bea).storePush(commits, false, 1);
+
+        new CommitObservation(repository, SHA, "Title", null, AT, AT, bea, ada).storeGitCapture(commits, 1, 1, 1);
+
+        assertThat(jdbc.queryForList("""
+                SELECT ca.role || ':' || a.name FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id
+                WHERE ca.repository_id=?
+                """, String.class, repository))
+                .containsExactlyInAnyOrder("AUTHOR:Bea", "COMMITTER:Ada");
+    }
+
+    @Test
     void shouldReplaceOnlyThePartialActorOfTheRepositoryBeingSynced() {
         var second = StoredWorkFixtures.place(
                 jdbc, IdentityProviderFixtures.gitHub(providers), "commits-stay/second", 961_930_102L, "PUBLIC");

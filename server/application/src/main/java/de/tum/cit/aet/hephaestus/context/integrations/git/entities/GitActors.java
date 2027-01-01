@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation.Actor;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -134,25 +136,29 @@ public class GitActors {
                 .update();
     }
 
-    void credit(long repository, long commit, Credit credit, Stored actor) {
-        var replaced = jdbc.sql("""
+    void credit(long repository, long commit, Map<Credit, Stored> credits) {
+        var replaced = new LinkedHashSet<Long>();
+        boolean erase = false;
+        for (var entry : credits.entrySet()) {
+            var credit = entry.getKey();
+            var actor = entry.getValue();
+            long previous = jdbc.sql("""
                 INSERT INTO git.commit_actor AS ca(repository_id, commit_id, role, ordinal, actor_id)
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (commit_id, role, ordinal) DO UPDATE SET actor_id = excluded.actor_id
                 WHERE ca.actor_id <> excluded.actor_id
                 RETURNING coalesce(OLD.actor_id, 0)
                 """)
-                .params(repository, commit, credit.role(), credit.ordinal(), actor.id())
-                .query(Long.class)
-                .optional()
-                .orElse(0L);
-        if (replaced != 0L) {
-            // A full capture can replace a partial name from a push. Keep no detached copy.
-            erasures.deleteDetachedActor(repository, replaced);
+                    .params(repository, commit, credit.role(), credit.ordinal(), actor.id())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(0L);
+            if (previous != 0L) replaced.add(previous);
+            if (actor.erased() && !credit.role().equals("COMMITTER")) erase = true;
         }
-        if (actor.erased() && !credit.role().equals("COMMITTER")) {
-            erasures.eraseMessage(commit);
-        }
+        // A capture can move a person from one role to another on the same commit.
+        for (long previous : replaced) erasures.deleteDetachedActor(repository, previous);
+        if (erase) erasures.eraseMessage(commit);
     }
 
     private record Origin(long repository, long server, String sha) {}
@@ -192,7 +198,7 @@ public class GitActors {
         }
         var input = new Credit(role, ordinal, new Actor(userId, email, name));
         var stored = actor(origin.repository(), origin.server(), origin.sha(), input, host, false, false);
-        if (stored != null) credit(origin.repository(), commitId, input, stored);
+        if (stored != null) credit(origin.repository(), commitId, Map.of(input, stored));
     }
 
     /** The GitLab merge request names an account for this email. A prior answer remains authoritative. */
