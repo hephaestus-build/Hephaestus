@@ -233,6 +233,45 @@ class SlackPartsTest extends BaseUnitTest {
         assertThat(parts.messages(access, address)).isEmpty();
     }
 
+    @Test
+    void aThreadWithAMessageLeftOutIsNotWhole() {
+        ItemAccess<SlackAccess.Scope> access = mock();
+        var reader = new AccessRule.Reader(7, 21, 0, "https://slack.com", new ConnectionVersion(3, 4), Set.of());
+        when(access.parameters()).thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request("SHARED", Set.of())));
+        when(teams.findUse(7, 21))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21)));
+        var own = thread(41, ROOT, "Which limit?");
+        when(selections.list(access, 41, 0, 1)).thenReturn(List.of(own));
+        when(selections.channel(eq(access), eq("C1"), anyInt())).thenReturn(List.of(own));
+        var comments = ItemParts.Address.item(ThreadEvents.THREAD.value(), "41").parts(PartType.COMMENT);
+        var listing = new ItemParts.Search(comments, "", new ItemParts.Page(0, 10));
+
+        var whole = (ItemParts.Content) parts.open(access, comments);
+        assertThat(whole.gap()).isEmpty();
+        assertThat(parts.query(access, listing).completeAt())
+                .contains(whole.value().version());
+        assertThat(parts.messages(access, comments).orElseThrow().complete()).containsExactly("41");
+
+        // The stored thread keeps such a message as a marker without its time and without its author.
+        var stored = json.createObjectNode().put("truncated", false);
+        var messages = stored.putArray("messages");
+        messages.addObject().put("ts", ROOT).put("author", "U1").put("text", "Which limit?");
+        messages.addObject().put("text", "A message is left out.");
+        when(projection.threadPayload(7, "T1", "C1", ROOT)).thenReturn(stored);
+        var rest = (ItemParts.Content) parts.open(access, comments);
+        assertThat(rest.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(rest.missing()).as("the gap says neither who nor why").isEmpty();
+        assertThat(rest.value().parts()).extracting(ItemContent.Part::content).containsExactly("Which limit?");
+        assertThat(rest.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
+        var listed = parts.query(access, listing);
+        assertThat(listed.completeAt()).isEmpty();
+        assertThat(listed.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        assertThat(listed.items()).hasSize(1);
+        var told = parts.messages(access, comments).orElseThrow();
+        assertThat(told.complete()).isEmpty();
+        assertThat(told.messages()).extracting(ItemParts.Posted::id).containsExactly(ROOT);
+    }
+
     private Selection thread(long item, String root, String text, String... replies) {
         when(projection.threadReadability(7, "T1", "C1", root)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
         var payload = json.createObjectNode().put("truncated", false);

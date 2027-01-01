@@ -131,9 +131,12 @@ public class SlackParts implements ItemParts<Scope> {
                         != ThreadProjection.ThreadReadability.READABLE) return Optional.empty();
         var payload = projection.threadPayload(workspace, row.team(), row.channel(), row.root());
         var turns = new ArrayList<Message>();
+        // A stored thread holds a message that no model may read without its time. The thread is then not whole.
+        boolean leftOut = false;
         for (var node : payload.path("messages")) {
             String stamp = node.path("ts").asString("");
             var at = SlackTs.toInstant(stamp);
+            if (at == null) leftOut = true;
             if (at == null || at.isAfter(clock.instant())) continue;
             turns.add(new Message(
                     stamp,
@@ -152,7 +155,8 @@ public class SlackParts implements ItemParts<Scope> {
         return Optional.of(new View(
                 team,
                 row,
-                new Discussion(row.root(), turns, payload.path("truncated").asBoolean(false)),
+                new Discussion(
+                        row.root(), turns, leftOut || payload.path("truncated").asBoolean(false)),
                 revision));
     }
 
