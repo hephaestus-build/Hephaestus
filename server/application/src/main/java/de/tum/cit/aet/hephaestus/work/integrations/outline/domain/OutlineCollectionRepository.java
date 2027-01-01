@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for the mirrored-collection registry ({@link OutlineCollection}).
@@ -22,15 +23,18 @@ import org.springframework.data.repository.query.Param;
  * used by workspace teardown.
  */
 public interface OutlineCollectionRepository extends JpaRepository<OutlineCollection, Long> {
+    @Transactional(readOnly = true)
     Optional<OutlineCollection> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
     long deleteByWorkspaceId(Long workspaceId);
 
     long deleteByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
+    @Transactional(readOnly = true)
     List<OutlineCollection> findByWorkspaceIdOrderByCreatedAtAsc(Long workspaceId);
 
     /** One connection's registered collections — the unified sync-observability resource rows. */
+    @Transactional(readOnly = true)
     List<OutlineCollection> findByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
     /** Whether the list of readers of a registered collection is too old, so that nobody can open its documents now. */
@@ -39,6 +43,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId AND c.state = MirrorState.ENABLED
               AND (c.readersSyncedAt IS NULL OR c.readersSyncedAt <= :since)
             """)
+    @Transactional(readOnly = true)
     boolean hasStaleReaders(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -48,6 +53,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<OutlineCollection> findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(Long workspaceId, Long connectionId);
 
+    @Transactional(readOnly = true)
     Optional<OutlineCollection> findByWorkspaceIdAndConnectionIdAndCollectionId(
             Long workspaceId, Long connectionId, String collectionId);
 
@@ -102,6 +108,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
      */
     @Query("SELECT c FROM OutlineCollection c WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId "
             + "AND c.state = :state ORDER BY c.documentsSyncedAt ASC NULLS FIRST, c.id ASC")
+    @Transactional(readOnly = true)
     List<OutlineCollection> findForSync(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -114,6 +121,7 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     @Query("SELECT COUNT(c) > 0 FROM OutlineCollection c WHERE c.workspaceId = :workspaceId "
             + "AND c.connectionId = :connectionId AND c.state = ENABLED AND c.syncStatus = PENDING "
             + "AND c.lastSyncError IS NULL")
+    @Transactional(readOnly = true)
     boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** The time of a pass. A job compares it with its own start, which the database wrote. */
