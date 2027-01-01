@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkAnswers.GitHubIssueRowDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkAnswers.GitHubPullRequestRowDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkAnswers.GitHubWorkLabelDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.ToolWork;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.WorkReads;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
@@ -38,6 +39,7 @@ class GitHubWorkLists {
     private final WorkReads reads;
     private final GitHubWorkRowsRepository stored;
     private final GitHubWorkRows facts;
+    private final PullRequestRepository pullRequests;
 
     /** The names of labels and milestones are asked, as each repository has its own rows of them. */
     private static ToolWork work(String type, String table) {
@@ -63,13 +65,14 @@ class GitHubWorkLists {
         var found = stored.findListedChanges(workspaceId, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), ids).stream()
                 .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
+        var runs = pullRequests.findHeadCheckRuns(ids);
         return new CursorPageDTO<>(
                 page.rows().stream()
                         .map(row -> {
                             // It was removed since the list was read.
                             var change = found.get(row.sourceId());
                             if (change == null) return null;
-                            var own = GitHubWorkRows.work(change, change);
+                            var own = GitHubWorkRows.work(change, change, runs.get(row.sourceId()));
                             return new GitHubPullRequestRowDTO(
                                     row.work(),
                                     Long.toString(own.repositoryId()),
@@ -100,7 +103,7 @@ class GitHubWorkLists {
                         .map(row -> {
                             var issue = found.get(row.sourceId());
                             if (issue == null) return null;
-                            var own = GitHubWorkRows.work(issue, null);
+                            var own = GitHubWorkRows.work(issue, null, null);
                             return new GitHubIssueRowDTO(
                                     row.work(),
                                     Long.toString(own.repositoryId()),

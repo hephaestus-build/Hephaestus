@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -9,7 +10,10 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -111,6 +115,48 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("number") int number);
 
     record Numbered(long id, int number) {}
+
+    /** One check of a pull request with the commit that it is about. Without a check, that commit has none. */
+    record StoredCheck(
+            long pullRequestId,
+            String sha,
+            boolean complete,
+            Instant observedAt,
+            boolean awaitingApproval,
+            @Nullable StatusCheckRollupContext context) {}
+
+    /** One statement reads the commit and its checks, because a sync can replace both between two statements. */
+    @WorkspaceAgnostic("Reads the rows of indexed items; their repositories are authorized before use")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository$StoredCheck(
+            p.id, p.rollupSha, p.rollupComplete, p.rollupObservedAt, p.rollupAwaitingApproval, c)
+        FROM PullRequest p LEFT JOIN p.rollupContexts c
+        WHERE p.id IN :ids AND p.rollupSha IS NOT NULL
+        ORDER BY p.id, INDEX(c)
+        """)
+    List<StoredCheck> findStoredChecks(@Param("ids") Collection<Long> ids);
+
+    /** The single runs of a commit of each pull request. It can be an earlier commit than the head. */
+    default Map<Long, HeadCheckRuns> findHeadCheckRuns(Collection<Long> ids) {
+        return findStoredChecks(ids).stream()
+                .collect(Collectors.groupingBy(
+                        StoredCheck::pullRequestId, Collectors.collectingAndThen(Collectors.toList(), rows -> {
+                            var of = rows.getFirst();
+                            return PullRequest.headCheckRuns(
+                                    of.sha(),
+                                    of.complete(),
+                                    of.observedAt(),
+                                    of.awaitingApproval(),
+                                    rows.stream()
+                                            .map(StoredCheck::context)
+                                            .filter(Objects::nonNull)
+                                            .toList());
+                        })));
+    }
+
+    default Optional<HeadCheckRuns> findHeadCheckRuns(long id) {
+        return Optional.ofNullable(findHeadCheckRuns(List.of(id)).get(id));
+    }
 
     /** The pull requests with these numbers that GitHub still has. */
     @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")

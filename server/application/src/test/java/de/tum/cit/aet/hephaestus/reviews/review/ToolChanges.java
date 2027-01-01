@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
@@ -150,13 +151,13 @@ final class ToolChanges {
         });
     }
 
-    /** The row itself with its checks, which only GitHub has. */
+    /** The row itself, which only GitHub has. */
     PullRequest pullRequest(long id) {
-        return inTransaction(() -> {
-            var row = beans.getBean(PullRequestRepository.class).findById(id).orElseThrow();
-            row.getHeadCheckRuns();
-            return row;
-        });
+        return beans.getBean(PullRequestRepository.class).findById(id).orElseThrow();
+    }
+
+    HeadCheckRuns headCheckRuns(long id) {
+        return beans.getBean(PullRequestRepository.class).findHeadCheckRuns(id).orElseThrow();
     }
 
     StoredRepository repository(long id) {

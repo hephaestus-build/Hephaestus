@@ -282,7 +282,7 @@ public class GitHubActivity {
             writers.addAll(named.writers());
             related.addAll(named.related());
         }
-        var checks = pull.getHeadCheckRuns();
+        var checks = pulls.findHeadCheckRuns(pull.getId()).orElse(null);
         return new Pull(
                 ticket(pull),
                 Objects.requireNonNull(pull.getBaseRefOid()),

@@ -517,15 +517,34 @@ public class PullRequest extends GitHubWork {
         return true;
     }
 
-    /** The single runs of a commit, which can be an earlier one than the head. Null until a read listed them. */
-    public @Nullable HeadCheckRuns getHeadCheckRuns() {
+    /**
+     * The single runs of a commit, which can be an earlier one than the head. Null until a read listed them. Only for a
+     * writer that holds the lock of this row: the list comes from a second statement, and a sync can replace it before.
+     * A reader asks {@link PullRequestRepository#findHeadCheckRuns(long)}.
+     */
+    @Nullable
+    HeadCheckRuns getHeadCheckRuns() {
         if (rollupSha == null) return null;
-        return new HeadCheckRuns(
+        return headCheckRuns(
                 rollupSha,
-                rollupContexts.stream().map(StatusCheckRollupContext::run).toList(),
                 Boolean.TRUE.equals(rollupComplete),
                 Objects.requireNonNull(rollupObservedAt),
-                Boolean.TRUE.equals(rollupAwaitingApproval) ? HeadCheckRuns.AWAITING_APPROVAL : null);
+                Boolean.TRUE.equals(rollupAwaitingApproval),
+                rollupContexts);
+    }
+
+    static HeadCheckRuns headCheckRuns(
+            String sha,
+            boolean complete,
+            Instant observedAt,
+            boolean awaitingApproval,
+            List<StatusCheckRollupContext> contexts) {
+        return new HeadCheckRuns(
+                sha,
+                contexts.stream().map(StatusCheckRollupContext::run).toList(),
+                complete,
+                observedAt,
+                awaitingApproval ? HeadCheckRuns.AWAITING_APPROVAL : null);
     }
 
     /**

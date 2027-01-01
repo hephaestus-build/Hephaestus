@@ -97,8 +97,7 @@ class PipelineJobIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private @Nullable HeadPipelineDetails stored() {
-        return transactions.execute(
-                status -> mergeRequests.findById(change).orElseThrow().getHeadPipeline());
+        return mergeRequests.findHeadPipeline(change).map(HeadPipeline::details).orElse(null);
     }
 
     private int rows() {

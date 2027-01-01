@@ -164,7 +164,7 @@ class StatusCheckRollupContextIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable HeadCheckRuns stored() {
-        return transactions.execute(status -> pulls.findById(pull).orElseThrow().getHeadCheckRuns());
+        return pulls.findHeadCheckRuns(pull).orElse(null);
     }
 
     private int rows() {

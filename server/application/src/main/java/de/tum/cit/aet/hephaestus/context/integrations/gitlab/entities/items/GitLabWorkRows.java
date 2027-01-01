@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWork
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.GitLabGeneralWords;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.HeadPipeline;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class GitLabWorkRows implements ToolWorkRows {
     private final GitLabWorkRowsRepository rows;
+    private final MergeRequestRepository mergeRequests;
     private final GitLabStoredWork stored;
     private final GitLabWorkHistory happened;
 
@@ -39,7 +42,9 @@ class GitLabWorkRows implements ToolWorkRows {
     @Transactional(readOnly = true)
     public Optional<Work> work(ItemKind kind, long sourceId) {
         return kind.equals(ScmItemEvents.MERGE_REQUEST)
-                ? rows.findChange(sourceId).map(this::work)
+                ? rows.findChange(sourceId)
+                        .map(change -> work(
+                                change, mergeRequests.findHeadPipeline(sourceId).orElse(null)))
                 : rows.findIssue(sourceId).map(GitLabWorkRows::work);
     }
 
@@ -81,7 +86,18 @@ class GitLabWorkRows implements ToolWorkRows {
                 milestone == null ? null : milestone.getDueOn());
     }
 
-    Work work(MergeRequest change) {
+    /** A merge request for a list, which does not show the jobs of its pipeline. */
+    Work listed(MergeRequest change) {
+        var sha = change.getHeadPipelineSha();
+        return work(
+                change,
+                sha == null
+                        ? null
+                        : new HeadPipeline(
+                                sha, change.getHeadPipelineStatus(), change.getHeadPipelineObservedAt(), null));
+    }
+
+    private Work work(MergeRequest change, @Nullable HeadPipeline pipeline) {
         var project = change.getProject();
         var milestone = milestone(change.getMilestone());
         // Until a merge request was read whole, its zeros are not known.
@@ -106,11 +122,11 @@ class GitLabWorkRows implements ToolWorkRows {
                 change.getTargetBranch(),
                 change.getHeadSha(),
                 change.getBaseSha(),
-                change.getHeadPipelineSha(),
-                GitLabGeneralWords.checks(change.getHeadPipelineSha(), change.getHeadPipelineStatus()),
+                pipeline == null ? null : pipeline.sha(),
+                pipeline == null ? null : GitLabGeneralWords.checks(pipeline.sha(), pipeline.status()),
                 null,
-                change.getHeadPipeline(),
-                change.getHeadPipelineObservedAt(),
+                pipeline == null ? null : pipeline.details(),
+                pipeline == null ? null : pipeline.observedAt(),
                 counted ? change.getChangedFiles() : null,
                 counted ? change.getAdditions() : null,
                 counted ? change.getDeletions() : null,

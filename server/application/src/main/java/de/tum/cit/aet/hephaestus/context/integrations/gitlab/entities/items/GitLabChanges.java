@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabActivity.Merge;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.HeadPipeline;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -129,7 +129,10 @@ class GitLabChanges {
         return Optional.of(new Merge(
                 discussions.read(item, change, provider, purpose),
                 code && descriptors.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
-                        ? checks(pull, provider.serverUrl())
+                        ? checks(
+                                pull.getHeadSha(),
+                                mergeRequests.findHeadPipeline(source).orElse(null),
+                                provider.serverUrl())
                         : null,
                 authors,
                 pinned != null && descriptors.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
@@ -154,15 +157,13 @@ class GitLabChanges {
     }
 
     /** GitLab can still show the pipeline of an earlier commit as the head pipeline. That one says nothing here. */
-    static @Nullable HeadCheckRuns checks(MergeRequest pull, String origin) {
-        var head = pull.getHeadSha();
-        var observed = pull.getHeadPipelineObservedAt();
-        if (head == null || observed == null) return null;
-        var pipeline = pull.getHeadPipeline();
-        if (pipeline == null || !head.equals(pipeline.sha()))
-            return head.equals(pull.getHeadPipelineSha()) && pull.getHeadPipelineStatus() == null
-                    ? new HeadCheckRuns(head, List.of(), true, observed, null)
-                    : null;
+    static @Nullable HeadCheckRuns checks(@Nullable String head, @Nullable HeadPipeline stored, String origin) {
+        if (head == null || stored == null || !head.equals(stored.sha())) return null;
+        var observed = stored.observedAt();
+        if (observed == null) return null;
+        var pipeline = stored.details();
+        if (pipeline == null)
+            return stored.status() == null ? new HeadCheckRuns(head, List.of(), true, observed, null) : null;
         var runs = pipeline.jobs().stream()
                 .map(job -> new HeadCheckRuns.Run(
                         job.name(),

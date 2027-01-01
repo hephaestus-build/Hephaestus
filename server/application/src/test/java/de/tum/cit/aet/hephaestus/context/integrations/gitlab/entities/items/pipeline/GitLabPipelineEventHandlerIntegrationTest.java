@@ -285,8 +285,10 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
     }
 
     private HeadPipelineDetails headPipeline(MergeRequest change) {
-        return Objects.requireNonNull(transactionTemplate.execute(status -> Objects.requireNonNull(
-                pullRequestRepository.findById(change.getId()).orElseThrow().getHeadPipeline())));
+        return Objects.requireNonNull(pullRequestRepository
+                .findHeadPipeline(change.getId())
+                .orElseThrow()
+                .details());
     }
 
     private MergeRequest persistMergeRequest(int iid) {
