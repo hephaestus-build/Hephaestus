@@ -46,7 +46,7 @@ class SessionActions implements IntegrationActions.Authority {
     public boolean answering(Source source) {
         long ws = source.owner().workspace();
         return sends.find(ws, source.decision())
-                .filter(saved -> source.item().equals(Long.toString(saved.itemId())))
+                .filter(saved -> source.requireItem().equals(Long.toString(saved.itemId())))
                 .flatMap(saved -> sends.hold(ws, saved.itemId(), source.decision()))
                 .filter(intent -> intent.state() == Intent.State.SAVED || intent.state() == Intent.State.ATTEMPTING)
                 .isPresent();
@@ -58,7 +58,7 @@ class SessionActions implements IntegrationActions.Authority {
         sends.holdWorkspace(ws);
         owners.keepWorkspaceJob(ws);
         var saved = sends.find(ws, source.decision()).orElse(null);
-        if (saved == null || !source.item().equals(Long.toString(saved.itemId()))) return false;
+        if (saved == null || !source.requireItem().equals(Long.toString(saved.itemId()))) return false;
         long item = saved.itemId();
         if (source.undo()) return sends.hold(ws, item, source.decision()).isPresent();
         if (!items.holdForAction(source.owner(), item)) return false;

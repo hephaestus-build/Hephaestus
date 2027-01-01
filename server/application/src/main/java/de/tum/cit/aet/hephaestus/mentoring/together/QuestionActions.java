@@ -35,7 +35,7 @@ class QuestionActions implements IntegrationActions.Authority {
         var owner = source.owner();
         return deliveries.answering(
                 owner.workspace(),
-                Long.parseLong(source.item()),
+                Long.parseLong(source.requireItem()),
                 owner.connection(),
                 UUID.fromString(source.decision()),
                 source.cause().id());
@@ -45,7 +45,7 @@ class QuestionActions implements IntegrationActions.Authority {
     public boolean hold(Source source) {
         if (source.undo()) return true;
         var owner = source.owner();
-        long item = Long.parseLong(source.item());
+        long item = Long.parseLong(source.requireItem());
         return items.holdForAction(owner, item) && answering(source);
     }
 }

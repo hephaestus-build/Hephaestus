@@ -160,16 +160,16 @@ class SessionComments {
                 new Cause(source.cause().receiver(), Optional.empty(), decision, now),
                 source.authority(),
                 decision,
-                source.item(),
+                source.requireItem(),
                 source.thread(),
-                source.seen(),
+                source.requireState(),
                 source.action(),
                 source.key(),
                 true,
                 source.findings());
         actions.enqueue(
                 withdrawal,
-                new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
+                new ActionInput.Remove(new ActionInput.Address(source.requireItem(), source.thread()), source.key()),
                 null,
                 null,
                 now.plus(Duration.ofMinutes(30)));
@@ -274,9 +274,12 @@ class SessionComments {
                                     ? Optional.of(original.location().object())
                                     : original.source().thread())
                             .equals(current.thread())
-                    || !original.source().seen().version().equals(current.seen().version())
                     || !original.source()
-                            .seen()
+                            .requireState()
+                            .version()
+                            .equals(current.seen().version())
+                    || !original.source()
+                            .requireState()
                             .audience()
                             .equals(current.seen().audience())
                     || (withdrawal
@@ -323,7 +326,7 @@ class SessionComments {
                 if (original == null
                         || !original.source().thread().equals(current.thread())
                         || !original.source()
-                                .seen()
+                                .requireState()
                                 .audience()
                                 .equals(current.seen().audience())
                         || !original.findings().isEmpty()

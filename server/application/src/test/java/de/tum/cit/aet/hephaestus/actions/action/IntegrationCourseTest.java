@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
+import de.tum.cit.aet.hephaestus.connections.integrations.DirectMessagePermission;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -43,6 +45,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -66,8 +69,24 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final ConnectionActions permissions = mock(ConnectionActions.class);
     private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
     private final AgentActions queue = mock(AgentActions.class);
+    private final DirectMessagePermission permission = mock(DirectMessagePermission.class);
+    private final IntegrationActions.Authority personal = mock(IntegrationActions.Authority.class);
     private final IntegrationActions actions = new IntegrationActions(
-            queue, rows, permissions, egress, mapper, events::add, List.of(provider.integration()), List.of(this));
+            queue,
+            rows,
+            permissions,
+            egress,
+            mapper,
+            events::add,
+            List.of(provider.integration()),
+            List.of(this, personal),
+            List.of(permission));
+
+    @BeforeEach
+    void personalAuthority() {
+        when(personal.name()).thenReturn(IntegrationActions.PERSONAL);
+    }
+
     private boolean readable = true;
     private boolean answering = true;
 
@@ -127,6 +146,10 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @SuppressWarnings("unchecked")
     public <Q, R> R change(Requests.Change<Q, R> operation, Q request) {
         writes++;
+        if (operation == NotebookProvider.DIRECT) {
+            assertThat(request).isEqualTo(new ActionInput.DirectMessage(4L, "author", "feedback"));
+            return (R) new Location("reply-id", "channel");
+        }
         if (operation == NotebookProvider.REMOVE)
             return (R) Boolean.valueOf(remote.values().remove(request));
         var write = (Write) request;
@@ -349,6 +372,59 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void startsOnlyWithOneGrantAndChecksItAgainAtTheSend() {
+        open();
+        var id = UUID.randomUUID();
+        actions.startMessage(1, 4, id, "feedback", AT);
+        when(permission.recipient(1, 4))
+                .thenReturn(Optional.of(new DirectMessagePermission.Recipient(OWNER, "author")));
+        actions.startMessage(1, 4, id, "feedback", AT);
+        verifyNoInteractions(queue);
+        when(permission.allows(OWNER, 4, "author")).thenReturn(true);
+        actions.startMessage(1, 4, id, "feedback", AT);
+        actions.startMessage(1, 4, id, "feedback", AT);
+        var requests = ArgumentCaptor.forClass(ActionRequest.class);
+        verify(queue, times(2)).enqueue(requests.capture());
+        var first = requests.getAllValues().getFirst();
+        assertThat(first.idempotencyKey())
+                .isEqualTo(requests.getAllValues().getLast().idempotencyKey());
+        assertThat(first.subjectAccountId()).isEqualTo(4L);
+        assertThat(Objects.requireNonNull(first.nativeRecipient()).subject()).isEqualTo("author");
+        var raw = first.payload();
+        var source = mapper.treeToValue(raw.required("source"), Source.class);
+        assertThat(source.targetAccount()).isEqualTo(4L);
+        assertThat(source.item()).isNull();
+        assertThat(source.decision()).isEqualTo(id.toString());
+        when(personal.client(OWNER)).thenReturn(client(OWNER));
+        when(personal.hold(source)).thenReturn(true);
+        when(permission.allows(OWNER, 4, "author")).thenReturn(false);
+        var attempt = new ActionAttempt(
+                UUID.randomUUID(),
+                1L,
+                actions.kind(),
+                first.idempotencyKey(),
+                first.deliveryKey(),
+                raw,
+                1,
+                1,
+                false,
+                false,
+                null,
+                proof -> actions.sourceIsCurrent(1L, raw, false) && proof.getAsBoolean(),
+                first.nativeRecipient());
+        assertThat(actions.execute(attempt)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(writes).isZero();
+        when(permission.allows(OWNER, 4, "author")).thenReturn(true);
+        when(personal.hold(source)).thenReturn(false);
+        assertThat(actions.execute(attempt)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(writes).isZero();
+        when(personal.hold(source)).thenReturn(true);
+        var done = (ActionResult.Done) actions.execute(attempt);
+        assertThat(done.readbackRef()).contains("reply-id", "channel").doesNotContain("feedback", "\"author\"");
+        assertThat(writes).isOne();
+    }
+
+    @Test
     void shouldAdmitBothHalvesOfTheAcknowledgementInOrder() {
         var expires = AT.plusSeconds(60);
         var source = source("react", false);
@@ -373,7 +449,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void rejectsAnotherOperationAndRemovalOfAnotherMessage() {
         var source = source("comment", false);
-        var address = new ActionInput.Address(source.item(), source.thread());
+        var address = new ActionInput.Address(source.requireItem(), source.thread());
         assertThatThrownBy(() -> actions.enqueue(source, new ActionInput.React(address, COMMENT, "👀"), 4L, null, AT))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() ->
