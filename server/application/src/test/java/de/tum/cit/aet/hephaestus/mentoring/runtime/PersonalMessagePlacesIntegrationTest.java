@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
@@ -143,7 +144,9 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
             writes.add(operation.operation() + "/" + write.stamp());
             return new SlackRequests.Result(true, "1790000002.000002");
         });
-        var replies = new SessionReplies(clients, providers, places, transactions);
+        OutboundEgressGuard egress = mock();
+        when(egress.deliveryAllowed(any())).thenReturn(true);
+        var replies = new SessionReplies(clients, providers, places, transactions, egress);
         var body = JsonNodeFactory.instance
                 .objectNode()
                 .put("message", UUID.randomUUID().toString())
@@ -158,6 +161,10 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("refused");
         assertThat(writes).isEmpty();
         when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.of(owner));
+        when(egress.deliveryAllowed(any())).thenReturn(false);
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("refused");
+        assertThat(writes).isEmpty();
+        when(egress.deliveryAllowed(any())).thenReturn(true);
         to.put("channel", "D2");
         assertThatThrownBy(() -> replies.reply(ws, owner, body)).isInstanceOf(IllegalArgumentException.class);
         to.remove("channel");

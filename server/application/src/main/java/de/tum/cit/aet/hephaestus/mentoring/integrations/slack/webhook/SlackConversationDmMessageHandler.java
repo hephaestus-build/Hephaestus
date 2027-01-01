@@ -77,7 +77,8 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 if (isDeleted(later)) return;
                 String messageTs = event.path("ts").asString("");
                 // A message that waited can have edits behind it. The answer is to what the developer last wrote.
-                JsonNode latest = newestEdit(later).orElse(event);
+                var newer = newestEdit(later);
+                JsonNode latest = newer.orElse(event);
                 if (!conversationService.handleDm(
                         receiver,
                         teamId,
@@ -89,7 +90,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 event.path("thread_ts").asString(messageTs),
                                 SlackMessageEvents.hasFile(latest)),
                         attempt)) return;
-                if (latest != event) {
+                if (newer.isPresent()) {
                     if (!(event instanceof ObjectNode original)) return;
                     var updated = original.deepCopy();
                     updated.put("text", latest.path("text").asString(""));

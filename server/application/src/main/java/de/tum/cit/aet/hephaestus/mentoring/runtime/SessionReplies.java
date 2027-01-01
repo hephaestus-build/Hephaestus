@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies.Delivery;
@@ -25,6 +26,7 @@ class SessionReplies {
     private final ObjectProvider<Integration<?, ?, ?, ?>> providers;
     private final PersonalMessagePlaces places;
     private final TransactionTemplate transactions;
+    private final OutboundEgressGuard egress;
 
     private static JsonNode refused() {
         return JsonNodeFactory.instance
@@ -70,6 +72,7 @@ class SessionReplies {
     private JsonNode send(long workspace, long account, UUID placeId, UUID message, String key, Optional<String> text) {
         var place = places.find(workspace, account, placeId).orElse(null);
         if (place == null || (place.removed() && text.isPresent())) return refused();
+        if (!egress.deliveryAllowed("personal.reply")) return refused();
         try {
             var client = clients.open(place.receiver());
             var principal = client.principal();
@@ -94,7 +97,8 @@ class SessionReplies {
                         client,
                         delivery,
                         operation -> transactions.executeWithoutResult(status -> {
-                            if (places.find(workspace, account, place.id())
+                            if (!egress.deliveryAllowed(operation)
+                                    || places.find(workspace, account, place.id())
                                             .filter(place::equals)
                                             .isEmpty()
                                     || !replies.linked(principal, place)) throw new SecurityException();
