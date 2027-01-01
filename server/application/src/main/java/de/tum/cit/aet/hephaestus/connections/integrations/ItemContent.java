@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** Parts in reading order. An attachment is a native reference, never an authenticated URL. */
+@NamedInterface(name = "integrations", propagate = false)
 public record ItemContent(String item, String version, List<Part> parts) {
     public ItemContent {
         parts = List.copyOf(parts);
@@ -14,6 +16,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
             throw new IllegalArgumentException("Content needs an item, a version and distinct places");
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Kind {
         TEXT,
         CODE,
@@ -24,6 +27,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         UNREADABLE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Part(String place, Kind kind, String content, List<URI> links) {
         public Part {
             links = List.copyOf(links);
@@ -31,6 +35,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Target(String item, Optional<String> version, Optional<String> place) {
         public Target {
             if (item.isBlank()
@@ -40,6 +45,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Links {
         /** The framework has matched the configured origin. Never fetch the URL. */
         Optional<Target> parse(URI link);

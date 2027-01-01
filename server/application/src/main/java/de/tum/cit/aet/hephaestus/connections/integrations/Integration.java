@@ -11,6 +11,7 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
+@NamedInterface(name = "integrations", propagate = false)
 public record Integration<T, P, E, A extends AccessParameters>(
         Connect connect,
         Read<T, P, A> read,
@@ -45,6 +46,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         return read.current(client, item, thread);
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Connect {
         String provider();
 
@@ -53,6 +55,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         Set<Requests.Read<?, ?>> reads();
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Server(
             URI origin, Optional<String> version, String subject, Set<String> permissions, Set<Operation> supported) {
         public Server {
@@ -61,6 +64,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         }
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Read<T, P, A extends AccessParameters>
             extends IntegrationSync<T, P>, ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links {
         ItemParts<A> parts();
@@ -72,6 +76,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
     @NamedInterface(name = "integrations", propagate = false)
     public record State(String version, String audience, String lastMessage, String threadState) {}
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Listen<E> {
         Set<Observation.Kind> reports();
 

@@ -7,13 +7,13 @@ import java.util.Objects;
 import org.springframework.modulith.NamedInterface;
 
 /** One handler per action. The executor supplies a read-only client for the search. */
-@NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "spi", propagate = false)
 public interface ActionHandler<T> {
     PerformResult perform(Action<T, ActionClient> action);
 
     FindResult find(Action<T, ConnectionClient> action);
 
-    @NamedInterface(name = "integrations", propagate = false)
+    @NamedInterface(name = "spi", propagate = false)
     interface Reversible<T> extends ActionHandler<T> {
         UndoResult undo(PerformedAction<T, ActionClient> action);
     }
@@ -43,7 +43,7 @@ public interface ActionHandler<T> {
     record Irreversible<T>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
             implements Binding<T> {}
 
-    @NamedInterface(name = "integrations", propagate = false)
+    @NamedInterface(name = "spi", propagate = false)
     interface EditTarget {
         String originalKey();
 

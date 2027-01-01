@@ -92,6 +92,17 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final Map<String, Set<String>> NAMED = namedInSources();
 
     @Test
+    void connectionsCannotDependOnWorkOrItsProviderQueries() {
+        noClasses()
+                .that()
+                .resideInAPackage(CONNECTIONS + "..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE_PACKAGE + ".work..")
+                .check(classes);
+    }
+
+    @Test
     void shouldGiveEachComponentOneFolder() {
         assertThat(connections().stream()
                         .filter(type -> !type.getSimpleName().equals("package-info"))
@@ -114,7 +125,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             }
             boolean implemented =
                     type.getAllSubclasses().stream().anyMatch(implementation -> !inConnections(implementation));
-            boolean marked = marks(outermost(type)).contains(SPI);
+            boolean marked = marks(type).contains(SPI) || marks(outermost(type)).contains(SPI);
             if (implemented && !marked) {
                 found.add(type.getName() + " has an implementation outside Connections and no mark spi");
             } else if (!implemented && marked && type.getEnclosingClass().isEmpty()) {

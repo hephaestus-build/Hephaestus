@@ -14,16 +14,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
 @RequiredArgsConstructor
+@NamedInterface(name = "spi", propagate = false)
 public abstract class IntegrationEvents<E> implements EventHandler {
     private final Integration<?, ?, E, ?> integration;
     private final Function<Event, E> decode;
     private final TransactionTemplate transactions;
     private final Routing routing;
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Routing {
         EventRouter.Facts facts(Observed event);
 
@@ -46,7 +49,7 @@ public abstract class IntegrationEvents<E> implements EventHandler {
             throw new IllegalArgumentException("Wrong event for this integration");
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
-        String id = Long.toString(ProviderEventDispatch.handledEvent().orElseThrow());
+        String id = Long.toString(steps.eventId());
         var payload = decode.apply(event);
         if (!refresh(receiver, event, payload, steps)) return new Answer.Done();
         var listen = integration.listen();

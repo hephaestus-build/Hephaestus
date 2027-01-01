@@ -8,15 +8,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import org.springframework.modulith.NamedInterface;
 
 /** Work issues the access condition to a native query. A live answer can only narrow it. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class ItemReads<T, E, P extends AccessParameters> {
+    @NamedInterface(name = "spi", propagate = false)
     public interface Grants {
         Reader check(Request request);
 
         Optional<Set<String>> liveRestriction(Reader reader, Request request);
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Source<T, E, P extends AccessParameters> {
         List<T> list(ItemAccess<P> access, int offset, int limit);
 
@@ -27,6 +31,7 @@ public final class ItemReads<T, E, P extends AccessParameters> {
         Optional<E> evidence(ItemAccess<P> access, Snapshot snapshot);
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class ItemAccess<P extends AccessParameters> {
         private final P condition;
         private final Optional<Set<String>> permitted;
@@ -88,6 +93,7 @@ public final class ItemReads<T, E, P extends AccessParameters> {
         return read(request, access -> source.get(access, id));
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Snapshot(String item, String evidenceVersion, Optional<String> eventId) {}
 
     public Optional<E> evidence(Request request, Snapshot snapshot) {
