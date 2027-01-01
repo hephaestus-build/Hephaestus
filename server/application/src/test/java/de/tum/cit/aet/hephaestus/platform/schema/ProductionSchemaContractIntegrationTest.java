@@ -20,7 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionManagerConfiguration;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -62,8 +64,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Validates the production schema, its JPA mappings, and database-enforced contracts. */
@@ -78,6 +82,7 @@ import tools.jackson.databind.ObjectMapper;
         })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
+    TransactionManagerConfiguration.class,
     ItemImports.class,
     TestCacheConfiguration.class,
     ReviewPracticeFilterConfiguration.class,
@@ -211,6 +216,26 @@ class ProductionSchemaContractIntegrationTest {
                         "sfk_result_review:review:RESTRICT");
 
         assertColumnRequired("review_check", "workspace_id");
+    }
+
+    @Test
+    void bindsTheAdmittedOrganizationForRepositoryAndReadOnlyTransactions(
+            @Autowired PlatformTransactionManager manager) {
+        jdbcTemplate.execute("INSERT INTO organization(id,name,host) VALUES (978001,'Other','other.example.test')");
+        var organization = new OrganizationContext(978001, "other.example.test", false);
+        var read = new TransactionTemplate(manager);
+        read.setReadOnly(true);
+        organization.bind().run(() -> {
+            var account = accountRepository.save(new Account("Other organization"));
+            assertThat(account.getOrganizationId()).isEqualTo(organization.id());
+            read.executeWithoutResult(status -> {
+                assertThat(jdbcTemplate.queryForObject("SELECT current_organization()", Long.class))
+                        .isEqualTo(organization.id());
+                status.setRollbackOnly();
+            });
+        });
+        assertThat(jdbcTemplate.queryForObject("SELECT current_organization()", Long.class))
+                .isEqualTo(978000L);
     }
 
     @Test
