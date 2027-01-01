@@ -40,6 +40,7 @@ describe("the address of People", () => {
 			team: 42,
 		});
 		expect(viewSearchOf({ page: 3 })).toStrictEqual({ q: undefined });
+		expect(viewSearchOf({ team: "all" })).toStrictEqual({ q: undefined });
 		expect(
 			chosenIn(peopleSearch.parse(viewSearchOf(manageSearchOf({ tool: "GITHUB", team: 42 })))),
 		).toBe("github.team.42");

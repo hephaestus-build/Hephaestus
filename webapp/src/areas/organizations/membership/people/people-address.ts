@@ -79,9 +79,11 @@ const manageSearch = z.object({
 /** The search of People that keeps what its Manage page is narrowed to. */
 export function viewSearchOf(search: unknown) {
 	const { q, team } = manageSearch.parse(search);
+	// The Manage page names no team as "all". Its own links leave that out of the address.
+	const chosen = team === undefined || team === "all" ? undefined : String(team);
 	return {
 		q: kept(q),
-		...searchFor(team === undefined ? undefined : structureKey("github", "team", String(team))),
+		...searchFor(chosen === undefined ? undefined : structureKey("github", "team", chosen)),
 	};
 }
 
