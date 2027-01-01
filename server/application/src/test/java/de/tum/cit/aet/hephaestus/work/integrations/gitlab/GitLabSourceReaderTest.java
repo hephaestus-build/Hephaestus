@@ -136,8 +136,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         null,
                         Set.of(),
                         null)));
-        when(work.origin(1, 2, 5, 3, ITEM.kind().value()))
-                .thenReturn(Optional.of(new GitLabWorkRepository.Origin(7, 8, 42, 99, 18, 55, "acme/service")));
+        when(work.origin(1, 2, 5, ITEM.kind().value()))
+                .thenReturn(Optional.of(new GitLabWorkRepository.Origin(3, 7, 8, 42, 99, 18, 55, "acme/service")));
         when(providers.findById(8))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(8, IdentityProviderType.GITLAB, HOST)));
     }

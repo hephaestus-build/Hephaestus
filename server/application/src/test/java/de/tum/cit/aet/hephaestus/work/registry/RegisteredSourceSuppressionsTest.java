@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -58,13 +59,14 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
         var other = mock(SourcePeople.Documents.class);
         var kind = DocumentEvents.DOCUMENT;
         when(outline.itemKinds()).thenReturn(Set.of(kind.value()));
-        when(other.itemKinds()).thenReturn(Set.of(kind.value()));
+        var alternate = new ItemKind("quillroom.document");
+        when(other.itemKinds()).thenReturn(Set.of(alternate.value()));
         when(outline.tool()).thenReturn("OUTLINE");
         when(other.tool()).thenReturn("QUILLROOM");
         var first = new ItemRef(WORKSPACE, 41L, kind, 21L);
-        var second = new ItemRef(WORKSPACE, 42L, kind, 22L);
-        when(outline.owns(first)).thenReturn(true);
-        when(other.owns(second)).thenReturn(true);
+        var second = new ItemRef(WORKSPACE, 42L, alternate, 22L);
+        when(outline.documentId(first)).thenReturn(java.util.Optional.of(101L));
+        when(other.documentId(second)).thenReturn(java.util.Optional.of(102L));
         when(outline.sourcesOfErasedAuthors(WORKSPACE, kind.value(), List.of(101L)))
                 .thenReturn(Set.of(101L));
         var checked = new RegisteredSourceSuppressions(List.of(outline, other), people);

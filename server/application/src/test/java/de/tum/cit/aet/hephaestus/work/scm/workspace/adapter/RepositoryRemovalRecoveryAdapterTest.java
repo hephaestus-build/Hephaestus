@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.recorded;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,13 +42,14 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final RepositoryMonitors monitors = mock();
     private final StoredWorkReader work = mock();
     private final ItemIndexService items = mock();
+    private final ScmItemQueryRepository selections = mock();
     private final UnusedRepositories unused = mock();
     private final ActiveGitLabStops stops = mock();
     private final RecordedConnections connections = mock();
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
     private final RepositoryRemovalRecoveryAdapter recovery =
-            new RepositoryRemovalRecoveryAdapter(monitors, work, items, unused, stops, connections, providers, events);
+            new RepositoryRemovalRecoveryAdapter(monitors, work, items, selections, unused, stops, connections, providers, events);
 
     private void differentServers() {
         when(connections.findAll(1L))
@@ -87,10 +90,10 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @ValueSource(longs = {2, 3})
     void shouldReplayOnlyTheNamedImportTwiceWhenTwoGroupsShareTheServer(long owner) {
         sameServer();
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, owner);
+        var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), owner);
         when(items.find(1L, 8L))
-                .thenReturn(Optional.of(new IndexedItem(root, false, owner, true)))
-                .thenReturn(Optional.of(new IndexedItem(root, true, owner, true)));
+                .thenReturn(Optional.of(new IndexedItem(root, false)))
+                .thenReturn(Optional.of(new IndexedItem(root, true)));
         reads(owner, root);
         when(stops.stopAgain(1L, owner, 5L)).thenReturn(true);
 
@@ -107,11 +110,11 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldReplayOnlyOnTheRecordedGroupWhenBothGroupsReadTheItem() {
         sameServer();
-        var before = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
-        var after = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 3L);
+        var before = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        var after = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 3L);
         when(items.find(1L, 8L))
-                .thenReturn(Optional.of(new IndexedItem(before, false, 2L, true)))
-                .thenReturn(Optional.of(new IndexedItem(after, false, 3L, true)));
+                .thenReturn(Optional.of(new IndexedItem(before, false)))
+                .thenReturn(Optional.of(new IndexedItem(after, false)));
         reads(2L, before);
         reads(3L, before);
         when(stops.stopAgain(1L, 2L, 5L)).thenReturn(true);
@@ -127,8 +130,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenAnOldFactNamesNoneOfTheGroupsThatReadTheItem() {
         sameServer();
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 3L);
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 3L, true)));
+        var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 3L);
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
         reads(2L, root);
         reads(3L, root);
         stillIndexed();
@@ -138,14 +141,14 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void reads(long connectionId, ItemRef item) {
-        when(items.findOnConnection(1L, connectionId, ScmItemEvents.REPOSITORY.value(), 4L))
+        when(items.findOnConnection(1L, connectionId, new ItemKind(ItemKind.GITLAB_PROJECT).value(), 4L))
                 .thenReturn(Optional.of(item));
     }
 
     @Test
     void shouldBlockRecoveryWhenTheNamedItemBelongsToAnotherRepository() {
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
+        var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
         verifyNoInteractions(stops, monitors, events, unused);
@@ -153,8 +156,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldBlockRecoveryWhenTheFactAndItemNameDifferentGroups() {
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
+        var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L));
         verifyNoInteractions(stops, monitors, events, unused);
@@ -189,7 +192,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void stillIndexed() {
-        when(items.isIndexed(1L, ScmItemEvents.REPOSITORY.value(), 4L)).thenReturn(true);
+        when(items.isIndexed(1L, new ItemKind(ItemKind.GITLAB_PROJECT).value(), 4L)).thenReturn(true);
     }
 
     private void sameServer() {
