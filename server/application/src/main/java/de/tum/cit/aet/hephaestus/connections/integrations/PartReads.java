@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -146,6 +147,30 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page;
+    }
+
+    public static <A extends AccessParameters> ItemParts.Matches find(
+            Integration<?, ?, ?, A> integration, List<ItemReads.Grants> grants, String purpose, Find find) {
+        var source = integration.read().parts();
+        if (!source.kinds().containsKey(find.kind()))
+            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED));
+        if (grants.isEmpty()) return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE));
+        var readers = grants.stream().map(grant -> new PartReads<>(integration, grant, purpose)).toList();
+        var first = readers.getFirst();
+        var byConnection = new HashMap<Long, PartReads<A>>();
+        for (var reader : readers) {
+            if (reader.workspaceId() != first.workspaceId() || reader.accountId() != first.accountId()
+                    || byConnection.put(reader.connectionId(), reader) != null) throw new SecurityException();
+        }
+        var result = ItemReads.together(readers.stream().map(reader -> reader.reads).toList(),
+                new Request(purpose, Set.of()), imports -> source.find(imports, find));
+        if (result.items().size() > find.page().limit()) throw new IllegalStateException("Oversized result");
+        for (var item : result.items()) {
+            var selected = byConnection.get(item.connectionId());
+            if (selected == null || !find.kind().equals(item.address().kind())
+                    || selected.visibility(item.address()).isEmpty()) throw new SecurityException();
+        }
+        return result;
     }
 
     private static Candidates gap(Gap gap) {
