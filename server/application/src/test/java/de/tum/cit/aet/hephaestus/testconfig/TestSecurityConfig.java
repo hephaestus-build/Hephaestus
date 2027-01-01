@@ -76,6 +76,14 @@ public class TestSecurityConfig {
             // so a test can authenticate AS a specific (DB-assigned) Account id — required since the
             // native-auth migration keys currentAccountId() on a numeric JWT sub (ADR 0017). Carries
             // app_admin so it also reaches instance-admin endpoints.
+            if (token.startsWith("mock-jwt-verified-admin-")) {
+                Jwt admin = numericSubject(token, token.substring("mock-jwt-verified-admin-".length()), "app_admin");
+                return Jwt.withTokenValue(token)
+                        .headers(headers -> headers.putAll(admin.getHeaders()))
+                        .claims(claims -> claims.putAll(admin.getClaims()))
+                        .claim("passkey_time", Instant.now().getEpochSecond())
+                        .build();
+            }
             if (token.startsWith("mock-jwt-sub-")) {
                 return numericSubject(token, token.substring("mock-jwt-sub-".length()), "app_admin");
             }

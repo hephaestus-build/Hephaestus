@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRo
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.EmergencyVisits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,9 +46,7 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
                 persistInstanceAdmin("Instance admin " + suffix).getId());
         assertThat(mayAdminister(admin)).isTrue();
         assertThat(mayAdminister(instanceAdmin)).as("without a grant").isFalse();
-        grantEmergencyAccess(workspace, instanceAdmin);
-        grant = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM emergency_access WHERE workspace_id = ?", Long.class, workspace.getId()));
+        grant = grantEmergencyAccess(workspace, instanceAdmin);
         assertThat(mayAdminister(instanceAdmin))
                 .as("outside the request that used the grant")
                 .isFalse();
@@ -82,8 +81,10 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldStopEmergencyAccessAfterRevocationEvenForAMember() {
         workspaceMembershipService.createMembership(workspace, instanceAdmin, WorkspaceRole.MEMBER);
         assertThat(keepsEmergencyAccess()).isTrue();
-        jdbc.update(
-                "UPDATE emergency_access SET ended_at = clock_timestamp() WHERE workspace_id = ?", workspace.getId());
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> jdbc.update(
+                        "UPDATE emergency_access SET ended_at = clock_timestamp() WHERE workspace_id = ?",
+                        workspace.getId()));
         assertThat(keepsEmergencyAccess()).isFalse();
     }
 
@@ -105,6 +106,7 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private boolean mayAdminister(long account) {
-        return access.mayAdminister(Objects.requireNonNull(workspace.getId()), account);
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> access.mayAdminister(workspace.getId(), account));
     }
 }

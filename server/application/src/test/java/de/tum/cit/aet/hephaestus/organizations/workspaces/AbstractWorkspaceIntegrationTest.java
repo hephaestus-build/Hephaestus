@@ -317,10 +317,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     /** Gives an instance admin emergency access for one hour. It counts only at {@link #emergencyAddress}. */
-    protected void grantEmergencyAccess(Workspace workspace, long instanceAdmin) {
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> emergencyGrants.saveAndFlush(
-                        new EmergencyAccess(workspace, instanceAdmin, "Check access", Instant.now())));
+    protected long grantEmergencyAccess(Workspace workspace, long instanceAdmin) {
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> emergencyGrants
+                        .saveAndFlush(new EmergencyAccess(workspace, instanceAdmin, "Check access", Instant.now()))
+                        .getId());
     }
 
     /** What stands for the slug in an address that an instance admin enters with emergency access. */

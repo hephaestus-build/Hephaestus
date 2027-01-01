@@ -105,6 +105,8 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldAllowAdminWithOldOAuthSessionWithoutInventingPasskeyProof() {
         var account = account(true);
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(account);
         String oauth = token(account);
         client.get()
                 .uri("/admin/users")

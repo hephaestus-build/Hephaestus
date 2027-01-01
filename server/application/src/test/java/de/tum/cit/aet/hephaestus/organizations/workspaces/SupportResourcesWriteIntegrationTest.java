@@ -76,7 +76,7 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
         grantEmergencyAccess(own, instanceAdminId);
-        put(emergencyAddress(own), "mock-jwt-sub-" + instanceAdminId, TEXT)
+        put(emergencyAddress(own), "mock-jwt-verified-admin-" + instanceAdminId, TEXT)
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);

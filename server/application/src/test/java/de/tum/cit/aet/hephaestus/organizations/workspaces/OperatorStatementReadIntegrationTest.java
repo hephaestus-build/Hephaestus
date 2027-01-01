@@ -117,7 +117,9 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
         long adminId =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
-        assertThat(resources(own.getWorkspaceSlug(), "mock-jwt-sub-" + adminId).text())
+        grantEmergencyAccess(own, adminId);
+        assertThat(resources(emergencyAddress(own), "mock-jwt-verified-admin-" + adminId)
+                        .text())
                 .isEqualTo(WORKSPACE_TEXT);
     }
 

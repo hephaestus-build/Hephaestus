@@ -305,7 +305,18 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     void shouldRequireInstanceElevationProofWithoutGrantingWorkspaceOwnership() {
         var member = workspaceActor(WorkspaceRole.MEMBER);
         var admin = account();
-        String base = "/workspaces/" + member.workspace().getWorkspaceSlug();
+        var workspace = member.workspace();
+        post(
+                        "/admin/organizations/" + workspace.getOrganizationId() + "/emergency-access/"
+                                + workspace.getId(),
+                        token(admin, Instant.now()),
+                        csrf())
+                .bodyValue(Map.of("reason", "Check workspace access"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        String base = "/workspaces/~" + workspace.getId();
         client.get()
                 .uri(base + "/members")
                 .header(HttpHeaders.COOKIE, cookie + "=" + token(admin, null))
