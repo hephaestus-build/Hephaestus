@@ -147,6 +147,40 @@ function graph(raw: string): unknown {
 		remaining: 4900,
 		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
 	};
+	if (
+		[
+			"GetRepository",
+			"GetRepositoryCollaborators",
+			"GetRepositoryLabels",
+			"GetRepositoryMilestones",
+			"GetRepositoryIssueNumbers",
+			"GetRepositoryPullRequestNumbers",
+			"GetRepositoryIssueCount",
+			"GetRepositoryIssues",
+			"GetIssueDependencies",
+			"GetSubIssuesForRepository",
+			"GetRepositoryPullRequestLatestUpdate",
+			"GetRepositoryPullRequests",
+		].includes(operation)
+	) {
+		return {
+			data: {
+				rateLimit,
+				repository: {
+					...project,
+					issues: empty,
+					pullRequests: empty,
+					labels: empty,
+					milestones: empty,
+					collaborators: {
+						totalCount: 1,
+						pageInfo: empty.pageInfo,
+						edges: [{ permission: "WRITE", node: writer }],
+					},
+				},
+			},
+		};
+	}
 	switch (operation) {
 		case "GetOrganization":
 		case "GetOrganizationMembers":
@@ -172,36 +206,6 @@ function graph(raw: string): unknown {
 				},
 			};
 		}
-		case "GetRepository":
-		case "GetRepositoryCollaborators":
-		case "GetRepositoryLabels":
-		case "GetRepositoryMilestones":
-		case "GetRepositoryIssueNumbers":
-		case "GetRepositoryPullRequestNumbers":
-		case "GetRepositoryIssueCount":
-		case "GetRepositoryIssues":
-		case "GetIssueDependencies":
-		case "GetSubIssuesForRepository":
-		case "GetRepositoryPullRequestLatestUpdate":
-		case "GetRepositoryPullRequests": {
-			return {
-				data: {
-					rateLimit,
-					repository: {
-						...project,
-						issues: empty,
-						pullRequests: empty,
-						labels: empty,
-						milestones: empty,
-						collaborators: {
-							totalCount: 1,
-							pageInfo: empty.pageInfo,
-							edges: [{ permission: "WRITE", node: writer }],
-						},
-					},
-				},
-			};
-		}
 		case "CommitEnrichmentFields": {
 			const commits: Record<string, unknown> = {};
 			const person = {
@@ -210,10 +214,10 @@ function graph(raw: string): unknown {
 				user: { login: writer.login, databaseId: writer.databaseId },
 			};
 			for (const match of query.matchAll(
-				/(commit\d+): object\(oid: "([a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
+				/(?<alias>commit\d+): object\(oid: "(?<oid>[a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
 			)) {
-				const alias = asString(match[1], "commit alias");
-				const oid = asString(match[2], "commit id");
+				const alias = asString(match.groups?.alias, "commit alias");
+				const oid = asString(match.groups?.oid, "commit id");
 				const changed = oid === pull.head.sha;
 				assert.ok(changed || oid === pull.base.sha);
 				commits[alias] = {
