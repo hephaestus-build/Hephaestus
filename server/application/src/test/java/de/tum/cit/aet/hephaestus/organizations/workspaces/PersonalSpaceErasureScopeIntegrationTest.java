@@ -35,7 +35,7 @@ class PersonalSpaceErasureScopeIntegrationTest extends BaseIntegrationTest {
         long foreign = fixtureSql.read(rows -> PersonalSpaceFixtures.insert(rows, other));
         long team = fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject(
                 "INSERT INTO workspace (display_name, slug, status, created_at)"
-                        + " VALUES ('Team', 'team', 'ACTIVE', now()) RETURNING id",
+                        + " VALUES ('Team', 'erasure-scope', 'ACTIVE', now()) RETURNING id",
                 Long.class)));
         startErasure(account);
         startErasure(other);
