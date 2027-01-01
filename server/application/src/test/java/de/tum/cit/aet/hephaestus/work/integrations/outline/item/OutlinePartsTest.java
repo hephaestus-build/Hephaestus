@@ -1,0 +1,155 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.*;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActions;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class OutlinePartsTest {
+    private static final String KIND = DocumentEvents.DOCUMENT.value();
+    private static final String COMMENT = "718e3aa2-839f-4857-b55b-b90cbad212ea";
+    private static final String FILE = "74a939c9-bc1a-442f-9756-af5dfed11145";
+    private static final String ORIGIN = "https://outline.example.org";
+    private static final Instant NOW = Instant.parse("2026-12-29T05:00:00Z");
+    private static final Address BODY = new Address(KIND, "41", "body", Optional.empty(), Optional.empty());
+    private static final Address COMMENTS = new Address(KIND, "41", "comments", Optional.empty(), Optional.empty());
+    private final Outline sources = mock();
+    private final OutlineReaders viewers = mock();
+    private final OutlineWorkRepository documents = mock();
+    private final ItemReads.Grants grants = mock();
+    private final Outline.Server server =
+            new Outline.Server(new Connection(7, 21, "outline", "team"), true, ORIGIN, ORIGIN, null);
+    private final OutlineReaders.Reader viewer =
+            new OutlineReaders.Reader(List.of("reader"), List.of(1L), NOW.minusSeconds(60), NOW, 3, 4);
+    private final Occurrence first =
+            new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "PUBLISHED", null, null, "");
+    private Authorized reads;
+
+    @BeforeEach
+    void bind() {
+        var providers = mock(GitProviderRegistry.class);
+        var permissions = mock(OutlineDocumentPermission.class);
+        when(providers.findProviderId("OUTLINE", ORIGIN)).thenReturn(Optional.of(11L));
+        when(permissions.identities(7, 19)).thenReturn(List.of(PersonIdentity.of(11, "writer", "team")));
+        when(sources.active(7)).thenReturn(List.of(server));
+        when(viewers.viewer(7, 42, server)).thenReturn(Optional.of(viewer));
+        when(grants.check(any()))
+                .thenReturn(new Reader(7, 21, 42, ORIGIN, new ConnectionVersion(3, 4), Set.of("reader")));
+        when(documents.entries(eq(7L), eq(server), eq(viewer), anyLong(), any(), nullable(String.class), isNull()))
+                .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", null)));
+        when(documents.occurrences(eq(7L), eq(server), eq(viewer), eq(41L), any(), any()))
+                .thenReturn(List.of(first));
+        when(documents.content(7, server, viewer, 41, first))
+                .thenReturn(Optional.of(new OutlineWorkRepository.Content(
+                        19, "[Plan](/doc/plan)\n![Diagram](/api/attachments.redirect?id=" + FILE + ")", null, null)));
+        var parts = new OutlineParts(
+                new OutlineAccess(sources, viewers, documents), documents, viewers, permissions, providers);
+        var integration = new OutlineIntegration(sources, mock(), mock(), parts).outline(new OutlineActions(mock()));
+        reads = new PartReads<>(integration, grants, "VIEW");
+    }
+
+    @Test
+    void documentAndItsLinksUseTheSameCurrentGrant() {
+        var found = reads.find(new Find(KIND, "road", new Page(0, 5)));
+        assertThat(found.items()).containsExactly(BODY.at("2"));
+        var result = reads.search(new Search(BODY, "Diagram", new Page(0, 5)));
+        assertThat(result.completeAt()).contains("2");
+        assertThat(result.items()).singleElement().extracting(Address::member).isEqualTo(Optional.of("text"));
+        assertThat(reads.follow(new Follow(BODY, "links", false, new Page(0, 5)))
+                        .items())
+                .containsExactly(BODY);
+        var url = URI.create(ORIGIN + "/doc/plan");
+        var target = reads.resolve(url).orElseThrow();
+        assertThat(target.address()).isEqualTo(BODY.at("2"));
+        assertThat(reads.link(target)).contains(url);
+        assertThat(reads.open(BODY.at("1"))).isEqualTo(Gap.REFUSED);
+        assertThat(reads.open(new Address(KIND, "41", "collection", Optional.empty(), Optional.empty())))
+                .isEqualTo(Gap.REFUSED);
+        when(viewers.viewer(7, 42, server)).thenReturn(Optional.empty());
+        assertThat(reads.open(BODY)).isEqualTo(Gap.REFUSED);
+        assertThat(reads.resolve(url)).isEmpty();
+        assertThat(reads.find(new Find(KIND, "", new Page(0, 5))).items()).isEmpty();
+    }
+
+    @Test
+    void aRestrictedImportCannotBeFoundOrOpened() {
+        when(grants.liveRestriction(any(), any())).thenReturn(Optional.of(Set.of("42")));
+        assertThat(reads.open(BODY)).isEqualTo(Gap.REFUSED);
+        assertThat(reads.find(new Find(KIND, "", new Page(0, 5))).items()).isEmpty();
+    }
+
+    @Test
+    void changingOrRemovingACommentInvalidatesItsAddressWithoutChangingTheDocumentRevision() {
+        var row = new Comment(COMMENT, null, "reader", NOW, NOW, "Why?", "Plan", null, null);
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader", "writer"));
+        when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of(row));
+        var url = URI.create(ORIGIN + "/doc/plan?commentId=" + COMMENT);
+        var target = reads.resolve(url).orElseThrow();
+        var result = (Content) reads.open(target.address());
+        assertThat(result.value().parts()).singleElement().satisfies(p -> {
+            assertThat(p.place()).isEqualTo(COMMENT);
+            assertThat(p.content()).contains("Plan", "Why?");
+        });
+        assertThat(result.writers())
+                .containsExactlyInAnyOrder(
+                        PersonIdentity.of(11, "writer", "team"), PersonIdentity.of(11, "reader", "team"));
+        assertThat(reads.link(target)).contains(url);
+        when(documents.comments(7, server, viewer, 41, first))
+                .thenReturn(List.of(new Comment(COMMENT, null, "reader", NOW, NOW, "Changed", "Plan", null, null)));
+        assertThat(reads.open(target.address())).isEqualTo(Gap.REFUSED);
+        when(documents.comments(7, server, viewer, 41, first)).thenReturn(List.of());
+        assertThat(reads.resolve(url)).isEmpty();
+        assertThat(reads.open(BODY.at("2"))).isInstanceOf(Content.class);
+    }
+
+    @Test
+    void aReplyCannotRevealAThreadWhoseAuthorWithheldPermission() {
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("reader"));
+        when(documents.comments(7, server, viewer, 41, first))
+                .thenReturn(List.of(
+                        new Comment(COMMENT, null, "other", NOW, NOW, "Why?", "Plan", null, null),
+                        new Comment("child", COMMENT, "reader", NOW, NOW, "Reply", null, null, null)));
+        assertThat(((Content) reads.open(COMMENTS)).value().parts()).isEmpty();
+    }
+
+    @Test
+    void onlyNativeFileReferencesAreExposed() {
+        var references = OutlineLinks.references(
+                URI.create(ORIGIN),
+                "[off site](https://other.example.org/api/attachments.redirect?id=" + FILE + ")\n"
+                        + "[signed](/api/attachments.redirect?id=" + FILE + "&signature=other)\n"
+                        + "[redirect](/doc/plan?redirect=other)\n"
+                        + "![image](/api/attachments.redirect?id=" + FILE + ")");
+        assertThat(references.attachments())
+                .containsExactly(new ItemContent.Part(FILE, ItemContent.Kind.IMAGE, FILE, List.of()));
+        assertThat(references.links()).isEmpty();
+    }
+}
