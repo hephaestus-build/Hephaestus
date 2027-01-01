@@ -47,8 +47,10 @@ public final class ActionDispatcher {
     @NamedInterface(name = "integrations", propagate = false)
     public record Recorded(
             Principal owner, String kind, String deliveryId, String item, Optional<String> thread, Performed result) {
-        boolean at(ActionHandler.Target target) {
-            return item.equals(target.item()) && thread.equals(target.thread());
+        boolean at(ActionHandler.Destination destination) {
+            return destination instanceof ActionHandler.Target target
+                    && item.equals(target.item())
+                    && thread.equals(target.thread());
         }
     }
 
@@ -90,7 +92,7 @@ public final class ActionDispatcher {
         return findRegistered(action, client, binding(action, client));
     }
 
-    private <T extends ActionHandler.Target> Resolution findRegistered(
+    private <T extends ActionHandler.Destination> Resolution findRegistered(
             UnconfirmedAction<?> action, ConnectionClient client, Binding<T> binding) {
         var found = binding.handler().find(request(action, binding, client));
         if (found instanceof Performed performed) return new Resolution.Confirmed(performed);
@@ -108,7 +110,7 @@ public final class ActionDispatcher {
                 writer -> performRegistered(action, writer, binding));
     }
 
-    private <T extends ActionHandler.Target> PerformResult performRegistered(
+    private <T extends ActionHandler.Destination> PerformResult performRegistered(
             UnconfirmedAction<?> action, ActionClient client, Binding<T> binding) {
         return binding.handler().perform(request(action, binding, client));
     }
@@ -133,7 +135,7 @@ public final class ActionDispatcher {
         return binding.handler().undo(new PerformedAction<>(request(action, binding, client), result));
     }
 
-    private static <T extends ActionHandler.Target, C> Action<T, C> request(
+    private static <T extends ActionHandler.Destination, C> Action<T, C> request(
             UnconfirmedAction<?> action, Binding<T> binding, C client) {
         return new Action<>(action.deliveryId(), binding.input().cast(action.target()), action.marker(), client);
     }
