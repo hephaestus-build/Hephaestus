@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -121,14 +123,15 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(aliasUrl, "bound")));
 
         var writerPid = new AtomicInteger();
+        var transaction = new TransactionTemplate(transactions);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Connection> writer;
             try (var admission = copies.erase()) {
-                writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+                writer = executor.submit(OrganizationJobs.captureCall(() -> transaction.execute(status -> {
                     writerPid.set(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
                     return ConnectionFixtures.connect(connectionLifecycle, source);
-                }));
+                })));
                 await().atMost(Duration.ofSeconds(10))
                         .until(() -> writerPid.get() != 0
                                 && Boolean.TRUE.equals(jdbc.queryForObject(
@@ -207,14 +210,15 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private void assertNoConnectionRowWhileTheWriterWaits(long connectionId, Supplier<Connection> write)
             throws Exception {
         var writerPid = new AtomicInteger();
+        var transaction = new TransactionTemplate(transactions);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Connection> writer;
             try (var admission = copies.erase()) {
-                writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+                writer = executor.submit(OrganizationJobs.captureCall(() -> transaction.execute(status -> {
                     writerPid.set(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     return write.get();
-                }));
+                })));
                 await().atMost(Duration.ofSeconds(10))
                         .until(() -> writerPid.get() != 0
                                 && Boolean.TRUE.equals(jdbc.queryForObject(
@@ -293,10 +297,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         "state",
                         "opened"));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), "42", "");
-        assertThat(sources.isSuppressed(first.getWorkspaceId(), "scm.issue", 812502L))
-                .isTrue();
-        assertThat(sources.isSuppressed(second.getWorkspaceId(), "scm.issue", 812502L))
-                .isFalse();
+        assertThat(isSuppressed(first.getWorkspaceId(), 812502L)).isTrue();
+        assertThat(isSuppressed(second.getWorkspaceId(), 812502L)).isFalse();
     }
 
     /** Each GitLab server counts its users from one, so the same number names another person at each of them. */
@@ -357,14 +359,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         }
 
         databaseTestUtils.erase(serverIds.getFirst(), "42", "");
-        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getFirst()))
-                .isTrue();
-        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
-                .isFalse();
+        assertThat(isSuppressed(workspace.getId(), issueIds.getFirst())).isTrue();
+        assertThat(isSuppressed(workspace.getId(), issueIds.getLast())).isFalse();
 
         databaseTestUtils.erase(serverIds.getLast(), "42", "");
-        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
-                .isTrue();
+        assertThat(isSuppressed(workspace.getId(), issueIds.getLast())).isTrue();
     }
 
     @Test
@@ -406,7 +405,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         // The document is the team's: the erasure takes the person off it and keeps its words.
-        assertThat(documents.findById(target.getId()).orElseThrow()).satisfies(document -> {
+        assertThat(stored(target)).satisfies(document -> {
             assertThat(document.getCreatedBySubject()).isNull();
             assertThat(document.getBodyMarkdown()).isEqualTo("Source-private-canary");
         });
@@ -419,20 +418,28 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 workspaceId, Objects.requireNonNull(mirrored.getItemId()), DocumentEvents.DOCUMENT, second.getId());
         var allowed = new ItemRef(
                 workspaceId, Objects.requireNonNull(other.getItemId()), DocumentEvents.DOCUMENT, second.getId());
-        assertThat(sources.cause(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(sources.cause(allowed)).isEqualTo(SourceSuppression.NONE);
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(
-                        workspaceId, outlineSources.active(workspaceId).getFirst(), mirrored.getId()))
-                .map(OutlineDocument::getId)
-                .contains(mirrored.getId());
-        assertThat(documents.findById(mirrored.getId()).orElseThrow().getBodyMarkdown())
-                .isEqualTo("needle needle needle");
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            assertThat(sources.cause(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+            assertThat(sources.cause(allowed)).isEqualTo(SourceSuppression.NONE);
+            assertThat(documents.findByWorkspaceIdAndIdForProjection(
+                            workspaceId, outlineSources.active(workspaceId).getFirst(), mirrored.getId()))
+                    .map(OutlineDocument::getId)
+                    .contains(mirrored.getId());
+        });
+        assertThat(stored(mirrored).getBodyMarkdown()).isEqualTo("needle needle needle");
+    }
+
+    private OutlineDocument stored(OutlineDocument document) {
+        return OrganizationJobs.workspace(document.getWorkspaceId())
+                .call(() -> documents.findById(document.getId()).orElseThrow());
     }
 
     @Test
     void shouldRegisterSlackWithoutAnyFederatedAccountAndKeepAnotherTeamSeparate() {
         databaseTestUtils.cleanDatabase();
-        var first = activate(IntegrationKind.SLACK, new SlackConfig("T1", "not-an-identity", null));
+        var slack = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
+        var first = activate(connections.saveAndFlush(
+                ConnectionFixtures.slack(slack.getId(), new SlackConfig("T1", "not-an-identity", null))));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
@@ -474,6 +481,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         return activate(connection);
     }
 
+    private boolean isSuppressed(long workspaceId, long issue) {
+        return OrganizationJobs.workspace(workspaceId)
+                .call(() -> sources.isSuppressed(workspaceId, ItemKind.GITLAB_WORK_ITEM, issue));
+    }
+
     private Connection activate(Connection connection) {
         return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
@@ -491,6 +503,6 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         doc.setTitle("Source document");
         doc.setBodyMarkdown(body);
         doc.setOutlineCreatedAt(Instant.now());
-        return documents.saveAndFlush(doc);
+        return OrganizationJobs.workspace(doc.getWorkspaceId()).call(() -> documents.saveAndFlush(doc));
     }
 }

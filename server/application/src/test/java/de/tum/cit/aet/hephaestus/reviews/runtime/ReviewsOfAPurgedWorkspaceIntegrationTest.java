@@ -241,7 +241,8 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
     private void repeatTheCommand(Review review, UUID run) {
         DuePublications.age(owner, RuntimeControls.Command.class);
         publications.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
-        new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+        // The schedule runs the job once in each organization.
+        fixtureSql.first().bind().run(() -> new NotificationRedeliveryJob(failedPublications).resubmitFailed());
 
         eraseCommand(verify(engine, times(2)), review, run);
         assertThat(commands(run)).isEmpty();

@@ -526,9 +526,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
         jdbcTemplate.update(
-                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id,"
-                        + " slack_ts, slack_thread_ts, ingested_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id,"
+                        + " slack_ts, slack_thread_ts, ingested_at) VALUES (?, (SELECT connection_id FROM slack.channel"
+                        + " WHERE workspace_id = ? AND slack_channel_id = ?), ?, ?, ?, ?, ?)",
                 workspaceId,
+                workspaceId,
+                "C1",
                 "T1",
                 "C1",
                 slackTs,

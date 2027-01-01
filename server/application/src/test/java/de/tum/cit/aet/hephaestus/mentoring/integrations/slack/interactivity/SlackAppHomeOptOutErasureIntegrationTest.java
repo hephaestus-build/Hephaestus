@@ -58,7 +58,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -390,7 +389,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         redeliverCheckErasure();
 
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        await().pollInSameThread().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(practiceCheckRepository.findById(meConv.checkId())).isEmpty();
             assertThat(responses.findById(meConv.responseId())).isEmpty();
             assertThat(checkErasurePublications()).isZero();
@@ -439,7 +438,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         redeliverCheckErasure();
 
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        await().pollInSameThread().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(practiceCheckRepository.findById(slackConv.checkId())).isEmpty();
             assertThat(responses.findById(slackConv.responseId())).isEmpty();
             assertThat(fixtureRows.queryForObject(
@@ -460,7 +459,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
      * the checks and the absorption moves none of them. A read before that erasure would see the old holder, and the
      * absorption would move the checks away from the account that the erasure then selects.
      */
-    @UnboundEntryPoint
     @Test
     void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
         var slackIdentity = new PersonIdentity(slackServerId, OPTING_OUT_SLACK_USER, TEAM);
@@ -469,6 +467,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
         long threadId = insertThreadWithParticipants("root.1", unclaimed, otherMemberId);
         SlackThreadTestSupport.ThreadCheck slackConv = seedThreadCheck(threadId, unclaimed);
+        // A sign-in has the organization and no workspace.
+        var signIn = OrganizationJobs.capture(
+                () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
         var absorption = new AtomicReference<CompletableFuture<Void>>();
         var absorptionWaitedForTheErasure = new AtomicBoolean();
         var racing = mock(SlackConversationIdentityResolver.class);
@@ -477,8 +478,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                     slackServerId, invocation.getArgument(1), invocation.getArgument(0));
             long erasureSession =
                     Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Long.class));
-            var absorbing = CompletableFuture.runAsync(
-                    () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
+            var absorbing = CompletableFuture.runAsync(signIn);
             absorption.set(absorbing);
             // It commits now, or it waits for rows that this erasure already locked. Awaitility polls on its own
             // thread, so the query below runs outside the erasure's transaction.
@@ -500,8 +500,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 mock(SlackLooks.class));
 
         try {
-            transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(
-                    new SlackPersonErasureService.OptOutCheckErasure(workspaceId, unclaimed, slackIdentity)));
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(
+                            new SlackPersonErasureService.OptOutCheckErasure(workspaceId, unclaimed, slackIdentity))));
         } finally {
             // A failed erasure must not leave the absorption running into the next test.
             var started = absorption.get();

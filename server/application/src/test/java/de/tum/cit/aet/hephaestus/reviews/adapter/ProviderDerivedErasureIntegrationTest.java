@@ -327,6 +327,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection ended(Connection connection) {
+        // The first supplied item gave the stored connection its server.
+        connection =
+                connections.findById(Objects.requireNonNull(connection.getId())).orElseThrow();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         return connections.saveAndFlush(connection);
     }

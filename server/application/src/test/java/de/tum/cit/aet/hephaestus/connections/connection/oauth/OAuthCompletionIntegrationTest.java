@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -241,9 +242,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 owner.getAppId());
-        Workspace heldWorkspace = otherWorkspace
-                ? workspaces.save(WorkspaceTestFixtures.activeWorkspace("held-" + UUID.randomUUID()))
-                : workspace;
+        Workspace heldWorkspace = otherWorkspace ? freshWorkspace("held") : workspace;
         Connection holder;
         if (otherWorkspace) {
             holder = ConnectionFixtures.slack(heldWorkspace.getId(), heldConfig);
@@ -316,7 +315,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCreateTheFirstConnectionWhenSlackHasConfirmedTheTeam() {
-        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("first-" + UUID.randomUUID()));
+        var fresh = freshWorkspace("first");
         var completed = firstExchange(fresh, team);
         assertThat(connections.findByWorkspaceId(fresh.getId())).isEmpty();
 
@@ -331,7 +330,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseAFirstConnectionWhenAnotherConnectionEndedMeanwhile() {
-        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("ended-" + UUID.randomUUID()));
+        var fresh = freshWorkspace("ended");
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
         var other = ConnectionFixtures.slack(fresh.getId(), new SlackConfig(team, "U-BOT", null, "Team", null));
@@ -350,7 +349,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldConnectOneTeamWhenTwoFirstConnectionsFinishAtOnce() throws Exception {
-        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("race-" + UUID.randomUUID()));
+        var fresh = freshWorkspace("race");
         var attempt = firstAttempt(fresh);
         var completions = List.of(firstExchange(fresh, team), firstExchange(fresh, team + "B"));
         var start = new CountDownLatch(1);
@@ -358,7 +357,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         try (var pool = Executors.newFixedThreadPool(2)) {
             var running = new HashMap<ConnectFinalization.Completed, Future<Boolean>>();
             for (var completed : completions) {
-                running.put(completed, pool.submit(() -> {
+                running.put(completed, pool.submit(OrganizationJobs.captureCall(() -> {
                     start.await();
                     try {
                         callbacks.completeFirstConnection(attempt, completed);
@@ -366,7 +365,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     } catch (IllegalStateException refused) {
                         return false;
                     }
-                }));
+                })));
             }
             start.countDown();
             for (var entry : running.entrySet())
@@ -386,7 +385,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepGitLabWhenTheFirstGitHubConnectionCompletes() {
         ensureGitHubProvider();
-        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
+        var fresh = freshWorkspace("gitlab");
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var gitLab = new Connection(
                 fresh.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
@@ -423,7 +422,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldConnectTheOlderOfTwoDisconnectedInstallationsAgain() {
         ensureGitHubProvider();
-        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("older-" + UUID.randomUUID()));
+        var fresh = freshWorkspace("older");
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 2) + 1;
         Connection older = disconnectedInstallation(fresh, installation);
         Connection newer = disconnectedInstallation(fresh, installation + 1);

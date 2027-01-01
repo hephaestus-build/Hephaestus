@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithOrganizationAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
@@ -23,9 +23,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,9 +63,6 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private LoginProviderRepository loginProviders;
-
-    @Autowired
-    private DataSource dataSource;
 
     @Autowired
     @FixtureSql.Rows
@@ -215,7 +212,9 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         var token = new HttpHeaders();
         TestAuthUtils.withCurrentUser().accept(token);
         var pool = Executors.newFixedThreadPool(2);
-        try (Connection hold = dataSource.getConnection()) {
+        try (Connection hold = Objects.requireNonNull(
+                        PostgreSQLTestContainer.ownerJdbc().getDataSource())
+                .getConnection()) {
             // The table lock stops the first request after it has the lock of all providers.
             hold.setAutoCommit(false);
             int holder;
@@ -386,10 +385,22 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     /** Gives a stored provider an address that the current list of hosts refuses. A new provider cannot have one. */
     private void refuseHost(String registrationId) {
-        LoginProvider provider =
-                loginProviders.findByRegistrationId(registrationId).orElseThrow();
-        provider.setBaseUrl(REFUSED_GITLAB);
-        loginProviders.saveAndFlush(provider);
+        long server = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO integration_server(organization_id,type,server_url)
+                SELECT organization_id,type,? FROM login_provider WHERE registration_id=? RETURNING id
+                """, Long.class, REFUSED_GITLAB, registrationId));
+        UUID app = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO integration_app(id,organization_id,server_id,client_id,client_secret,scopes,version)
+                SELECT ?,p.organization_id,?,a.client_id,a.client_secret,a.scopes,0
+                FROM login_provider p JOIN integration_app a ON a.id=p.app_id WHERE p.registration_id=?
+                """, app, server, registrationId);
+        jdbc.update(
+                "UPDATE login_provider SET server_id=?,app_id=?,base_url=? WHERE registration_id=?",
+                server,
+                app,
+                REFUSED_GITLAB,
+                registrationId);
     }
 
     private WebTestClient.ResponseSpec getDependentAccounts(String registrationId) {

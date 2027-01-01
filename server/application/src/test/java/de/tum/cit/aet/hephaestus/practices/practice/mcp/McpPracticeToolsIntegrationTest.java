@@ -21,6 +21,7 @@ import io.micrometer.core.instrument.Timer;
 import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -241,7 +242,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(tools).containsAll(named);
     }
 
-    /** A client that creates a practice reads the kinds it may choose from, each with the name a person sees. */
+    /** A client that creates a practice reads the kinds it may choose from. */
     @Test
     void shouldNameOnlyReviewableKindsInCreatePractice() {
         McpSchema.Tool create = server.listTools().stream()
@@ -249,12 +250,17 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         String schema = create.inputSchema().toString();
-        assertThat(items.all()).isNotEmpty();
+        var named = Arrays.asList(
+                schema.replaceAll("(?s).*one of: ([^}]*)}.*", "$1").split(", "));
+        // One name stands for the same work of each tool, such as a pull request and a merge request.
+        assertThat(named).contains("change", "issue").doesNotHaveDuplicates();
         for (var item : items.all()) {
-            if (item.reviewable())
-                assertThat(schema)
-                        .contains(item.kind().value() + " (" + item.words().displayName() + ")");
-            else assertThat(schema).doesNotContain(item.kind().value() + " (");
+            if (item.reviewable()) assertThat(named).contains(item.kind().common());
+        }
+        for (String kind : named) {
+            assertThat(items.all())
+                    .as(kind)
+                    .anyMatch(item -> item.reviewable() && item.kind().common().equals(kind));
         }
     }
 

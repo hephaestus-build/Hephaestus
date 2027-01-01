@@ -53,7 +53,6 @@ public class BoardStorageData {
     private final ItemIndexService index;
     private final ReviewIntegrationData data;
     private final StoredChecks storedChecks;
-    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     public BoardStorageData(
             @FixtureSql.Rows JdbcClient jdbc,
@@ -64,6 +63,11 @@ public class BoardStorageData {
         this.index = index;
         this.data = data;
         this.storedChecks = storedChecks;
+    }
+
+    /** The running test selects the database, after Spring built this bean. */
+    private static JdbcTemplate owner() {
+        return PostgreSQLTestContainer.ownerJdbc();
     }
 
     public record BoardReview(
@@ -131,22 +135,22 @@ public class BoardStorageData {
             String document,
             Instant capturedAt) {
         byte[] content = document.getBytes(StandardCharsets.UTF_8);
-        owner.update(
-                "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
-                        + " title, content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
-                        + " VALUES (?, ?, ?, ?, (SELECT coalesce(max(sequence_number), 0) + 1 FROM captured_version"
-                        + " WHERE work_id = ?), gen_random_uuid(), ?, ?, encode(sha256(?), 'hex'), 'figma-selection', 1,"
-                        + " 'WHOLE_PAGE', ?, ?)",
-                version,
-                workspace,
-                account,
-                boardId,
-                boardId,
-                title,
-                content,
-                content,
-                Timestamp.from(capturedAt),
-                Timestamp.from(capturedAt.plus(Duration.ofDays(90))));
+        owner().update(
+                        "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                                + " title, content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                                + " VALUES (?, ?, ?, ?, (SELECT coalesce(max(sequence_number), 0) + 1 FROM captured_version"
+                                + " WHERE work_id = ?), gen_random_uuid(), ?, ?, encode(sha256(?), 'hex'), 'figma-selection', 1,"
+                                + " 'WHOLE_PAGE', ?, ?)",
+                        version,
+                        workspace,
+                        account,
+                        boardId,
+                        boardId,
+                        title,
+                        content,
+                        content,
+                        Timestamp.from(capturedAt),
+                        Timestamp.from(capturedAt.plus(Duration.ofDays(90))));
     }
 
     /** A new board and its closed review, which {@code requester} asked for. Every text of both is {@code marker}. */
@@ -168,7 +172,7 @@ public class BoardStorageData {
         long workspace = id(scenario.workspace());
         long board = BoardRows.board(workspace);
         UUID source = Objects.requireNonNull(
-                owner.queryForObject("SELECT source_key FROM captured_work WHERE id = ?", UUID.class, board));
+                owner().queryForObject("SELECT source_key FROM captured_work WHERE id = ?", UUID.class, board));
         UUID version = UUID.randomUUID();
         store(version, workspace, board, requester, title, document, recordedAt.minusSeconds(60));
         long item = item(scenario.workspace(), board);
@@ -240,29 +244,29 @@ public class BoardStorageData {
     /** The same, for the board that the editor names with this source key. */
     public void stored(UUID source, long workspace, long account, long bytes) {
         int versions = 0;
-        long board = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO captured_work(workspace_id, kind, source_key, created_at)"
-                        + " VALUES (?, 'design.board', ?, now()) RETURNING id",
-                Long.class,
-                workspace,
-                source));
+        long board = Objects.requireNonNull(owner().queryForObject(
+                        "INSERT INTO captured_work(workspace_id, kind, source_key, created_at)"
+                                + " VALUES (?, 'design.board', ?, now()) RETURNING id",
+                        Long.class,
+                        workspace,
+                        source));
         for (long left = bytes; left > 0; left -= LARGEST_DOCUMENT)
-            owner.update(
-                    "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
-                            + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
-                            + " SELECT gen_random_uuid(), ?, ?, ?, ?, gen_random_uuid(), convert_to(repeat('x', ?), 'UTF8'),"
-                            + " repeat('b', 64), 'figma-selection', 1, 'WHOLE_PAGE', now(), now() + interval '90 days'",
-                    workspace,
-                    account,
-                    board,
-                    ++versions,
-                    (int) Math.min(left, LARGEST_DOCUMENT));
+            owner().update(
+                            "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                                    + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                                    + " SELECT gen_random_uuid(), ?, ?, ?, ?, gen_random_uuid(), convert_to(repeat('x', ?), 'UTF8'),"
+                                    + " repeat('b', 64), 'figma-selection', 1, 'WHOLE_PAGE', now(), now() + interval '90 days'",
+                            workspace,
+                            account,
+                            board,
+                            ++versions,
+                            (int) Math.min(left, LARGEST_DOCUMENT));
     }
 
     /** Moves the version's capture so far back that its time has ended. The table refuses every update to others. */
     public void expire(UUID version) {
         // The driver sends the three statements as one implicit transaction.
-        owner.execute("ALTER TABLE captured_version DISABLE TRIGGER trg_captured_version_unchanged;"
+        owner().execute("ALTER TABLE captured_version DISABLE TRIGGER trg_captured_version_unchanged;"
                 + " UPDATE captured_version SET captured_at = captured_at - interval '400 days',"
                 + " expires_at = expires_at - interval '400 days' WHERE id = '" + version + "';"
                 + " ALTER TABLE captured_version ENABLE TRIGGER trg_captured_version_unchanged");
@@ -271,7 +275,7 @@ public class BoardStorageData {
     /** How much of the page the stored version holds, as its row says it. */
     public String extent(UUID version) {
         return Objects.requireNonNull(
-                owner.queryForObject("SELECT extent FROM captured_version WHERE id = ?", String.class, version));
+                owner().queryForObject("SELECT extent FROM captured_version WHERE id = ?", String.class, version));
     }
 
     public long boards(long workspace) {
@@ -283,8 +287,8 @@ public class BoardStorageData {
     }
 
     private long count(String table, long workspace) {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspace));
+        return Objects.requireNonNull(owner().queryForObject(
+                        "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspace));
     }
 
     /**

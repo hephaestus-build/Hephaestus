@@ -187,6 +187,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         membership.setId(new Membership.Id(workspace.getId(), accountId));
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         membershipRepository.save(membership);
+        WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         writeToken = flow.connect(
                         cookie, workspace.getWorkspaceSlug(), "practices:read practices:write practices:publish")
                 .accessToken();
@@ -1008,8 +1009,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSaveTheWholeCriteriaEditBesideTheCurrentVersion() {
-        var live =
-                createAndActivate(Map.of("slug", "mcp-live", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(Map.of("slug", "mcp-live", "kind", "change", "definition", definition()));
         var args = Map.<String, Object>of(
                 "slug",
                 "mcp-live",
@@ -1035,7 +1035,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldProposeEachReviewerContextEditAndApplyOtherGuidanceDirectly() {
         var slug = "mcp-context";
-        var live = createAndActivate(Map.of("slug", slug, "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(Map.of("slug", slug, "kind", "change", "definition", definition()));
         var expected = live.path("expectedVersionId").asString();
         var why = (ObjectNode)
                 JSON.valueToTree(DefinitionTestFixtures.definition().guidance());
@@ -1066,7 +1066,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldCreateChangeAndRemoveAPracticeAndRecordTheClientOnEachAuditRow() {
         Map<String, Object> created = new LinkedHashMap<>();
         created.put("slug", "mcp-written");
-        created.put("kind", "scm.pull_request");
+        created.put("kind", "change");
         created.put("definition", definition());
         JsonNode practice = createAndActivate(created);
         assertThat(practice.path("versionNumber").asInt()).isEqualTo(1);
@@ -1162,7 +1162,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListThisWorkspacesDraftsOnlyAndPutOneInUseWithFeedbackOff() {
-        WorkFixtures.active(workspace.getId(), new ItemKind("github.pull_request"));
         groups.createGroup(context(), "mcp-drafts", new GroupAttributes("MCP drafts", null, null, null, null), true);
         Map<String, String> folder = new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
                 new PracticeKind("change"), "mcp-drafts", DefinitionTestFixtures.definition())));
@@ -1177,7 +1176,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.path("state").asString()).isEqualTo("DRAFT");
         assertThat(first.path("name").asString())
                 .isEqualTo(DefinitionTestFixtures.definition().name());
-        assertThat(first.path("kind").asString()).isEqualTo("scm.pull_request");
+        assertThat(first.path("kind").asString()).isEqualTo("change");
         assertThat(first.path("groupSlug").asString()).isEqualTo("mcp-drafts");
         assertThat(first.path("versionNumber").asInt()).isEqualTo(1);
         assertThat(first.path("versionId").asString()).isNotBlank();
@@ -1240,7 +1239,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 call(
                         writeToken,
                         "create_practice",
-                        Map.of("slug", "mcp-script-new", "kind", "scm.pull_request", "definition", definition)),
+                        Map.of("slug", "mcp-script-new", "kind", "change", "definition", definition)),
                 call(
                         writeToken,
                         "update_practice",
@@ -1268,8 +1267,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListAProposalWithYourTrialAndKeepItAfterThePracticeStops() {
-        var live = createAndActivate(
-                Map.of("slug", "mcp-proposed", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(Map.of("slug", "mcp-proposed", "kind", "change", "definition", definition()));
         String proposed = structured(call(
                         writeToken,
                         "update_practice",
@@ -1297,7 +1295,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "trialState",
                         "trialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
-        assertThat(row.path("kind").asString()).isEqualTo("scm.pull_request");
+        assertThat(row.path("kind").asString()).isEqualTo("change");
         assertThat(row.path("groupSlug").isNull()).isTrue();
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(row.path("expectedVersionId").asString())
@@ -1368,8 +1366,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRemoveAProposalFromTheListAndBringItBackWithTheSameEdit() {
-        var live = createAndActivate(
-                Map.of("slug", "mcp-dismissed", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(Map.of("slug", "mcp-dismissed", "kind", "change", "definition", definition()));
         String current = live.path("expectedVersionId").asString();
         Map<String, Object> edit = Map.of(
                 "slug",
@@ -1413,8 +1410,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSayOnlyThatAnotherAdminTriedAProposal() {
-        var live = createAndActivate(
-                Map.of("slug", "mcp-their-trial", "kind", "scm.pull_request", "definition", definition()));
+        var live = createAndActivate(Map.of("slug", "mcp-their-trial", "kind", "change", "definition", definition()));
         String proposed = structured(call(
                         writeToken,
                         "update_practice",
@@ -1544,14 +1540,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode refused = call(
                 writeToken,
                 "create_practice",
-                Map.of("slug", "mcp-invalid", "kind", "scm.pull_request", "definition", definition));
+                Map.of("slug", "mcp-invalid", "kind", "change", "definition", definition));
         assertThat(refused.path("isError").asBoolean()).isTrue();
         assertThat(text(refused)).doesNotContain("The tool failed");
         assertThat(text(refused)).contains("criteria");
 
         Map<String, Object> created = new LinkedHashMap<>();
         created.put("slug", "mcp-stale");
-        created.put("kind", "scm.pull_request");
+        created.put("kind", "change");
         created.put("definition", definition());
         JsonNode practice = createAndActivate(created);
         structured(call(
@@ -1586,7 +1582,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldSetAndInheritAPracticesFeedbackModeAndMoveItBetweenGroups() {
         Map<String, Object> created = new LinkedHashMap<>();
         created.put("slug", "mcp-moded");
-        created.put("kind", "scm.pull_request");
+        created.put("kind", "change");
         created.put("definition", definition());
         createAndActivate(created);
         groups.createGroup(context(), "mcp-group", new GroupAttributes("MCP group", null, null, null, null), true);

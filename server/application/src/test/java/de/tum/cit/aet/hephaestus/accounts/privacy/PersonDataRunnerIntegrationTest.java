@@ -519,10 +519,11 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     private void insertMessage(String subject, String ts) {
         fixtureRows.update(
-                "INSERT INTO slack.message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
-                workspaceId,
+                "INSERT INTO slack.message(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at)"
+                        + " SELECT workspace_id,connection_id,slack_team_id,slack_channel_id,?,'1.0',?,'text',now() FROM slack.channel WHERE workspace_id=? AND slack_channel_id='C1'",
                 ts,
-                subject);
+                subject,
+                workspaceId);
     }
 
     private boolean holdsThePerson(String store) {

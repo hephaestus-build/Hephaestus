@@ -250,7 +250,8 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var connection = ConnectionFixtures.slack(workspace, new SlackConfig("T-LOOKS", null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        long stored =
+                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         // The seeder resolves no foreign keys.
         transactions.executeWithoutResult(status -> {
             jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
@@ -259,6 +260,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                             "slack.message",
                             Map.of(
                                     "workspace_id", workspace,
+                                    "connection_id", stored,
                                     "slack_team_id", "T-LOOKS",
                                     "slack_channel_id", "C-LOOKS",
                                     "slack_ts", "1700000000.000100",
