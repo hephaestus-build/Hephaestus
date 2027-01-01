@@ -40,7 +40,7 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 public class ConfigAuditEvent {
     /** An event of the installation itself has no customer. */
-    @Generated(event = org.hibernate.generator.EventType.INSERT)
+    @Generated
     @ColumnDefault("nullif(current_setting('hephaestus.organization_id', true), '')::bigint")
     @Column(name = "organization_id", insertable = false, updatable = false)
     private @Nullable Long organizationId;

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Reso
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -136,7 +137,7 @@ public class IntegrationActions implements ActionAdapter {
                         act.operation(),
                         act.usage().instructions(),
                         !act.undo().isEmpty()))
-                .sorted(java.util.Comparator.comparing(Offered::name))
+                .sorted(Comparator.comparing(Offered::name))
                 .toList();
     }
 
