@@ -201,8 +201,8 @@ public final class ScmReviewFixtures {
                     developer);
             jdbc.update(
                     "INSERT INTO"
-                            + " sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
-                            + " VALUES (?,?,?,true,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
+                            + " finding(id,result_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
+                            + " VALUES (gen_random_uuid(),?,?,?,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
                             + " trackable steps.',?::jsonb)",
                     result,
                     problem,

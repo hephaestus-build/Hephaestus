@@ -72,7 +72,7 @@ public class DisconnectErasureCheck {
                 Set.of(
                         "result",
                         "problem",
-                        "sighting",
+                        "finding",
                         "evidence",
                         "result_mark",
                         "review_item",

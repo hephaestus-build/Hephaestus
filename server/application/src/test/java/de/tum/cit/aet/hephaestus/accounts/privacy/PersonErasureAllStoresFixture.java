@@ -498,7 +498,7 @@ final class PersonErasureAllStoresFixture {
                 "settled_at",
                 now);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE result_id=? AND workspace_id=?",
+                "SELECT problem_id FROM finding WHERE result_id=? AND workspace_id=?",
                 UUID.class,
                 person.result(),
                 workspace));
@@ -545,7 +545,7 @@ final class PersonErasureAllStoresFixture {
                   || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id=(SELECT review_id FROM result WHERE id=? AND workspace_id=?)
                 """, priorReview.toString(), person.result(), workspace);
-        // One statement: a Not met result must have its sighting and its quotes when the statement ends.
+        // One statement: a Not met result must have its finding and its quotes when the statement ends.
         UUID priorResult = UUID.randomUUID();
         jdbc.update(
                 """
@@ -555,9 +555,9 @@ final class PersonErasureAllStoresFixture {
                       'recorded_at', r.recorded_at - interval '1 hour'))).*
                   FROM result r WHERE r.id=? AND r.workspace_id=? RETURNING id),
                 seen AS (
-                  INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
-                    || jsonb_build_object('result_id', (SELECT id FROM copied)::text))).*
-                  FROM sighting s WHERE s.result_id=? AND s.workspace_id=? RETURNING result_id)
+                  INSERT INTO finding SELECT (jsonb_populate_record(NULL::finding, to_jsonb(s)
+                    || jsonb_build_object('id', gen_random_uuid(), 'result_id', (SELECT id FROM copied)::text))).*
+                  FROM finding s WHERE s.result_id=? AND s.workspace_id=? RETURNING result_id)
                 INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
                   || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
                 FROM evidence e WHERE e.result_id=? AND e.workspace_id=?
@@ -573,7 +573,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
         for (UUID result : List.of(person.result(), priorResult)) {
             if (result.equals(priorResult)) seeded.add(new SeededRow("result", Map.of("id", result)));
-            seeded.add(new SeededRow("sighting", Map.of("result_id", result, "problem_id", problemId)));
+            seeded.add(new SeededRow("finding", Map.of("result_id", result, "problem_id", problemId)));
             for (UUID quote : jdbc.queryForList(
                     "SELECT id FROM evidence WHERE result_id=? AND workspace_id=?", UUID.class, result, workspace))
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));

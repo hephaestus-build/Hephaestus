@@ -1815,14 +1815,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(remainingProblems).isZero();
         Map<String, Long> erased = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         assertThat(erased).containsEntry("result", 1L).containsEntry("problem", 1L);
-        for (String proof : List.of("sighting", "evidence"))
+        for (String proof : List.of("finding", "evidence"))
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM " + proof + " WHERE result_id=?", Long.class, targetResult.getId()))
                     .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, otherResult.getId()))
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM problem p JOIN sighting s ON s.problem_id=p.id WHERE s.result_id=?",
+                        "SELECT count(*) FROM problem p JOIN finding s ON s.problem_id=p.id WHERE s.result_id=?",
                         Long.class,
                         otherResult.getId()))
                 .isOne();
