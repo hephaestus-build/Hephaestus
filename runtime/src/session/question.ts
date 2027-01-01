@@ -1,3 +1,4 @@
+import type { Context } from "@earendil-works/chord/context";
 import {
 	defineDoc,
 	defineExtension,
@@ -11,6 +12,7 @@ import {
 	UserEntry,
 	SubmissionSettled,
 	type Harness,
+	type HookApi,
 	type TaskId,
 	type EntryId,
 	type Tx,
@@ -28,9 +30,28 @@ import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
 
-const rounds = 4;
+export const questionRequests = 6;
 const instructions = `${character}
-Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
+The open message is the question. Its version can differ from the work version. Use it and the supplied feedback directly. Do not fetch them again. Explain a finding from the supplied reason.
+For a comparison with a linked decision, start with two calls together. Follow the link from the declared source part and open the changed work. Then open the linked part. Use at most ${questionRequests} requests including your answer.
+Give the answer in this thread as final text. Aim for three sentences. Cite the title or native key and a readable place such as a heading or file and line. Use item, member, place and version IDs only for tool calls. Omit all details of sources you could not open. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
+
+// A continuation resets Pi's turn counter. Committed answers include the empty one.
+async function answered(api: HookApi, ctx: Context) {
+	const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+	const first = live?.run?.first;
+	if (first === undefined) {
+		return questionRequests;
+	}
+	const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
+	return page.next === undefined
+		? page.items.filter((entry) => entry.kind === AssistantEntry.kind).length
+		: questionRequests;
+}
+const payloadWithTools = z.looseObject({
+	messages: z.array(z.unknown()),
+	tools: z.array(z.looseObject({ function: z.looseObject({ name: z.string() }) })),
+});
 
 interface Question {
 	turn: string;
@@ -182,7 +203,7 @@ export function questions(java: Java, conversations: Conversations) {
 					await room.admit(tx, {
 						type: "input",
 						requestId: cause.id,
-						content: opened.content,
+						content: `Work version ${JSON.stringify(version)}\n${opened.content}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -275,24 +296,40 @@ export function questions(java: Java, conversations: Conversations) {
 		tasks: [confirm],
 		hooks: [
 			hook(ToolTask, {
-				async afterTool(_call, result, api, ctx) {
-					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
-					const first = live?.run?.first;
-					if (first === undefined || live?.run?.turns === rounds) {
-						return;
+				async beforeTool(call, api, ctx) {
+					if (call.name !== "end" && (await answered(api, ctx)) >= questionRequests) {
+						return { block: "No further reads are available." };
 					}
-					// A continuation resets Pi's turn counter. Count the committed answers
-					// from the original input, including the empty one, before asking again.
-					const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
-					if (
-						page.next !== undefined ||
-						page.items.filter((entry) => entry.kind === AssistantEntry.kind).length >= rounds
-					) {
+				},
+				async afterTool(_call, result, api, ctx) {
+					if (result.isError === true && (await answered(api, ctx)) >= questionRequests) {
 						return { ...result, control: { ...result.control, terminate: true } };
 					}
 				},
 			}),
 			hook(GenerationTask, {
+				async beforeProviderRequest({ model, payload }, api, ctx) {
+					if (
+						model.api !== "openai-completions" ||
+						(await answered(api, ctx)) < questionRequests - 1
+					) {
+						return;
+					}
+					// A read on the last request leaves no opportunity to answer the person.
+					const body = payloadWithTools.parse(payload);
+					const last = {
+						role: "user",
+						content:
+							"Final request. Answer now with the evidence you have. If a source was unavailable, explain what you could not verify. Call end only if no reply is appropriate.",
+					};
+					return {
+						payload: {
+							...body,
+							messages: [...body.messages, last],
+							tools: body.tools.filter((tool) => tool.function.name === "end"),
+						},
+					};
+				},
 				async beforeRequest({ messages }, api, ctx) {
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const first = live?.run?.first;
@@ -348,7 +385,7 @@ export function questions(java: Java, conversations: Conversations) {
 					}
 					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
 					const run = live?.run;
-					if (run?.first === undefined || run.turns >= rounds - 1) {
+					if (run?.first === undefined || run.turns >= questionRequests - 1) {
 						return;
 					}
 					// Pi resets the tool limit on continuation. Its user entry survives a restart.
@@ -391,7 +428,7 @@ export function questions(java: Java, conversations: Conversations) {
 				model: { provider: "gw", modelId: "question" },
 				instructions,
 				extensions: [extension],
-				maxTurns: rounds,
+				maxTurns: questionRequests,
 			},
 		});
 	return {
