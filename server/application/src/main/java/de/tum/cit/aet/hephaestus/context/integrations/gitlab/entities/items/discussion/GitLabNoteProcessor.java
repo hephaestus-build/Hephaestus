@@ -200,7 +200,8 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
             note.setOldLine(position.oldLine());
             note.setNewLine(position.newLine());
             note.setCommitSha(position.headSha());
-            note.setLineRange(position.lineRange());
+            note.setStartOldLine(position.startOldLine());
+            note.setStartNewLine(position.startNewLine());
         }
         if (data.discussionId() != null) link(note, data.discussionId());
         return changed;

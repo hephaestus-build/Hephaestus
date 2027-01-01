@@ -206,7 +206,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             NoteData stored = assertStoredOn(parent);
             assertThat(stored.discussionId()).isEqualTo("gid://gitlab/Discussion/abc123def456");
             assertThat(stored.position())
-                    .isEqualTo(new NotePosition("src/auth.ts", "src/auth.ts", null, 12, null, null));
+                    .isEqualTo(new NotePosition("src/auth.ts", "src/auth.ts", null, 12, null, null, null));
             // Nothing proves the head that the note was written on.
         }
 

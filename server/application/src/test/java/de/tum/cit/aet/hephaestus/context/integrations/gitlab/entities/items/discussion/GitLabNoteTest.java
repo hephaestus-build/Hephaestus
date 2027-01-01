@@ -73,7 +73,7 @@ class GitLabNoteTest extends BaseUnitTest {
     private static final long AUTHOR = 90_001L;
     private static final long EDITOR = 90_002L;
     private static final long PARENT_AUTHOR = 90_003L;
-    private static final NotePosition LINE = new NotePosition("src/a.ts", "src/a.ts", null, 12, "head", null);
+    private static final NotePosition LINE = new NotePosition("src/a.ts", "src/a.ts", null, 12, "head", null, null);
 
     /** The three places where a note can stand. */
     private enum On {
@@ -466,7 +466,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheOldLineWhenTheNoteStandsOnARemovedLine() {
-        var removed = new NotePosition("src/a.ts", "src/a.ts", 17, null, "head", null);
+        var removed = new NotePosition("src/a.ts", "src/a.ts", 17, null, "head", null, null);
 
         Note note = stored(processor.storeDelivered(
                 data("Words", AUTHOR, removed),
@@ -483,7 +483,7 @@ class GitLabNoteTest extends BaseUnitTest {
     void shouldKeepTheFirstPlaceWhenALaterReadNamesAnother() {
         GitLabWork parent = parent(On.CHANGES);
         storedNote(On.CHANGES, parent);
-        var moved = new NotePosition("src/b.ts", "src/b.ts", null, 99, "later", null);
+        var moved = new NotePosition("src/b.ts", "src/b.ts", null, 99, "later", null, null);
 
         Note note = stored(processor.storeDelivered(
                 data("Words", null, moved), parent, null, ProcessingContext.forWebhook(1L, project, "")));

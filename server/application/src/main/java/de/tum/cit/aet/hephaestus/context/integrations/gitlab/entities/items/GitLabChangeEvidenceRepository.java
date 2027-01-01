@@ -162,8 +162,7 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
 
     @NativeQuery("""
             SELECT n.id,d.resolved,d.resolution_changed_at,n.commit_sha,n.web_url,
-                CAST(coalesce(n.line_range #>> '{start,new_line}',n.line_range #>> '{start,old_line}') AS integer)
-                    AS start_line
+                coalesce(n.start_new_line,n.start_old_line) AS start_line
             """ + NOTES + " AND w.deleted_at IS NULL AND d.id=:threadId AND NOT n.authored_text_erased")
     List<ThreadRow> findThread(long workspaceId, long connectionId, String change, long changeId, long threadId);
 }

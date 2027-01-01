@@ -5425,13 +5425,15 @@ CREATE TABLE gitlab.note (
     new_path text,
     old_line integer,
     new_line integer,
-    line_range jsonb,
+    start_old_line integer,
+    start_new_line integer,
     authored_text_erased boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
-    CONSTRAINT ck_note_line_range CHECK ((jsonb_typeof(line_range) = 'object'::text)),
     CONSTRAINT ck_note_work CHECK ((num_nonnulls(merge_request_id, issue_id) = 1))
 );
+
+-- note.start_new_line: The first line of a note on more than one line. new_line is the last one. start_old_line is the same for a removed line.
 
 CREATE TABLE gitlab.reviewer (
     merge_request_id bigint NOT NULL,

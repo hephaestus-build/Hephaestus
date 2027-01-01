@@ -5390,7 +5390,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 noteId,
                 at,
                 at,
-                new NotePosition(null, "File.java", null, 1, null, null),
+                new NotePosition(null, "File.java", null, 1, null, null, null),
                 new CommentRead(
                         pull.getHeadRefOid(),
                         visible,

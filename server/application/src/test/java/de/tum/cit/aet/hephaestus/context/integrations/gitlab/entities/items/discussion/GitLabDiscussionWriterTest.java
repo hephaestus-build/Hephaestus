@@ -95,7 +95,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
 
         assertThat(handedOver())
                 .extracting(NoteData::position)
-                .containsOnly(new NotePosition("src/App.java", "src/App.java", null, 12, HEAD, null));
+                .containsOnly(new NotePosition("src/App.java", "src/App.java", null, 12, HEAD, null, null));
         assertThat(handedOver()).extracting(NoteData::discussionId).containsOnly(DISCUSSION);
     }
 

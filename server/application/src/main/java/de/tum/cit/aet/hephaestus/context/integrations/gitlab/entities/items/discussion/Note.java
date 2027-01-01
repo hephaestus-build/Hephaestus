@@ -13,15 +13,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.util.Map;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -80,10 +77,10 @@ public class Note extends BaseGitServiceEntity {
     private @Nullable Integer oldLine;
     private @Nullable Integer newLine;
 
-    /** GitLab's own object of the first and last line, for a note on more than one line. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private @Nullable Map<String, Object> lineRange;
+    /** The first line of a note on more than one line. {@link #oldLine} and {@link #newLine} name the last one. */
+    private @Nullable Integer startOldLine;
+
+    private @Nullable Integer startNewLine;
 
     /** The database sets and keeps it. A writer cannot take it back. */
     @Column(nullable = false, insertable = false, updatable = false)
