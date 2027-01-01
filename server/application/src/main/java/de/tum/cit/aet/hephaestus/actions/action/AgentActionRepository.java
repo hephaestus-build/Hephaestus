@@ -37,6 +37,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         """, nativeQuery = true)
     Optional<String> confirmed(long workspaceId, String key);
 
+    @Modifying
+    @Query(value = """
+        DELETE FROM agent_action WHERE workspace_id=:workspaceId AND kind='INTEGRATION'
+        AND action_source->'owner'->>'connection'=cast(:connectionId as text)
+        """, nativeQuery = true)
+    int eraseIntegration(long workspaceId, long connectionId);
+
     String KNOWN_KIND = "kind IN (:kinds)";
 
     String UNRESOLVED_WORK_WRITE = """
@@ -1031,6 +1038,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
+               AND NOT (kind='INTEGRATION' AND state='UNCERTAIN' AND uncertainty_resolution IS NULL)
                AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
                AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """

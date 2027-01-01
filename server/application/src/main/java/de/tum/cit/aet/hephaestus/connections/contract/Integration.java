@@ -78,7 +78,11 @@ public record Integration<T, P, E, A extends AccessParameters>(
         public Act {
             perform = Set.copyOf(perform);
             undo = Set.copyOf(undo);
-            if (perform.isEmpty() || (binding instanceof ActionHandler.ReversibleAction<?>) != !undo.isEmpty())
+            Objects.requireNonNull(operation);
+            Objects.requireNonNull(binding);
+            if (binding.name().isBlank()) throw new IllegalArgumentException("An action needs a name");
+            boolean reversible = binding instanceof ActionHandler.ReversibleAction<?>;
+            if (perform.isEmpty() || reversible == undo.isEmpty())
                 throw new IllegalArgumentException("Declare the requests for the action and each supported undo");
         }
     }

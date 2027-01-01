@@ -11,37 +11,29 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.contract.notebook.ExampleNotes;
 import de.tum.cit.aet.hephaestus.connections.contract.notebook.NotebookTables;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("database")
 class NotebookDatabaseTest {
     @Test
     void enforcesWorkspaceAndConnectionForPageCountAndItem() throws Exception {
-        String image = Objects.requireNonNull(
-                System.getenv("HEPHAESTUS_TEST_POSTGRES_IMAGE"), "Use the repository test image for PostgreSQL");
-        try (var postgres = new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
-                .withImagePullPolicy(ignored -> false)) {
-            postgres.start();
-            var password = UUID.randomUUID().toString();
-            try (var owner = DriverManager.getConnection(
-                            postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-                    var ddl = owner.createStatement()) {
-                ddl.execute("CREATE ROLE hephaestus_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '" + password + "'");
-                ddl.execute("""
+        var postgres = TestDatabaseCleanup.createDatabase("notebook_access");
+        var application = PostgreSQLTestContainer.asApplication(postgres);
+        try (var owner = DriverManager.getConnection(postgres.jdbcUrl(), postgres.username(), postgres.password());
+                var ddl = owner.createStatement()) {
+            ddl.execute("""
                         CREATE FUNCTION public.current_owner_workspace() RETURNS bigint LANGUAGE sql STABLE
                         AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint $$;
                         CREATE FUNCTION public.current_owner_account() RETURNS bigint LANGUAGE sql STABLE
@@ -88,113 +80,110 @@ class NotebookDatabaseTest {
                         UPDATE notebook.note SET events='{"review-a":"accepted","review-b":"changes requested"}'
                         WHERE workspace_id=1 AND connection_id=1 AND note_id='3';
                         """);
-            }
-            try (var app = DriverManager.getConnection(postgres.getJdbcUrl(), "hephaestus_app", password);
-                    var sql = app.createStatement()) {
-                assertEquals(0, number(app, """
+        }
+        try (var app = DriverManager.getConnection(
+                        application.jdbcUrl(), application.username(), application.password());
+                var sql = app.createStatement()) {
+            assertEquals(0, number(app, """
                         SELECT count(*) FROM pg_roles r
                         WHERE pg_has_role(current_user,r.oid,'SET') AND (r.rolsuper OR r.rolbypassrls OR EXISTS (
                           SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                           WHERE n.nspname='notebook' AND c.relowner=r.oid))
                         """));
-                assertEquals(0, number(app, "SELECT count(*) FROM notebook.note"));
-                sql.execute("SET hephaestus.owner_workspace = '1'");
-                assertEquals(5, number(app, "SELECT count(*) FROM notebook.note"));
-                var wrongPair = assertThrows(SQLException.class, () -> sql.executeUpdate("""
+            assertEquals(0, number(app, "SELECT count(*) FROM notebook.note"));
+            sql.execute("SET hephaestus.owner_workspace = '1'");
+            assertEquals(5, number(app, "SELECT count(*) FROM notebook.note"));
+            var wrongPair = assertThrows(SQLException.class, () -> sql.executeUpdate("""
                         INSERT INTO notebook.note(workspace_id, connection_id, note_id, published)
                         VALUES (1, 3, 'bad', true)
                         """));
-                assertEquals("23503", wrongPair.getSQLState());
-                assertEquals(0, sql.executeUpdate("DELETE FROM notebook.note WHERE note_id='4'"));
-                var refused = assertThrows(
-                        SQLException.class,
-                        () -> sql.executeUpdate(
-                                "INSERT INTO notebook.note(workspace_id,connection_id,note_id,author_subject,body,published) VALUES (2,3,'5','mine','bad',true)"));
-                assertEquals("42501", refused.getSQLState());
-                var dataSource = new SingleConnectionDataSource(app, true);
-                var tables = new NotebookTables(
-                        new IntegrationRows(new NamedParameterJdbcTemplate(dataSource), new ObjectMapper()));
-                assertEquals(
-                        Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),
-                        tables.tables().getFirst().erasedColumns());
-                assertEquals(1, tables.contributors().size());
-                var grants = new ItemReads.Grants() {
-                    private boolean denyLive;
+            assertEquals("23503", wrongPair.getSQLState());
+            assertEquals(0, sql.executeUpdate("DELETE FROM notebook.note WHERE note_id='4'"));
+            var refused = assertThrows(
+                    SQLException.class,
+                    () -> sql.executeUpdate(
+                            "INSERT INTO notebook.note(workspace_id,connection_id,note_id,author_subject,body,published) VALUES (2,3,'5','mine','bad',true)"));
+            assertEquals("42501", refused.getSQLState());
+            var dataSource = new SingleConnectionDataSource(app, true);
+            var tables = new NotebookTables(
+                    new IntegrationRows(new NamedParameterJdbcTemplate(dataSource), new ObjectMapper()));
+            assertEquals(
+                    Set.of("notebook.note.author_subject", "notebook.note.body", "notebook.note.events"),
+                    tables.tables().getFirst().erasedColumns());
+            assertEquals(1, tables.contributors().size());
+            var grants = new ItemReads.Grants() {
+                private boolean denyLive;
 
-                    @Override
-                    public AccessRule.Reader check(AccessRule.Request request) {
-                        return new AccessRule.Reader(
-                                1, 1, 1, "https://notebook.example", new ConnectionVersion(1, 1), Set.of("mine"));
-                    }
-
-                    @Override
-                    public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, AccessRule.Request request) {
-                        return denyLive ? Optional.of(Set.of()) : Optional.empty();
-                    }
-                };
-                var reads = new ItemReads<>(grants, ExampleNotes.rule(dataSource), ExampleNotes.source(dataSource));
-                var request = new AccessRule.Request("read", Set.of("body"));
-                assertEquals(1, reads.count(request));
-                assertEquals(List.of("visible"), reads.list(request, 0, 1));
-                assertTrue(reads.get(request, "1").isEmpty());
-                assertTrue(reads.get(request, "4").isEmpty());
-                assertTrue(reads.get(request, "6").isEmpty());
-                assertEquals(Optional.of("visible"), reads.get(request, "3"));
-                var first = new ItemReads.Snapshot("3", "v1", Optional.of("review-a"));
-                var second = new ItemReads.Snapshot("3", "v1", Optional.of("review-b"));
-                assertEquals(Optional.of("accepted"), reads.evidence(request, first));
-                assertEquals(Optional.of("changes requested"), reads.evidence(request, second));
-                assertEquals(
-                        Optional.of("visible"),
-                        reads.evidence(request, new ItemReads.Snapshot("3", "v1", Optional.empty())));
-                assertTrue(reads.evidence(request, new ItemReads.Snapshot("3", "v1", Optional.of("unknown")))
-                        .isEmpty());
-                assertTrue(reads.evidence(request, new ItemReads.Snapshot("3", "other", first.eventId()))
-                        .isEmpty());
-                grants.denyLive = true;
-                assertEquals(0, reads.count(request));
-                assertTrue(reads.list(request, 0, 10).isEmpty());
-                assertTrue(reads.get(request, "3").isEmpty());
-                assertTrue(reads.evidence(request, first).isEmpty());
-                grants.denyLive = false;
-                try (var owner = DriverManager.getConnection(
-                                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-                        var revoke = owner.createStatement()) {
-                    revoke.executeUpdate("UPDATE public.active_reader SET active=false WHERE connection_id=1");
+                @Override
+                public AccessRule.Reader check(AccessRule.Request request) {
+                    return new AccessRule.Reader(
+                            1, 1, 1, "https://notebook.example", new ConnectionVersion(1, 1), Set.of("mine"));
                 }
-                assertEquals(0, reads.count(request));
-                assertTrue(reads.list(request, 0, 10).isEmpty());
-                assertTrue(reads.get(request, "3").isEmpty());
 
-                assertTrue(reads.evidence(request, second).isEmpty());
-                var store = assertInstanceOf(
-                        PersonDataCatalog.Store.class, tables.contributors().getFirst());
-                var scope = new PersonScope(1L, List.of(new PersonIdentity(7, "mine", "team")), List.of());
-                assertTrue(store.select(scope).rows().isEmpty());
-                sql.execute("SET hephaestus.owner_account = '1'");
-                var selection = store.select(scope);
-                assertEquals(2, selection.rows().size());
-                assertEquals(
-                        List.of("draft", "visible"),
-                        store.export(selection, scope).stream()
-                                .map(row -> row.path("body").asString())
-                                .sorted()
-                                .toList());
-                store.prepareErasure(selection, scope);
-                assertEquals(2, store.erase(selection, scope));
-                assertEquals(0, store.erase(selection, scope));
-                assertEquals(0, number(app, """
+                @Override
+                public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, AccessRule.Request request) {
+                    return denyLive ? Optional.of(Set.of()) : Optional.empty();
+                }
+            };
+            var reads = new ItemReads<>(grants, ExampleNotes.rule(dataSource), ExampleNotes.source(dataSource));
+            var request = new AccessRule.Request("read", Set.of("body"));
+            assertEquals(1, reads.count(request));
+            assertEquals(List.of("visible"), reads.list(request, 0, 1));
+            assertTrue(reads.get(request, "1").isEmpty());
+            assertTrue(reads.get(request, "4").isEmpty());
+            assertTrue(reads.get(request, "6").isEmpty());
+            assertEquals(Optional.of("visible"), reads.get(request, "3"));
+            var first = new ItemReads.Snapshot("3", "v1", Optional.of("review-a"));
+            var second = new ItemReads.Snapshot("3", "v1", Optional.of("review-b"));
+            assertEquals(Optional.of("accepted"), reads.evidence(request, first));
+            assertEquals(Optional.of("changes requested"), reads.evidence(request, second));
+            assertEquals(
+                    Optional.of("visible"),
+                    reads.evidence(request, new ItemReads.Snapshot("3", "v1", Optional.empty())));
+            assertTrue(reads.evidence(request, new ItemReads.Snapshot("3", "v1", Optional.of("unknown")))
+                    .isEmpty());
+            assertTrue(reads.evidence(request, new ItemReads.Snapshot("3", "other", first.eventId()))
+                    .isEmpty());
+            grants.denyLive = true;
+            assertEquals(0, reads.count(request));
+            assertTrue(reads.list(request, 0, 10).isEmpty());
+            assertTrue(reads.get(request, "3").isEmpty());
+            assertTrue(reads.evidence(request, first).isEmpty());
+            grants.denyLive = false;
+            try (var owner = DriverManager.getConnection(postgres.jdbcUrl(), postgres.username(), postgres.password());
+                    var revoke = owner.createStatement()) {
+                revoke.executeUpdate("UPDATE public.active_reader SET active=false WHERE connection_id=1");
+            }
+            assertEquals(0, reads.count(request));
+            assertTrue(reads.list(request, 0, 10).isEmpty());
+            assertTrue(reads.get(request, "3").isEmpty());
+
+            assertTrue(reads.evidence(request, second).isEmpty());
+            var store = assertInstanceOf(
+                    PersonDataCatalog.Store.class, tables.contributors().getFirst());
+            var scope = new PersonScope(1L, List.of(new PersonIdentity(7, "mine", "team")), List.of());
+            assertTrue(store.select(scope).rows().isEmpty());
+            sql.execute("SET hephaestus.owner_account = '1'");
+            var selection = store.select(scope);
+            assertEquals(2, selection.rows().size());
+            assertEquals(
+                    List.of("draft", "visible"),
+                    store.export(selection, scope).stream()
+                            .map(row -> row.path("body").asString())
+                            .sorted()
+                            .toList());
+            store.prepareErasure(selection, scope);
+            assertEquals(2, store.erase(selection, scope));
+            assertEquals(0, store.erase(selection, scope));
+            assertEquals(0, number(app, """
                         SELECT count(*) FROM notebook.note n WHERE connection_id=1 AND to_jsonb(n)::text ~ 'mine|draft|visible|accepted|changes requested'
                         """));
-                assertEquals(1, number(app, "SELECT count(*) FROM notebook.note WHERE body='hidden'"));
-                assertEquals(
-                        2,
-                        number(
-                                app,
-                                "SELECT count(*) FROM notebook.note WHERE connection_id=2 AND author_subject='mine'"));
-                sql.execute("SET hephaestus.owner_workspace = '2'");
-                assertEquals(1, number(app, "SELECT count(*) FROM notebook.note WHERE body='foreign'"));
-            }
+            assertEquals(1, number(app, "SELECT count(*) FROM notebook.note WHERE body='hidden'"));
+            assertEquals(
+                    2,
+                    number(app, "SELECT count(*) FROM notebook.note WHERE connection_id=2 AND author_subject='mine'"));
+            sql.execute("SET hephaestus.owner_workspace = '2'");
+            assertEquals(1, number(app, "SELECT count(*) FROM notebook.note WHERE body='foreign'"));
         }
     }
 

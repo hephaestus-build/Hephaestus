@@ -69,7 +69,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
                         "agent_action",
                         "agent_action",
                         "(" + OWNED + ") OR (" + ROLE_REFERENCE + ")",
-                        "id,subject_account_id,workspace_id,kind,operation,state,wanted,seen,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
+                        "id,subject_account_id,workspace_id,kind,operation,state,wanted,seen,payload,action_source,native_recipient,readback_ref,stop_reason,created_at,ended_at",
                         "id",
                         "") {
                     @Override

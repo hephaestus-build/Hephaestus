@@ -17,6 +17,7 @@
             "connections::github",
             "connections::gitlab",
             "connections::outline",
+            "connections::spi",
             "connections::integrations",
             "platform::egress",
             "platform::errors",

@@ -224,10 +224,15 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     void shouldCoverTheMigratedIntegrationSchemasEvenWhenTheToolIsOff() {
         var tables = new ArrayList<IntegrationTable>();
         for (var catalog : catalogs) if (catalog instanceof IntegrationTables tool) tables.addAll(tool.tables());
-        tables.add(commentTable());
         tables.add(readers());
         tables.add(rows.linked("privacy_fixture.member", "comment_id"));
-        new IntegrationSchema(jdbc).checkTables(tables);
+        var schema = new IntegrationSchema(jdbc);
+        assertThatThrownBy(() -> schema.checkTables(tables))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Declare each integration table")
+                .hasMessageContaining("privacy_fixture.comment");
+        tables.add(commentTable());
+        schema.checkTables(tables);
     }
 
     @Test

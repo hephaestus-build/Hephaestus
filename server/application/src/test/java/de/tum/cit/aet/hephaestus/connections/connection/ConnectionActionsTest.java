@@ -12,9 +12,9 @@ class ConnectionActionsTest {
     @Test
     void shouldStopQueuedWritesButPermitWithdrawalWhenReadOnly() {
         for (var action : Operation.values()) {
-            assertThat(ConnectionActions.allowed(Set.of(action), action, false)).isTrue();
-            assertThat(ConnectionActions.allowed(Set.of(), action, false)).isFalse();
-            assertThat(ConnectionActions.allowed(Set.of(), action, true))
+            assertThat(ConnectionActions.allowed(true, action, false)).isTrue();
+            assertThat(ConnectionActions.allowed(false, action, false)).isFalse();
+            assertThat(ConnectionActions.allowed(false, action, true))
                     .isEqualTo(Set.of(
                                     Operation.REACT,
                                     Operation.COMMENT,
