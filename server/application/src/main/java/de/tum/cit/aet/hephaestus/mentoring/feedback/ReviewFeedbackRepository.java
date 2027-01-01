@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -33,43 +32,49 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         """, nativeQuery = true)
     int stopOpenFeedback(long workspaceId, UUID reviewId);
 
-    /** A record and the delivery facts that can supersede it. Never reads the feedback text. */
+    String RECEIPTS = """
+        FROM finding f
+        JOIN review_check r ON r.workspace_id=f.workspace_id AND r.id=f.check_id
+        JOIN feedback_plan p ON p.workspace_id=f.workspace_id AND p.finding_id=f.id
+            AND p.problem_id=f.problem_id AND p.item_id=r.item_id
+        WHERE f.workspace_id=:workspaceId
+          AND p.state='SAID' AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL AND NOT p.took_back
+        """;
+
+    /** The receipt belongs to the review whose Finding the session used, even after a later review of the problem. */
+    @Query(value = "SELECT DISTINCT r.review_id " + RECEIPTS + """
+        AND r.item_id=:itemId
+        AND ((CAST(:accountId AS bigint) IS NULL AND p.place='WORK')
+            OR (p.place='PRIVATE' AND p.account_id=:accountId AND r.about_account_id=:accountId))
+        AND\s""" + BoardAudience.CHECK + " ORDER BY r.review_id", nativeQuery = true)
+    List<UUID> deliveredReviews(long workspaceId, long itemId, @Nullable Long accountId);
+
+    /** A session can close the review before or after a receipt arrives. Only a current receipt proves delivery. */
     interface Fact {
         UUID getReviewId();
 
         boolean getPersonal();
 
-        @Nullable
         String getRecordState();
 
         @Nullable
         String getReason();
-
-        @Nullable
-        FeedbackState getTextState();
-
-        @Nullable
-        FeedbackStopReason getStopReason();
-
-        boolean getPosted();
     }
 
     @Query(value = """
-        SELECT r.review_id AS reviewId, r.audience = 'PERSON' AS personal,
-               r.state AS recordState, r.reason AS reason, NULL::varchar AS textState, NULL::varchar AS stopReason, false AS posted
-        FROM review_feedback r
-        WHERE r.workspace_id = :workspaceId AND r.review_id IN (:reviews)
-          AND (r.audience = 'WORK' OR (r.audience = 'PERSON' AND r.account_id = :accountId))
+        SELECT d.review_id AS reviewId, d.audience = 'PERSON' AS personal,
+               d.state AS recordState, d.reason AS reason
+        FROM review_feedback d
+        WHERE d.workspace_id=:workspaceId AND d.review_id IN (:reviews)
+          AND d.state IN ('OPEN','SILENT')
+          AND (d.audience='WORK' OR (d.audience='PERSON' AND d.account_id=:accountId))
         UNION ALL
-        SELECT f.review_id, f.destination <> 'ON_WORK', NULL, NULL, f.state, f.stop_reason,
-               f.delivered_at IS NOT NULL OR EXISTS (
-                   SELECT FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-                   WHERE c.workspace_id = f.workspace_id
-                     AND c.feedback_id = f.id AND COALESCE(cp.posted_at,c.chat_posted_at) IS NOT NULL)
-        FROM feedback f
-        WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
-          AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)
-          AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
+        SELECT DISTINCT r.review_id, p.place='PRIVATE', 'FEEDBACK', NULL
+        """ + RECEIPTS + """
+          AND r.review_id IN (:reviews)
+          AND ((p.place='WORK' AND\s""" + BoardAudience.STAFF_CHECK + """
+            ) OR (p.place='PRIVATE' AND p.account_id=:accountId AND r.about_account_id=:accountId
+                AND\s""" + BoardAudience.CHECK + "))", nativeQuery = true)
     List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
 
     /** What a record says. */

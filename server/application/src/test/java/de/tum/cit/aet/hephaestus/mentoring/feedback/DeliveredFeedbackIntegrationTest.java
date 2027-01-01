@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -72,6 +73,9 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
     private FeedbackExportAdapter exports;
 
     @Autowired
+    private ReviewFeedbackRepository records;
+
+    @Autowired
     private OwnerScope owners;
 
     @Autowired
@@ -132,6 +136,16 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
                 .put("text", words)
                 .put("receipt", receipt.toString());
         together.call(ws, personal, "spoken", "spoken-1", spoken, null);
+        var reviewId = pending.review().getId();
+        var facts = transactions.execute(status -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(records.deliveredReviews(ws, item, author)).containsExactly(reviewId);
+            assertThat(records.deliveredReviews(ws, item, null)).isEmpty();
+            return records.facts(ws, List.of(reviewId), author);
+        });
+        assertThat(ReviewFeedbackRead.outcome(Objects.requireNonNull(facts), true))
+                .isEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
+        assertThat(ReviewFeedbackRead.outcome(facts, false)).isNotEqualTo(FeedbackAfterReviewDTO.Outcome.FEEDBACK);
         var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
         query.putArray("ids").add(receipt.toString());
         var transcript = json.createObjectNode();
