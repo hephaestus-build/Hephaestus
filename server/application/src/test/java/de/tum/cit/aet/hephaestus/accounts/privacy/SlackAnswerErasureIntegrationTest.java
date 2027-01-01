@@ -132,8 +132,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         User user = persistUser("testuser");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         developer = accountId(user);
+        var admin = new Account("Administrator");
+        admin.setOrganizationAdmin(true);
         administrator =
-                Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+                Objects.requireNonNull(accountRepository.saveAndFlush(admin).getId());
     }
 
     /** Slack did not confirm the post: the reply, if Slack has it, is the first one after the question. */
@@ -1655,28 +1657,15 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                     Objects.requireNonNull(connections.saveAndFlush(installed).getId());
         }
         var asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), null);
-        var place = UUID.randomUUID();
-        WorkspaceTestFixtures.inWorkspace(fixtureRows, ws, rows -> {
-            rows.update("""
-                    INSERT INTO personal_message_place
-                        (id,workspace_id,account_id,connection_id,channel,sender,native_id,revision)
-                    VALUES (?,?,?,?,?,'UASKER',?,?)
-                    """, place, ws, developer, connection, channel, asked.slackTs(), asked.slackTs());
-            rows.update(
-                    """
-                    INSERT INTO personal_message_delivery
-                        (place_id,workspace_id,account_id,connection_id,channel,message_id,delivery_key,state,updated_at)
-                    VALUES (?,?,?,?,?,?,?,'sending',now()-make_interval(secs=>?))
-                    """,
-                    place,
-                    ws,
-                    developer,
-                    connection,
-                    channel,
-                    asked.question(),
-                    asked.question().toString(),
-                    age.toSeconds());
-        });
+        SlackAnswerRows.sending(
+                fixtureRows,
+                ws,
+                developer,
+                Objects.requireNonNull(connection),
+                channel,
+                asked.slackTs(),
+                asked.question(),
+                age);
         return asked;
     }
 

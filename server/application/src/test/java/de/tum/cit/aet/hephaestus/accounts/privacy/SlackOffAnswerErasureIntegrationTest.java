@@ -3,56 +3,60 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * An erasure while Slack is off for the instance, and one answer to the person whose send never ended. Only its action
- * says that Slack can have it.
- */
+/** An unconfirmed reply belongs in the erasure even if the Slack integration is now off. */
 class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest {
     @Autowired
     private PersonDataService personData;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
-    private TransactionTemplate transactions;
+    private ConnectionRepository connections;
 
     @Test
     void shouldWaitForTheAnswerAndThenListItAndFinishOnlyAfterTheAdministratorResolvesIt() {
         User owner = persistUser("slack-off-owner");
         var workspace = createWorkspace("slack-off", "Hephaestus", "slack-off-org", AccountType.ORG, owner);
-        User user = persistUser("slack-off-developer");
+        User user = persistUser("testuser");
         ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
         long developer = accountId(user);
+        var admin = new Account("Administrator");
+        admin.setOrganizationAdmin(true);
         long administrator =
-                Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
+                Objects.requireNonNull(accountRepository.saveAndFlush(admin).getId());
+        var installed =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T0OFF", "UBOT", null, "Slack", null));
+        ConnectionFixtures.reachState(installed, ConnectionState.ACTIVE);
+        long connection =
+                Objects.requireNonNull(connections.saveAndFlush(installed).getId());
         UUID answer = UUID.randomUUID();
-        String key = "slack_notice:" + workspace.getId() + ":T0OFF:D0OFF:1700000000.000001:mentor:" + developer + ":1:"
-                + developer + "/1";
-        jdbc.update("""
-                INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
-                    subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
-                    created_at,updated_at,wanted,seen)
-                VALUES (?,?,'SLACK_NOTICE',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
-                    '{"channelId":"D0OFF","messageTs":"1700000000.000001","mentor":{"team":"T0OFF"}}'::jsonb,?,1,8,1,
-                    now()+interval '1 hour',now(),now(),now(),now(),'PRESENT','UNKNOWN')
-                """, answer, workspace.getId(), key, key, developer);
+        SlackAnswerRows.sending(
+                jdbc, workspace.getId(), developer, connection, "D0OFF", "1700000000.000001", answer, Duration.ZERO);
         UUID request = personData
                 .preview(administrator, developer, List.of())
                 .request()
@@ -65,11 +69,14 @@ class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffInt
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
 
-        transactions.executeWithoutResult(_ -> {
-            // The database keeps the time at which an action was admitted.
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update("UPDATE agent_action SET created_at=now()-interval '25 hours' WHERE id=?", answer);
-        });
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace.getId(),
+                rows -> assertThat(rows.update("""
+                        UPDATE personal_message_delivery SET updated_at=now()-interval '25 hours'
+                        WHERE workspace_id=? AND account_id=? AND message_id=? AND state='sending'
+                        """, workspace.getId(), developer, answer))
+                        .isOne());
         personData.run(request);
 
         var stopped = personData.get(request);
