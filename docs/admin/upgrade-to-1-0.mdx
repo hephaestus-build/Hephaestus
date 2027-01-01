@@ -1,26 +1,126 @@
 ---
 title: Install 1.0
-description: Download the practices you want to keep, install Hephaestus 1.0 with an empty database and publish the practices again.
+description: Install Hephaestus 1.0 with an empty database, know what does not come with you, and protect people who refused AI or were erased.
 page_type: how-to
 ---
 
 Hephaestus 1.0 requires a new installation with an empty PostgreSQL 18 or 19 database.
 You cannot upgrade an earlier installation in place or restore its backup into 1.0.
-You can take practice definitions with you. The files do not include review history or conversations.
+Only practice definitions come with you, as files.
+
+:::caution[CAUTION: Past refusals and erasures are lost]
+The new installation does not know who refused AI or who was erased.
+A team workspace reviews the work of a person who has made no AI choice.
+A person who chose **No AI** before is such a person in the new installation.
+The first sync also imports an erased person again if that person is still at the provider.
+
+Do the steps on this page in their order.
+Erase again before you connect a repository, and collect the AI choices before you assign an AI model.
+:::
+
+## What does not come with you
+
+The new installation starts without these records:
+
+- **People**: accounts, connected identities, sessions, passkeys, admin roles, workspace roles and blocks.
+- **AI choices**: each **No AI**, **In-house** and **Cloud** answer, and the setting **Comments on your work**, which starts on.
+- **Privacy decisions**: erasures, open erasure requests, hidden people, people who left a workspace, and Slack opt-outs.
+- **Consents**: research participation, monitored Slack channels, and personal context in Slack direct messages.
+- **Practice history**: reviews, Checks, feedback, marks, responses, practice trials, feedback modes and the review scope.
+- **Conversations**: messages, notes, learning goals, preferences and mentoring plans.
+- **Connections**: workspaces, GitHub, GitLab, Slack and Outline connections, their tokens and webhooks, and MCP clients.
+- **AI setup**: providers, keys, models, prices, budgets and usage.
+- **Records**: audit logs, research datasets and their removals, product feedback and the privacy journal.
+
+The providers keep the original work, so a sync imports it again.
+They also keep the comments that the earlier installation posted.
+The new installation has no record of these comments: it does not edit, withdraw, resolve or delete them.
+A new review can read such a comment as part of the discussion, and can raise the same problem again.
+The preview of a later erasure does not list them.
 
 ## Before you install
 
-1. In each workspace, open **Practices** and select **Practice setup**.
-2. For each practice you want to keep, open **More actions** and select **Download as files**.
-   Keep the ZIP archive. An [MCP client](./mcp-clients) can also download the files with `export_practice`.
+Do these steps in the earlier installation while it still runs.
 
-## Install and publish the practices
+1. In each workspace, open **Practices** and select **Practice setup**.
+   For each practice you want to keep, open **More actions** and select **Download as files**.
+   Keep the ZIP archive. An [MCP client](./mcp-clients) can also download the files with `export_practice`.
+2. Tell each member what the new installation loses.
+   Tell them to export their data if they want to keep it ([Export data](/user/user-settings#export-your-data)).
+   Tell them that they must make their AI choice and their other settings again.
+3. Finish each open erasure.
+   This query lists erasures that started, and accounts that wait for deletion:
+
+   ```sql
+   SELECT 'erasure' AS kind, id::text AS id, state FROM person_data_request WHERE state IN ('ERASING', 'FAILED')
+   UNION ALL
+   SELECT 'account', id::text, status FROM account WHERE status = 'DELETING';
+   ```
+
+   [An erasure stops](./person-data-requests#an-erasure-stops) helps with a request that does not finish.
+   Also erase each person whose request you received but did not start.
+4. List the erased people:
+
+   ```sql
+   SELECT p.type, p.server_url, r.provider_user_key AS user_id,
+          coalesce(to_jsonb(r)->>'provider_team_id', to_jsonb(r)->>'team_key') AS team_id
+   FROM identity_restriction r
+   JOIN identity_provider p ON p.id = r.provider_id
+   WHERE r.kind = 'ERASED'
+   ORDER BY p.type, p.server_url, user_id;
+   ```
+
+   Keep the list in your restricted incident record. It names people, so give no other person access.
+5. Delete the posted comments that must go, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+   Only the earlier installation can tell you where they are.
+6. Write down the settings you want to enter again.
+   Examples are the review scope, feedback modes, hidden people and blocked accounts.
+7. Stop the earlier installation, and revoke its access, as [Decommission an instance](./decommission) describes.
+   Keep a GitHub App or another app that the new installation uses again.
+   Keep the old database and its backups only as long as your retention rules permit.
+
+## Install and erase again
 
 1. Follow [First steps](./first-steps) and the installation guide for your host.
-2. Extract each ZIP archive. Connect an MCP client to the new workspace.
-3. Check each folder with `check_practice_files`. Correct any errors before you save the draft.
-4. Follow [Try a practice folder](../user/practice-files#try-a-practice-folder) to save, try, publish and use the version.
+   Stop before you connect repository data.
+2. Under **Instance administration → Sign-in providers**, add each server on your list of erased people, also Slack and Outline.
+   The page **Person data** lists a server only after you add it.
+3. Open **Instance administration → Person data**.
+4. Enter each person on the list with the provider instance and the provider user ID.
+   For Slack, also enter the Slack workspace ID.
+   Preview the data, and erase it, as [Answer an access or erasure request](./person-data-requests#erase-the-data) describes.
+   The preview shows **No data found**, because the database is empty. Compare each ID with your list, because Hephaestus cannot find a typing error.
+5. Wait until each request shows **Erasure complete**.
+   A later sync then stores no profile of that person and no text that the person wrote.
+6. Continue with [Connect repository data](./first-steps#4-connect-repository-data).
+   Do not assign an AI model yet.
+
+## Ask each person before AI reads their work
+
+A new workspace has practice reviews off, and a new installation has silent mode on.
+Silent mode stops comments. It does not stop AI from reading work.
+
+1. Ask each member to sign in and to make their AI choice under **Settings → AI**.
+   Ask them to check **Comments on your work** too.
+2. Ask each member to tell you that they made the choice. They do not need to tell you which one.
+3. Before you turn on reviews, set the people in **Review scope** to a selection ([Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews)).
+   Select only people who made their choice. Hephaestus then reviews no work of a person who chose **No AI**.
+4. Assign the AI models only after each person who refused AI before has made the choice again.
+   A review of a teammate's work can read the comments of other people on it.
+   It leaves out a person's comments only after that person chose **No AI** in this installation.
+   [Can my words still reach AI after I choose No AI?](/user/privacy#can-my-words-still-reach-ai-after-i-choose-no-ai) lists what **No AI** does not stop.
+5. Hide people again, and block accounts again, from the settings that you wrote down.
+6. Before you activate a Slack channel, tell its members that they must opt out again.
+
+## Publish the practices again
+
+1. Extract each ZIP archive. Connect an MCP client to the new workspace.
+2. Check each folder with `check_practice_files`. Correct any errors before you save the draft.
+3. Follow [Try a practice folder](../user/practice-files#try-a-practice-folder) to save, try, publish and use the version.
+   A trial calls an AI model, so do it after the members made their AI choices.
 
 ## Check that it worked
 
-Open **Practice setup** in the new workspace. Check the version in use for each practice.
+1. Compare your list of erased people with your incident record. Each person has a request that shows **Erasure complete**.
+2. Open **Review settings**. The review scope holds only people who made their AI choice.
+3. Open **Practice setup** in the new workspace. Check the version in use for each practice.
