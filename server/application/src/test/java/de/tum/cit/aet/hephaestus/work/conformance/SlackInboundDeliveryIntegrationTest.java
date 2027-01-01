@@ -26,7 +26,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     private static final String presentKey = "test-key";
     private static final String retiredKey = "test-old-key";
-    private @Nullable WorkFixtures.SlackApp app;
+    private WorkFixtures.@Nullable SlackApp app;
 
     @Override
     IntegrationKind kind() {
