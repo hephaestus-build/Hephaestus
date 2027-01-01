@@ -11,8 +11,8 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
+import { WorkspaceGitLabSetup } from "@/areas/connections/admin/integrations/WorkspaceGitLabSetup";
 import { selectedScmOffer, type ScmSettings } from "@/areas/connections/lib/settings";
-import { GitLabSetupLevel } from "@/areas/workspaces/create-workspace/GitLabSetupLevel";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
@@ -83,7 +83,7 @@ export function AddRepositoryConnection({
 	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(instanceTools)]);
 	const setupName = offer?.displayName ?? toolSource(kind).name;
 	const loading = (
-		<GitLabSetupLevel
+		<WorkspaceGitLabSetup
 			level={header}
 			title={title}
 			tool={setupName}

@@ -3,10 +3,10 @@ import preview from "#.storybook/preview";
 
 import type { GitLabGroup, GitLabProject } from "@/api/types.gen";
 
-import { makeGroup } from "@/stories/workspace-wizard";
 import { GitLabConnectSteps } from "./GitLabConnectSteps";
 import type { PagedChoices } from "./PagedChoiceList";
 import { createInitialWizardState, type WizardState } from "./wizard-context";
+import { makeGroup } from "./wizard-fixtures";
 
 const group = makeGroup(1, "Hephaestus", "ls1intum/hephaestus");
 

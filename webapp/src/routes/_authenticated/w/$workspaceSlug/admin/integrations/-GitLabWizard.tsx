@@ -6,7 +6,7 @@ import {
 	listGitLabProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
-import { GitLabSetupLevel } from "@/areas/workspaces/create-workspace/GitLabSetupLevel";
+import { GitLabConnectSteps } from "@/areas/connections/admin/integrations/gitlab-setup/GitLabConnectSteps";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -14,8 +14,9 @@ import {
 	isForCurrentToken,
 	projectSelectionOf,
 	wizardReducer,
-} from "@/areas/workspaces/create-workspace/wizard-context";
-import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
+} from "@/areas/connections/admin/integrations/gitlab-setup/wizard-context";
+import { WorkspaceGitLabSetup } from "@/areas/connections/admin/integrations/WorkspaceGitLabSetup";
+import { usePagedChoices } from "@/areas/connections/hooks/use-paged-choices";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { providerGrammar } from "@/integrations/items/grammar";
 
@@ -128,22 +129,25 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	}
 
 	return (
-		<GitLabSetupLevel
+		<WorkspaceGitLabSetup
 			level={header}
 			title={title}
 			tool={tool}
 			headingId={headingId}
 			setup={{ status: "ready" }}
-			steps={{
-				serverUrl,
-				state,
-				dispatch,
-				checking: tokenValidation.isPending,
-				checkError:
+			serverUrl={serverUrl}
+		>
+			<GitLabConnectSteps
+				state={state}
+				dispatch={dispatch}
+				headingId={headingId}
+				checking={tokenValidation.isPending}
+				checkError={
 					tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
 						? tokenValidation.error
-						: undefined,
-				onCheck: (body) => {
+						: undefined
+				}
+				onCheck={(body) => {
 					// A new check drops the answer to an earlier token, and the groups that it read.
 					tokenValidation.reset();
 					groups.reset();
@@ -157,11 +161,11 @@ export function GitLabWizard(props: GitLabWizardProps) {
 								),
 						},
 					);
-				},
-				groups,
-				loadingGroups: state.step === 1 && groups.isPending,
-				projects,
-				onScopeChange: (scope) => {
+				}}
+				groups={groups}
+				loadingGroups={state.step === 1 && groups.isPending}
+				projects={projects}
+				onScopeChange={(scope) => {
 					dispatch({ type: "SET_PROJECT_SCOPE", scope });
 					// The list is read on first need; all projects needs none.
 					if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
@@ -171,12 +175,12 @@ export function GitLabWizard(props: GitLabWizardProps) {
 							groupFullPath: state.selectedGroup.fullPath,
 						});
 					}
-				},
-				connecting: write.isPending,
-				onNext: handleNext,
-				onBack: handleBack,
-				onConnect: handleConnect,
-			}}
-		/>
+				}}
+				connecting={write.isPending}
+				onNext={handleNext}
+				onBack={handleBack}
+				onConnect={handleConnect}
+			/>
+		</WorkspaceGitLabSetup>
 	);
 }

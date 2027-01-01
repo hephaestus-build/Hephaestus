@@ -9,7 +9,7 @@ import {
 	WizardContext,
 	type WizardState,
 	wizardReducer,
-} from "@/areas/workspaces/create-workspace/wizard-context";
+} from "./wizard-context";
 
 export function withWizardState(overrides: Partial<WizardState>) {
 	const state: WizardState = { ...createInitialWizardState("https://gitlab.com"), ...overrides };

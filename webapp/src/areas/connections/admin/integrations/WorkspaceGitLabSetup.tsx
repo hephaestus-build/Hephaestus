@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import {
 	LevelHeader,
 	type LevelHeaderProps,
@@ -7,10 +9,9 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 
-import { GitLabWizardSkeleton } from "./CreateWorkspaceSkeletons";
-import { GitLabConnectSteps, type GitLabConnectStepsProps } from "./GitLabConnectSteps";
+import { GitLabSetupSkeleton } from "./gitlab-setup/GitLabSetupSkeleton";
 
-export interface GitLabSetupLevelProps {
+export interface WorkspaceGitLabSetupProps {
 	level: Pick<LevelHeaderProps, "nested" | "path">;
 	/** What the level adds, as its button on the list says it. */
 	title: string;
@@ -20,28 +21,31 @@ export interface GitLabSetupLevelProps {
 	headingId: string;
 	/** The read of what the workspace can connect. */
 	setup: LoadState;
-	/** The server of the new connection, and its steps. Absent until the read has both. */
-	steps?: { serverUrl: string } & Omit<GitLabConnectStepsProps, "headingId">;
+	/** The server of the new connection. Absent until the read has it. */
+	serverUrl?: string;
+	/**
+	 * The steps, as `GitLabConnectSteps` with the same `headingId`. They load when the setup opens, so
+	 * the level takes them as its content and does not import them.
+	 */
+	children?: ReactNode;
 }
 
 /** The level that connects one more GitLab group: its server, and the token, group and project steps. */
-export function GitLabSetupLevel({
+export function WorkspaceGitLabSetup({
 	level,
 	title,
 	tool,
 	headingId,
 	setup,
-	steps,
-}: GitLabSetupLevelProps) {
+	serverUrl,
+	children,
+}: WorkspaceGitLabSetupProps) {
 	const retryRef = useFocusOnLeave(headingId);
-	if (setup.status === "ready" && steps) {
-		const { serverUrl, ...wizard } = steps;
+	if (setup.status === "ready" && serverUrl !== undefined) {
 		return (
 			<>
 				<LevelHeader {...level} current={title} description={`${tool} · ${serverUrl}`} />
-				<DrawerBody className="space-y-4">
-					<GitLabConnectSteps {...wizard} headingId={headingId} />
-				</DrawerBody>
+				<DrawerBody className="space-y-4">{children}</DrawerBody>
 			</>
 		);
 	}
@@ -55,7 +59,7 @@ export function GitLabSetupLevel({
 				{setup.status === "error" ? (
 					<QueryErrorAlert title={`Couldn’t load ${tool} setup`} {...setup} retryRef={retryRef} />
 				) : (
-					<GitLabWizardSkeleton />
+					<GitLabSetupSkeleton />
 				)}
 			</DrawerBody>
 		</>

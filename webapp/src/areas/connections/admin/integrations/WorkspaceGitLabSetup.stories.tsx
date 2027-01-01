@@ -3,21 +3,25 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { GitLabGroup, GitLabProject } from "@/api/types.gen";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { toolSource } from "@/integrations/tools";
-import { InLevelStack } from "@/stories/level-stack";
+import { setup } from "@/integrations/gitlab/setup";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { makeGroup } from "@/stories/workspace-wizard";
 
-import { GitLabSetupLevel } from "./GitLabSetupLevel";
-import type { PagedChoices } from "./PagedChoiceList";
-import { createInitialWizardState, type WizardState, wizardReducer } from "./wizard-context";
+import { levelPath, levelTool, OverIntegrations } from "./connection-level-fixtures";
+import { GitLabConnectSteps } from "./gitlab-setup/GitLabConnectSteps";
+import type { PagedChoices } from "./gitlab-setup/PagedChoiceList";
+import {
+	createInitialWizardState,
+	type WizardState,
+	wizardReducer,
+} from "./gitlab-setup/wizard-context";
+import { makeGroup } from "./gitlab-setup/wizard-fixtures";
+import { WorkspaceGitLabSetup } from "./WorkspaceGitLabSetup";
 
-type Level = ComponentProps<typeof GitLabSetupLevel>;
-type Steps = NonNullable<Level["steps"]>;
+type Steps = ComponentProps<typeof GitLabConnectSteps>;
 
+const gitlab = levelTool("GITLAB", "acme/platform", setup.scope);
+const HEADING_ID = "gitlab-setup-step";
 const SERVER = "https://gitlab.com";
 const TOKEN = "glpat-abc123def456";
 const group = makeGroup(1, "Hephaestus", "ls1intum/hephaestus");
@@ -34,9 +38,9 @@ const onCheck = fn();
 const onConnect = fn();
 const onRetry = fn();
 
-function steps(state: Partial<WizardState> = {}, changes: Partial<Steps> = {}): Steps {
+function stepProps(state: Partial<WizardState> = {}, changes: Partial<Steps> = {}): Steps {
 	return {
-		serverUrl: SERVER,
+		headingId: HEADING_ID,
 		state: { ...createInitialWizardState(SERVER), ...state },
 		dispatch: fn(),
 		checking: false,
@@ -54,41 +58,29 @@ function steps(state: Partial<WizardState> = {}, changes: Partial<Steps> = {}): 
 	};
 }
 
-/** The level over its page, as the route mounts it. */
-function overIntegrations(level: Level, content: (level: Level["level"]) => React.ReactElement) {
-	return (
-		<>
-			<PageLayout>
-				<PageHeader title="Integrations" />
-			</PageLayout>
-			<InLevelStack entry={{ kind: "add", id: "GITLAB" }} path={level.level.path}>
-				{content}
-			</InLevelStack>
-		</>
-	);
+/** The steps, as the route gives them to the level. */
+function steps(state?: Partial<WizardState>, changes?: Partial<Steps>) {
+	return <GitLabConnectSteps {...stepProps(state, changes)} />;
 }
 
 /** The steps behind the wizard's own reducer, as the route moves them: a check that GitLab accepts opens the groups. */
-function Walk(args: Level) {
+function Walk() {
 	const [state, dispatch] = useReducer(wizardReducer, SERVER, createInitialWizardState);
 	return (
-		<GitLabSetupLevel
-			{...args}
-			steps={{
-				...steps(),
-				state,
-				dispatch,
-				onCheck: (request) => {
-					dispatch({
-						type: "SET_TOKEN_VALIDATION_RESULT",
-						result: { userId: 1, username: "ada" },
-						request,
-					});
-					dispatch({ type: "ADVANCE_TO_GROUPS", request });
-				},
-				onNext: () => dispatch({ type: "ADVANCE_TO_CONFIGURE" }),
-				onBack: () => dispatch({ type: "GO_BACK" }),
+		<GitLabConnectSteps
+			{...stepProps()}
+			state={state}
+			dispatch={dispatch}
+			onCheck={(request) => {
+				dispatch({
+					type: "SET_TOKEN_VALIDATION_RESULT",
+					result: { userId: 1, username: "ada" },
+					request,
+				});
+				dispatch({ type: "ADVANCE_TO_GROUPS", request });
 			}}
+			onNext={() => dispatch({ type: "ADVANCE_TO_CONFIGURE" })}
+			onBack={() => dispatch({ type: "GO_BACK" })}
 		/>
 	);
 }
@@ -98,7 +90,7 @@ function Walk(args: Level) {
  * server of the instance in its header, and three steps. Each step has one button that goes on.
  */
 const meta = preview.meta({
-	component: GitLabSetupLevel,
+	component: WorkspaceGitLabSetup,
 	tags: ["drawer-level"],
 	parameters: {
 		docs: isolatedDocs,
@@ -106,14 +98,20 @@ const meta = preview.meta({
 		router: { initialUrl: "/w/acme/admin/integrations" },
 	},
 	args: {
-		level: { path: { behind: [{ depth: 0, label: "Integrations" }], onClose: fn() } },
-		title: "Add group",
-		tool: toolSource("GITLAB").name,
-		headingId: "gitlab-setup-step",
+		level: { path: levelPath() },
+		title: setup.add.label,
+		tool: gitlab.name,
+		headingId: HEADING_ID,
 		setup: { status: "ready" },
-		steps: steps(),
+		serverUrl: SERVER,
+		children: steps(),
 	},
-	render: (args) => overIntegrations(args, (level) => <GitLabSetupLevel {...args} level={level} />),
+	argTypes: { children: { control: false } },
+	render: (args) => (
+		<OverIntegrations tool={gitlab} level={args.level} connected={false}>
+			{(level) => <WorkspaceGitLabSetup {...args} level={level} />}
+		</OverIntegrations>
+	),
 });
 
 /** The first step asks for one thing, the token, and has one button. */
@@ -128,7 +126,7 @@ export const Token = meta.story({
 /** GitLab refuses the token. The token stays in the field, and the step does not go on. */
 export const TokenRefused = meta.story({
 	args: {
-		steps: steps(
+		children: steps(
 			{ accessToken: TOKEN },
 			{
 				checkError: {
@@ -147,7 +145,7 @@ export const TokenRefused = meta.story({
 });
 
 export const ChooseGroup = meta.story({
-	args: { steps: steps({ step: 2, accessToken: TOKEN }) },
+	args: { children: steps({ step: 2, accessToken: TOKEN }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("radio", { name: /Hephaestus/u })).toBeVisible();
@@ -158,7 +156,7 @@ export const ChooseGroup = meta.story({
 /** The token reads no group, so nothing can be connected with it. */
 export const NoGroups = meta.story({
 	args: {
-		steps: steps({ step: 2, accessToken: TOKEN }, { groups: list(page<GitLabGroup>([])) }),
+		children: steps({ step: 2, accessToken: TOKEN }, { groups: list(page<GitLabGroup>([])) }),
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -170,7 +168,7 @@ export const NoGroups = meta.story({
 
 export const ChooseProjects = meta.story({
 	args: {
-		steps: steps({
+		children: steps({
 			step: 3,
 			accessToken: TOKEN,
 			selectedGroup: group,
@@ -186,7 +184,7 @@ export const ChooseProjects = meta.story({
 
 /** The whole way by keyboard: a token, Enter, a group, its projects, Connect. Focus follows each step. */
 export const FromTokenToConnect = meta.story({
-	render: (args) => overIntegrations(args, (level) => <Walk {...args} level={level} />),
+	args: { children: <Walk /> },
 	play: async ({ userEvent }) => {
 		onConnect.mockClear();
 		const panel = within(await settledDrawerPanel());
@@ -207,7 +205,7 @@ export const FromTokenToConnect = meta.story({
 
 /** Past the second that the outline waits, so a quick read flashes nothing. */
 export const Loading = meta.story({
-	args: { setup: { status: "loading" }, steps: undefined },
+	args: { setup: { status: "loading" }, serverUrl: undefined, children: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
@@ -224,7 +222,8 @@ export const LoadFailed = meta.story({
 			onRetry,
 			pending: false,
 		},
-		steps: undefined,
+		serverUrl: undefined,
+		children: undefined,
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -235,7 +234,7 @@ export const LoadFailed = meta.story({
 });
 
 export const OnAPhone = meta.story({
-	args: { steps: steps({ step: 3, accessToken: TOKEN, selectedGroup: group }) },
+	args: { children: steps({ step: 3, accessToken: TOKEN, selectedGroup: group }) },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());

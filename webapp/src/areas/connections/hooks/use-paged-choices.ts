@@ -2,7 +2,7 @@ import { type UseMutationOptions, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
-import type { PagedChoices } from "@/areas/workspaces/create-workspace/PagedChoiceList";
+import type { PagedChoices } from "@/areas/connections/admin/integrations/gitlab-setup/PagedChoiceList";
 import { hasText } from "@/lib/text";
 
 interface PageRequest {

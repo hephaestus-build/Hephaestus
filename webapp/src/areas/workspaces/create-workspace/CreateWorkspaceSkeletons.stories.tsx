@@ -2,14 +2,13 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { GitLabWizardSkeleton, InstallActionSkeleton } from "./CreateWorkspaceSkeletons";
+import { InstallActionSkeleton } from "./CreateWorkspaceSkeletons";
 
 /**
- * What the workspace creation pages show while the provider options are read. Each is the outline
- * of what replaces it, not a spinner in a fixed box, so the page does not jump on arrival. They
- * show nothing for the first second, so a quick read flashes nothing.
+ * What the GitHub setup page shows while the provider options are read: the outline of what
+ * replaces it, not a spinner in a fixed box, so the page does not jump on arrival. It shows nothing
+ * for the first second, so a quick read flashes nothing.
  */
 const meta = preview.meta({
 	parameters: { layout: "padded" },
@@ -22,7 +21,7 @@ const meta = preview.meta({
 	],
 });
 
-/** Past the one second they wait for. */
+/** Past the one second it waits for. */
 const SHOWN = { timeout: 3000 };
 
 /** The instructions and install button on the GitHub page. */
@@ -32,31 +31,5 @@ export const InstallAction = meta.story({
 		await expect(
 			await canvas.findByText("Loading the GitHub App link…", undefined, SHOWN),
 		).toBeVisible();
-	},
-});
-
-/** The GitLab wizard's first step: progress, the token field and its button. */
-export const GitLabWizard = meta.story({
-	render: () => <GitLabWizardSkeleton />,
-	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByText("Loading the GitLab setup…", undefined, SHOWN),
-		).toBeVisible();
-	},
-});
-
-export const GitLabWizardDark = meta.story({
-	...GitLabWizard.input,
-	globals: { theme: "dark" },
-});
-
-/** In a 320 px window no outline pushes the page wider than the window. */
-export const GitLabWizardOnAPhone = meta.story({
-	...GitLabWizard.input,
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await canvas.findByText("Loading the GitLab setup…", undefined, SHOWN);
-		await expectNoPageOverflow();
 	},
 });

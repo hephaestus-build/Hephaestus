@@ -8,7 +8,7 @@ import {
 	projectSelectionOf,
 	type WizardState,
 	wizardReducer,
-} from "@/areas/workspaces/create-workspace/wizard-context";
+} from "./wizard-context";
 
 const initialWizardState = createInitialWizardState("https://gitlab.lrz.de");
 const validTokenValidation: GitLabTokenValidationResponse = { username: "admin", userId: 42 };
