@@ -26,12 +26,14 @@ class FigmaMetadataTest {
     private static final Address TITLE = new Address("figma.file", "9", "metadata", Optional.empty(), Optional.empty());
     private final FigmaFiles files = mock();
     private final ConnectionClients clients = mock();
-    private final Selected file = new Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
+    private final Selected file =
+            new Selected("9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
 
     private PartReads<Access> reader(String purpose) {
         var source = new FigmaRead(files, clients, mock(), mock());
         var grants = mock(ItemReads.Grants.class);
-        when(grants.check(any())).thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
+        when(grants.check(any()))
+                .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
         return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose);
     }
 
@@ -41,8 +43,10 @@ class FigmaMetadataTest {
         when(files.item(any(), eq("9"))).thenReturn(Optional.of(file));
         assertThat(FigmaReferences.file(view, "9", TITLE)).isPresent();
         assertThat(view.metadata(TITLE.at("40"))).isEmpty();
-        assertThat(view.metadata(new Address("figma.file", "9", "metadata", Optional.of("6:7"), Optional.empty()))).isEmpty();
-        assertThat(view.metadata(new Address("figma.file", "9", "frame", Optional.empty(), Optional.empty()))).isEmpty();
+        assertThat(view.metadata(new Address("figma.file", "9", "metadata", Optional.of("6:7"), Optional.empty())))
+                .isEmpty();
+        assertThat(view.metadata(new Address("figma.file", "9", "frame", Optional.empty(), Optional.empty())))
+                .isEmpty();
         assertThat(reader("REVIEW").metadata(TITLE)).isEmpty();
         verifyNoInteractions(clients);
     }

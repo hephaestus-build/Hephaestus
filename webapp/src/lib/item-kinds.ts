@@ -18,6 +18,7 @@ export const ITEM_KIND = {
 	thread: "chat.thread",
 	document: "outline.document",
 	board: "design.board",
+	designFile: "figma.file",
 } as const;
 
 export type KnownItemKind = (typeof ITEM_KIND)[keyof typeof ITEM_KIND];
@@ -68,6 +69,7 @@ const neutral = {
 	[ITEM_KIND.file]: { one: "file", many: "files" },
 	[ITEM_KIND.thread]: { one: "thread", many: "threads" },
 	[ITEM_KIND.board]: { one: "board", many: "boards" },
+	[ITEM_KIND.designFile]: { one: "design file", many: "design files" },
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
 } satisfies Record<KnownItemKind, WorkNoun>;
 

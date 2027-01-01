@@ -59,6 +59,16 @@ final class CourseTrace {
                     var envelope = JSON.readTree(answer.getContentAsByteArray());
                     if (envelope != null) {
                         call.set("ok", envelope.path("ok"));
+                        if (http.getRequestURI().equals("/internal/runtime/together")) {
+                            // PlanJson gives a fixed reason for each point the session cannot say on the work.
+                            var blocked = call.putArray("blocked");
+                            for (var entry : envelope.findValues("entries")) {
+                                for (var point : entry) {
+                                    if (point.path("blocked").isString())
+                                        blocked.add(point.path("blocked").asString());
+                                }
+                            }
+                        }
                         for (var key : List.of(
                                 "refusal",
                                 "reason",

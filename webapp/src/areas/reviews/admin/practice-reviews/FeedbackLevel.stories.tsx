@@ -288,6 +288,7 @@ export const DeliveryFailed = meta.story({
 
 function withheldAfterChange(
 	reason:
+		| "UNCORROBORATED"
 		| "REVIEWED_VERSION_CHANGED"
 		| "PRACTICE_CHANGED"
 		| "WORK_CHANGED"
@@ -342,6 +343,16 @@ export const WithheldAfterBothChanged = meta.story({
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
+	},
+});
+
+export const VersionUnavailable = meta.story({
+	args: { feedback: withheldAfterChange("UNCORROBORATED") },
+	play: async () => {
+		const events = history(await settledDrawerPanel());
+		await expect(
+			events.getByText("Hephaestus could not check whether this version is still current."),
+		).toBeVisible();
 	},
 });
 

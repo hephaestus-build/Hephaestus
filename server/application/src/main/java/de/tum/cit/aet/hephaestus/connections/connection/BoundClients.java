@@ -41,6 +41,7 @@ class BoundClients implements ConnectionClients {
     private final TransactionTemplate transactions;
     private final ObjectProvider<ProviderTransport> transports;
     private final ObjectProvider<Integration<?, ?, ?, ?>> providers;
+    private final ObjectProvider<ConnectionUpkeep> upkeep;
 
     private record Bound(ConnectionClient client, Grant grant) {}
 
@@ -138,6 +139,54 @@ class BoundClients implements ConnectionClients {
     private Bound bind(Receiver receiver, boolean syncing) {
         outside();
         var grant = snapshot(receiver);
+        if (grant.credential().orElse(null) instanceof CredentialBundle.OAuthToken token
+                && grant.config().renewsToken()
+                && upkeep.getObject()
+                        .refreshExpired(
+                                receiver.workspaceId(),
+                                new ConnectionFencingToken(
+                                        receiver.connectionId(),
+                                        grant.config().kind(),
+                                        grant.version().lifecycle(),
+                                        grant.version().credential()),
+                                token.expiresAt())) {
+            var next = replacement(grant);
+            var renewed = prepare(next, syncing);
+            check(next, syncing);
+            return renewed;
+        }
+        var bound = prepare(grant, syncing);
+        if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, syncing)))) return bound;
+
+        // A token can rotate during the provider identity check. The caller has not used the client yet.
+        var next = replacement(grant);
+        var renewed = prepare(next, syncing);
+        if (!bound.client().principal().equals(renewed.client().principal()))
+            throw new SecurityException("The connection principal changed");
+        check(next, syncing);
+        return renewed;
+    }
+
+    private Grant replacement(Grant grant) {
+        var next = snapshot(grant.receiver());
+        if (next.version().lifecycle() != grant.version().lifecycle()
+                || next.version().credential() <= grant.version().credential()
+                || next.server() != grant.server()
+                || !next.team().equals(grant.team())
+                || !next.kind().equals(grant.kind())
+                || !next.origin().equals(grant.origin())
+                || !(next.config().equals(grant.config())
+                        || (grant.config().renewsToken()
+                                && next.config()
+                                        .withNewToken()
+                                        .equals(grant.config().withNewToken())))
+                || !next.operations().equals(grant.operations()))
+            throw new SecurityException("The connection grant changed");
+        return next;
+    }
+
+    private Bound prepare(Grant grant, boolean syncing) {
+        var receiver = grant.receiver();
         var integration = one(providers.stream()
                 .filter(p -> grant.provider().equals(p.provider()))
                 .toList());
@@ -157,7 +206,6 @@ class BoundClients implements ConnectionClients {
                 || !identity.integration().equals(grant.provider())
                 || !identity.team().equals(grant.team()))
             throw new SecurityException("Transport bound to a different connection");
-        check(grant, syncing);
         var checked = new Transport() {
             @Override
             public Principal principal() {
