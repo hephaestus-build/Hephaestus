@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -57,7 +58,7 @@ class ItemEvidenceTest {
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemEvidence evidence = new ItemEvidence(mock(ItemReaders.class), index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
-            "n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+            "n", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
 
@@ -81,7 +82,8 @@ class ItemEvidenceTest {
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
         when(index.begin(eq(1L), anyString(), any(), any(), any())).thenAnswer(call ->
                 rows.putIfAbsent(call.getArgument(1), new ArtifactIndex.Stored(call.getArgument(2),
-                        call.getArgument(3), "pending", null, call.getArgument(4))) == null);
+                        call.getArgument(3), call.<ArtifactIndex.Metadata>getArgument(4).pin().has("ciphertext")
+                                ? "ready" : "pending", null, call.getArgument(4))) == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
             rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
@@ -160,7 +162,7 @@ class ItemEvidenceTest {
                 : List.of());
         var words = new ArrayList<String>();
         scan.collect(author, words::add);
-        assertThat(words).containsExactly("The chosen words");
+        assertThat(words).containsExactly("The chosen words" + " ".repeat(1100));
         var matcher = new ErasedText(List.of("chosen", "erased"));
         assertThat(scan.replace(author, matcher)).isZero();
         doAnswer(call -> {
@@ -178,5 +180,21 @@ class ItemEvidenceTest {
         assertThat(redacted.verifies("paragraph", "The [erased] words")).isTrue();
         assertThat(redacted.verifies("paragraph", "chosen")).isFalse();
         verify(objects, times(2)).put(eq(1L), any(), any());
+    }
+
+    @Test
+    void keepsSmallCiphertextsInTheRowAndLargerOnesInTheBucket() {
+        var store = new SharedParts(index, objects, Clock.systemUTC());
+        for (int length : List.of(200, 1024, 1025)) {
+            var text = "a".repeat(length);
+            var part = store.keep(1, "projection", text, List.of("source"), List.of(), () -> true);
+            assertThat(store.keep(1, "projection", text, List.of("source"), List.of(), () -> true).id())
+                    .isEqualTo(part.id());
+            assertThat(store.open(1, "projection", part.id())).isEqualTo(text);
+            var pin = Objects.requireNonNull(part.metadata()).pin();
+            assertThat(pin.has("ciphertext")).isEqualTo(length <= 1024);
+            assertThat(pin.toString()).doesNotContain(text);
+        }
+        verify(objects, times(1)).put(eq(1L), any(), any());
     }
 }

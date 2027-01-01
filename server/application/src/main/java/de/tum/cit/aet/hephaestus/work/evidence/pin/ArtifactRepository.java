@@ -103,7 +103,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             WITH inserted AS (
                 INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,object_key,unreferenced_at)
                 VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},
-                        'pending',now(),:#{#copy.expiresAt()},
+                        CASE WHEN CAST(:#{#copy.metadata()} AS jsonb)->'pin'->>'ciphertext' IS NULL
+                             THEN 'pending' ELSE 'ready' END, now(),:#{#copy.expiresAt()},
                         CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid),:sealed,now())
                 ON CONFLICT (workspace_id,request_key) DO NOTHING
                 RETURNING workspace_id,id
@@ -224,6 +225,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             )
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
                    metadata=NULL,object_version=NULL,object_key=NULL,
+                   erased_at=CASE WHEN a.metadata->'pin'->>'ciphertext' IS NOT NULL THEN now() ELSE a.erased_at END,
                    request_key=CASE WHEN :expired AND a.metadata->>'authority'='part'
                                     THEN CAST(a.id AS text) ELSE a.request_key END,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
