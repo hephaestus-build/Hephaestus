@@ -50,15 +50,15 @@ import tools.jackson.databind.JsonNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
-    private static final Address ADDRESS = new Address("note", "n", "body", Optional.empty(), Optional.empty());
+    private static final Address ADDRESS = new Address("note", "3", 11, "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final Map<String, JsonNode> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemEvidence evidence = new ItemEvidence(mock(ItemReaders.class), index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
-            "n", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+    private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
+            "3", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
 
@@ -71,7 +71,7 @@ class ItemEvidenceTest {
 
             @Override
             public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
-                return Optional.of(blocked == account ? Set.of() : Set.of("n"));
+                return Optional.of(blocked == account ? Set.of() : Set.of("3"));
             }
         };
         return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
