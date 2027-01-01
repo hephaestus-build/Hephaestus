@@ -59,15 +59,4 @@ public interface GitContributorQuery extends Repository<Commit, Long> {
 
     @Query(value = "SELECT r.server_id FROM git.repository r WHERE r.id = :id", nativeQuery = true)
     long providerOf(@Param("id") long repositoryId);
-
-    /** All spellings that can appear in a review, including a committer's name that differs from their profile. */
-    @WorkspaceAgnostic("The person request already selected its accounts")
-    @Query(value = """
-                SELECT DISTINCT BTRIM(stored.name) FROM provider_user u
-                LEFT JOIN git.actor_account l ON l.user_id=u.id AND l.until IS NULL
-                LEFT JOIN git.actor c ON c.id=l.actor_id
-                CROSS JOIN LATERAL (VALUES (u.login), (u.name), (c.name)) stored(name)
-                WHERE u.id=ANY(CAST(:users AS bigint[])) AND BTRIM(stored.name)<>''
-                """, nativeQuery = true)
-    List<String> names(@Param("users") Long[] users);
 }

@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersi
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.CommitMessages;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,7 +28,7 @@ public class LinkedWorkItemContentSource {
     private static final String BODY_PROVENANCE =
             "The body below is the issue's text as mirrored when this was captured; these dates are the issue's, not"
                     + " when any line of it was written.";
-    private final GitRepositoryManager gitRepositoryManager;
+    private final ReviewRepositoryPreparer repositories;
 
     public IssueMentions mentions(ScmCapturedWork work, ReviewRepositoryPreparer.@Nullable PreparedReview range) {
         var references = new IssueReferences(work);
@@ -42,11 +40,7 @@ public class LinkedWorkItemContentSource {
     }
 
     private void collectMessages(IssueReferences references, ReviewRepositoryPreparer.PreparedReview range) {
-        gitRepositoryManager.forEachCommitSignature(
-                range.key(),
-                range.base(),
-                range.head(),
-                commit -> references.collect(null, CommitMessages.withoutTrailerAddresses(commit.message())));
+        repositories.forEachMessage(range, message -> references.collect(null, message));
     }
 
     /** The same context from a change and the issues that it closes, as stored now. */

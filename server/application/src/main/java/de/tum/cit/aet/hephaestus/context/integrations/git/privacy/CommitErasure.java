@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.privacy;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitPersonAddresses;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-public class CommitErasure {
+public class CommitErasure implements CommitRemovals {
     private final CommitEmailErasure emails;
     private final ErasedScmPeople people;
     private final ErasedAddresses erasedAddresses;
@@ -48,6 +49,7 @@ public class CommitErasure {
      * can have a new owner, whose account it then names. A new owner whose commits are stored keeps them also after their
      * own account is gone.
      */
+    @Override
     public boolean erasedAddress(long serverId, String email) {
         return addresses.erased(serverId, email);
     }
@@ -67,6 +69,7 @@ public class CommitErasure {
      * As {@link #removeEmail}, but one commit keeps the email: the caller removes it there with the record of the answer
      * ({@link #removeEmailFrom}), so a stop in between leaves a question that is asked again.
      */
+    @Override
     public int removeEmailExcept(long serverId, String email, long commitId) {
         if (email.isBlank()) return 0;
         int cleared = emails.remove(serverId, email, commitId);
@@ -75,6 +78,7 @@ public class CommitErasure {
     }
 
     /** As {@link #removeEmail}, but only from this commit, in the caller's transaction. */
+    @Override
     public int removeEmailFrom(long commitId, long serverId, String email) {
         if (email.isBlank()) return 0;
         int cleared = emails.removeFromOne(serverId, email, commitId);

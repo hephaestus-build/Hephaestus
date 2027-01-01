@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import java.io.Serial;
 import java.util.Objects;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.Nullable;
 
 /** The authorized upstream could not supply Git objects. Local storage failures stay distinct. */
-public final class RepositoryFetchException extends GitRepositoryManager.GitOperationException {
+public final class RepositoryFetchException extends GitOperationException {
     @Serial
     private static final long serialVersionUID = 1L;
 

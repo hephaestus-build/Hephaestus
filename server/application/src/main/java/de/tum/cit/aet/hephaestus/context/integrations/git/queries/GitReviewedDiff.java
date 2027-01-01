@@ -6,25 +6,28 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryDiff;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -54,7 +57,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewedDiff {
+public class GitReviewedDiff implements ReviewedDiff {
     private static final Pattern HEADER =
             Pattern.compile("(?m)^@@ -([0-9]+)(?:,([0-9]+))? [+]([0-9]+)(?:,([0-9]+))? @@");
     private final GitRepositoryManager git;
@@ -63,28 +66,13 @@ public class ReviewedDiff {
     private final RepositoryReadAccess access;
     private final ScmLinks links;
 
-    /** One commit as Git holds it. Its author fields stay in the mirror: the tool's account names the author. */
-    public record CommitLine(String sha, String title, Instant authoredAt) {}
-
-    /**
-     * What the mirror holds between the target and the head.
-     *
-     * @param commits the newest {@link #COMMITS} of the range, oldest first
-     * @param totalCommits every commit of the range, or null beyond {@link #COUNTED_COMMITS}
-     */
-    public record Current(
-            @Nullable WorkChangesDTO changes,
-            List<CommitLine> commits,
-            @Nullable Integer totalCommits) {}
-
-    static final int COMMITS = 100;
-    static final int COUNTED_COMMITS = 1000;
-
     /** Whether this server keeps mirrors at all. */
+    @Override
     public boolean isEnabled() {
         return git.isEnabled();
     }
 
+    @Override
     public @Nullable Current current(
             ItemRef item,
             long accountId,
@@ -124,7 +112,7 @@ public class ReviewedDiff {
                     || !commitAuthors.readable(
                             key, current.commits().stream().map(CommitLine::sha).toList())) return null;
             return current;
-        } catch (GitRepositoryManager.GitOperationException missing) {
+        } catch (GitOperationException missing) {
             return null;
         }
     }
@@ -264,19 +252,7 @@ public class ReviewedDiff {
         return renames;
     }
 
-    public record Location(
-            String path,
-            CitationSide side,
-            int first,
-            int last,
-            EvidencePiece.@Nullable Turn comment,
-            @Nullable String suggestion,
-            @Nullable String revision) {
-        boolean matches(String base, String head) {
-            return (side == CitationSide.OLD ? base : head).equals(revision);
-        }
-    }
-
+    @Override
     public EvidencePiece open(
             RepositoryKey key,
             ProviderReference source,
@@ -326,7 +302,7 @@ public class ReviewedDiff {
                         numbered,
                         null,
                         url == null ? null : url + "#L" + location.first());
-        } catch (GitRepositoryManager.GitOperationException missing) {
+        } catch (GitOperationException missing) {
             // The mirror can be on another server or its objects can have expired.
         }
         return citation.quoteOnly();

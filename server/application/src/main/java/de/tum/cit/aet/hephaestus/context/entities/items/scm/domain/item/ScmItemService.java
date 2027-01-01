@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCa
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ModelItemLabels;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

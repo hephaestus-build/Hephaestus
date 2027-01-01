@@ -7,9 +7,10 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;

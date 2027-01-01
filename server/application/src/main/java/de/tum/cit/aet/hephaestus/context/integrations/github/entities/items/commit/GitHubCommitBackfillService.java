@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPers
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncTarget;

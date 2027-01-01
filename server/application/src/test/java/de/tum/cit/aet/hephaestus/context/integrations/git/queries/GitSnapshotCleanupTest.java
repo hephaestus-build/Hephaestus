@@ -7,8 +7,9 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
@@ -39,7 +40,7 @@ class GitSnapshotCleanupTest extends BaseUnitTest {
                     .when(() -> FileSystemUtils.deleteRecursively(directory))
                     .thenThrow(new IOException("The filesystem refused deletion"));
             assertThatThrownBy(snapshot::close)
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                    .isInstanceOf(GitOperationException.class)
                     .hasCauseInstanceOf(IOException.class);
             assertThat(copy).hasContent("Captured personal data");
             assertThat(directory).isDirectory();

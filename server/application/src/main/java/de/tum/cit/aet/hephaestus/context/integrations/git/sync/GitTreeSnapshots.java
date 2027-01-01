@@ -1,21 +1,18 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
+package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
-import static de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitWalks.checkInterrupted;
+
+import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCommitWalks.checkInterrupted;
 import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CAPTURED_REFS;
 import static de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.REVIEW_REFS;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.MirrorUnavailableException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.SnapshotTooLargeException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.TreeMismatchException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GuardedGitTransport;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import java.io.Closeable;
 import java.io.IOException;

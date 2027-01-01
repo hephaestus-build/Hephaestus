@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRecordedWork;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -31,9 +30,15 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
             OR i.kind='github.pull_request_review' AND EXISTS(SELECT FROM github.review v
              WHERE v.server_id=i.server_id AND v.native_id=i.native_number
                  AND v.pull_request_id=ANY(CAST(:changes AS bigint[]))))
-        """ + GitRecordedWork.CODE_BY_USERS)
+        UNION ALL SELECT i.id, true, i.created_at FROM item i
+        WHERE i.workspace_id=:workspaceId AND EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """
+             place WHERE place.server_id=i.server_id AND place.native_id=i.native_number AND place.kind=i.kind
+               AND place.id=ANY(CAST(:repositories AS bigint[])))
+        """)
     List<ShowingRow> findShowing(
-            @Param("workspaceId") long workspaceId, @Param("changes") Long[] changes, @Param("users") Long[] users);
+            @Param("workspaceId") long workspaceId,
+            @Param("changes") Long[] changes,
+            @Param("repositories") Long[] repositories);
 
     @NativeQuery("""
         SELECT root.id FROM item i JOIN\s""" + ScmItemQueryRepository.WORK + """

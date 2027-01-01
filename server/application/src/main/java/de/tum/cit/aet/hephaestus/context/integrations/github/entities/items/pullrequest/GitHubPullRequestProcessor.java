@@ -746,8 +746,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         if (isNew && commitOpt.isPresent()) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(
-                    ScmEventPayload.CommitData.from(commitOpt.get()), context.event()));
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.CommitCreated(commitOpt.get().eventData(), context.event()));
         }
 
         log.debug(

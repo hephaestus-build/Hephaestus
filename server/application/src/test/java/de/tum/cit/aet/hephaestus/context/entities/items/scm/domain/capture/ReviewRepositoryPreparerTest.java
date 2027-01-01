@@ -28,9 +28,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
 import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitReviewRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
@@ -94,7 +95,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providers);
+        preparer = new GitReviewRepository(git, stored, connections, credentials, providers);
     }
 
     @TempDir
@@ -187,7 +188,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 new FabricLayout(root.toString()),
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(manager, stored, connections, credentials, providers);
+        var realPreparer = new GitReviewRepository(manager, stored, connections, credentials, providers);
         var pin = ScmCaptureFixtures.context(
                 new ObjectMapper()
                         .createObjectNode()

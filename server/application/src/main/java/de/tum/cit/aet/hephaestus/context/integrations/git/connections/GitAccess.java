@@ -1,4 +1,5 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.access;
+package de.tum.cit.aet.hephaestus.context.integrations.git.connections;
+
 
 import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 

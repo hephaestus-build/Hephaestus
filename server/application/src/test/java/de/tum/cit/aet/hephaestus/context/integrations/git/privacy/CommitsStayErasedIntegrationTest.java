@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitErasureRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitPersonAddresses;

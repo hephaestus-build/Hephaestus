@@ -36,7 +36,7 @@ context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#ch
 context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 context.entities.items.scm.domain.capture.PullRequestContentSource#commentsForRead -> StoredWorkReader#lineComments | HELD ChangeEvidence uses the change returned for the item in this workspace and connection
-context.entities.items.scm.domain.capture.ReviewRepositoryPreparer#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
+context.integrations.git.queries.GitReviewRepository#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
 context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
@@ -108,10 +108,9 @@ context.integrations.git.entities.CommitIdentityResolutionService#lock -> GitAcc
 context.integrations.git.entities.CommitIdentityResolutionService#lock -> GitAccountQuestionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.entities.CommitIdentityResolutionService#miss -> GitAccountQuestionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 context.integrations.git.entities.CommitIdentityResolutionService#miss -> GitAccountQuestionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
-context.privacy.scm.ScmPersonMirrorLookup#names -> GitContributorQuery#names | NO_REQUEST the person request selected its provider accounts
-context.entities.items.scm.domain.item.ScmRangeAuthors#read -> GitContributorQuery#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
-context.entities.items.scm.domain.item.ScmRangeAuthors#resolve -> GitContributorQuery#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
-context.entities.items.scm.domain.item.ScmRangeAuthors#resolve -> GitContributorQuery#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
+context.integrations.git.queries.GitRangeAuthors#read -> GitContributorQuery#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
+context.integrations.git.queries.GitRangeAuthors#resolve -> GitContributorQuery#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
+context.integrations.git.queries.GitRangeAuthors#resolve -> GitContributorQuery#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 context.integrations.gitlab.entities.items.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 context.integrations.gitlab.entities.items.GitLabWorkHistory#history -> GitLabWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
 context.integrations.gitlab.entities.items.GitLabWorkHistory#replies -> GitLabWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.privacy;
 
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitErasureRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitPersonAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;

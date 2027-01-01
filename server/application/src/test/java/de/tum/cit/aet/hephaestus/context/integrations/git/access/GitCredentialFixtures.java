@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.access;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import java.util.function.Supplier;
 import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;

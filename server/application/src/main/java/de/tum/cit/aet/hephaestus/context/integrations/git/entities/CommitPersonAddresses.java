@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasureRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;

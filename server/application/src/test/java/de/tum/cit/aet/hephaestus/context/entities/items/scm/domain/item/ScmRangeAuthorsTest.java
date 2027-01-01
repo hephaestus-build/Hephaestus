@@ -14,16 +14,17 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRangeAuthors.People;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.ToolAddressRules;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressLink;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressOwner;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRangeAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitAddressRules;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.GitLabCommitAddressRules;
-import de.tum.cit.aet.hephaestus.context.queries.ToolAddressRules;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -75,7 +76,7 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
                         PROVIDER, IdentityProviderType.GITHUB, "https://github.com")));
         // Mockito answers 0 for a Long that may be null.
         lenient().when(resolver.resolveByEmail(any(), any(), any())).thenReturn(null);
-        authors = new ScmRangeAuthors(
+        authors = new GitRangeAuthors(
                 git,
                 queries,
                 resolver,

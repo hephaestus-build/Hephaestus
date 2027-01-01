@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspa
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitAccess;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;

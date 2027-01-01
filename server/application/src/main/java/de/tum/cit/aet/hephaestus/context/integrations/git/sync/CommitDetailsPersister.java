@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
@@ -163,7 +162,7 @@ public class CommitDetailsPersister {
                 null,
                 UUID.randomUUID().toString(),
                 origin.provider());
-        eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(ScmEventPayload.CommitData.from(commit), context));
+        eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(commit.eventData(), context));
     }
 
     /** Cuts a value to a column width; the provider adapters use it for the payloads they write themselves. */

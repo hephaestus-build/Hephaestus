@@ -25,12 +25,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;

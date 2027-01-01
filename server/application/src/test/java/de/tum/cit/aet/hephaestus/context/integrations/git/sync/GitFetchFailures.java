@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import org.eclipse.jgit.api.errors.TransportException;
 
 /** Failed fetches for a test that has no Git server. */

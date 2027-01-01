@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
@@ -19,8 +21,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitReposit
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.GitLabRepositoryFetch;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.repository.dto.GitLabPushEventDTO;
@@ -330,7 +330,7 @@ class GitLabPushCommits {
             return;
         }
 
-        ScmEventPayload.CommitData commitData = ScmEventPayload.CommitData.from(commit);
+        ScmEventPayload.CommitData commitData = commit.eventData();
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),

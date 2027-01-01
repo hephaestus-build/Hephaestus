@@ -11,6 +11,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
@@ -18,7 +20,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileCha
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitAuthors;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitDiff;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitHistory;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -185,7 +186,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             });
             try (unavailable) {
                 assertThatThrownBy(() -> snapshots.copyCheckout(KEY, head, tree, temporary.resolve("failed-copy")))
-                        .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                        .isInstanceOf(GitOperationException.class)
                         .hasCauseInstanceOf(JGitInternalException.class);
             }
             assertThat(cachedCheckouts()).isEmpty();
@@ -462,7 +463,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             }
 
             assertThatThrownBy(() -> manager.forEachCommitSignature(KEY, base, head, commit -> {}))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
         }
     }
 
@@ -558,7 +559,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                     .isFalse();
             assertThatThrownBy(() ->
                             manager.fetchRemoteCommit(KEY, source.toUri().toString(), "refs/heads/missing", head, null))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
         }
     }
 
@@ -808,7 +809,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             // An original commit the mirror does not hold is refused before source content is written, not
             // replaced.
             assertThatThrownBy(() -> snapshots.readOriginalSnapshot(KEY, original, List.of("d".repeat(40))))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
             // The original bound still applies.
             assertThatThrownBy(() ->
                             mirrors(true, 63, fabric).snapshots().readOriginalSnapshot(KEY, original, List.of(base)))
@@ -1037,7 +1038,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             List<CommitDetails> received = new ArrayList<>();
 
             assertThatThrownBy(() -> manager.forEachCommitInRange(KEY, null, corrupt, shas -> Set.of(), received::add))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
 
             assertThat(received).isEmpty();
         }
@@ -1053,7 +1054,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             });
             try (unavailable) {
                 assertThatThrownBy(this::prepare)
-                        .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                        .isInstanceOf(GitOperationException.class)
                         .hasCauseInstanceOf(JGitInternalException.class);
             }
             assertThat(git.getRepository().resolve(Constants.HEAD)).isNotNull();
@@ -1154,7 +1155,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                             persisted.add(info.sha());
                             Thread.currentThread().interrupt();
                         }))
-                        .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                        .isInstanceOf(GitOperationException.class);
                 assertThat(Thread.currentThread().isInterrupted()).isTrue();
             } finally {
                 Thread.interrupted();
@@ -1262,7 +1263,7 @@ class GitRepositoryManagerTest extends BaseUnitTest {
                     .isInstanceOf(IllegalStateException.class);
             // A head the mirror does not hold is a failed read, never an empty range.
             assertThatThrownBy(() -> manager.forEachCommitBetween(KEY, base, "c".repeat(40), commit -> {}))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
         }
     }
 

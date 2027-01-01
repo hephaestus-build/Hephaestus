@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visib
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemTransactions;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkTestSuiteDTO;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkCommitsDTO;

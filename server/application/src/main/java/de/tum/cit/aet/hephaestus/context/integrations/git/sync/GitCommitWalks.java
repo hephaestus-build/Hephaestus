@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
+package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails.FileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

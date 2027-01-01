@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload.CommitData;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -216,5 +217,17 @@ public class Commit {
     @Override
     public int hashCode() {
         return getClass().hashCode();
+    }
+
+    public CommitData eventData() {
+        return new CommitData(
+                getId(),
+                getSha(),
+                getMessage(),
+                getAuthoredAt(),
+                getAdditions(),
+                getDeletions(),
+                getChangedFiles(),
+                getRepositoryId());
     }
 }

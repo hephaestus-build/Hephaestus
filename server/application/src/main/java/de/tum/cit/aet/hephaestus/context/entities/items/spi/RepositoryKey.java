@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
+package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 /**
  * One mirror per workspace and repository: two workspaces that monitor the same upstream fetch it

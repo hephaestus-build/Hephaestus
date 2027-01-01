@@ -15,17 +15,18 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import java.io.IOException;
@@ -74,7 +75,7 @@ class ReviewedDiffTest {
                     .call();
             Files.writeString(directory.resolve("a"), "uncaptured");
             var changes = Objects.requireNonNull(
-                    ReviewedDiff.files(git.getRepository(), ProviderReference.UNAVAILABLE, before, after, links));
+                    GitReviewedDiff.files(git.getRepository(), ProviderReference.UNAVAILABLE, before, after, links));
             assertThat(changes.partial()).isFalse();
             assertThat(changes.baseSha()).isEqualTo(before.name());
             assertThat(changes.headSha()).isEqualTo(after.name());
@@ -103,7 +104,7 @@ class ReviewedDiffTest {
             assertThat(changes.files().get(3).additions()).isNull();
             assertThat(changes.files().get(3).partial()).isTrue();
             assertThat(changes.files().get(3).binary()).isTrue();
-            var commits = ReviewedDiff.commits(git.getRepository(), before, after, changes);
+            var commits = GitReviewedDiff.commits(git.getRepository(), before, after, changes);
             assertThat(commits.totalCommits()).isOne();
             assertThat(commits.commits())
                     .singleElement()
@@ -118,7 +119,7 @@ class ReviewedDiffTest {
         var authors = mock(ScmItemSourceAccess.class);
         var proof = mock(RepositoryReadAccess.class);
         var commits = mock(GitCommitAuthors.class);
-        var diffs = new ReviewedDiff(git, authors, commits, proof, links);
+        var diffs = new GitReviewedDiff(git, authors, commits, proof, links);
         var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 7L);
         var work = new ProviderReference.Origin("7", "GITHUB", "GitHub", null).tool("repo", false);
         var base = "b".repeat(40);
@@ -159,14 +160,14 @@ class ReviewedDiffTest {
 
     @Test
     void shouldNumberBothSidesAndLinkOnlyTheReviewedRevision() {
-        var lines = ReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n-before\n+after\n", "file", CitationSide.NEW);
+        var lines = GitReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n-before\n+after\n", "file", CitationSide.NEW);
         assertThat(lines).hasSize(3);
         assertThat(lines.get(0).oldLine()).isEqualTo(7);
         assertThat(lines.get(1).newLine()).isNull();
         assertThat(lines.get(1).url()).isNull();
         assertThat(lines.get(2).oldLine()).isNull();
         assertThat(lines.get(2).url()).isEqualTo("file#L9");
-        assertThat(ReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n", null, CitationSide.OLD))
+        assertThat(GitReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n", null, CitationSide.OLD))
                 .isEmpty();
     }
 
@@ -184,12 +185,12 @@ class ReviewedDiffTest {
     void shouldReturnOnlyMatchingHunkWhenTwoHunksChange() throws IOException {
         var location = new ReviewedDiff.Location("a", CitationSide.NEW, 2, 2, null, null, null);
         var citation = citation(AFTER, "new", 2);
-        assertThat(ReviewedDiff.hunk(BEFORE.getBytes(UTF_8), AFTER.getBytes(UTF_8), citation, location))
+        assertThat(GitReviewedDiff.hunk(BEFORE.getBytes(UTF_8), AFTER.getBytes(UTF_8), citation, location))
                 .contains("@@", "-old", "+new")
                 .doesNotContain("tail", "last");
-        assertThat(ReviewedDiff.hunk(BEFORE.getBytes(UTF_8), (AFTER + "later").getBytes(UTF_8), citation, location))
+        assertThat(GitReviewedDiff.hunk(BEFORE.getBytes(UTF_8), (AFTER + "later").getBytes(UTF_8), citation, location))
                 .isNull();
-        assertThat(ReviewedDiff.hunk(null, AFTER.getBytes(UTF_8), citation, location))
+        assertThat(GitReviewedDiff.hunk(null, AFTER.getBytes(UTF_8), citation, location))
                 .isNull();
     }
 
@@ -199,7 +200,7 @@ class ReviewedDiffTest {
         assertThat(citation(AFTER, "new", 1).matches(AFTER)).isFalse();
         assertThat(citation(AFTER, "gap", 4).matches(AFTER)).isTrue();
         String big = "a\n".repeat(100);
-        assertThat(ReviewedDiff.hunk(
+        assertThat(GitReviewedDiff.hunk(
                         new byte[0],
                         big.getBytes(UTF_8),
                         citation(big, "a", 1),

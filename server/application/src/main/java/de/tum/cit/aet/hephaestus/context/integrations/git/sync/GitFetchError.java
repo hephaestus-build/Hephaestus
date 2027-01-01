@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 
 /** What an admin reads at a repository when a sync could not fetch it. */
 public final class GitFetchError {

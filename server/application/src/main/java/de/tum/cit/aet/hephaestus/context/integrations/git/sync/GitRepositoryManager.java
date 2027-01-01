@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitWalks;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitTreeSnapshots;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.RepositoryDiff;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -46,7 +45,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 /**
@@ -538,16 +536,6 @@ public class GitRepositoryManager {
 
         public MirrorUnavailableException() {
             super("The repository mirror is not on this server", new IOException());
-        }
-    }
-
-    @NamedInterface("spi")
-    public static class GitOperationException extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        public GitOperationException(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 }

@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentit
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRemovals;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository.CommitRepositoryRow;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository.PendingEmail;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository.PendingRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
@@ -92,7 +92,7 @@ public class CommitIdentityResolutionJob {
     private final GitAccountQuestionRepository resolutions;
     private final ProviderCredentialPauseRepository pauses;
     private final CommitIdentityResolutionService service;
-    private final CommitErasure erasure;
+    private final CommitRemovals erasure;
     private final IdentityProviderLookup origins;
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
@@ -109,7 +109,7 @@ public class CommitIdentityResolutionJob {
             GitAccountQuestionRepository resolutions,
             ProviderCredentialPauseRepository pauses,
             CommitIdentityResolutionService service,
-            CommitErasure erasure,
+            CommitRemovals erasure,
             IdentityProviderLookup origins,
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.access;
 
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import java.net.URI;
 import java.util.function.Consumer;
 import java.util.function.Supplier;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommitRecords;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Role;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRecordedWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 class RecordedWork implements RecordedScmWork {
     private final WorkPeople work;
     private final RecordedWorkRepository records;
-    private final GitRecordedWork git;
+    private final CommitRecords git;
 
     @Override
     public Map<Long, Set<Long>> peopleOn(Collection<Long> itemIds) {
@@ -58,7 +58,7 @@ class RecordedWork implements RecordedScmWork {
                 .findShowing(
                         workspaceId,
                         changes.toArray(Long[]::new),
-                        person.userIds().toArray(Long[]::new))
+                        commitRepositoriesOf(person).toArray(Long[]::new))
                 .stream()
                 .map(row -> new Stored(row.getItemId(), row.getCode(), row.getSince()))
                 .toList();

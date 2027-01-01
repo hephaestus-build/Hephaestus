@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestion.State;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.time.Clock;
@@ -21,7 +20,7 @@ public class CommitIdentityResolutionService {
 
     private final GitAccountQuestionRepository resolutions;
     private final GitActorAccountRepository changes;
-    private final CommitErasure erasure;
+    private final CommitRemovals erasure;
     private final Removals removals;
     private final Clock clock;
 

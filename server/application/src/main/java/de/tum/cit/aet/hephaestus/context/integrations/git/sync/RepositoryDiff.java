@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
+package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails.FileChange;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
@@ -108,7 +108,7 @@ public final class RepositoryDiff {
         return patchText(out);
     }
 
-    static @Nullable String patchText(ByteArrayOutputStream out) {
+    public static @Nullable String patchText(ByteArrayOutputStream out) {
         var text = out.toString(StandardCharsets.UTF_8);
         if (text.indexOf('\uFFFD') >= 0 || text.contains("\nBinary files ")) return null;
         int hunk = text.indexOf("\n@@ ");
@@ -123,7 +123,7 @@ public final class RepositoryDiff {
         }
     }
 
-    static FileChange fileChange(DiffEntry entry, FileHeader header) {
+    public static FileChange fileChange(DiffEntry entry, FileHeader header) {
         int added = 0;
         int deleted = 0;
         for (Edit edit : header.toEditList()) {
@@ -147,7 +147,7 @@ public final class RepositoryDiff {
                 renamedOrCopied ? entry.getOldPath() : null);
     }
 
-    static DiffFormatter formatter(Repository repo, OutputStream out) {
+    public static DiffFormatter formatter(Repository repo, OutputStream out) {
         DiffFormatter formatter = new DiffFormatter(out);
         formatter.setRepository(repo);
         formatter.setDiffAlgorithm(DiffAlgorithm.getAlgorithm(DiffAlgorithm.SupportedAlgorithm.HISTOGRAM));

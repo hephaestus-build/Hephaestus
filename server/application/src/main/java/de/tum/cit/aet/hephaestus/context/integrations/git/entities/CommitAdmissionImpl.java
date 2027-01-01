@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation.Actor;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors.Credit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors.Stored;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasureRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;

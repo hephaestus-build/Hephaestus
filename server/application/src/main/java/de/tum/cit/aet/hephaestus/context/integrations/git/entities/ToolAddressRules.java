@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.context.queries;
+package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAddressRules;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 

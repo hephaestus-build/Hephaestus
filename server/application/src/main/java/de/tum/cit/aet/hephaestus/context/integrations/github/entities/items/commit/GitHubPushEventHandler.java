@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
@@ -25,8 +27,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPers
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
@@ -329,7 +329,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return;
         }
 
-        ScmEventPayload.CommitData commitData = ScmEventPayload.CommitData.from(commit);
+        ScmEventPayload.CommitData commitData = commit.eventData();
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),

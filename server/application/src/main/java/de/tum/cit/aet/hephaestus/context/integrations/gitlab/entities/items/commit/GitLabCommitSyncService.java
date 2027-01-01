@@ -217,7 +217,7 @@ public class GitLabCommitSyncService {
         // Publish CommitCreated event for newly created commits
         if (isNew) {
             commitRepository.findByShaAndRepositoryId(sha, project.getId()).ifPresent(commit -> {
-                ScmEventPayload.CommitData commitPayload = ScmEventPayload.CommitData.from(commit);
+                ScmEventPayload.CommitData commitPayload = commit.eventData();
                 EventContext context = new EventContext(
                         UUID.randomUUID(),
                         Instant.now(),

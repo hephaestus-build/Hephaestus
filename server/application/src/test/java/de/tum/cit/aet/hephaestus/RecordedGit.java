@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GuardedGitTransport;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;

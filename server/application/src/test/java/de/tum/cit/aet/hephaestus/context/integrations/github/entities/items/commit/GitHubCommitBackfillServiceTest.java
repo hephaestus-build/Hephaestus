@@ -20,10 +20,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
 import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
@@ -35,7 +37,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryLock
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
@@ -272,14 +273,14 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldPropagateAnUnreadableHistoryWalk() {
             stubWalkableRepository();
-            doThrow(new GitRepositoryManager.GitOperationException("History walk failed", new RuntimeException()))
+            doThrow(new GitOperationException("History walk failed", new RuntimeException()))
                     .when(gitRepositoryManager)
                     .forEachMissingCommit(eq(KEY), any(), any());
             Repository repo = createMockRepository(1L, "owner/repo", "main");
             SyncTarget target = syncTarget();
 
             assertThatThrownBy(() -> service.backfillCommits(target, repo, 100L))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                    .isInstanceOf(GitOperationException.class)
                     .hasMessage("History walk failed");
         }
     }
@@ -393,7 +394,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldPropagateGitOperationException() {
             stubWalkableRepository();
-            doThrow(new GitRepositoryManager.GitOperationException("Clone failed", new RuntimeException()))
+            doThrow(new GitOperationException("Clone failed", new RuntimeException()))
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), anyString(), any());
 
@@ -401,7 +402,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
             SyncTarget target = syncTarget();
 
             assertThatThrownBy(() -> service.backfillCommits(target, repo, 100L))
-                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+                    .isInstanceOf(GitOperationException.class);
         }
 
         @Test

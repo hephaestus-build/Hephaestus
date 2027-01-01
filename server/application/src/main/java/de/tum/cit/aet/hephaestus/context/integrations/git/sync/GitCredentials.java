@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitAccess;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredential;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialSource;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredential;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredentialSource;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

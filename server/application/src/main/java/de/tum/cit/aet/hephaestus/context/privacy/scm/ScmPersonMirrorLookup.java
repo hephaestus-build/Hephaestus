@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.privacy.scm;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommitRecords;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Repository;
 public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     private final ProviderUserRepository users;
     private final JdbcTemplate jdbc;
-    private final GitContributorQuery contributors;
+    private final CommitRecords contributors;
 
     @Override
     public List<Long> mirrorIds(PersonIdentity identity) {

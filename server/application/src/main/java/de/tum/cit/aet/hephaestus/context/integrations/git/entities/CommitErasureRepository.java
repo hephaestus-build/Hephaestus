@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.context.integrations.git.privacy;
+package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;

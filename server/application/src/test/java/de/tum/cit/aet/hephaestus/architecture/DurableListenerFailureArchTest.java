@@ -99,7 +99,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "context.integrations.git.sync.GitRepositoryManager$GitOperationException",
+                                    "context.entities.items.spi.GitOperationException",
                                     "context.integrations.git.sync.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The"

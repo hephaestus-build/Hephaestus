@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.entities;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation.Actor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasureRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

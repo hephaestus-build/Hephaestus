@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.sync;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;

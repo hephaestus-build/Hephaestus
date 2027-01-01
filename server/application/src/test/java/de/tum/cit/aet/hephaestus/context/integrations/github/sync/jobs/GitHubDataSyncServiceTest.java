@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;

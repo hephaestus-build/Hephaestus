@@ -7,9 +7,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
-import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialSource;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.SocketTimeoutException;

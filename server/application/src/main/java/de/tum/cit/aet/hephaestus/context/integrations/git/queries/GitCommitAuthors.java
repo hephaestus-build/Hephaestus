@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
@@ -19,11 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class GitCommitAuthors {
+public class GitCommitAuthors
+        implements de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitCommitAuthors {
     private final JdbcClient jdbc;
 
-    public record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
-
+    @Override
     @Transactional(readOnly = true)
     public Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
         return bySha(key, commits.stream().map(CommitDetails::sha).toList());
