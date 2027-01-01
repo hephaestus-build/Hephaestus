@@ -283,6 +283,7 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 	const { reopened, spoken, nativeId } = takenAnswer(app, confirmed);
 	const answer = reopened.messages("main").find((row) => row.nativeId === nativeId);
 	assert.ok(answer);
+	assert.ok(spoken.every((body) => !("startMessage" in body)));
 	assert.deepEqual(
 		spoken.map((row) => ("receipt" in row ? row.receipt : undefined)),
 		[answer.id, answer.id],
@@ -308,6 +309,44 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 	]) {
 		for (const body of attempt.spoken) {
 			assert.ok(!("receipt" in body));
+		}
+	}
+});
+await test("only confirmed private feedback without a question can start a direct message", () => {
+	for (const state of ["confirmed", "pending", "failed"] as const) {
+		const kv = store();
+		const personal = "personal:17/7";
+		const conversations = new Conversations(kv, personal, standing);
+		wake(conversations);
+		const turn = conversations.wake();
+		assert.ok(turn);
+		conversations.call(turn, "take", "first", {}, "pr1");
+		conversations.answer(turn, "first", { ok: true });
+		conversations.call(turn, "take", "denied", {}, "pr2");
+		conversations.answer(turn, "denied", { ok: false });
+		conversations.finish(
+			turn,
+			state === "confirmed" ? confirmed(replyId(turn)) : { state, reason: "Not confirmed" },
+			"Try the change.",
+		);
+		const reopened = new Conversations(kv, personal, standing);
+		const sent = reopened
+			.callbacks()
+			.flatMap((row) => (row.op === "spoken" && "startMessage" in row.body ? [row.body] : []));
+		if (state === "confirmed") {
+			assert.deepEqual(sent, [
+				{
+					item: "pr1",
+					personal,
+					token: "first",
+					outcome: "said",
+					text: "Try the change.",
+					receipt: reopened.messages("main")[0]?.id,
+					startMessage: true,
+				},
+			]);
+		} else {
+			assert.deepEqual(sent, []);
 		}
 	}
 });

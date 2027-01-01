@@ -520,12 +520,25 @@ export class Conversations {
 			text === undefined
 				? { outcome: "free" as const }
 				: { outcome: "said" as const, text, ...(receipt === undefined ? {} : { receipt }) };
+		const proactive =
+			receipt !== undefined &&
+			turn.asked === undefined &&
+			turn.woke > 0 &&
+			this.address.startsWith("personal:");
 		for (const call of turn.calls) {
 			if (call.op === "take" && call.item !== undefined) {
+				const startMessage =
+					proactive && z.object({ ok: z.literal(true) }).safeParse(call.result).success;
 				this.callback({
 					op: "spoken",
 					key: `${call.key}/${outcome.outcome}`,
-					body: { item: call.item, personal: this.address, token: call.key, ...outcome },
+					body: {
+						item: call.item,
+						personal: this.address,
+						token: call.key,
+						...outcome,
+						...(startMessage ? { startMessage: true as const } : {}),
+					},
 				});
 			}
 		}
