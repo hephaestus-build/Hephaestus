@@ -190,7 +190,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             when(deliveries.isCurrent(grant)).thenReturn(true);
         }
         var delivery = new OutlineDeliveryFixture(deliveries, WORKSPACE_ID);
-        var handler = new OutlineWebhookEventHandler(delivery.access(), syncService, retention);
+        var handler = OutlineHandlers.refresh(delivery.access(), syncService, retention);
         delivery.handle(handler, subject, kept, ROUTE);
 
         if (deletes) {

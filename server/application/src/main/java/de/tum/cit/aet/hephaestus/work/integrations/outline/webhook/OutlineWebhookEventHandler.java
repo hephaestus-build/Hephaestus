@@ -7,28 +7,32 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Refreshes the part of the mirror that an admitted Outline event names. */
-@RequiredArgsConstructor
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
+public class OutlineWebhookEventHandler extends IntegrationEvents<Payload> {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookEventHandler.class);
 
@@ -36,9 +40,26 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
     private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
 
-    @Override
-    public String tool() {
-        return "outline";
+    private final OutlineObservations observations;
+
+    OutlineWebhookEventHandler(
+            Integration<?, ?, Payload, ?> integration,
+            ObjectMapper mapper,
+            TransactionTemplate transactions,
+            Routing routing,
+            Outline access,
+            OutlineDocumentSyncService syncService,
+            OutlineMirrorRetentionService retention,
+            OutlineObservations observations) {
+        super(
+                integration,
+                event -> new OutlineWebhookEvents.Notice(mapper.readTree(event.content())),
+                transactions,
+                routing);
+        this.access = access;
+        this.syncService = syncService;
+        this.retention = retention;
+        this.observations = observations;
     }
 
     @Override
@@ -47,20 +68,23 @@ public class OutlineWebhookEventHandler extends WorkEventHandling<JsonNode> {
     }
 
     @Override
-    protected Class<JsonNode> payloadType() {
-        return JsonNode.class;
-    }
-
-    @Override
-    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
-        switch (access.delivery(Objects.requireNonNull(delivery.connection()))) {
-            case Outline.Removal removal -> retention.applyDeletion(removal, attempt);
+    protected Optional<Payload> refresh(Receiver receiver, Event delivery, Payload payload, EventSteps attempt) {
+        var proof = access.delivery(Objects.requireNonNull(delivery.connection()));
+        if (proof.source().workspaceId() != receiver.workspaceId()
+                || proof.source().connectionId() != receiver.connectionId())
+            throw new SecurityException("The Outline subscription belongs to a different connection");
+        return switch (proof) {
+            case Outline.Removal removal -> {
+                retention.applyDeletion(removal, attempt);
+                yield Optional.empty();
+            }
             case Access grant -> {
-                refresh(grant, root, attempt);
+                refresh(grant, payload.event(), attempt);
                 if (!access.accepts(grant, Outline.Check.CURRENT))
                     throw new ConnectionEndedException(grant.workspaceId());
+                yield observations.refreshed(grant, payload.event());
             }
-        }
+        };
     }
 
     private void refresh(Access grant, JsonNode root, EventSteps attempt) {

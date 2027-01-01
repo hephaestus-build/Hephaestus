@@ -348,9 +348,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         return new OutlineDeliveryFixture(outlineConnections, workspaceId);
     }
 
-    private OutlineWebhookEventHandler webhookHandler() {
-        return new OutlineWebhookEventHandler(outlineProof().access(), syncService, retention);
-    }
+    @org.springframework.beans.factory.annotation.Autowired
+    private OutlineWebhookEventHandler applicationHandler;
 
     /** The scheduled job of this connection, which runs on this thread. */
     private void runSync() {
@@ -418,11 +417,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         registerRoute();
         var proof = outlineProof();
         var refresh = Objects.requireNonNull(proof.prove(OutlineDeliveryFixture.stored(
-                "outline.sub.documents~update", """
+                connectionId, "outline.sub.documents~update", """
                     {"webhookSubscriptionId":"sub","event":"documents.update"}
                     """.getBytes(StandardCharsets.UTF_8), RECEIVED_AT)));
         assertThat(access.delivery(refresh)).isEqualTo(queued);
         var deletion = Objects.requireNonNull(proof.prove(OutlineDeliveryFixture.stored(
+                connectionId,
                 "outline.sub.documents~delete",
                 """
                 {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s",
@@ -558,8 +558,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     return OutlineContent.Absent.INSTANCE;
                 })
                 .thenReturn(OutlineContent.Absent.INSTANCE);
-        var handler = webhookHandler();
+        var handler = applicationHandler;
         var deletion = OutlineDeliveryFixture.stored(
+                connectionId,
                 "outline.sub.documents~delete",
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
@@ -582,8 +583,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         registerRoute();
         saveBody(connectionId, COLLECTION_ID, "delete this body");
         problems.report(connectionId, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
-        var handler = webhookHandler();
+        var handler = applicationHandler;
         var deletion = OutlineDeliveryFixture.stored(
+                connectionId,
                 "outline.sub.documents~delete",
                 """
                 {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
@@ -845,9 +847,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var stored = eventJdbc.queryForObject(
                 "SELECT subject, payload FROM provider_event WHERE id = ?",
                 (row, line) -> OutlineDeliveryFixture.claimed(
-                        event, workspaceId, row.getString("subject"), row.getBytes("payload"), RECEIVED_AT),
+                        event,
+                        workspaceId,
+                        connectionId,
+                        row.getString("subject"),
+                        row.getBytes("payload"),
+                        RECEIVED_AT),
                 event);
-        dispatchWebhook(Objects.requireNonNull(stored), webhookHandler());
+        dispatchWebhook(Objects.requireNonNull(stored), applicationHandler);
         eventJdbc.update(
                 "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id"
                         + " = ?",
