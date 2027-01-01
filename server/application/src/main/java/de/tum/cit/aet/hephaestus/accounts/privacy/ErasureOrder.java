@@ -168,7 +168,6 @@ final class ErasureOrder {
             new Step(WORK, "item_event"),
             new Step(WORK, "item_event_evidence"),
             new Step(WORK, "item_event_requester"),
-            new Step(WORK, "item_person"),
             new Step(DELIVERY, "notification_subscription"),
             new Step(PRACTICES, "practice_version"),
             new Step(Owner.INSTANCE, "product_feedback"),

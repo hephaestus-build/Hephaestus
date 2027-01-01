@@ -84,18 +84,23 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     void sameChannelAndTimestampOnAnotherTeamCannotChangeTheOriginalThread() {
         long ws = newWorkspace();
         String team = "T" + ws;
-        for (String id : List.of(team, "TOTHER")) {
-            assertThat(messageRepository.insertIfAbsent(ws, id, "C1", "100.0", null, "U1", null, "original"))
+        long second = newWorkspace();
+        String otherTeam = "T" + second;
+        for (long workspace : List.of(ws, second)) {
+            String id = "T" + workspace;
+            seedChannel(workspace, "C1", "ACTIVE");
+            assertThat(messageRepository.insertIfAbsent(workspace, id, "C1", "100.0", null, "U1", null, "original"))
                     .isOne();
-            threads.upsertOnMessage(ws, id, "C1", "100.0", "100.0", null);
+            support.seedThread(workspace, "C1", "100.0", "100.0", 1, "{}");
         }
-        assertThat(messageRepository.applyEdit(ws, "TOTHER", "C1", "100.0", "edited", Instant.now()))
+        assertThat(messageRepository.applyEdit(second, otherTeam, "C1", "100.0", "edited", Instant.now()))
                 .isOne();
-        messageRepository.tombstone(ws, "TOTHER", "C1", "100.0", Instant.now());
-        long deleted = messageRepository.findIdOf(ws, "TOTHER", "C1", "100.0").orElseThrow();
-        long other = threads.lockForMessage(ws, deleted).orElseThrow();
-        assertThat(threads.recount(ws, other)).isOne();
-        assertThat(threads.findByWorkspaceIdAndId(ws, other).orElseThrow().getMessageCount())
+        messageRepository.tombstone(second, otherTeam, "C1", "100.0", Instant.now());
+        long deleted =
+                messageRepository.findIdOf(second, otherTeam, "C1", "100.0").orElseThrow();
+        long other = threads.lockForMessage(second, deleted).orElseThrow();
+        assertThat(threads.recount(second, other)).isOne();
+        assertThat(threads.findByWorkspaceIdAndId(second, other).orElseThrow().getMessageCount())
                 .isZero();
         assertThat(threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", "100.0")
                         .orElseThrow()
@@ -176,11 +181,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     /** Seed a thread aggregate with an explicit participant member-id set (text array literal → bigint[]). */
     private void seedThread(
-            long workspaceId,
-            String channelId,
-            @Nullable String threadTs,
-            String lastTs,
-            String participantArrayLiteral) {
+            long workspaceId, String channelId, String threadTs, String lastTs, String participantArrayLiteral) {
         support.seedThread(workspaceId, channelId, threadTs, lastTs, 1, participantArrayLiteral);
     }
 

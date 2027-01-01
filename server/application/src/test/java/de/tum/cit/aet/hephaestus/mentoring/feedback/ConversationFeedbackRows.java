@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -11,11 +12,15 @@ public final class ConversationFeedbackRows {
 
     private static void feedback(
             JdbcTemplate jdbc, long workspaceId, long developerAccountId, String body, UUID feedback) {
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',"
-                        + "(SELECT COALESCE(max(source_id),0)+1 FROM item),now()) RETURNING id",
-                Long.class,
-                workspaceId));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspaceId,
+                        WorkFixtures.active(workspaceId, selectedKind),
+                        selectedKind,
+                        Long.toString(
+                                java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        null)
+                .itemId();
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"

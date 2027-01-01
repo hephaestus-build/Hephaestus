@@ -32,13 +32,16 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     private static final Instant FAR = Instant.parse("9999-01-01T00:00:00Z");
 
-    private static final String BOARD_KIND = "design.board";
+    private static final String BOARD_KIND = ItemKind.CAPTURED_BOARD;
 
     @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
     private ItemRepository items;
+
+    @Autowired
+    private BoardStorageData boards;
 
     @Autowired
     private ReviewBatchScopeQuery scope;
@@ -60,13 +63,9 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scm = data.scenario();
-        var item = new Item();
-        item.setWorkspaceId(scm.workspace().getId());
-        item.setKind(new ItemKind(BOARD_KIND));
-        item.setSourceId(BoardRows.board(scm.workspace().getId()));
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        boardWork = items.saveAndFlush(item);
-        boardItem = Objects.requireNonNull(boardWork.getId());
+        long workspace = Objects.requireNonNull(scm.workspace().getId());
+        boardItem = boards.item(scm.workspace(), BoardRows.board(workspace));
+        boardWork = items.findByIdAndWorkspaceId(boardItem, workspace).orElseThrow();
     }
 
     @Test

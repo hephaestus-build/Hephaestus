@@ -70,9 +70,9 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
         assertThat(teams.findActive(mine.getId())).map(MessageTeam::teamId).contains("T-" + suffix);
-        assertThat(history.retentionDays(mine.getId())).isEqualTo(12);
+        assertThat(history.retentionDays(mine.getId())).hasValue(12);
         assertThat(teams.findActive(other.getId())).isEmpty();
-        assertThat(history.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
+        assertThat(history.retentionDays(other.getId())).isEmpty();
         var former = new Connection(
                 mine.getId(),
                 IntegrationKind.OUTLINE,
@@ -86,7 +86,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(foreign, ConnectionState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
-        assertThat(history.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
+        assertThat(history.retentionDays(other.getId())).isEmpty();
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();

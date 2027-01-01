@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -71,9 +70,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -196,9 +192,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewItemRepository reviewItems;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private CheckRepository checks;
@@ -988,15 +981,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var seed = new SlackThreadTestSupport(jdbcTemplate, connection.getId());
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
-        seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
-        Long threadId = jdbcTemplate.queryForObject(
-                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
-                Long.class,
-                workspaceId,
-                CHANNEL);
-        assertNotNull(threadId);
-        var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null), connection.getId());
+        var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
         BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, memberId);
         assertThat(checks.findById(conversation.checkId())).isPresent();

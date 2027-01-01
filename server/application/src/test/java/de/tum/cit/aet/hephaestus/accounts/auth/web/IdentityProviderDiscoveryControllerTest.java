@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.IdentityProviderDiscoveryController.IdentityProviderViewDTO;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +115,15 @@ class IdentityProviderDiscoveryControllerTest extends BaseUnitTest {
                 .getBody();
 
         assertThat(views).isEmpty();
+    }
+
+    @Test
+    void workspaceServerAtTheSameAddressCanOnlyLinkAccounts() {
+        var organization = new IdentityProviderLookup.Provider(12L, IdentityProviderType.GITHUB, "https://github.com");
+        var workspace =
+                new IdentityProviderLookup.Provider(13L, IdentityProviderType.GITHUB, "https://github.com", 90L);
+        assertThat(IdentityProviderUse.forIdentity(organization)).isEqualTo(IdentityProviderUse.SIGN_IN);
+        assertThat(IdentityProviderUse.forIdentity(workspace)).isEqualTo(IdentityProviderUse.LINK_ONLY);
     }
 
     private static LoginProvider provider(String registrationId, LoginProvider.ProviderType type) {

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -38,13 +39,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -106,30 +103,42 @@ public final class SlackThreadTestSupport {
      *
      * @param participantArrayLiteral e.g. {@code "{100,101}"}
      */
-    public void seedThread(
+    public ItemRef seedThread(
             long workspaceId,
             String channelId,
-            @Nullable String threadTs,
+            String threadTs,
             String lastTs,
             int messageCount,
             String participantArrayLiteral) {
+        record Channel(long connection, String team) {}
+        var channel = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                SELECT connection_id, slack_team_id FROM slack.channel
+                WHERE workspace_id=? AND slack_channel_id=?
+                """, (row, index) -> new Channel(row.getLong(1), row.getString(2)), workspaceId, channelId));
+        var item = WorkFixtures.supply(
+                workspaceId,
+                channel.connection(),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place(channel.team(), channelId, threadTs),
+                null);
         jdbc.update(
-                "INSERT INTO slack.thread (workspace_id, connection_id, slack_team_id, slack_channel_id,"
-                        + " slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at) VALUES"
-                        + " (?, (SELECT connection_id FROM slack.channel WHERE workspace_id=? AND"
-                        + " slack_channel_id=?), (SELECT slack_team_id FROM slack.channel WHERE workspace_id=?"
-                        + " AND slack_channel_id=?), ?, ?, ?, ?, ?, CAST(? AS bigint[]), now())",
-                workspaceId,
-                workspaceId,
-                channelId,
-                workspaceId,
-                channelId,
-                channelId,
+                """
+                INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id,
+                    slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at)
+                SELECT workspace_id, connection_id, ?, slack_team_id, slack_channel_id, ?, ?, ?, ?, CAST(? AS bigint[]), now()
+                FROM slack.channel WHERE workspace_id=? AND connection_id=? AND slack_channel_id=?
+                """,
+                item.itemId(),
                 threadTs,
                 threadTs,
                 lastTs,
                 messageCount,
-                participantArrayLiteral);
+                participantArrayLiteral,
+                workspaceId,
+                item.connectionId(),
+                channelId);
+        return item;
     }
 
     /** Seed one non-tombstoned message (author {@code U1}). */
@@ -149,36 +158,6 @@ public final class SlackThreadTestSupport {
                 ts,
                 threadTs,
                 text);
-    }
-
-    /** A check on a Slack thread with active consent and a complete record of the evidence the review copied. */
-    public ReviewCheck readableFeedbackSupport(
-            PracticeModelTestFixtures practiceRows, Workspace workspace, String team, long account, String summary) {
-        long workspaceId = workspace.getId();
-        String channel = "CFEEDBACK";
-        String threadTs = "100.000001";
-        seedChannel(workspaceId, team, channel, "ACTIVE");
-        seedThread(workspaceId, channel, threadTs, threadTs, 1, "{" + account + "}");
-        seedMessage(workspaceId, team, channel, threadTs, null, "The review explains a tradeoff.");
-        long threadId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack.thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
-                Long.class,
-                workspaceId,
-                channel,
-                threadTs));
-        var work = practiceRows.work(
-                workspace,
-                "slack-feedback-support",
-                ThreadEvents.THREAD.value(),
-                threadId,
-                ReviewAudience.PERSONAL,
-                Objects.requireNonNull(connectionId));
-        var check = practiceRows.check(work, account, summary);
-        jdbc.update("""
-            UPDATE review_item SET detail='{"custody":{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[]}}'
-            WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?
-            """, workspaceId, check.getReviewId(), check.getPracticeId(), check.getItemId());
-        return check;
     }
 
     private static final ObjectMapper OM = new ObjectMapper();
@@ -203,28 +182,6 @@ public final class SlackThreadTestSupport {
     }
 
     public static UUID seedCheck(
-            ReviewRepository reviews,
-            ReviewPracticeRepository assignments,
-            ReviewItemRepository reviewItems,
-            JdbcTemplate jdbc,
-            CheckRepository checks,
-            long workspaceId,
-            Practice practice,
-            ItemKind kind,
-            long sourceId,
-            long developerId) {
-        long itemId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, ?, ?, ?) RETURNING id",
-                Long.class,
-                workspaceId,
-                kind.value(),
-                WorkspaceTestFixtures.toolOf(kind.value()),
-                sourceId));
-        var item = new ItemRef(workspaceId, itemId, kind, null);
-        return seedCheck(reviews, assignments, reviewItems, item, checks, workspaceId, practice, developerId);
-    }
-
-    private static UUID seedCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
@@ -290,7 +247,7 @@ public final class SlackThreadTestSupport {
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
-            ItemIndexService items,
+            JdbcTemplate jdbc,
             CheckRepository checks,
             FeedbackRepository feedbacks,
             FeedbackBasisRepository bases,
@@ -298,7 +255,11 @@ public final class SlackThreadTestSupport {
             Practice practice,
             long threadId,
             long developerId) {
-        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null));
+        var item = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT item_id, connection_id FROM slack.thread WHERE workspace_id=? AND id=?",
+                (row, index) -> new ItemRef(workspaceId, row.getLong(1), ThreadEvents.THREAD, row.getLong(2)),
+                workspaceId,
+                threadId));
         return seedBoundConversation(
                 reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, developerId);
     }
@@ -320,7 +281,7 @@ public final class SlackThreadTestSupport {
                 .id(UUID.randomUUID())
                 .reviewId(check.getReviewId())
                 .workspaceId(workspaceId)
-                .itemKind("slack.thread")
+                .itemKind(item.kind().value())
                 .itemId(check.getItemId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.CONVERSATION)

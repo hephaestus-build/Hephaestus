@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Start;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -567,15 +569,18 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review(
                 "review-1",
                 "A",
-                new ProblemUpdate(P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
+                new ProblemUpdate(
+                        P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
         String personal = Sessions.personal(ws, maya);
         EntryKey own = key(P1, maya, Place.PRIVATE);
 
         assertThat(plans.take(ws, item, personal, "turn-1", List.of(key(P1, jonas, Place.PRIVATE)), false))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
-        assertThat(plans.take(ws, item, personal, "turn-1", List.of(own), false)).isInstanceOf(Done.class);
-        assertThat(plans.take(ws, item, personal, "turn-1", List.of(own), false)).isInstanceOf(Done.class);
+        assertThat(plans.take(ws, item, personal, "turn-1", List.of(own), false))
+                .isInstanceOf(Done.class);
+        assertThat(plans.take(ws, item, personal, "turn-1", List.of(own), false))
+                .isInstanceOf(Done.class);
         assertThat(plans.take(ws, item, personal, "turn-2", List.of(own), false))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
@@ -799,7 +804,12 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ProblemUpdate(P2, List.of(People.person(maya)), true, false, false, null, List.of("toCsv")));
         String personal = Sessions.personal(ws, maya);
         plans.take(
-                ws, item, personal, "turn-1", List.of(key(P1, maya, Place.PRIVATE), key(P2, maya, Place.PRIVATE)), false);
+                ws,
+                item,
+                personal,
+                "turn-1",
+                List.of(key(P1, maya, Place.PRIVATE), key(P2, maya, Place.PRIVATE)),
+                false);
 
         plans.spoken(ws, item, personal, "turn-1", "What does `nightly` do if the upload fails?");
 
@@ -986,11 +996,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return refused.news().stream().map(News::what).toList();
     }
 
-    private long newItem(long workspaceId, long sourceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id",
-                Long.class,
-                workspaceId,
-                sourceId));
+    private long newItem(long workspaceId, long nativeId) {
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        return WorkFixtures.supply(
+                        workspaceId,
+                        WorkFixtures.active(workspaceId, selectedKind),
+                        selectedKind,
+                        Long.toString(nativeId),
+                        null)
+                .itemId();
     }
 }

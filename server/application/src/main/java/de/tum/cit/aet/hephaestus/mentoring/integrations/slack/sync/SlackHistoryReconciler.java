@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngest
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
@@ -51,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>A range is compared only after every page of it was read. Any error, an exhausted budget, a consent change or a
  *       cancellation removes nothing from it.</li>
  *   <li>History holds thread roots only, so a reply is compared only with a complete read of its own thread.</li>
- *   <li>Only the last {@link #VISIBLE_HISTORY} are compared, measured when the rows are read: Slack's free plan hides
+ *   <li>Only the last {@link SlackHistory#VISIBLE_HISTORY} are compared, measured when the rows are read: Slack's free plan hides
  *       history older than 90 days from the API, so its absence there proves nothing. The day short of 90 absorbs a read
  *       that ends later than it starts and a cut that Slack does not specify to the hour.</li>
  * </ul>
@@ -67,7 +68,6 @@ public class SlackHistoryReconciler {
     private static final Logger log = LoggerFactory.getLogger(SlackHistoryReconciler.class);
 
     static final Duration SETTLING = Duration.ofMinutes(10);
-    static final Duration VISIBLE_HISTORY = Duration.ofDays(89);
     private static final long SECONDS_PER_DAY = Duration.ofDays(1).toSeconds();
     private static final String DELETED_ROOT_WITH_REPLIES = "tombstone";
 
@@ -102,7 +102,7 @@ public class SlackHistoryReconciler {
     /** The live rows whose thread root lies in the range. Read this before Slack is read for the same range. */
     List<SlackLiveMessage> stored(long workspaceId, String teamId, String channelId, String oldest, String latest) {
         Instant now = clock.instant();
-        String visible = SlackTs.ofInstant(now.minus(VISIBLE_HISTORY));
+        String visible = SlackTs.ofInstant(now.minus(SlackHistory.VISIBLE_HISTORY));
         String settled = SlackTs.ofInstant(now.minus(SETTLING));
         return messageRepository.findLiveInThreadRange(
                 workspaceId,

@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
@@ -402,6 +404,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         document.setWorkspaceId(workspaceId);
         document.setConnectionId(connection.getId());
         document.setDocumentId(documentId);
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId(COLLECTION);
         document.setTitle(title);
         document.setBodyMarkdown("The " + title + " document.");

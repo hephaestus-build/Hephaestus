@@ -78,6 +78,12 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean workspaceOnly(long providerId) {
+        return providers.findById(providerId).orElseThrow().workspaceOnly();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public String providerTypeName(@Nullable Long gitProviderId) {
         if (gitProviderId == null) {
             return UNKNOWN;

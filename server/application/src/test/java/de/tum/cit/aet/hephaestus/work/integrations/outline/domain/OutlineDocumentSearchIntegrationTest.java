@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -146,6 +148,14 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         doc.setWorkspaceId(workspace);
         doc.setConnectionId(connection);
         doc.setDocumentId(documentId);
+        if (deletedAt == null)
+            doc.setItemId(WorkFixtures.supply(
+                            doc.getWorkspaceId(),
+                            doc.getConnectionId(),
+                            DocumentEvents.DOCUMENT,
+                            doc.getDocumentId(),
+                            null)
+                    .itemId());
         doc.setCollectionId("col-1");
         doc.setCollectionSlug("ops");
         doc.setSlug(documentId);

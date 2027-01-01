@@ -195,6 +195,32 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                   AND cg.collection_id=place.id AND gm.identity_id=u.identity_id)))))
         """;
 
+    record Observed(
+            long itemId,
+            long revision,
+            @Nullable String editor,
+            @Nullable String commentAuthor,
+            @Nullable String parent,
+            @Nullable String parentAuthor,
+            @Nullable String body) {}
+
+    @NativeQuery("""
+            SELECT d.item_id,d.outline_revision,d.updated_by_subject,c.author_subject,c.parent_comment_id,p.author_subject,c.body
+            FROM outline.document d
+            JOIN outline.collection r ON r.workspace_id=d.workspace_id AND r.connection_id=d.connection_id
+              AND r.id=d.reader_registration AND r.proof_generation=d.reader_generation
+            LEFT JOIN outline.comment c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+              AND c.document_id=d.id AND c.document_revision=d.outline_revision AND c.comment_id=:message
+              AND c.reader_registration=d.reader_registration AND c.reader_generation=d.reader_generation
+            LEFT JOIN outline.comment p ON p.workspace_id=d.workspace_id AND p.connection_id=d.connection_id
+              AND p.document_id=d.id AND p.document_revision=d.outline_revision AND p.comment_id=c.parent_comment_id
+              AND p.reader_registration=d.reader_registration AND p.reader_generation=d.reader_generation
+            WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.document_id=:document
+              AND d.deleted_at IS NULL AND d.item_id IS NOT NULL AND d.outline_revision IS NOT NULL
+              AND d.published_at IS NOT NULL AND r.state='ENABLED' AND r.archived_at IS NULL
+            """)
+    Optional<Observed> observed(long workspaceId, long connectionId, String document, String message);
+
     @NativeQuery("""
             SELECT d.document_id FROM outline.document d
             JOIN item_connection i ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id AND i.item_id=d.item_id

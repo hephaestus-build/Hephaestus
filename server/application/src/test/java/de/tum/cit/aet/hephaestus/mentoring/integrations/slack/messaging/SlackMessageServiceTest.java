@@ -691,6 +691,29 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadAnOldThreadEvenWhenSlackNamesNoExtraScopes() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            tokenIs("test-token");
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[{"ts":"1700000000.000001","user":"U1","text":"decision"}]}
+                """));
+            try (var local = localMessages(localConfig(api))) {
+                var page = local.currentPage(GRANT, "C1", "1700000000.000001").orElseThrow();
+                assertThat(page.messages())
+                        .singleElement()
+                        .satisfies(turn -> assertThat(turn.getText()).isEqualTo("decision"));
+                assertThat(page.scopes().files()).isFalse();
+                assertThat(page.scopes().reactions()).isFalse();
+            }
+            assertThat(api.getRequestCount()).isOne();
+            var request = api.takeRequest();
+            assertThat(request.getUrl().encodedPath()).isEqualTo("/api/conversations.replies");
+            assertThat(bodyOf(request)).contains("channel=C1", "ts=1700000000.000001");
+        }
+    }
+
+    @Test
     void shouldTellThatAHistoryPageHasMoreWhenSlackSetsHasMoreOrANextCursor() {
         ResponseMetadata next = new ResponseMetadata();
         next.setNextCursor("bmV4dF90czoxNzEyMzQ1Njc4");
