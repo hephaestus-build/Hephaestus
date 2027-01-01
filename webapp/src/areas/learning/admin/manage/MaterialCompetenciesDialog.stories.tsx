@@ -79,14 +79,18 @@ export const SaveRefused = meta.story({
 
 export const Saving = meta.story({
 	args: { pending: true },
-	play: async () => {
+	play: async ({ args }) => {
 		await expect(await screen.findByRole("button", { name: "Saving…" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
-		await expect(
-			screen.getByRole("checkbox", { name: "Limiting work to one thing" }),
-		).toBeDisabled();
+		const box = screen.getByRole("checkbox", { name: "Limiting work to one thing" });
+		await expect(box).toBeDisabled();
+		// A refusal needs the choice, so the dialog stays until the answer.
+		await expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+		await userEvent.keyboard("{Escape}");
+		await expect(box).toBeVisible();
+		await expect(args.onOpenChange).not.toHaveBeenCalled();
 	},
 });
 

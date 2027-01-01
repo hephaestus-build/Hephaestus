@@ -51,8 +51,18 @@ export function MaterialCompetenciesDialog({
 	onSubmit,
 }: MaterialCompetenciesDialogProps) {
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-md">
+		<Dialog
+			open={open}
+			onOpenChange={(next, details) => {
+				// A save on its way owns the dialog until its answer: a refusal needs the choice.
+				if (!next && pending) {
+					details.cancel();
+					return;
+				}
+				onOpenChange(next);
+			}}
+		>
+			<DialogContent className="sm:max-w-md" showCloseButton={!pending}>
 				{material !== null && (
 					<CompetenciesForm
 						key={material.key}
@@ -96,13 +106,14 @@ function CompetenciesForm({
 			<DialogHeader>
 				<DialogTitle>Competencies of {material.name}</DialogTitle>
 				<DialogDescription>
-					Members find it under each competency that you choose. With none, it stands under Other.
+					Members find it under each competency that you choose and that is in use. With none of
+					these, it stands under Other.
 				</DialogDescription>
 			</DialogHeader>
 			<DialogBody className="py-1">
 				<FieldGroup className="gap-3">
 					{competencies.map((competency) => {
-						const id = `${idPrefix}-${competency.key}`;
+						const id = `${idPrefix}-competency-${competency.key}`;
 						return (
 							<Field key={competency.key} orientation="horizontal">
 								<Checkbox

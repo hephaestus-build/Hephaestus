@@ -1,8 +1,10 @@
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { renderDialog } from "@/stories/DialogExample";
+import { DialogExample, renderDialog } from "@/stories/DialogExample";
 import { expectSettledVisible } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
+import { deferred } from "@/test/async";
 
 import { managedEntries } from "./learning-fixtures";
 import { NewLearningEntryDialog } from "./NewLearningEntryDialog";
@@ -146,6 +148,118 @@ export const CreateRefused = meta.story({
 		await waitFor(async () => expect(args.onCreate).toHaveBeenCalledTimes(1));
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 		await expect(name).toHaveValue("Review within a day");
+	},
+});
+
+/** The answer of the server that a play holds back. */
+let created = deferred<boolean>();
+
+/**
+ * While the server creates the practice, Escape does not close the dialog and the corner has no
+ * Close. So a refusal finds the form with what the admin typed.
+ */
+export const RefusedAfterEscape = meta.story({
+	render: (args) => (
+		<Stateful initial={false}>
+			{(pending, setPending) => (
+				<DialogExample onOpenChange={args.onOpenChange}>
+					{({ open, onOpenChange }) => (
+						<NewLearningEntryDialog
+							{...args}
+							open={open}
+							onOpenChange={onOpenChange}
+							pending={pending}
+							onCreate={async (entry) => {
+								void args.onCreate(entry);
+								created = deferred<boolean>();
+								setPending(true);
+								const answer = await created.promise;
+								setPending(false);
+								return answer;
+							}}
+						/>
+					)}
+				</DialogExample>
+			)}
+		</Stateful>
+	),
+	play: async ({ args }) => {
+		const name = await screen.findByRole("textbox", { name: "Name" });
+		await userEvent.type(name, "Review within a day");
+		await userEvent.click(screen.getByRole("button", { name: "Create practice" }));
+		await expect(await screen.findByRole("button", { name: "Creating…" })).toBeVisible();
+		await expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onOpenChange).not.toHaveBeenCalled();
+		created.resolve(false);
+
+		await expect(await screen.findByRole("button", { name: "Create practice" })).toBeEnabled();
+		await expect(name).toHaveValue("Review within a day");
+	},
+});
+
+const [firstCompetency, secondCompetency] = competencies;
+if (firstCompetency === undefined || secondCompetency === undefined) {
+	throw new Error("The Learning fixtures have fewer than two competencies");
+}
+
+/**
+ * Another admin deleted a competency that this admin had chosen. Its box is gone, so the dialog says
+ * that the practice is created without it, and sends the rest.
+ */
+export const ChosenCompetencyIsGone = meta.story({
+	render: (args) => (
+		<Stateful initial={args.competencies}>
+			{(here, setHere) => (
+				<NewLearningEntryDialog
+					{...args}
+					competencies={here}
+					onCreate={async (entry) => {
+						// The first press stands for the read that no longer has the competency.
+						if (here.length === args.competencies.length) {
+							setHere(here.filter(({ key }) => key !== firstCompetency.key));
+							return false;
+						}
+						return args.onCreate(entry);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args }) => {
+		await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "Review early");
+		await userEvent.click(screen.getByRole("checkbox", { name: firstCompetency.name }));
+		await userEvent.click(screen.getByRole("checkbox", { name: secondCompetency.name }));
+		await userEvent.click(screen.getByRole("button", { name: "Create practice" }));
+
+		await expect(await screen.findByText(/is no longer in this workspace/u)).toHaveTextContent(
+			`${firstCompetency.name} is no longer in this workspace. The practice is created without it.`,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Create practice" }));
+		await expect(args.onCreate).toHaveBeenCalledWith(
+			expect.objectContaining({ competencies: [secondCompetency.key] }),
+		);
+	},
+});
+
+/** A competency can have the key "name" or "key". Its box keeps its own label, and so does each field. */
+export const CompetencyKeysLikeTheFields = meta.story({
+	args: {
+		competencies: [
+			{ ...firstCompetency, key: "name", name: "Naming things" },
+			{ ...secondCompetency, key: "key", name: "Key decisions" },
+		],
+	},
+	play: async () => {
+		const name = await screen.findByRole("textbox", { name: "Name" });
+		const naming = screen.getByRole("checkbox", { name: "Naming things" });
+		const decisions = screen.getByRole("checkbox", { name: "Key decisions" });
+		await userEvent.click(screen.getByText("Naming things"));
+		await expect(naming).toBeChecked();
+		await expect(decisions).not.toBeChecked();
+		await expect(name).not.toHaveFocus();
+		await expect(screen.getByRole("textbox", { name: "Key" })).toBeVisible();
 	},
 });
 

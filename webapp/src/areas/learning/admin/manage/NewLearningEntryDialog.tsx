@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { focusFormError } from "@/components/patterns/forms/form-error";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -26,7 +27,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { hasText } from "@/lib/text";
+import { andList, hasText } from "@/lib/text";
 
 import { MAX_NAME_LENGTH } from "./EntryTextEditor";
 import type { LearningRef } from "./learning-api";
@@ -68,8 +69,18 @@ export function NewLearningEntryDialog({
 	...form
 }: NewLearningEntryDialogProps) {
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-md">
+		<Dialog
+			open={open}
+			onOpenChange={(next, details) => {
+				// A create on its way owns the dialog until its answer: a refusal needs the form.
+				if (!next && form.pending) {
+					details.cancel();
+					return;
+				}
+				onOpenChange(next);
+			}}
+		>
+			<DialogContent className="sm:max-w-md" showCloseButton={!form.pending}>
 				<NewEntryForm key={form.kind} onOpenChange={onOpenChange} {...form} />
 			</DialogContent>
 		</Dialog>
@@ -88,7 +99,11 @@ function NewEntryForm({
 	const [name, setName] = useState("");
 	// `null`: the key follows the name until the admin types one.
 	const [typedKey, setTypedKey] = useState<string | null>(null);
-	const [chosen, setChosen] = useState<string[]>([]);
+	const [chosen, setChosen] = useState<readonly LearningRef[]>([]);
+	// Another admin can delete a competency while the dialog is open. Its box goes with it.
+	const isHere = ({ key }: LearningRef) =>
+		competencies.some((competency) => competency.key === key);
+	const gone = chosen.filter((competency) => !isHere(competency));
 	const [attempted, setAttempted] = useState(false);
 	const kindName = learningKindName(kind).toLowerCase();
 	const key = typedKey ?? proposeLearningKey(name);
@@ -105,7 +120,8 @@ function NewEntryForm({
 			focusFormError({ fieldId: `${id}-${first}`, message: problems[first] ?? "" });
 			return;
 		}
-		if (await onCreate({ kind, key, name: name.trim(), competencies: chosen })) {
+		const here = chosen.filter(isHere).map((competency) => competency.key);
+		if (await onCreate({ kind, key, name: name.trim(), competencies: here })) {
 			onOpenChange(false);
 		}
 	};
@@ -160,22 +176,23 @@ function NewEntryForm({
 						<FieldSet>
 							<FieldLegend variant="label">Competencies</FieldLegend>
 							<FieldDescription>
-								Members find it under each one that you choose. With none, it stands under Other.
+								Members find it under each competency that you choose and that is in use. With none
+								of these, it stands under Other.
 							</FieldDescription>
 							<FieldGroup className="gap-3">
 								{competencies.map((competency) => {
-									const checkboxId = `${id}-${competency.key}`;
+									const checkboxId = `${id}-competency-${competency.key}`;
 									return (
 										<Field key={competency.key} orientation="horizontal">
 											<Checkbox
 												id={checkboxId}
-												checked={chosen.includes(competency.key)}
+												checked={chosen.some((other) => other.key === competency.key)}
 												disabled={pending}
 												onCheckedChange={(checked) =>
 													setChosen(
 														checked
-															? [...chosen, competency.key]
-															: chosen.filter((other) => other !== competency.key),
+															? [...chosen, competency]
+															: chosen.filter((other) => other.key !== competency.key),
 													)
 												}
 											/>
@@ -191,6 +208,15 @@ function NewEntryForm({
 							</FieldGroup>
 						</FieldSet>
 					)}
+					<AlertRegion>
+						{gone.length > 0 && (
+							<p className="text-sm text-pretty text-muted-foreground">
+								{andList.format(gone.map((competency) => competency.name))}{" "}
+								{gone.length === 1 ? "is" : "are"} no longer in this workspace. The practice is
+								created without {gone.length === 1 ? "it" : "them"}.
+							</p>
+						)}
+					</AlertRegion>
 				</FieldGroup>
 			</DialogBody>
 			<DialogFooter>
