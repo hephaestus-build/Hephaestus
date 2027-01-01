@@ -239,7 +239,7 @@ When that network is not private to the cluster, use a network plugin that encry
 | Server Git mirrors and repository snapshots | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
 | Conversations and Profile | No age limit | None |
-| Feedback and practice results | Retention | `hephaestus.retention.history-months` |
+| Feedback and practice results | Retention | `config.historyMonths` |
 | Temporary files | `emptyDir` size limit | Fixed in the templates |
 
 [Webhook ingestion operations](./webhook-ingestion-operations) gives the durability guarantee of the inbox.

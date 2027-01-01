@@ -322,6 +322,10 @@ spec:
               value: {{ $config.email.replyTo | quote }}
             - name: HEPHAESTUS_LLM_USAGE_RETENTION
               value: {{ $config.llmUsageRetention | quote }}
+            - name: HEPHAESTUS_RETENTION_HISTORY_MONTHS
+              value: {{ $config.historyMonths | int | quote }}
+            - name: HEPHAESTUS_RETENTION_TRACE_DAYS
+              value: {{ $config.traceDays | int | quote }}
             - name: HEPHAESTUS_PRIVACY_JOURNAL_RETENTION
               value: {{ .Values.privacyJournal.retention | quote }}
             {{- if and (not .Values.privacyJournal.backupsEnabled) .Values.postgresql.backup.enabled }}

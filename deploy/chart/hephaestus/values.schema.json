@@ -1003,6 +1003,8 @@
 				"releaseCheckEnabled",
 				"commitIdentityResolutionEnabled",
 				"llmUsageRetention",
+				"historyMonths",
+				"traceDays",
 				"llmDisplayCurrency",
 				"llmPrivateHosts",
 				"llmPrivateHostsAllowHttp",
@@ -1039,6 +1041,18 @@
 					"type": "string",
 					"pattern": "^P[0-9]+D$",
 					"description": "Retention in whole days, parsed by Spring Boot Duration from ISO-8601 P followed by an integer and D, such as P400D."
+				},
+				"historyMonths": {
+					"type": "integer",
+					"minimum": 6,
+					"maximum": 60,
+					"description": "Months that history stays, such as feedback, practice results and Slack messages."
+				},
+				"traceDays": {
+					"type": "integer",
+					"minimum": 7,
+					"maximum": 180,
+					"description": "Days that the trace of a review or turn stays after its end."
 				},
 				"llmDisplayCurrency": {
 					"enum": ["", "EUR"]

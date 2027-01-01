@@ -509,6 +509,28 @@ await test("the server's operator settings reach the server alone", () => {
 	}
 });
 
+await test("the server gets the retention of history and traces, inside the limits it accepts", () => {
+	const retention = (config: object) => {
+		const server = workload(rendered([...layersFor("small"), { config }]), "server");
+		return ["HISTORY_MONTHS", "TRACE_DAYS"].map((name) =>
+			envValue(server, `HEPHAESTUS_RETENTION_${name}`),
+		);
+	};
+	assert.deepEqual(retention({}), ["24", "90"]);
+	assert.deepEqual(retention({ historyMonths: 6, traceDays: 7 }), ["6", "7"]);
+	assert.deepEqual(retention({ historyMonths: 60, traceDays: 180 }), ["60", "180"]);
+	for (const [name, value] of [
+		["historyMonths", 5],
+		["historyMonths", 61],
+		["traceDays", 6],
+		["traceDays", 181],
+	] as const) {
+		const rejected = render([...layersFor("small"), { config: { [name]: value } }]);
+		assert.equal(rejected.ok, false, `${name}: ${value}`);
+		assert.match(rejected.stderr, new RegExp(name, "u"));
+	}
+});
+
 await test("a replacement is ready before an old server drains", () => {
 	for (const profileName of profiles) {
 		assert.deepEqual(strategy(profileName, "server"), {

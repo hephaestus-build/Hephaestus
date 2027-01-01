@@ -314,6 +314,11 @@ config:
   # Corrects commit links from GitHub's or GitLab's own answer. docs/admin/correct-commit-links.mdx has the steps.
   commitIdentityResolutionEnabled: true
   llmUsageRetention: P400D
+  # Months that history stays, such as feedback, practice results and Slack messages. A shorter value also
+  # deletes stored data that is older, and the deletion cannot be undone. docs/admin/data-retention.mdx.
+  historyMonths: 24
+  # Days that the trace of a review or turn stays after its end.
+  traceDays: 90
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base

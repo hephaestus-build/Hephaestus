@@ -643,6 +643,12 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
+    # How long history stays, such as feedback, results and Slack messages, and the trace of a review or turn.
+    # The deletion is irreversible. docs/admin/data-retention.mdx.
+    retention:
+        history-months: ${HEPHAESTUS_RETENTION_HISTORY_MONTHS:24}
+        trace-days: ${HEPHAESTUS_RETENTION_TRACE_DAYS:90}
+
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE
     # ═══════════════════════════════════════════════════════════════════════════
