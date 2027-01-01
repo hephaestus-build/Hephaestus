@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 // Environment configuration seeds missing providers only; it must not overwrite later administrator changes.
 @ConditionalOnServerRole
 @Service
-@WorkspaceAgnostic("Login providers are instance-global, not workspace-scoped")
+@WorkspaceAgnostic("An organization controls its own sign-in methods")
 public class LoginProviderService implements SystemSecretOwner {
 
     static final String GITHUB_SCOPES = "read:user user:email";
@@ -208,6 +208,10 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (provider.getApp().getType() != null
+                && (patch.clientId() != null || patch.clientSecret() != null || patch.scopes() != null)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the instance admin can change this app.");
+        }
         if (provider.getType().operatorPinned()
                 && (patch.baseUrl() != null
                         || patch.scopes() != null
@@ -677,7 +681,7 @@ public class LoginProviderService implements SystemSecretOwner {
     @Transactional
     public int resealWithActiveKey(SystemSecrets secrets) {
         int resealed = 0;
-        for (var row : repository.lockAllForKeyRotation()) {
+        for (var row : repository.lockAppsForKeyRotation()) {
             if (row.resealWithActiveKey(secrets)) resealed++;
         }
         return resealed;

@@ -39,8 +39,8 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT x FROM LoginProvider x ORDER BY x.id")
-    List<LoginProvider> lockAllForKeyRotation();
+    @Query("SELECT x FROM IntegrationApp x ORDER BY x.id")
+    List<IntegrationApp> lockAppsForKeyRotation();
 
     /**
      * An update writes every column back, so it locks the row: a system key rotation that resealed the secret meanwhile
