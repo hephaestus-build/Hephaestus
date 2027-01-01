@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
@@ -90,6 +92,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
+    private OrganizationJobAspect organizationJobs;
+
+    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
@@ -110,7 +115,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var created = new Connection(
                 owner.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", team));
         ConnectionFixtures.reachState(created, ConnectionState.ACTIVE);
-        created = connectionRepository.saveAndFlush(created);
+        created = fixtureSql.asCaller(connectionRepository).saveAndFlush(created);
         // The fixture connects long ago, so the first read would be due by the schedule.
         fixtureRows.update("UPDATE connection SET activated_at = now() WHERE id = ?", created.getId());
         return created;
@@ -147,7 +152,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 if (busy) throw new TaskRejectedException("busy");
                 task.run();
             });
-            runs = new SyncRuns(
+            var scheduled = new AspectJProxyFactory(new SyncRuns(
                     jobs,
                     rows,
                     jobRows,
@@ -156,7 +161,11 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     transactions,
                     executor,
                     SyncTestSchedules.of(connections, runners),
-                    meters);
+                    meters));
+            scheduled.setProxyTargetClass(true);
+            scheduled.addAspect(organizationJobs);
+            // The tick selects its organizations itself. A request comes from a caller that has one.
+            runs = fixtureSql.asCaller(scheduled.<SyncRuns>getProxy());
         }
 
         double oldestWaitingSeconds(IntegrationKind kind) {
@@ -201,7 +210,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** What a runner does with one page. */
     private void storePage() {
-        transactions.executeWithoutResult(status -> fence.check());
+        fixtureSql.asCaller(transactions).executeWithoutResult(status -> fence.check());
     }
 
     private static void endWhenStopped(SyncExecutionHandle handle) {
@@ -214,7 +223,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<SyncJob> jobs() {
-        return jobRows
+        return fixtureSql
+                .asCaller(jobRows)
                 .findByConnectionIdAndWorkspaceId(connection.getId(), workspace.getId(), Pageable.unpaged())
                 .stream()
                 .sorted((a, b) -> Objects.requireNonNull(a.getId()).compareTo(Objects.requireNonNull(b.getId())))
@@ -223,10 +233,15 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A job as the row of a server that no longer beats. */
     private long lostJob(int lost, boolean cancelRequested) {
-        SyncJob job = requests.request(request(SyncJobTrigger.MANUAL), null).orElseThrow();
+        SyncJob job = fixtureSql
+                .asCaller(requests)
+                .request(request(SyncJobTrigger.MANUAL), null)
+                .orElseThrow();
         long id = Objects.requireNonNull(job.getId());
-        transactions.executeWithoutResult(
-                status -> assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
+        fixtureSql
+                .asCaller(transactions)
+                .executeWithoutResult(status ->
+                        assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
         fixtureRows.update(
                 "UPDATE sync_job SET lost = ?, cancel_requested = ? WHERE id = ?", lost, cancelRequested, id);
         missHeartbeats();
@@ -259,6 +274,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // while both GitHub jobs still hold their claims.
         List<SyncJobStatus> duringOutline = new ArrayList<>();
         var server = new Server[1];
+        // Another caller asks for it. The thread of a job keeps the workspace of that job.
+        Runnable askOutline =
+                OrganizationJobs.capture(() -> server[0].runs.request(request(SyncJobTrigger.MANUAL), null));
         server[0] = new Server(
                 handle -> {
                     duringOutline.add(statusOf(first));
@@ -266,7 +284,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     duringOutline.add(statusOf(third));
                 },
                 handle -> {
-                    if (duringOutline.isEmpty()) server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+                    if (duringOutline.isEmpty())
+                        CompletableFuture.runAsync(askOutline, Thread::startVirtualThread)
+                                .join();
                 });
 
         server[0].runs.request(third, null);
@@ -282,7 +302,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var scope = createWorkspace(name, name, name, AccountType.ORG, owner);
         var github = new Connection(scope.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L + index, null));
         ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
-        github = connectionRepository.saveAndFlush(github);
+        github = fixtureSql.asCaller(connectionRepository).saveAndFlush(github);
         return new SyncJobRequest(
                 scope.getId(),
                 github.getId(),
@@ -293,8 +313,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private SyncJobStatus statusOf(SyncJobRequest request) {
-        return jobRows.findByConnectionIdAndWorkspaceId(
-                        request.connectionId(), request.workspaceId(), Pageable.unpaged())
+        return fixtureSql
+                .asCaller(jobRows)
+                .findByConnectionIdAndWorkspaceId(request.connectionId(), request.workspaceId(), Pageable.unpaged())
                 .getContent()
                 .getFirst()
                 .getStatus();
@@ -381,7 +402,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         SyncJob original = onlyJob();
         UUID hold = Objects.requireNonNull(original.getHeldBy());
         var page = HeldTransaction.holdIn(
-                transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
+                fixtureSql.asCaller(transactions),
+                jdbc,
+                () -> assertThat(rows.shareHold(id, hold)).isPresent());
 
         var next = server();
         page.commitAfter(CompletableFuture.runAsync(next.runs::tick, Thread::startVirtualThread), () -> {
@@ -400,7 +423,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = lostJob(0, false);
         UUID hold = Objects.requireNonNull(onlyJob().getHeldBy());
         var page = HeldTransaction.holdIn(
-                transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
+                fixtureSql.asCaller(transactions),
+                jdbc,
+                () -> assertThat(rows.shareHold(id, hold)).isPresent());
 
         var others = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
@@ -502,7 +527,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow()
                 .getId());
 
-        busy.jobs.requestCancel(workspace.getId(), id);
+        fixtureSql.asCaller(busy.jobs).requestCancel(workspace.getId(), id);
 
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         assertThat(onlyJob().getFinishedAt()).isNotNull();
@@ -578,7 +603,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var server = new Server[1];
         server[0] = new Server(handle -> {
             if (server[0].reads.size() == 1) {
-                workspaceLifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+                fixtureSql.asCaller(workspaceLifecycle).suspendWorkspace(workspace.getWorkspaceSlug());
                 handle.reportWarnings();
             }
         });
@@ -593,7 +618,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Nobody can start it, so it is no fault of the servers.
         assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isZero();
 
-        workspaceLifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        fixtureSql.asCaller(workspaceLifecycle).resumeWorkspace(workspace.getWorkspaceSlug());
         server[0].runs.tick();
         assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isGreaterThanOrEqualTo(3600);
         assertThat(server[0].reads).hasSize(2);
@@ -607,7 +632,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
-        ConnectionFixtures.end(connectionLifecycle, connection);
+        ConnectionFixtures.end(fixtureSql.asCaller(connectionLifecycle), connection);
 
         var next = server();
         next.runs.tick();
@@ -621,16 +646,18 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var other = createWorkspace(
                 "sync-runs-other", "Other", "sync-runs-other-org", AccountType.ORG, persistUser("other-owner"));
         var otherConnection = connectOutline(other, "team-2");
-        requests.request(request(SyncJobTrigger.MANUAL), null);
-        requests.request(
-                new SyncJobRequest(
-                        other.getId(),
-                        otherConnection.getId(),
-                        IntegrationKind.OUTLINE,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        null),
-                null);
+        fixtureSql.asCaller(requests).request(request(SyncJobTrigger.MANUAL), null);
+        fixtureSql
+                .asCaller(requests)
+                .request(
+                        new SyncJobRequest(
+                                other.getId(),
+                                otherConnection.getId(),
+                                IntegrationKind.OUTLINE,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                null),
+                        null);
         var admission = spy(requests);
         doThrow(new IllegalStateException("unexpected"))
                 .when(admission)
@@ -648,7 +675,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldReleaseALostJobEvenWhenThisServerHasNoRunnerForItsTool() {
         long id = lostJob(0, false);
         fixtureRows.update("UPDATE sync_job SET kind = 'GITHUB', held_by = NULL WHERE id = ?", id);
-        var guard = new SyncJobWorkspacePurgeGuard(jobRows);
+        var guard = new SyncJobWorkspacePurgeGuard(fixtureSql.asCaller(jobRows));
         assertThat(guard.reasonToWait(workspace.getId()))
                 .contains(
                         "This workspace has an active integration sync. Cancel the sync, wait for it to stop, then try again.");
@@ -666,9 +693,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
-        var guard = new SyncJobWorkspacePurgeGuard(jobRows);
+        var guard = new SyncJobWorkspacePurgeGuard(fixtureSql.asCaller(jobRows));
         assertThat(guard.reasonToWait(workspace.getId())).isEmpty();
-        assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();
+        assertThat(fixtureSql.asCaller(workspaceLifecycle).purgeAgain(workspace.getId()))
+                .isTrue();
 
         var next = server();
         next.runs.tick();
