@@ -98,7 +98,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -186,9 +185,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmItemService sources;
-
-    @Autowired
-    private ScmSourceFingerprints fingerprints;
 
     @Autowired
     private ObjectMapper mapper;
@@ -2684,148 +2680,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
-    }
-
-    /**
-     * A read of a pull request's record sources reads each source alone, but checks the pin once for all of them: more
-     * sources add only what each source reads, never another check of the work and its repository.
-     */
-    @Test
-    void shouldCheckThePinOnceWhenAPullRequestsRecordSourcesAreRead() {
-        var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
-        Set<SourceKind> all = Set.of(
-                PullRequestContentSource.CORE,
-                PullRequestContentSource.COMMENTS,
-                PullRequestContentSource.CHECKS,
-                GeneralReviewCommentContentSource.KIND,
-                ReviewThreadContentSource.KIND);
-
-        var one = reads.measure(
-                () -> fingerprints.fingerprints(pullRef, Set.of(PullRequestContentSource.CORE), null, mapper));
-        long started = System.nanoTime();
-        var five = reads.measure(() -> fingerprints.fingerprints(pullRef, all, null, mapper));
-        var elapsed = Duration.ofNanos(System.nanoTime() - started);
-
-        assertThat(one.value()).containsKey(PullRequestContentSource.CORE);
-        assertThat(five.value())
-                .containsEntry(PullRequestContentSource.CORE, one.value().get(PullRequestContentSource.CORE));
-        assertThat(itemChecks(five.sql())).isPositive().isEqualTo(itemChecks(one.sql()));
-        assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
-    }
-
-    /**
-     * In one read-only snapshot, as a page read runs ({@code PageReadSnapshot}), a fingerprint read pins the work once:
-     * the capture's check of the pin reads the same rows, so it reads the item no more. Outside one, the check reads
-     * again, because the work can change between the pin and the capture.
-     */
-    @Test
-    void shouldPinAPullRequestOnceWhenItsRecordSourcesAreReadInOneSnapshot() {
-        var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
-        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        snapshot.setReadOnly(true);
-        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        // measure() reads in a READ COMMITTED transaction of its own; a page read's snapshot starts its own.
-        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        Set<SourceKind> core = Set.of(PullRequestContentSource.CORE);
-
-        var outside = reads.measure(() -> fingerprints.fingerprints(pullRef, core, null, mapper));
-        var inside = reads.measure(() -> Objects.requireNonNull(
-                snapshot.execute(status -> fingerprints.fingerprints(pullRef, core, null, mapper))));
-
-        assertThat(inside.value()).isEqualTo(outside.value());
-        // The pin and the capture's check of it run the same pin, so outside a snapshot they read the item alike.
-        assertThat(itemChecks(outside.sql())).isPositive().isEven();
-        assertThat(itemChecks(inside.sql()))
-                .as("item checks in one snapshot, %s", inside.sql())
-                .isEqualTo(itemChecks(outside.sql()) / 2);
-    }
-
-    private static long itemChecks(List<String> sql) {
-        return sql.stream()
-                .filter(statement -> statement.contains(" from item i1_0 where i1_0.id=? and i1_0.workspace_id=?"))
-                .count();
-    }
-
-    /**
-     * A page read is one read-only snapshot ({@code PageReadSnapshot}), in which every row reads as of one moment. The
-     * record sources of a pull request each authorize its repository, and in one snapshot every answer comes from the
-     * same rows, so the repository is authorized once: five sources ask for its monitor as often as one does.
-     */
-    @Test
-    void shouldAuthorizeAPullRequestsRepositoryOnceWhenItsRecordSourcesAreReadInOneSnapshot() {
-        var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
-        Set<SourceKind> all = Set.of(
-                PullRequestContentSource.CORE,
-                PullRequestContentSource.COMMENTS,
-                PullRequestContentSource.CHECKS,
-                GeneralReviewCommentContentSource.KIND,
-                ReviewThreadContentSource.KIND);
-        var snapshot = inOneSnapshot();
-
-        var one = reads.measure(() -> Objects.requireNonNull(snapshot.execute(
-                status -> fingerprints.fingerprints(pullRef, Set.of(PullRequestContentSource.CORE), null, mapper))));
-        var five = reads.measure(() -> Objects.requireNonNull(
-                snapshot.execute(status -> fingerprints.fingerprints(pullRef, all, null, mapper))));
-
-        assertThat(five.value()).containsKey(PullRequestContentSource.CORE);
-        assertThat(repositoryAuthorizations(five.sql()))
-                .as("repository authorizations of five sources in one snapshot, %s", five.sql())
-                .isPositive()
-                .isEqualTo(repositoryAuthorizations(one.sql()));
-    }
-
-    /**
-     * A read-only REPEATABLE READ transaction, as a page read runs ({@code PageReadSnapshot}). A page read's service
-     * method starts the request's transaction. measure() reads in a READ COMMITTED transaction of its own, so this one
-     * starts its own too: a transaction that joins another keeps the other's isolation.
-     */
-    private TransactionTemplate inOneSnapshot() {
-        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        snapshot.setReadOnly(true);
-        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        return snapshot;
-    }
-
-    /**
-     * In one snapshot, the record sources of a pull request decide each contributor's consent once: every source
-     * names the same author, and each decision would read the same rows. Each source still records its own copy.
-     */
-    @Test
-    void shouldDecideEachContributorOnceWhenItsRecordSourcesAreReadInOneSnapshot() {
-        var pullRef = recordedPullRequest(fixture(IdentityProviderType.GITHUB));
-        Set<SourceKind> all = Set.of(
-                PullRequestContentSource.CORE,
-                PullRequestContentSource.COMMENTS,
-                PullRequestContentSource.CHECKS,
-                GeneralReviewCommentContentSource.KIND,
-                ReviewThreadContentSource.KIND);
-        var snapshot = inOneSnapshot();
-
-        var one = reads.measure(() -> Objects.requireNonNull(snapshot.execute(
-                status -> fingerprints.fingerprints(pullRef, Set.of(PullRequestContentSource.CORE), null, mapper))));
-        var five = reads.measure(() -> Objects.requireNonNull(
-                snapshot.execute(status -> fingerprints.fingerprints(pullRef, all, null, mapper))));
-
-        assertThat(five.value()).containsKey(PullRequestContentSource.CORE);
-        assertThat(accountLookups(five.sql()))
-                .as("account lookups of five sources in one snapshot, %s", five.sql())
-                .isPositive()
-                .isEqualTo(accountLookups(one.sql()));
-    }
-
-    /** The account of a provider identity, which every consent decision reads. */
-    private static long accountLookups(List<String> sql) {
-        return sql.stream()
-                .filter(statement -> statement.contains("FROM identity WHERE provider_id=? AND provider_user_key=?"))
-                .count();
-    }
-
-    /** The check that the workspace monitors the repository, which each authorization makes. */
-    private static long repositoryAuthorizations(List<String> sql) {
-        return sql.stream()
-                .filter(statement -> statement.contains("github.connected_repository"))
-                .count();
     }
 
     /**

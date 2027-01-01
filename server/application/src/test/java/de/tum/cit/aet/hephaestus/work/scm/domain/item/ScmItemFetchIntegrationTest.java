@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -96,12 +95,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
@@ -135,7 +131,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -288,7 +283,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private final List<Boolean> transactionAtProvider = new CopyOnWriteArrayList<>();
 
     private ScmItemService sources;
-    private ScmSourceFingerprints reader;
     private ScmReviewHold hold;
 
     @BeforeEach
@@ -308,13 +302,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(git.reviewBase(any(), anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         var built = pipeline(git);
         sources = built.sources();
-        reader = built.reader();
         hold = built.hold();
     }
 
-    private record Pipeline(ScmItemService sources, ScmSourceFingerprints reader, ScmReviewHold hold) {}
+    private record Pipeline(ScmItemService sources, ScmReviewHold hold) {}
 
-    /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
+    /** The item source on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
         return pipeline(git, null);
     }
@@ -358,7 +351,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Clock.systemUTC());
         return new Pipeline(
                 service,
-                new ScmSourceFingerprints(service, capture, itemTransactions),
                 new ScmReviewHold(capture, preparer, rangeAuthors, itemTransactions));
     }
 
@@ -1072,54 +1064,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(transactionAtProvider).containsExactly(false, false);
     }
 
-    @Test
-    void shouldReadLinkedWorkFingerprintsFromTheMirrorWithoutFetchingUntilASyncFillsIt() {
-        var mirrored = new AtomicBoolean(false);
-        when(git.isRepositoryCloned(any())).thenAnswer(call -> mirrored.get());
-        when(git.commitExists(any(), anyString())).thenAnswer(call -> mirrored.get());
-        doAnswer(call -> {
-                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    mirrored.set(true);
-                    return null;
-                })
-                .when(git)
-                .ensureRepository(any(), anyString(), any());
-        var pullRef = pullRequestItem(fixture());
-        var kinds = Set.of(LinkedWorkItemContentSource.KIND);
-        var locked = new TransactionTemplate(transactions);
-
-        var beforeSync = locked.execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
-
-        assertThat(beforeSync).doesNotContainKey(LinkedWorkItemContentSource.KIND);
-        assertThat(transactionAtProvider).isEmpty();
-
-        reader.sync(pullRef, kinds, null);
-        var afterSync = locked.execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
-
-        assertThat(transactionAtProvider).containsExactly(false, false);
-        var captured = sources.capture(
-                sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.5.0", 3));
-        assertThat(afterSync)
-                .containsEntry(
-                        LinkedWorkItemContentSource.KIND,
-                        SourceFingerprint.of(mapper, LinkedWorkItemContentSource.KIND, captured));
-    }
-
-    @Test
-    void shouldRefuseToSyncTheReviewedRepositoryWhenTheCallerHoldsATransaction() {
-        var pullRef = pullRequestItem(fixture());
-        var kinds = Set.of(LinkedWorkItemContentSource.KIND);
-
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> {
-                    reader.sync(pullRef, kinds, null);
-                    return null;
-                }))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("outside a database transaction");
-        assertThat(transactionAtProvider).isEmpty();
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPrepareTheTreeOutsideTheTransactionAndReleaseItWhenThePinChanges(boolean pinChanges, @TempDir Path root)
@@ -1169,25 +1113,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 assertThat(staging).doesNotExist();
             }
         }
-    }
-
-    @Test
-    void shouldKeepTheDiffFingerprintWhenThisServerHasNoMirror(@TempDir Path root) {
-        var noMirror = new GitRepositoryManager(
-                new GitRepositoryProperties(true, 2, 64 * 1024 * 1024, 1L << 40),
-                new GitRepositoryLockManager(),
-                new FabricLayout(root.resolve("fabric").toString()),
-                GitTransportFixtures.guarded(),
-                new SimpleMeterRegistry());
-        var cold = pipeline(noMirror).reader();
-        var pullRef = pullRequestItem(fixture());
-        var kinds = Set.of(PullRequestContentSource.DIFF, LinkedWorkItemContentSource.KIND);
-
-        var read = new TransactionTemplate(transactions)
-                .execute(status -> cold.fingerprints(pullRef, kinds, null, mapper));
-
-        assertThat(read).containsKey(PullRequestContentSource.DIFF).doesNotContainKey(LinkedWorkItemContentSource.KIND);
-        assertThat(transactionAtProvider).isEmpty();
     }
 
     @Test
@@ -1335,20 +1260,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                     assertThat(refusal.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE);
                     assertThat(refusal.getMessage()).doesNotContain("@");
                 });
-    }
-
-    /** A comparison with an earlier review reads the linked work of commits that a review would wait for. */
-    @Test
-    void shouldStillReadLinkedWorkWhenACommitNamesSomebodyUnknown() {
-        mirrorHolds(true);
-        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
-        var pullRef = pullRequestItem(fixture());
-        var kinds = Set.of(LinkedWorkItemContentSource.KIND);
-
-        var read = new TransactionTemplate(transactions)
-                .execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
-
-        assertThat(read).containsOnlyKeys(LinkedWorkItemContentSource.KIND);
     }
 
     @Test
