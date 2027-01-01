@@ -3,6 +3,7 @@ import {
 	fauxProvider,
 	fauxAssistantMessage as answer,
 	fauxToolCall,
+	type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, defineExtension, type Harness } from "@earendil-works/pi-durable";
 import { DurableObject } from "cloudflare:workers";
@@ -35,19 +36,29 @@ export class Room extends DurableObject<Env> {
 			const models = createModels();
 			models.setProvider(provider.provider);
 			const result = answer("CI passed.");
-			provider.setResponses([
-				(context) => {
-					if (!JSON.stringify(context.messages).includes("Did CI pass?")) {
-						throw new Error("Missing addressed question");
+			const respond: FauxResponseFactory = (context) => {
+				const latest = context.messages.findLast((m) => m.role === "user");
+				const content = JSON.stringify(latest);
+				if (!content.includes("Did CI pass?")) {
+					// Both questions refer to the answer from before the restart. Each has a different reply.
+					const previous = context.messages.some(
+						(m) => m.role === "assistant" && JSON.stringify(m).includes("CI passed."),
+					);
+					if (previous && content.includes("Which check passed?")) {
+						return answer("CI.");
 					}
-					return context.messages.some((m) => m.role === "toolResult")
-						? result
-						: answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
-								stopReason: "toolUse",
-							});
-				},
-				result,
-			]);
+					if (previous && content.includes("Did that check fail?")) {
+						return answer("No.");
+					}
+					throw new Error("Missing addressed question or previous answer");
+				}
+				return context.messages.some((m) => m.role === "toolResult")
+					? result
+					: answer(fauxToolCall("open", { item: "item:42", part: "checks" }), {
+							stopReason: "toolUse",
+						});
+			};
+			provider.setResponses([respond, respond, respond, respond]);
 			const registry = createRegistry();
 			registry.install(
 				defineExtension({
@@ -76,6 +87,7 @@ export class Room extends DurableObject<Env> {
 			this.session = await openSession(state.storage, {
 				registry,
 				models,
+				settings: { followUpMode: "one-at-a-time" },
 				onWake: (wake) => {
 					if (wake.active || wake.at !== undefined) {
 						void this.arm();
@@ -148,7 +160,7 @@ const worker = {
 					.object({
 						item: z.literal("item:42"),
 						part: z.literal("discussion"),
-						member: z.literal("review:11"),
+						member: z.enum(["review:11", "review:12", "review:13"]),
 						version: z.string(),
 					})
 					.parse(body.input);
@@ -170,7 +182,17 @@ const worker = {
 					version: input.version === "v2" ? "v1" : input.version,
 					...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
 					evidence: "comment",
-					content: [{ place: "comment", kind: "text", content: "Did CI pass?" }],
+					content: [
+						{
+							place: "comment",
+							kind: "text",
+							content: {
+								"review:11": "Did CI pass?",
+								"review:12": "Which check passed?",
+								"review:13": "Did that check fail?",
+							}[input.member],
+						},
+					],
 				});
 			}
 			if (op === "receipt") {

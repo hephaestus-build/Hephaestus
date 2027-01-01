@@ -148,6 +148,31 @@ assert.equal(
 	),
 	"invalid",
 );
+const followUps = [
+	{ id: crypto.randomUUID(), message: "review:12", thread: "10", text: "CI." },
+	{ id: crypto.randomUUID(), message: "review:13", thread: "11", text: "No." },
+];
+const accepted = await Promise.all(
+	followUps.map(async ({ id: event, message, thread }) =>
+		request(
+			JSON.stringify({
+				...wake,
+				cause: { ...cause, id: event },
+				body: { ...wake.body, message, thread, effect: "CLARIFY" },
+			}),
+		),
+	),
+);
+assert.equal(new Set(accepted).size, followUps.length);
+const settled = await wait("done", final.done.length + followUps.length);
+assert.equal(settled.reply.length, final.reply.length + followUps.length);
+for (const { id: event, message, thread, text } of followUps) {
+	const reply = settled.reply.find((row) => row.key === `reply:${event}`);
+	assert.ok(reply);
+	const { action } = z.object({ action: z.unknown() }).parse(JSON.parse(reply.details));
+	assert.deepEqual(action, { name: "reply", input: { text, message, thread } });
+	assert.equal(settled.done.filter((row) => row.key === event).length, 1);
+}
 for (const version of ["withdrawn", "v2", "truncated", "blocked"]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
