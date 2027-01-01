@@ -38,11 +38,13 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
         return grants.find(workspaceId, accountId).flatMap(grant -> {
             var team =
                     teams.findUse(workspaceId, grant.connectionId()).allowed().orElse(null);
-            if (team == null || team.botUserId() == null) return Optional.empty();
+            if (team == null) return Optional.empty();
+            var bot = team.botUserId();
+            if (bot == null) return Optional.empty();
             return providers
                     .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
-                    .map(server -> new Principal(
-                            workspaceId, grant.connectionId(), server, "slack", team.teamId(), team.botUserId()))
+                    .map(server ->
+                            new Principal(workspaceId, grant.connectionId(), server, "slack", team.teamId(), bot))
                     .filter(owner -> allows(owner, accountId, grant.slackUserId()))
                     .map(owner -> new Recipient(owner, grant.slackUserId()));
         });
