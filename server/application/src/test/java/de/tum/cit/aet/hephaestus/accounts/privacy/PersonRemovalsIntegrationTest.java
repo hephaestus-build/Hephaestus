@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
@@ -249,8 +251,14 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .as("a stored item names no person whom the alias restricts (#6208)")
                 .containsEntry("author_id", null)
                 .containsEntry("authored_text_erased", true);
-        assertThat(sources.isSuppressed(workspaceId, "scm.issue", 812205L)).isTrue();
-        assertThat(sources.isSuppressed(-1L, "scm.issue", 812205L)).isFalse();
+        var repository =
+                WorkFixtures.supply(workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_REPOSITORY), "812202", null);
+        var issue = WorkFixtures.supply(
+                workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_ISSUE), "812205", repository.itemId());
+        assertThat(sources.isSuppressed(workspaceId, issue.kind().value(), issue.itemId()))
+                .isTrue();
+        assertThat(sources.isSuppressed(-1L, issue.kind().value(), issue.itemId()))
+                .isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(removals.holdForAccount(otherAccountId, Removals.AccountWrite.CONTENT))
                     .isTrue();
