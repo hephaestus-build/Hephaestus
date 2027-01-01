@@ -85,11 +85,16 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "review",
                             "Open the submitted review to read its decision, words and reviewed commit.",
                             "Search by repository, pull request number, decision or review text.",
-                            Map.of("description", "Submitted decision, reviewer, time and review body",
-                                    "discussion", "Inline comments submitted with this review"),
+                            Map.of(
+                                    "description", "Submitted decision, reviewer, time and review body",
+                                    "discussion", "Inline comments submitted with this review",
+                                    "reviews", "The decision on this submission",
+                                    "change", "Changes at the reviewed commit",
+                                    "repository", "Files at the reviewed commit",
+                                    "checks", "Check runs and statuses at the reviewed commit"),
                             Map.of("reviewOf", "Pull request this review was submitted on"),
-                            Set.of("discussion"),
-                            Set.of("description", "discussion"),
+                            Set.of("discussion", "reviews", "checks", "repository", "change"),
+                            Set.of("description", "discussion", "reviews"),
                             Set.of(),
                             List.of("Inline comments")),
             GITHUB_ISSUE,
@@ -190,6 +195,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
+        if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())) {
+            // The live comparison and check rollup belong to the head, not an earlier reviewed commit.
+            return submission(access, address).flatMap(review -> selection
+                    .one(access, review.parent(), true)
+                    .filter(parent -> parent.kind().equals(GITHUB_PULL_REQUEST)
+                            && parent.repositoryId() == review.repositoryId()
+                            && parent.version().equals(review.commit())));
+        }
         boolean comments = address.part().equals("discussion");
         boolean needsFiles =
                 Set.of("commits", "repository", "reviews", "change", "checks").contains(address.part())
@@ -204,9 +217,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                 .filter(row -> row.kind().equals(address.kind()));
     }
 
+    private static boolean submissionPart(Address address) {
+        return GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())
+                && Set.of("description", "discussion", "reviews").contains(address.part());
+    }
+
     private Optional<GitHubSelection.Submission> submission(ItemAccess<Scope> access, Address address) {
-        if (address.part().equals("discussion")) return selection.submission(access, address.item());
-        if (!address.part().equals("description") || address.member().isPresent()) return Optional.empty();
+        if (!KINDS.get(GITHUB_PULL_REQUEST_REVIEW).parts().containsKey(address.part())
+                || (address.part().equals("description") && address.member().isPresent())) return Optional.empty();
         return selection.submission(access, address.item());
     }
 
@@ -286,9 +304,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
-        if (GITHUB_PULL_REQUEST_REVIEW.equals(address.kind())) {
+        if (submissionPart(address)) {
             var review = submission(access, address).orElse(null);
             if (review == null) return Gap.REFUSED;
+            if (address.part().equals("reviews")) return review.decision().open(address);
             if (address.part().equals("discussion")) {
                 var parent = selection.one(access, review.parent(), true).orElse(null);
                 if (parent == null) return Gap.REFUSED;
@@ -302,7 +321,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (row == null) return Gap.REFUSED;
         if (address.part().equals("change") && address.member().isEmpty()) {
             if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
-            return new Content(root(row), row.writers(), Optional.empty());
+            var content = new ItemContent(address.item(), row.version(), root(row).parts());
+            return new Content(content, row.writers(), Optional.empty());
         }
         if (address.part().equals("commits")) return commits.open(range(row), address);
         if (address.part().equals("repository")) return files.open(tree(row), address);
@@ -373,7 +393,11 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         }
         if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
         var root = search.root();
-        if (GITHUB_PULL_REQUEST_REVIEW.equals(root.kind())) {
+        if (submissionPart(root)) {
+            if (root.part().equals("reviews"))
+                return submission(access, root)
+                        .map(review -> review.decision().search(search))
+                        .orElseGet(() -> gap(Gap.REFUSED));
             if (root.part().equals("discussion")) {
                 var review = submission(access, root).orElse(null);
                 if (review == null) return gap(Gap.REFUSED);

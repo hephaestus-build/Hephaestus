@@ -337,6 +337,15 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
             assertThat(part.place()).isEqualTo("byAuthor");
             assertThat(part.content()).isEqualTo("true");
         });
+        var diff = new ItemParts.Address(address.kind(), address.item(), "change", Optional.empty(), Optional.empty());
+        assertThat(((ItemParts.Content) view.open(diff)).value().version()).isEqualTo(HEAD);
+        var decisionPart =
+                new ItemParts.Address(address.kind(), address.item(), "reviews", Optional.empty(), Optional.empty());
+        assertThat(view.search(new ItemParts.Search(decisionPart, "coverage", page)).items())
+                .extracting(item -> item.member()).containsExactly(member.member());
+        fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", "c".repeat(40), decision);
+        assertThat(view.open(diff)).isEqualTo(ItemParts.Gap.REFUSED);
+        fixtureRows.update("UPDATE github.review SET commit_id=? WHERE id=?", HEAD, decision);
         var search = new ItemParts.Search(address, "coverage", page);
         assertThat(view.search(search).items()).containsExactly(address);
         fixtureRows.update("UPDATE github.review SET is_dismissed=? WHERE id=?", true, decision);

@@ -235,7 +235,7 @@ class GitHubReadTest extends BaseUnitTest {
         var partial = (ItemParts.Content) provider.open(access, discussion);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).extracting(part -> part.place()).contains("review:5:body");
-        var review = new GitHubSelection.Submission(2, 8, work.repository(), work.number(), "51", "44",
+        var review = new GitHubSelection.Submission(2, 8, work.repository(), work.number(), "51", "44", work.version(),
                 new ItemMembers.Member("17", List.of(), Set.of()));
         when(selection.submission(access, "51")).thenReturn(Optional.of(review));
         var reviewComments = new ItemParts.Address(

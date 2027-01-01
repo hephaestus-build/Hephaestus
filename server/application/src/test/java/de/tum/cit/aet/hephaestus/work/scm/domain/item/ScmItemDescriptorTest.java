@@ -15,7 +15,8 @@ class ScmItemDescriptorTest extends BaseUnitTest {
         var review = new PullRequestReviewItemDescriptor();
         assertThat(review.kind()).isEqualTo(ScmItemEvents.PULL_REQUEST_REVIEW);
         assertThat(review.roles()).containsExactly(AboutRole.REVIEWER);
-        assertThat(review.reviewParts()).extracting(part -> part.part()).containsExactly("description", "discussion");
+        assertThat(review.reviewParts()).extracting(part -> part.part()).containsExactlyInAnyOrder(
+                "description", "discussion", "checks", "change", "repository", "reviews", "discussion");
         assertThat(review.events())
                 .extracting(e -> e.name().value())
                 .containsExactly("github.pull_request_review.submitted");

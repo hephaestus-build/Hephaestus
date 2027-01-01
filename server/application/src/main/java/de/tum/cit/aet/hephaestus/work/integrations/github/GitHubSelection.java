@@ -339,10 +339,20 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     }
 
     record Submission(
-            long connection, long repositoryId, String repository, int number, String item, String parent, Member review) {
+            long connection, long repositoryId, String repository, int number, String item,
+            String parent, @Nullable String commit, Member review) {
+        ItemMembers decision() {
+            CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, Long.parseLong(review.key()));
+            return new ItemMembers(List.of(review), Optional.empty());
+        }
+
         Address address() {
             var digest = new CanonicalDigest().add(item).add(review.key());
-            for (var field : review.fields()) digest.add(field.place()).add(field.content());
+            for (var field : review.fields()) {
+                digest.add(field.place()).add(field.content());
+                var byline = field.byline();
+                digest.addNullable(byline == null ? null : byline.version());
+            }
             return new Address(ItemKind.GITHUB_PULL_REQUEST_REVIEW, item, "description", Optional.empty(),
                     Optional.of(digest.hex()));
         }
@@ -383,7 +393,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     private static Submission submission(ResultSet row, int index) throws SQLException {
         return new Submission(row.getLong("connection_id"), row.getLong("repository_id"),
                 row.getString("name_with_owner"), row.getInt("number"), row.getString("id"),
-                row.getString("parent"), decision(row));
+                row.getString("parent"), row.getString("sha"), decision(row));
     }
 
     public Optional<Submission> submission(ItemAccess<Scope> grant, String item) {
