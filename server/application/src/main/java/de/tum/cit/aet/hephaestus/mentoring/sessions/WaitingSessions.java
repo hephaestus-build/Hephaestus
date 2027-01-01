@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;

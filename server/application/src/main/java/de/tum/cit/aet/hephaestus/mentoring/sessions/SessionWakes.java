@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.relationship.MentoringLog;

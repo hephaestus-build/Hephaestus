@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;

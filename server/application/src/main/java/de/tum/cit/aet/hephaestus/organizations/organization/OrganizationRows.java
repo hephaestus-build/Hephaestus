@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAdministratorClaim;
 import de.tum.cit.aet.hephaestus.organizations.organization.OrganizationAdminController.PendingFirstAdminDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class OrganizationRows {
+public class OrganizationRows implements FirstAdministratorClaim {
     private final JdbcClient jdbc;
 
     void initialize(String host) {
@@ -72,6 +73,7 @@ public class OrganizationRows {
                 .update();
     }
 
+    @Override
     public int claim(long server, String subject) {
         return jdbc.sql("""
                 DELETE FROM first_admin

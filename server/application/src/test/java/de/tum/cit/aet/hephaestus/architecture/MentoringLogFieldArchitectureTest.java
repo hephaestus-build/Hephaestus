@@ -248,7 +248,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission",
             "de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes",
             "de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse",
-            "de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient",
+            "de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient",
             "de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks",
             "de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks$Binding",
             "de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections$ConnectionStatus",

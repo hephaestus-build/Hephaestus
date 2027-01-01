@@ -90,7 +90,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAnyPackage(AGENT_CODE)
                 .or()
-                .resideInAPackage(BASE_PACKAGE + ".reviews..")
+                .resideInAnyPackage(BASE_PACKAGE + ".reviews..", BASE_PACKAGE + ".evaluation..")
                 // Checks both types: no constant reads of IntegrationKind, and no dependency at all
                 // on the legacy IdentityProviderType (whose only legitimate agent-side use would itself be a
                 // branch-on-provider). Reading a IdentityProviderType constant is caught by the same

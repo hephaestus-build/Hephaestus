@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.notifications;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.commands.spi.AlertTool;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemQuery;
@@ -45,7 +45,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private final Emails emails;
     private final EmailUnsubscribeLinks unsubscribeLinks;
     private final Clock clock;
-    private final List<Tool> tools;
+    private final List<AlertTool> tools;
     private final Connections connections;
 
     // Keep the account lock until the outbox write commits, so erasure sees both rows.
@@ -104,7 +104,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         var tool = tools.stream()
                 .filter(candidate -> candidate.kind().equals(change.kind()))
                 .findFirst()
-                .orElseGet(() -> Tool.syncing(change.kind(), "token", "", ""));
+                .orElseGet(() -> AlertTool.syncing(change.kind(), "token", "", ""));
         // The outbox retains the key. Resolve the name against the installed catalog when sending.
         var declared = connections.tools().get(change.kind().path());
         String displayName = declared == null ? tool.kind().displayName() : declared.displayName();
@@ -141,7 +141,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * A tool that can end the connection says so when it does. Until then, its answer about the token can be unknown, so
      * the subject claims no refusal.
      */
-    private static String subject(ConnectionProblemChangedEvent change, Tool tool, boolean ended) {
+    private static String subject(ConnectionProblemChangedEvent change, AlertTool tool, boolean ended) {
         boolean unconfirmed =
                 !ended && !tool.ended().isEmpty() && change.problem() == ConnectionProblemType.CREDENTIAL_REFUSED;
         return unconfirmed ? "CREDENTIAL_UNCONFIRMED" : change.problem().name();
@@ -150,7 +150,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private String description(
             ConnectionProblemChangedEvent change,
             ConnectionProblemAction action,
-            Tool tool,
+            AlertTool tool,
             Optional<EndedConnection> ended,
             String displayName) {
         String text;
@@ -164,7 +164,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * A tool that can end the connection itself has words for it. That end also starts the erasure of its data. Until
      * then, a refused token starts no erasure.
      */
-    private Optional<EndedConnection> findEnd(ConnectionProblemChangedEvent change, Tool tool) {
+    private Optional<EndedConnection> findEnd(ConnectionProblemChangedEvent change, AlertTool tool) {
         return tool.ended().isEmpty() || change.problem() != ConnectionProblemType.CREDENTIAL_REFUSED
                 ? Optional.empty()
                 : endedConnections.find(change.workspaceId(), change.connectionId());
@@ -175,7 +175,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         return ended.eraseAfter() != null && ended.eraseAfter().isAfter(clock.instant());
     }
 
-    private static String problem(ConnectionProblemType problem, Tool tool) {
+    private static String problem(ConnectionProblemType problem, AlertTool tool) {
         return switch (problem) {
             case CREDENTIAL_EXPIRING -> "Hephaestus has no new " + tool.credential() + " for %1$s.";
             case CREDENTIAL_SHARED ->
@@ -193,7 +193,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         };
     }
 
-    private static String repair(ConnectionProblemAction action, Tool tool) {
+    private static String repair(ConnectionProblemAction action, AlertTool tool) {
         return switch (action) {
             case REPLACE_TOKEN -> "Replace the " + tool.credential() + ".";
             case RECONNECT -> "To replace the " + tool.credential() + ", connect %1$s again.";
@@ -206,7 +206,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     // An alert can close without an answer of the provider, so no text claims that the provider confirmed the repair.
     // It can also be the first email that someone gets.
-    private static String closed(ConnectionProblemType problem, Tool tool) {
+    private static String closed(ConnectionProblemType problem, AlertTool tool) {
         return switch (problem) {
             case CREDENTIAL_EXPIRING, CREDENTIAL_SHARED ->
                 "This alert about the %1$s " + tool.credential() + " is closed.";
@@ -250,36 +250,5 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     private static boolean restoresAtProvider(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return !change.recovered() && action == ConnectionProblemAction.RESTORE_AT_PROVIDER;
-    }
-
-    /**
-     * @param credential what an admin stores to connect the tool
-     * @param webhookAccess what lets Hephaestus register webhooks, or empty if no webhook belongs to one connection
-     * @param refused what a refused credential stops
-     * @param ended what happened when the tool itself ended the connection, while its data waits for its date, or empty
-     *     if it cannot
-     * @param erased the same once that data no longer waits
-     * @param afterReconnect what a new connection does not bring back after the old one ended, or empty
-     */
-    public record Tool(
-            IntegrationKind kind,
-            String providerUrl,
-            String credential,
-            String webhookAccess,
-            String refused,
-            String ended,
-            String erased,
-            String afterReconnect) {
-        public static Tool syncing(IntegrationKind kind, String credential, String webhookAccess, String providerUrl) {
-            return new Tool(
-                    kind,
-                    providerUrl,
-                    credential,
-                    webhookAccess,
-                    "Nothing syncs from %1$s while it refuses the " + credential + ".",
-                    "",
-                    "",
-                    "");
-        }
     }
 }

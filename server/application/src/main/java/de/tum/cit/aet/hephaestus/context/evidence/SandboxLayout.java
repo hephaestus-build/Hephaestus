@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.ai.runtime;
+package de.tum.cit.aet.hephaestus.context.evidence;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceContractVersion;
 import org.springframework.modulith.NamedInterface;
 
 /** Manifest and contract versions for case evidence. */

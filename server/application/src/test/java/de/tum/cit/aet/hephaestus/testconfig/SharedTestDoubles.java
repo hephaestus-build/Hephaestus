@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.ai.models.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppUserAuthorizationClient;

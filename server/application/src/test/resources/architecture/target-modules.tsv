@@ -90,10 +90,11 @@ mentoring.integrations.slack.sync	Work
 mentoring.integrations.slack.thread	Work
 operations	Operations
 platform	platform
-practices	Practices
+learning	Practices
 learning.version.RuntimePackages	Practices	published
 learning.version.WorkflowDrafts	Practices	published
 reviews	Reviews
+evaluation	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
 reviews.events	Mentoring
 reviews.feedback	Mentoring
@@ -111,10 +112,11 @@ reviews.spi.FeedbackState	Mentoring
 reviews.spi.FeedbackUsefulness	Mentoring
 reviews.spi.ReviewFeedbackSort	Mentoring
 reviews.spi.BoardFeedbackPort	Reviews
-work	Work
-workspaces	Workspaces
-workspaces.ProviderSync	Workspaces
-workspaces.ProviderSyncLocks	Workspaces
+context	Work
+organizations	Workspaces
+organizations.organization	Accounts
+organizations.workspaces.ProviderSync	Workspaces
+organizations.workspaces.ProviderSyncLocks	Workspaces
 organizations.workspaces.resource	Work
 organizations.workspaces.spi.ReviewAudience	Reviews
 organizations.workspaces.spi.ReviewCadence	Reviews

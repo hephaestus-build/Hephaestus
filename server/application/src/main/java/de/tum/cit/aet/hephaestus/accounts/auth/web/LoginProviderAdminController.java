@@ -27,6 +27,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -179,6 +180,7 @@ public class LoginProviderAdminController {
             @NonNull Instant createdAt,
             @NonNull Instant updatedAt) {}
 
+    @NamedInterface("login-providers")
     public record CreateLoginProviderRequestDTO(
             @NotBlank
             @Schema(

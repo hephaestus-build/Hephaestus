@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;

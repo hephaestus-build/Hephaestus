@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai.runtime;
+package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

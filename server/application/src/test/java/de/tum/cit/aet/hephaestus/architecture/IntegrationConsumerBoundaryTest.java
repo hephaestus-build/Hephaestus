@@ -48,7 +48,7 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAnyPackage(AGENT_CODE)
                 .or()
-                .resideInAPackage(BASE_PACKAGE + ".reviews..")
+                .resideInAnyPackage(BASE_PACKAGE + ".reviews..", BASE_PACKAGE + ".evaluation..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("de.tum.cit.aet.hephaestus.context.sync.inbox..")

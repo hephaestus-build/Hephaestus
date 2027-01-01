@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;

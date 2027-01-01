@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.time.Instant;
@@ -29,7 +28,7 @@ public class CalibrationTrials {
     private final ReviewRequestTransactions transactions;
     private final AvailableCases cases;
     private final CaseRows rows;
-    private final Expectations expectations;
+    private final CaseCriteria criteria;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final TrialComparisonsService comparisons;
@@ -62,22 +61,13 @@ public class CalibrationTrials {
         });
     }
 
+    @NamedInterface(name = "review", propagate = false)
     public record Criterion(String practiceVersion, String outcome, Instant changedAt) {}
-
-    // Automatic adoption judges every target together. A contribution-specific answer cannot stand for them all.
-    private Optional<Criterion> criterion(long ws, UUID id) {
-        var answers = expectations.ofCases(ws, List.of(id)).getOrDefault(id, List.of());
-        if (answers.size() != 1) return Optional.empty();
-        var answer = answers.getFirst();
-        if (!answer.key().aboutWork() || answer.expected() == null) return Optional.empty();
-        return Optional.of(new Criterion(
-                Long.toString(answer.decidedAtVersionId()), answer.expected().name(), answer.changedAt()));
-    }
 
     @Transactional
     public Optional<String> currentExpected(long ws, long account, UUID id, String practiceVersion) {
         cases.forTrial(ws, account, id);
-        return criterion(ws, id)
+        return criteria.ofCase(ws, id)
                 .filter(c -> c.practiceVersion().equals(practiceVersion))
                 .map(Criterion::outcome);
     }
@@ -90,7 +80,7 @@ public class CalibrationTrials {
         return transactions.writeOfWorkspace(ws, () -> {
             var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
             if (!evidence.permitsCase(access, id, material.orElseThrow().pin())) return Optional.empty();
-            return criterion(ws, id).filter(answer -> answer.changedAt().equals(at));
+            return criteria.ofCase(ws, id).filter(answer -> answer.changedAt().equals(at));
         });
     }
 }

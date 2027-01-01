@@ -24,7 +24,8 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 // The host API takes only an editor's host session (ADR 0175), whose rules Workspaces owns.
                 .orShould()
                 .beDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostApiSecurityConfiguration")
+                .haveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostApiSecurityConfiguration")
                 // The runtime calls back on a port of its own, with the token of the installation.
                 .orShould()
                 .beDeclaredInClassesThat()

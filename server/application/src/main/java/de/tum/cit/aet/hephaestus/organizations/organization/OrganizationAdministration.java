@@ -115,9 +115,9 @@ class OrganizationAdministration {
                     }
                     rows.insert(id, name.strip(), host);
                     recordAssignment(actor, true);
-                    var provider = install.install(
+                    long server = install.install(
                             (type, url) -> servers.createIdentityProvider(IdentityProviderType.valueOf(type), url));
-                    rows.designate(provider.getServerId(), subject);
+                    rows.designate(server, subject);
                     recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
                     return organizations.findById(id).orElseThrow();
                 })));

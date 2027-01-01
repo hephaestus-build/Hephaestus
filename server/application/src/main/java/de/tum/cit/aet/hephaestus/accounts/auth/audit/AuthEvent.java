@@ -19,6 +19,7 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Monthly partition retention is the only deletion; authorized erasure can redact personal fields.
@@ -99,6 +100,7 @@ public class AuthEvent {
     @Column(name = "emergency_access_id")
     private @Nullable Long emergencyAccessId;
 
+    @NamedInterface("auth-audit")
     public enum EventType {
         LOGIN,
         PASSKEY_CHANGED,
@@ -196,6 +198,7 @@ public class AuthEvent {
         MCP_CLIENT_REVOKED,
     }
 
+    @NamedInterface("auth-audit")
     public enum Result {
         SUCCESS,
         FAILURE,

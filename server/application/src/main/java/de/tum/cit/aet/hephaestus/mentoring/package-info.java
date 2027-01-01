@@ -29,7 +29,6 @@
             "ai::run-model",
             "ai::run-personal",
             "ai::runtime",
-            "ai::sandbox",
             "ai::spi",
             "context::action",
             "context::chat-item",
@@ -87,4 +86,3 @@
 package de.tum.cit.aet.hephaestus.mentoring;
 
 import org.jspecify.annotations.NullMarked;
-import org.springframework.modulith.ApplicationModule;

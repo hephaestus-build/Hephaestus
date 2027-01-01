@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /** Builds audit events; {@link AuthEventWriter} owns their transactional persistence. */
+@NamedInterface("auth-audit")
 @ConditionalOnServerRole
 @Component
 public class AuthEventLogger {
@@ -26,6 +28,7 @@ public class AuthEventLogger {
         return new Draft(type, result);
     }
 
+    @NamedInterface("auth-audit")
     public final class Draft {
 
         private final AuthEvent.EventType type;

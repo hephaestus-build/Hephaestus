@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
-import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class ProfileRemovalAdapter implements ConversationAccountErasure, RestoredRecordDeletions {
+public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     private static final String RECORD = "recordId";
     private static final String JOINED = "joinedIds";
 
@@ -58,7 +57,7 @@ public class ProfileRemovalAdapter implements ConversationAccountErasure, Restor
                 || journal.confirmIfRecorded(null, PrivacyJournalKind.RECORD_DELETED, Map.of(JOINED, List.of(id)));
     }
 
-    @Override
+    /** Clears the profile in the transaction that ends the account. */
     public void eraseAccount(long accountId) {
         owners.ofJob(accountId);
         goals.lockOwner(accountId);

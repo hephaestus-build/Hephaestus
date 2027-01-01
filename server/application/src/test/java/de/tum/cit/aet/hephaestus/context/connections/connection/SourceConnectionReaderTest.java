@@ -159,7 +159,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(repositories.renewed(current)).isEmpty();
         assertThat(repositories.renewed(new Grant(identity, 2L, 4L))).isEmpty();
         assertThat(repositories.renewed(new Grant(identity, 1L, 2L))).isEmpty();
-        var other = new de.tum.cit.aet.hephaestus.context.connections.contract.Connection(42L, 8L, identity.tool(), "instance");
+        var other = new de.tum.cit.aet.hephaestus.context.connections.contract.Connection(
+                42L, 8L, identity.tool(), "instance");
         assertThat(repositories.renewed(new Grant(other, 2L, 2L))).isEmpty();
         verifyNoInteractions(credentials);
     }

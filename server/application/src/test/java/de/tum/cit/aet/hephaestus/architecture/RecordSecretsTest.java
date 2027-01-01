@@ -127,7 +127,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (NAMED_OTHERWISE.contains(nameInRecord(component))) return true;
         if (component.getType() != String.class) return false;
         return SECRET_NAME.matcher(name).matches()
-                || (component.getDeclaringRecord().getPackageName().startsWith(BASE_PACKAGE + ".connections")
+                || (component.getDeclaringRecord().getPackageName().startsWith(BASE_PACKAGE + ".context.connections")
                         && SECRET_NAMES_OF_CONNECTIONS.contains(name));
     }
 

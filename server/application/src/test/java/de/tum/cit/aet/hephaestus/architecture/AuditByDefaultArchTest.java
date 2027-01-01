@@ -36,8 +36,10 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
 
     @Test
     void otherModulesUseTheAuditLogForAdminActions() {
+        // The organization records its own changes in the ledger of Accounts, as it did as a package of Accounts.
         var bypasses = classes.stream()
-                .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts."))
+                .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts.")
+                        && !type.getPackageName().startsWith(BASE_PACKAGE + ".organizations.organization"))
                 .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
                 .filter(dependency ->
                         dependency.getTargetClass().getPackageName().startsWith(BASE_PACKAGE + ".accounts.auth.audit"))

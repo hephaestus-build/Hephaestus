@@ -2,7 +2,7 @@
  * Definitions and versions of practices.
  */
 @org.springframework.modulith.ApplicationModule(
-        displayName = "Practices",
+        displayName = "Learning",
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
@@ -12,7 +12,6 @@
             "accounts::identity",
             "accounts::mcp-spi",
             "accounts::person-data",
-            "ai::runtime",
             "context::evidence",
             "context::items",
             "context::registry",

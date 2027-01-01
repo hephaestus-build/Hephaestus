@@ -72,7 +72,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheSlackTokenInsideConnections() {
         noClasses()
                 .that()
-                .resideInAPackage("..hephaestus.mentoring..")
+                .resideInAnyPackage("..hephaestus.mentoring..", "..hephaestus.profile..")
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)
                         .or(resideInAnyPackage(

@@ -148,11 +148,14 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 // The calls of the declared actions in each tool. Package-private, so named by their full names.
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.github.commands.GitHubReviewThreadCalls")
+                .haveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.context.integrations.github.commands.GitHubReviewThreadCalls")
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.GitLabThreadCalls")
+                .haveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.GitLabThreadCalls")
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.outline.commands.OutlineCommentCalls")
+                .haveFullyQualifiedName(
+                        "de.tum.cit.aet.hephaestus.context.integrations.outline.commands.OutlineCommentCalls")
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()

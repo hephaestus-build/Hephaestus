@@ -40,7 +40,7 @@ public final class ArchitectureTestConstants {
     static final String[] INTEGRATION_CODE = concat(
             PROVIDER_CODE,
             BASE_PACKAGE + ".accounts.identities..",
-            BASE_PACKAGE + ".connections..",
+            BASE_PACKAGE + ".context.connections..",
             BASE_PACKAGE + ".reviews.events..",
             BASE_PACKAGE + ".context.queries..",
             BASE_PACKAGE + ".context.evidence.fabric..",
@@ -69,7 +69,7 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".ai.spi..",
                     BASE_PACKAGE + ".context.commands.spi..",
                     BASE_PACKAGE + ".mentoring..",
-                    BASE_PACKAGE + ".operations.research..",
+                    BASE_PACKAGE + ".evaluation.studies..",
                     BASE_PACKAGE + ".operations.installation.usage..",
                     BASE_PACKAGE + ".learning..",
                     BASE_PACKAGE + ".reviews..",

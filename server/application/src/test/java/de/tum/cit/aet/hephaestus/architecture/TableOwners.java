@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -23,28 +25,28 @@ final class TableOwners {
 
     private TableOwners() {}
 
-    /** The owner module of each table that no entity or association maps. */
+    /** The package of the owner of each table that no entity or association maps, below the base package. */
     static final Map<String, String> NATIVE_TABLES = Map.ofEntries(
             Map.entry("event_publication", "platform"),
             Map.entry("shedlock", "platform"),
-            Map.entry("artifact_trace", "work"),
+            Map.entry("artifact_trace", "context"),
             Map.entry("first_admin", "accounts"),
             Map.entry("organization_erasure", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
-            Map.entry("restore_barrier", "actions"),
+            Map.entry("restore_barrier", "operations.recovery"),
             Map.entry("review_person", "reviews"),
-            Map.entry("git_repository", "work"),
-            Map.entry("github.pull_request_commit", "work"),
-            Map.entry("github.workspace_team", "work"),
-            Map.entry("outline.collection_group_membership", "work"),
-            Map.entry("outline.collection_membership", "work"),
-            Map.entry("outline.comment", "work"),
-            Map.entry("outline.document_collaborator", "work"),
-            Map.entry("outline.document_user", "work"),
-            Map.entry("outline.group", "work"),
-            Map.entry("outline.group_membership", "work"),
-            Map.entry("outline.revision", "work"),
+            Map.entry("git_repository", "context"),
+            Map.entry("github.pull_request_commit", "context"),
+            Map.entry("github.workspace_team", "context"),
+            Map.entry("outline.collection_group_membership", "context"),
+            Map.entry("outline.collection_membership", "context"),
+            Map.entry("outline.comment", "context"),
+            Map.entry("outline.document_collaborator", "context"),
+            Map.entry("outline.document_user", "context"),
+            Map.entry("outline.group", "context"),
+            Map.entry("outline.group_membership", "context"),
+            Map.entry("outline.revision", "context"),
             // The Slack tables of channels and messages belong to Work, whose package this still is.
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
@@ -52,12 +54,12 @@ final class TableOwners {
             Map.entry("personal_message_delivery", "mentoring"),
             Map.entry("personal_message_place", "mentoring"));
 
-    /** Each mapped table and its owner module. */
+    /** Each mapped table and its owner: the class that maps it, or the package of {@link #NATIVE_TABLES}. */
     static Map<String, String> byTable(ApplicationModules modules) {
         Map<String, String> owners = new TreeMap<>(NATIVE_TABLES);
         for (var module : modules) {
-            String name = module.getIdentifier().toString();
             for (JavaClass type : module.getBasePackage().stream().toList()) {
+                String name = type.getName().substring(BASE_PACKAGE.length() + 1);
                 if (type.isAnnotatedWith(Entity.class)) owners.put(table(type), name);
                 for (JoinTable table : overriddenTables(type)) owners.put(named(table.schema(), table.name()), name);
                 for (JavaField field : type.getFields())

@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.context.commands.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationAccountErasureAdapter;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesExportAdapter;
-import de.tum.cit.aet.hephaestus.notifications.subscriptions.adapter.NotificationPreferencesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.context.commands.spi.DeliveryPersonData;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -18,21 +16,17 @@ final class DeliveryDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ActionPersonDataCatalog action;
     private final SilentModePersonDataCatalog silentMode;
-    private final NotificationAccountErasureAdapter notifications;
+    private final DeliveryPersonData notifications;
     private final ObjectMapper mapper;
-    private final NotificationPreferencesExportAdapter preferences;
 
     DeliveryDataOwner(
             PersonDataRows operations,
             ObjectMapper mapper,
             ActionPersonDataCatalog action,
-            NotificationPreferencesPersonDataCatalog notificationPreferences,
             SilentModePersonDataCatalog silentMode,
-            NotificationPreferencesExportAdapter preferences,
-            NotificationAccountErasureAdapter notifications) {
-        local = OwnedStores.of(operations, action, notificationPreferences, silentMode);
+            DeliveryPersonData notifications) {
+        local = OwnedStores.of(operations, action, notifications, silentMode);
         this.mapper = mapper;
-        this.preferences = preferences;
         this.action = action;
         this.silentMode = silentMode;
         this.notifications = notifications;
@@ -72,7 +66,6 @@ final class DeliveryDataOwner implements DataOwner {
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return local.records((Frozen) request);
         return List.of(new Section(
-                PortableField.NOTIFICATION_PREFERENCES,
-                mapper.valueToTree(preferences.preferences(current.accountId()))));
+                PortableField.NOTIFICATION_PREFERENCES, notifications.preferences(current.accountId(), mapper)));
     }
 }

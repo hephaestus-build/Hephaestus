@@ -2,4 +2,4 @@
 # A module still uses a hidden type, entity or repository of another module.
 mentoring -> de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck
 mentoring -> de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository
-work -> de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace
+context -> de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace

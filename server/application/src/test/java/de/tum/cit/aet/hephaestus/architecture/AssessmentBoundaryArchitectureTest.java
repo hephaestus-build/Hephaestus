@@ -148,7 +148,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .should()
             .dependOnClassesThat(resideInAnyPackage(
                     BASE_PACKAGE + ".accounts..",
-                    BASE_PACKAGE + ".work..",
+                    BASE_PACKAGE + ".context..",
                     BASE_PACKAGE + ".mentoring.conversations..",
                     BASE_PACKAGE + ".profile..",
                     BASE_PACKAGE + ".mentoring.plans..",

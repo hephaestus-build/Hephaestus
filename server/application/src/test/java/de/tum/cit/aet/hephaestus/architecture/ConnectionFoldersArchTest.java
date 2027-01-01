@@ -57,7 +57,7 @@ import org.springframework.modulith.NamedInterface;
  * share.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
-    private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
+    private static final String CONNECTIONS = BASE_PACKAGE + ".context.connections";
     private static final String PROVIDER = CONNECTIONS + ".integrations";
     private static final String CALLS = PROVIDER + ".calls";
     private static final String CONTRACT = "contract";
@@ -80,7 +80,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .resideInAPackage(CONNECTIONS + "..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".work..")
+                .resideInAnyPackage(BASE_PACKAGE + ".context.queries..", BASE_PACKAGE + ".context.entities..", BASE_PACKAGE + ".context.evidence..", BASE_PACKAGE + ".context.sync..", BASE_PACKAGE + ".context.access..")
                 .check(classes);
     }
 
@@ -210,7 +210,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                     .forEach(call -> found.add(type.getName() + " calls " + call.getName()));
         }
         assertThat(found)
-                .as("Only context.connections.connection reads the rows and changes a connection. Ask a service of that folder")
+                .as(
+                        "Only context.connections.connection reads the rows and changes a connection. Ask a service of that folder")
                 .isEmpty();
     }
 
@@ -224,8 +225,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         assertThat(adapters.stream()
                         .filter(type -> used(type).stream().anyMatch(used -> used.isEquivalentTo(Connection.class)))
                         .map(JavaClass::getName))
-                .as("An adapter asks its provider and reports the answer. Only context.connections.connection reads and changes"
-                        + " the stored connection. Ask a service of that folder")
+                .as(
+                        "An adapter asks its provider and reports the answer. Only context.connections.connection reads and changes"
+                                + " the stored connection. Ask a service of that folder")
                 .isEmpty();
     }
 

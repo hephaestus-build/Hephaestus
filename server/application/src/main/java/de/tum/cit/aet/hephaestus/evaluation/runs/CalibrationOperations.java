@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.WorkflowConversationViewDTO;

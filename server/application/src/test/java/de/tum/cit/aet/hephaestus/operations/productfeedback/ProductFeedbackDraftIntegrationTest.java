@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.DraftCallFixture;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.ReportDraftRuns;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts.Subject;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;

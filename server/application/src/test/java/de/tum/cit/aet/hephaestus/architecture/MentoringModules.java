@@ -12,11 +12,12 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * The module of the Mentor, which only Instance may depend on (ADR 0198). {@link ModulithVerificationTest}
- * fails when a name here is not a module, so a rename cannot empty the rules that read this list.
+ * The modules of the Mentor, which only Instance may depend on (ADR 0198): the profile of a person, and the Mentor, which
+ * uses it. {@link ModulithVerificationTest} fails when a name here is not a module, so a rename cannot empty the rules
+ * that read this list.
  */
 final class MentoringModules {
-    static final List<String> LAYERS = List.of("mentoring");
+    static final List<String> LAYERS = List.of("profile", "mentoring");
 
     /** Instance, the highest module: it asks the Mentor for its figures, and the Mentor asks it nothing. */
     static final String INSTANCE = "operations";

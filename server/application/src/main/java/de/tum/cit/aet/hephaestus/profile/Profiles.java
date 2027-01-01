@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddOwnNoteDTO;
@@ -39,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
-public class Profiles implements ConversationContent {
+public class Profiles {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
@@ -284,7 +283,7 @@ public class Profiles implements ConversationContent {
         preference(account, kind, target).ifPresent(this::delete);
     }
 
-    @Override
+    /** The profile as one section of the person's export. */
     public List<Section> sections(long accountId, ObjectMapper mapper) {
         owners.ofJob(accountId);
         var current = view(accountId);

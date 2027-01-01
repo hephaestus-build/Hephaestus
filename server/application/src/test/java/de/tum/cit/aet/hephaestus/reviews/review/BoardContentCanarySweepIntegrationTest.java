@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;

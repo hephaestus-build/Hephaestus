@@ -109,14 +109,18 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "context.evidence.submission.capture.FigmaSelectionReads -> figma");
     }
 
-    /** The tool whose folder {@code <module>.integrations.<tool>} holds the class, or an empty string. */
+    /**
+     * The tool whose folder {@code integrations.<tool>} holds the class, or an empty string. The folder is below a
+     * module, or below a folder of Context such as {@code context.work}.
+     */
     private static String toolOf(JavaClass type) {
         String name = type.getPackageName();
         if (!name.startsWith(BASE_PACKAGE + ".")) return "";
         String[] folders = name.substring(BASE_PACKAGE.length() + 1).split("\\.", -1);
-        return folders.length > 2 && folders[1].equals("integrations") && ProviderAdapters.TOOLS.contains(folders[2])
-                ? folders[2]
-                : "";
+        for (int at = 1; at < Math.min(folders.length - 1, 3); at++)
+            if (folders[at].equals("integrations") && ProviderAdapters.TOOLS.contains(folders[at + 1]))
+                return folders[at + 1];
+        return "";
     }
 
     @Test
@@ -151,8 +155,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     @Test
     void workDoesNotCreateWorkspaces() {
         assertThat(classes.stream()
-                        .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".work")
-                                || type.getPackageName().startsWith(BASE_PACKAGE + ".work."))
+                        .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".context")
+                                || type.getPackageName().startsWith(BASE_PACKAGE + ".context."))
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(IntegrationStructuralRulesTest::createsWorkspace)
                         .map(JavaAccess::getDescription))
@@ -269,30 +273,31 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat(new DescribedPredicate<>("another owner implements") {
                     @Override
                     public boolean test(JavaClass type) {
-                        return type.getPackageName().startsWith(BASE_PACKAGE + ".connections.")
+                        return type.getPackageName().startsWith(BASE_PACKAGE + ".context.connections.")
                                 && type.getAllSubclasses().stream()
                                         .filter(HephaestusArchitectureTest::inProduction)
                                         .anyMatch(subclass ->
-                                                !subclass.getPackageName().startsWith(BASE_PACKAGE + ".connections."));
+                                                !subclass.getPackageName().startsWith(BASE_PACKAGE + ".context.connections."));
                     }
                 });
         rule.check(classes);
     }
 
-    /** The ten owners and the platform are the whole top level. */
+    /** The eleven owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(
                 "accounts",
                 "ai",
-                "connections",
-                "actions",
+                "context",
+                "evaluation",
+                "learning",
                 "mentoring",
+                "notifications",
                 "operations",
-                "practices",
-                "reviews",
-                "work",
-                "workspaces");
+                "organizations",
+                "profile",
+                "reviews");
         var actual = classes.stream()
                 .map(JavaClass::getPackageName)
                 .filter(name -> name.startsWith(BASE_PACKAGE + "."))

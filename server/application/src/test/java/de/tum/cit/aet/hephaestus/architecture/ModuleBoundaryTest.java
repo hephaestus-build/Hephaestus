@@ -47,7 +47,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .and()
                     .haveSimpleNameNotEndingWith("Test")
                     .should()
-                    .implement(JavaClass.Predicates.resideInAnyPackage("..spi..", "..organizations.workspaces.contract.."))
+                    .implement(
+                            JavaClass.Predicates.resideInAnyPackage("..spi..", "..organizations.workspaces.contract.."))
                     .because("Workspace adapters bridge workspace context to source control via SPIs");
             rule.check(classes);
         }
@@ -96,7 +97,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..scm.domain..")
                     .should()
                     .dependOnClassesThat(
-                            resideInAnyPackage(BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".workspaces..")
+                            resideInAnyPackage(BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".organizations..")
                                     .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
                                     .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
                     .because(

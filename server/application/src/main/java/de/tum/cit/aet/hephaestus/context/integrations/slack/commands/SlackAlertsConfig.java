@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.commands;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.notifications.WorkspaceAlertEmailListener.Tool;
+import de.tum.cit.aet.hephaestus.context.commands.spi.AlertTool;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 public class SlackAlertsConfig {
     @Bean
-    public static Tool slackAlertText() {
+    public static AlertTool slackAlertText() {
         var kind = IntegrationKind.SLACK;
-        return new Tool(
+        return new AlertTool(
                 kind,
                 "",
                 "token",

@@ -16,7 +16,6 @@
             "accounts::people",
             "accounts::person-data",
             "accounts::restore-hold",
-            "notifications",
             "organizations::authority-spi",
             "organizations::authorization",
             "organizations::context",

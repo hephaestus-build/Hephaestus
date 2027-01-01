@@ -56,7 +56,7 @@ final class Borders {
             if (module.isEmpty() || other.isEmpty() || module.equals(other)) continue;
             if (modules.isBelow(other, module)
                     && (!modules.closed().contains(other)
-                            || isContract(use.used())
+                            || isContract(use.used(), modules)
                             || modules.isPublished(use.used())
                             || annotations.contains(use.used()))) continue;
             String name = use.used().substring(use.used().lastIndexOf('.') + 1);
@@ -67,9 +67,11 @@ final class Borders {
         return refused;
     }
 
-    /** A contract is the package {@code contract} directly in the package of its module. */
-    private static boolean isContract(String type) {
-        return type.startsWith("contract.", type.indexOf('.', BASE_PACKAGE.length() + 1) + 1);
+    /** A contract is the package {@code contract} directly in the package that the line of its module names. */
+    private static boolean isContract(String type, TargetModules modules) {
+        return modules.lineOf(type)
+                .filter(line -> type.startsWith(BASE_PACKAGE + "." + line + ".contract."))
+                .isPresent();
     }
 
     static List<String> problems(String module, Set<String> listed, Map<String, Set<Use>> found) {

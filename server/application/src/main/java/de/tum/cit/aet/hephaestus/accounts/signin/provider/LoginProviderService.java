@@ -31,6 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 // Only the deployment controls the sign-in method that can grant instance authority.
+@NamedInterface("login-providers")
 @ConditionalOnServerRole
 @Service
 @WorkspaceAgnostic("An organization controls its own sign-in methods")
@@ -168,12 +170,14 @@ public class LoginProviderService implements SystemSecretOwner {
         if (!draft.type().signsIn())
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose a provider that supports sign-in.");
-        return register -> insert(draft, claim, register);
+        return register -> insert(draft, claim, register).getServerId();
     }
 
+    @NamedInterface("login-providers")
     @FunctionalInterface
     public interface FirstSignIn {
-        LoginProvider install(ToLongBiFunction<String, String> register);
+        /** Stores the login provider and gives the id of its server. */
+        long install(ToLongBiFunction<String, String> register);
     }
 
     private @Nullable String prepare(Draft draft) {
@@ -678,6 +682,7 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     /** Create command (instance admin). {@code scopes} may be null → defaulted by {@code type}. */
+    @NamedInterface("login-providers")
     public record Draft(
             String registrationId,
             LoginProvider.ProviderType type,

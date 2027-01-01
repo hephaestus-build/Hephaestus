@@ -7665,8 +7665,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             write(known, () -> {
                 var author = authorOf(known);
                 var repository = repositoryOf(known);
-                var context = de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
-                        known.item().workspaceId(), project(repository), action);
+                var context =
+                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
+                                known.item().workspaceId(), project(repository), action);
                 var event = new JsonMapper()
                         .readValue(
                                 """

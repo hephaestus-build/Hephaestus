@@ -165,7 +165,10 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
 
     private static boolean isPilot(JavaClass type) {
         String name = type.getPackageName() + ".";
-        return name.startsWith(ROOT + "accounts.") || name.startsWith(ROOT + "operations.");
+        // The organization was a package of Accounts, and its beans keep the rule.
+        return name.startsWith(ROOT + "accounts.")
+                || name.startsWith(ROOT + "operations.")
+                || name.startsWith(ROOT + "organizations.organization.");
     }
 
     private static boolean isConditional(JavaClass type) {

@@ -26,6 +26,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** A sign-in method has one server in its own organization. */
 @Entity
@@ -44,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 public class LoginProvider extends OrganizationOwned {
 
+    @NamedInterface("login-providers")
     public enum ProviderType {
         GITHUB(Link.STANDARD, false, true),
         /** Its user endpoint reports when the primary address was confirmed. */

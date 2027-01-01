@@ -27,7 +27,6 @@
             "ai::gateway",
             "ai::run-model",
             "ai::runtime",
-            "ai::sandbox",
             "ai::spi",
             "context::action",
             "context::connection",

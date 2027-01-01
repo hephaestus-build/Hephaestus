@@ -40,9 +40,9 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/work/integrations/github/graphql/model/",
-            "/work/integrations/gitlab/graphql/model/",
-            "/connections/integrations/outline/client/model/");
+            "/context/integrations/github/entities/items/graphql/model/",
+            "/context/integrations/gitlab/entities/items/graphql/model/",
+            "/context/integrations/outline/connections/client/model/");
 
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
@@ -66,7 +66,7 @@ class ModulithVerificationTest {
 
     @Test
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
-        var connections = MODULES.getModuleByName("connections").orElseThrow();
+        var connections = MODULES.getModuleByName("context").orElseThrow();
         assertThat(connections.isExposed(MessageTeams.class)).isTrue();
         assertThat(connections.isExposed(MessageHistory.class)).isTrue();
         assertThat(connections.isExposed(MessageRequests.class)).isTrue();
@@ -137,20 +137,19 @@ class ModulithVerificationTest {
     }
 
     /**
-     * {@code ConnectionsStartsAloneIntegrationTest} starts the declared modules, so only this rule finds a declared one
-     * whose beans neither Connections nor a module below it needs any more. A module that is used for its types alone
-     * is such a module.
+     * Finds a module that Context or a module below it declares, and whose beans none of them needs any more. A module
+     * that is used for its types alone is such a module.
      */
     @Test
-    void shouldDeclareForConnectionsOnlyModulesWhoseBeansAreNeeded() {
+    void shouldDeclareForContextOnlyModulesWhoseBeansAreNeeded() {
         var declared = declaredDependencies();
 
         assertThat(withAllBelow(
-                        "connections",
+                        "context",
                         module -> Objects.requireNonNull(declared.get(module)).stream()
                                 .map(ModulithVerificationTest::moduleOf)))
                 .isEqualTo(withAllBelow(
-                        "connections",
+                        "context",
                         module -> MODULES.getModuleByName(module)
                                 .orElseThrow()
                                 .getBootstrapDependencies(MODULES)

@@ -15,7 +15,6 @@
             "accounts::auth-types",
             "accounts::authority",
             "accounts::person-data",
-            "context::evidence",
             "organizations::authority-spi",
             "organizations::authorization",
             "organizations::context",
@@ -41,4 +40,3 @@
 package de.tum.cit.aet.hephaestus.ai;
 
 import org.jspecify.annotations.NullMarked;
-import org.springframework.modulith.ApplicationModule;

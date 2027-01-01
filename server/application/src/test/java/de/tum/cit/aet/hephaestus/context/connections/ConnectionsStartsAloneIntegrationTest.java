@@ -52,8 +52,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -81,7 +79,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.modulith.ApplicationModule;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -90,16 +87,16 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Connections starts with the modules that it declares, connects a tool and ends that connection, while no module above
- * it exists.
+ * Connections starts with the modules below it, connects a tool and ends that connection, while no module above it and
+ * no other folder of Context exists.
  *
  * <p>Each stand-in is a question that a module above answers in the server. The start fails when a bean needs exactly
  * one answer and there is none, and also when a module below begins to answer it itself. A bean that takes a list or an
  * optional answer starts without one, so this test does not show that question. {@code ModulithVerificationTest}
  * verifies the declarations. The test profile turns background work off, so what only a background job asks is not here.
  *
- * <p>The test reads the declarations itself. {@code @ApplicationModuleTest} would first build a model of every class of
- * the server and keep it until the JVM ends.
+ * <p>The test names the packages itself. Connections is a folder of the module Context, so no declaration names the
+ * modules of Connections alone, and {@code @ApplicationModuleTest} would start all of Context.
  */
 @SpringBootTest
 @TypeExcludeFilters(ConnectionsStartsAloneIntegrationTest.OtherModules.class)
@@ -109,7 +106,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 class ConnectionsStartsAloneIntegrationTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus";
-    private static final Set<String> MODULES = withItsDeclaredModules("connections");
+    /** Connections and the modules below it, by their packages. */
+    private static final Set<String> STARTED = Set.of("accounts", "context.connections", "organizations", "platform");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
             ConnectedRepositories.class,
@@ -185,25 +183,29 @@ class ConnectionsStartsAloneIntegrationTest {
         database.cleanDatabase();
     }
 
-    /** Shows a declared module that has no bean here, and a bean of another module that an import brings in. */
+    /** Shows a listed package that has no bean here, and a bean of another package that an import brings in. */
     @Test
-    void shouldStartExactlyTheModulesThatConnectionsDeclares() {
+    void shouldStartExactlyConnectionsAndTheModulesBelowIt() {
         String root = ROOT + ".";
         var started = new TreeSet<String>();
         for (String name : beans.getBeanDefinitionNames()) {
             var type = beans.getType(name, false);
             if (type != null && type.getPackageName().startsWith(root)) {
-                started.add(type.getPackageName().substring(root.length()).split("\\.", 2)[0]);
+                String packageName = type.getPackageName().substring(root.length());
+                started.add(STARTED.stream()
+                        .filter(listed -> within(packageName, listed))
+                        .findFirst()
+                        .orElse(packageName.split("\\.", 2)[0]));
             }
         }
         started.remove("testconfig");
 
-        assertThat(started).isEqualTo(MODULES);
+        assertThat(started).isEqualTo(STARTED);
     }
 
     @Test
     void shouldScanTheEntitiesAndRepositoriesOfEachModuleThatStarts() {
-        var packages = MODULES.stream().map(module -> ROOT + "." + module).toList();
+        var packages = STARTED.stream().map(listed -> ROOT + "." + listed).toList();
 
         assertThat(ModulesAbove.class.getAnnotation(EntityScan.class).value())
                 .containsExactlyInAnyOrderElementsOf(packages);
@@ -259,43 +261,22 @@ class ConnectionsStartsAloneIntegrationTest {
                 .getState();
     }
 
-    /** The module and each module that its {@code package-info} names, and those that they name in turn. */
-    private static Set<String> withItsDeclaredModules(String module) {
-        var found = new TreeSet<String>();
-        var open = new ArrayDeque<>(List.of(module));
-        while (!open.isEmpty()) {
-            String next = open.remove();
-            if (found.add(next)) {
-                Arrays.stream(declarationOf(next).allowedDependencies())
-                        .map(dependency -> dependency.split("::", 2)[0])
-                        .forEach(open::add);
-            }
-        }
-        return found;
-    }
-
-    private static ApplicationModule declarationOf(String module) {
-        try {
-            return Objects.requireNonNull(
-                    Class.forName(ROOT + "." + module + ".package-info").getAnnotation(ApplicationModule.class));
-        } catch (ClassNotFoundException missing) {
-            throw new AssertionError("The module " + module + " declares nothing", missing);
-        }
+    private static boolean within(String packageName, String listed) {
+        return packageName.equals(listed) || packageName.startsWith(listed + ".");
     }
 
     record Erasure(Rows rows, WorkspaceConnectionRef connection) {}
 
     record Erasures(List<Erasure> calls) {}
 
-    /** Keeps the classes of every module that Connections does not declare out of the scan. */
+    /** Keeps the classes of every other package out of the scan. */
     static final class OtherModules extends TypeExcludeFilter {
         @Override
         public boolean match(MetadataReader type, MetadataReaderFactory types) {
             String packageName =
                     ClassUtils.getPackageName(type.getClassMetadata().getClassName());
             return !packageName.equals(ROOT)
-                    && !MODULES.contains(
-                            packageName.substring(ROOT.length() + 1).split("\\.", 2)[0]);
+                    && STARTED.stream().noneMatch(listed -> within(packageName.substring(ROOT.length() + 1), listed));
         }
 
         // Spring's tests compare the filters of two applications, and the base class refuses that.
@@ -312,8 +293,8 @@ class ConnectionsStartsAloneIntegrationTest {
 
     /** The filter does not reach entities and repositories, so their packages are named here. */
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan({ROOT + ".connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".workspaces"})
-    @EnableJpaRepositories({ROOT + ".connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".workspaces"})
+    @EntityScan({ROOT + ".context.connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".organizations"})
+    @EnableJpaRepositories({ROOT + ".context.connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".organizations"})
     static class ModulesAbove {
         /**
          * Ordinary beans instead of bean overrides: when a module that starts here answers the question itself, two

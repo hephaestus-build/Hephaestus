@@ -106,7 +106,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * public list of contributors is no such code, so it is not exempt.
      */
     static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "\\.[a-z]+\\.(?:scm(?:\\..*)?|integrations\\.git(?:hub|lab)\\.(?!contributors\\.).+)");
+            + "\\.(?:[a-z]+\\.){1,2}(?:scm(?:\\..*)?|integrations\\.git(?:hub|lab)\\.(?!contributors\\.).+)");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared

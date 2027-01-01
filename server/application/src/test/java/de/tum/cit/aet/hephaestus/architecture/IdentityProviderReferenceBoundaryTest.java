@@ -11,7 +11,7 @@ class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
     void workDoesNotBorrowManagedProviderReferencesFromConnections() {
         noClasses()
                 .that()
-                .resideInAPackage(ArchitectureTestConstants.BASE_PACKAGE + ".work..")
+                .resideInAnyPackage("..context.queries..", "..context.entities..", "..context.evidence..", "..context.sync..", "..context.access..")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(SourceProviderNamespaces.class.getName())
