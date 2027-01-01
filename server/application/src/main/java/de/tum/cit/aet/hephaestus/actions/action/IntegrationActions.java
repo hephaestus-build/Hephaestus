@@ -27,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -190,26 +189,36 @@ public class IntegrationActions implements ActionAdapter {
         var owner = client.principal();
         return rows.own(owner.workspace(), owner.connection(), item).stream()
                 .flatMap(value -> original(owner, item, editName, value).stream())
-                .filter(o -> o.source().seen().version().equals(seen.version())
-                        && o.source().seen().audience().equals(seen.audience()))
-                .flatMap(o -> {
-                    var source = o.source();
-                    var binding =
-                            dispatcher(source).declaration(source.action()).binding();
-                    if (!(binding instanceof ActionHandler.ReversibleAction<?> action)) return Stream.<Own>empty();
-                    var address = new ActionInput.Address(item, source.thread());
-                    return action
-                            .handler()
-                            .preview(client, address, o.location())
-                            .map(text -> new Own(
-                                    source.key(),
-                                    source.action(),
-                                    source.cause().at(),
-                                    source.thread(),
-                                    excerpt(text)))
-                            .stream();
-                })
+                .flatMap(o -> liveText(client, o, seen)
+                        .map(text -> new Own(
+                                o.source().key(),
+                                o.source().action(),
+                                o.source().cause().at(),
+                                o.source().thread(),
+                                excerpt(text)))
+                        .stream())
                 .toList();
+    }
+
+    public Optional<String> preview(ConnectionClient client, Original original, Integration.State seen) {
+        var source = original.source();
+        if (!client.principal().equals(source.owner()) || !source.authority().equals("session") || source.undo())
+            return Optional.empty();
+        return rows.liveOriginal(source.owner().workspace(), source.id(false))
+                .map(value -> mapper.readValue(value, Receipt.class))
+                .filter(r -> r.source().equals(source)
+                        && r.parts().equals(List.of(new Part(original.location(), original.findings()))))
+                .flatMap(ignored -> liveText(client, original, seen));
+    }
+
+    private Optional<String> liveText(ConnectionClient client, Original original, Integration.State seen) {
+        var source = original.source();
+        if (!source.seen().version().equals(seen.version())
+                || !source.seen().audience().equals(seen.audience())) return Optional.empty();
+        var binding = dispatcher(source).declaration(source.action()).binding();
+        if (!(binding instanceof ActionHandler.ReversibleAction<?> action)) return Optional.empty();
+        var address = new ActionInput.Address(source.item(), source.thread());
+        return action.handler().preview(client, address, original.location());
     }
 
     private static String excerpt(String text) {
