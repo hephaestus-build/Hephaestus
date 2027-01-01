@@ -240,25 +240,26 @@ class PlanLock {
 
         void changed(PlanProblem problem) {
             for (PlanEntry entry : entries.values()) {
-                if (!entry.problemId().equals(problem.problemId())) {
-                    continue;
-                }
-                if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
-                    entry.close(name(problem.getState()));
-                } else if (entry.getState() == Entry.State.SAID && problem.getState() != Problem.State.REPAIRED) {
+                if (entry.problemId().equals(problem.problemId())) changed(problem, entry);
+            }
+        }
+
+        void changed(PlanProblem problem, PlanEntry entry) {
+            if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
+                entry.close(name(problem.getState()));
+            } else if (entry.getState() == Entry.State.SAID && problem.getState() != Problem.State.REPAIRED) {
+                entry.owes(true);
+            } else if (entry.getState() == Entry.State.SAYING && entry.place() == Place.WORK) {
+                SendIntent intent = entry.getHeld() == null
+                        ? null
+                        : intentRows
+                                .find(workspaceId, itemId, entry.getHeld())
+                                .orElse(null);
+                if (intent != null && intent.wish()) {
+                    // The comment can stay, and then it is wrong.
                     entry.owes(true);
-                } else if (entry.getState() == Entry.State.SAYING && entry.place() == Place.WORK) {
-                    SendIntent intent = entry.getHeld() == null
-                            ? null
-                            : intentRows
-                                    .find(workspaceId, itemId, entry.getHeld())
-                                    .orElse(null);
-                    if (intent != null && intent.wish()) {
-                        // The comment can stay, and then it is wrong.
-                        entry.owes(true);
-                    } else if (intent != null && intent.getState() == Intent.State.SAVED) {
-                        release(intent);
-                    }
+                } else if (intent != null && intent.getState() == Intent.State.SAVED) {
+                    release(intent);
                 }
             }
         }

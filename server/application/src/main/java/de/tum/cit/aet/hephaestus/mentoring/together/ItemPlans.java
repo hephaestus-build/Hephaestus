@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -192,7 +193,25 @@ public class ItemPlans {
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
-    /** Another look confirmed, changed or withdrew a update. Confirmed is known and stops nothing. */
+    /** A mark concerns only the messages that used these Findings, even if a later Check reports the same problem. */
+    @Transactional
+    public void reconsider(long workspaceId, long itemId, UUID markId, boolean removed, Set<UUID> findings) {
+        var step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        String id = (removed ? "unmark:" : "mark:") + markId;
+        if (step == null || step.arrived(id) != null) return;
+        var affected = step.entries.values().stream()
+                .filter(entry -> entry.getFindingId() != null && findings.contains(entry.getFindingId()))
+                .toList();
+        if (affected.isEmpty()) return;
+        var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+        step.arrive(id, removed ? "incorrect mark removed" : "check marked incorrect", touches, Stops.ALWAYS, null);
+        for (var entry : affected) {
+            var problem = step.problems.get(entry.problemId());
+            if (problem != null) step.changed(problem, entry);
+        }
+    }
+
+    /** Another look confirmed, changed or withdrew a Finding. Confirmed is known and stops nothing. */
     @Transactional
     public long checkChanged(long workspaceId, long itemId, String id, UUID problemId, Look look) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
