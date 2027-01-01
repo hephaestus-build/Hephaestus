@@ -867,7 +867,7 @@ function inspectDetails() {
 }
 async function compileDraft() {
 	const owner = "workflow:check";
-	async function compile(code: string, principal = "account:7") {
+	async function compile(code: string, principal = "account:7", declarations?: object) {
 		const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/compile`, {
 			method: "POST",
 			headers: { ...headers, "x-runtime-principal": principal, "x-runtime-owner": owner },
@@ -875,7 +875,7 @@ async function compileDraft() {
 				op: "compile",
 				workspace: "17",
 				key: "check",
-				body: { workflow: "check", source: code },
+				body: { workflow: "check", source: code, declarations },
 			}),
 		});
 		return response.json();
@@ -883,7 +883,13 @@ async function compileDraft() {
 	const draft =
 		'export const meta={name:"Check",inputs:[],roles:{}}; throw Error("must not execute"); export default async ({log}) => log("one","ok")';
 	assert.deepEqual(await compile(draft, "system"), { ok: false, reason: "denied" });
-	assert.deepEqual(await compile("!"), { ok: false, reason: "invalid" });
+	assert.match(JSON.stringify(await compile("!")), /"diagnostic":"workflow.ts:1:/u);
+	const declarations = { inputs: [], roles: [], kinds: [], parts: ["discussion"], relations: [] };
+	const read = draft.replace('log("one","ok")', 'kit.open({item,part:"comment"})');
+	assert.match(
+		JSON.stringify(await compile(read, "account:7", declarations)),
+		/workflow.ts:1: .*comment.*discussion/u,
+	);
 	const result = await compile(draft);
 	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
 }

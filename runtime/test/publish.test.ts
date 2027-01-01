@@ -79,3 +79,44 @@ void test("the published module has one entry and static inputs and roles", () =
 		assert.throws(() => publish("bad.ts", source), /bad\.ts:1:/u, source);
 	}
 });
+
+void test("a binding checks the literal inputs, roles and reads against the current declarations", () => {
+	const declarations = {
+		inputs: ["work"],
+		roles: ["judge"],
+		kinds: ["change"],
+		parts: ["discussion"],
+		relations: ["issues"],
+	};
+	const bind = (body: string, choices = declarations) =>
+		publish("check.ts", `${header}\nexport default async (kit) => {\n${body}\n}`, choices);
+	const read = 'kit.open({item:kit.pin.work,part:"checks"})';
+	assert.throws(() => bind(read), /check.ts:3: .*checks.*discussion/u);
+	const added = {
+		...declarations,
+		parts: ["discussion", "checks"],
+		kinds: ["change", "book"],
+		relations: ["issues", "chapters"],
+	};
+	const source = `${read}; kit.find({kind:"book",filter:""}); kit.follow({item,part:"discussion",relation:"chapters"})`;
+	assert.equal(bind(source, added).nodes.length, 3);
+	assert.throws(() => bind(source), /checks.*discussion/u);
+	assert.throws(() => bind('kit.find({kind:"book",filter:""})'), /book.*change/u);
+	assert.throws(() => bind('kit.follow({item,part,relation:"chapters"})'), /chapters.*issues/u);
+	assert.throws(() => bind(read, { ...added, roles: [] }), /check.ts:1: .*judge/u);
+	assert.throws(() => bind(read, { ...added, inputs: [] }), /check.ts:1: .*work/u);
+	assert.equal(bind("kit.search({item, part, text}); labels.find(x=>x)").nodes.length, 1);
+});
+void test("a literal read must supply each required field from the Pi schema", () => {
+	for (const call of [
+		'open({part:"text"})',
+		"kit.search({item,part})",
+		"kit.find({kind})",
+		"kit.follow({part,item})",
+		"kit.open({item,part,path})",
+		"open({item,item,part})",
+	]) {
+		assert.throws(() => compile(call), /workflow.ts:3:/u, call);
+	}
+	assert.equal(compile("kit.open({...query,member})").nodes.length, 1);
+});
