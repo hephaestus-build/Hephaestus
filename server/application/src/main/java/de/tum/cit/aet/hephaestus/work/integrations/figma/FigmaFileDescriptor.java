@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
+import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
+    public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
 
     @Override
     public ItemKind kind() {
@@ -28,23 +32,23 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public List<ItemEventDefinition> events() {
-        return List.of();
+        return List.of(new ItemEventDefinition(UPDATED, "New version", ItemEventDefinition.Trigger.PROVIDER,
+                ItemVersionScheme.CONTENT_DIGEST, true, true, OccasionKind.CONTINUING));
     }
 
     @Override
     public Set<AboutRole> roles() {
-        return Set.of();
+        return Set.of(AboutRole.AUTHOR);
     }
 
     @Override
     public Set<CopyCapability> copyCapabilities() {
-        return Set.of();
+        return Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override
     public boolean reviewable() {
-        // A linked frame informs a review of the change. The file itself does not start a review.
-        return false;
+        return true;
     }
 
     @Override
