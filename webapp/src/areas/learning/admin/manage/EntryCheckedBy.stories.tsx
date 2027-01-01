@@ -36,6 +36,12 @@ export const Default = meta.story({
 			within(canvas.getByRole("list")).getByRole("link", { name: "Change description" }),
 		).toHaveAttribute("href", "?page=workflow&key=change-description");
 		await expect(
+			canvas.getByText("Based on: this practice is the reason for the question."),
+		).toBeVisible();
+		await expect(
+			canvas.getByText("Relevant to: this practice helps to understand the answer."),
+		).toBeVisible();
+		await expect(
 			canvas.getByText(
 				"A question, a Check and a Finding name this practice, so it cannot be deleted. To hide it from members, archive it.",
 			),
@@ -48,6 +54,7 @@ export const NoQuestion = meta.story({
 	args: { entry: { ...reviewable, namedBy: [] }, state: { status: "ready", criteria: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No question names this practice.")).toBeVisible();
+		await expect(canvas.queryByText(/^Based on:/u)).toBeNull();
 		await expect(canvas.queryByText(/cannot be deleted/u)).toBeNull();
 	},
 });

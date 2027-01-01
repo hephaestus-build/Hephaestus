@@ -98,22 +98,28 @@ function Questions({
 		(criterion, index) => criteria.findIndex(sameQuestion(criterion)) === index,
 	);
 	return (
-		<ItemGroup role="list" variant="outline">
-			{questions.map((criterion) => (
-				<Item key={criterion.criterionId} role="listitem" variant="row">
-					<ItemContent>
-						<ItemTitle>{criterion.question}</ItemTitle>
-						<ItemDescription>
-							<InlineLink render={workflowLink(criterion.workflow)}>
-								{criterion.workflow.name}
-							</InlineLink>
-							{" · "}
-							{basisWords(criteria.filter(sameQuestion(criterion)), kind)}
-						</ItemDescription>
-					</ItemContent>
-				</Item>
-			))}
-		</ItemGroup>
+		<>
+			<ItemGroup role="list" variant="outline">
+				{questions.map((criterion) => (
+					<Item key={criterion.criterionId} role="listitem" variant="row">
+						<ItemContent>
+							<ItemTitle>{criterion.question}</ItemTitle>
+							<ItemDescription>
+								<InlineLink render={workflowLink(criterion.workflow)}>
+									{criterion.workflow.name}
+								</InlineLink>
+								{" · "}
+								{basisWords(criteria.filter(sameQuestion(criterion)), kind)}
+							</ItemDescription>
+						</ItemContent>
+					</Item>
+				))}
+			</ItemGroup>
+			<div className="text-sm text-pretty text-muted-foreground">
+				<p>Based on: this {kind} is the reason for the question.</p>
+				<p>Relevant to: this {kind} helps to understand the answer.</p>
+			</div>
+		</>
 	);
 }
 
