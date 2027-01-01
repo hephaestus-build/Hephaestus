@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.WorkAcrossWorkspacesDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.WorkInWorkspaceDTO;
@@ -43,7 +44,8 @@ public class WorkAcrossWorkspacesService {
         for (var workspace : memberWorkspaces.activeScmWorkspaces(accountId)) {
             WorkspaceContextHolder.setContext(workspace);
             try {
-                ownWork.read(workspace, url).ifPresent(found::add);
+                OrganizationJobs.workspace(workspace.id())
+                        .run(() -> ownWork.read(workspace, url).ifPresent(found::add));
             } catch (RuntimeException failure) {
                 workspaceFailures.increment();
                 log.atWarn()
