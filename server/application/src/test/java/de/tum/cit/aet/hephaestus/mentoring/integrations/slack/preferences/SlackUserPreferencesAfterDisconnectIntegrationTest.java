@@ -59,9 +59,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private WebTestClient http;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -465,7 +462,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
+                fixtureRows,
                 checks,
                 feedbacks,
                 bases,

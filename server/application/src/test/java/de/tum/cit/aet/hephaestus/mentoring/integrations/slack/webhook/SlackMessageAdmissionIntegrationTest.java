@@ -121,9 +121,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     private ApplicationContext context;
 
     @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
@@ -257,7 +254,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 null,
                 null,
                 new RestoreScope.SourceTime(Instant.now())));
-        var first = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+        var first =
+                ActionTestSupport.claimLane(fixtureRows, mapper, lane, context).orElseThrow();
         if (written) assertThat(first.fence().beginWrite()).isTrue();
         return id;
     }
@@ -335,7 +333,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         send(question, signingSecret).expectStatus().isAccepted();
 
         assertThat(deliveries("EvDecision")).isOne();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT connection_id FROM provider_event WHERE workspace_id = ? AND id = ?",
                         Long.class,
                         workspaceId,
@@ -507,7 +505,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         seedChannel("CCHOOSING", ConsentState.ACTIVE);
         var event = channelDelivery("EvChoosing", "CCHOOSING", message(SlackTs.ofInstant(Instant.now())));
         var choosing = HeldTransaction.holdIn(
-                transactions, jdbc, () -> optOut(ACTOR, Instant.now().minusSeconds(30)));
+                transactions, fixtureRows, () -> optOut(ACTOR, Instant.now().minusSeconds(30)));
 
         // The webhook answers 503 for a database failure, and Slack sends the delivery again.
         var refused = CompletableFuture.runAsync(OrganizationJobs.capture(() -> accept(event)));
@@ -528,7 +526,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var event = channelDelivery("EvStoring", "CSTORING", edited ? edit(ts, ACTOR) : message(ts));
         var storing = HeldTransaction.holdIn(
                 transactions,
-                jdbc,
+                fixtureRows,
                 () -> assertThat(arrive("EvStoring", "CSTORING", event)).isTrue());
 
         var withdrawn = CompletableFuture.runAsync(OrganizationJobs.capture(
@@ -590,7 +588,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var event = channelDelivery("EvPausing", "CPAUSING", message(SlackTs.ofInstant(Instant.now())));
         var pausing = HeldTransaction.holdIn(
                 transactions,
-                jdbc,
+                fixtureRows,
                 () -> fixtureRows.update(
                         "UPDATE slack.channel SET consent_state = 'PAUSED'" + " WHERE slack_channel_id = 'CPAUSING'"));
 
@@ -609,7 +607,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var event = channelDelivery("EvRevoking", "CREVOKING", message(SlackTs.ofInstant(Instant.now())));
         var storing = HeldTransaction.holdIn(
                 transactions,
-                jdbc,
+                fixtureRows,
                 () -> assertThat(arrive("EvRevoking", "CREVOKING", event)).isTrue());
 
         var revoked = CompletableFuture.runAsync(
@@ -725,7 +723,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2)))
                 .isPresent();
         accept(channelEvent("EvDeleted", "channel_deleted", "CJOINING"));
-        var listing = HeldTransaction.holdIn(transactions, jdbc, () -> {
+        var listing = HeldTransaction.holdIn(transactions, fixtureRows, () -> {
             fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", connectionId);
             fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ? FOR KEY SHARE", rowId("EvJoined"));
             seedChannel("CJOINING", ConsentState.PENDING);

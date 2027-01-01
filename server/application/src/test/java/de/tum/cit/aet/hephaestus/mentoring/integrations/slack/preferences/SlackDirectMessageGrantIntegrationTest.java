@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDat
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -86,6 +87,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
