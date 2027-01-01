@@ -14,13 +14,15 @@ import org.springframework.data.repository.query.Param;
 interface RecordedWorkRepository extends Repository<Item, Long> {
     @Query(value = """
         SELECT min(i.created_at) FROM item i
-        WHERE i.workspace_id = :workspaceId AND (
-            (i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY(CAST(:changes AS bigint[])))
-            OR (i.kind = 'scm.repository' AND i.source_id IN (
-                SELECT c.repository_id FROM git_commit c
-                WHERE c.author_id = ANY(CAST(:users AS bigint[])) OR c.committer_id = ANY(CAST(:users AS bigint[]))
-                UNION ALL SELECT c.repository_id FROM commit_contributor p JOIN git_commit c ON c.id = p.commit_id
-                WHERE p.user_id = ANY(CAST(:users AS bigint[])))))
+        WHERE i.workspace_id=:workspaceId AND (EXISTS(SELECT FROM\s"""
+            + de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.WORK + """
+             w WHERE w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
+                 AND w.id=ANY(CAST(:changes AS bigint[])))
+            OR EXISTS(SELECT FROM\s""" + de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.PLACES + """
+             place JOIN git_commit c ON c.repository_id=place.id
+             WHERE place.provider_id=i.server_id AND CAST(place.native_id AS text)=i.native_id AND place.kind=i.kind
+               AND (c.author_id=ANY(CAST(:users AS bigint[])) OR c.committer_id=ANY(CAST(:users AS bigint[]))
+                  OR EXISTS(SELECT FROM commit_contributor p WHERE p.commit_id=c.id AND p.user_id=ANY(CAST(:users AS bigint[]))))))
         """, nativeQuery = true)
     @Nullable
     Instant findFirstStored(

@@ -72,6 +72,19 @@ public final class StoredWorkFixtures {
                 """.replace("?1", Long.toString(workId)), String.class));
     }
 
+    /** The row to edit in tests that simulate a later provider update. */
+    public static long mirrorId(JdbcTemplate jdbc, long workspaceId, long itemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT w.id FROM item i JOIN (
+                    SELECT 'github.issue' AS kind, provider_id, native_id, id FROM github.issue
+                    UNION ALL SELECT 'github.pull_request', provider_id, native_id, id FROM github.pull_request
+                    UNION ALL SELECT 'gitlab.work_item', provider_id, native_id, id FROM gitlab.issue
+                    UNION ALL SELECT 'gitlab.merge_request', provider_id, native_id, id FROM gitlab.merge_request
+                ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                WHERE i.workspace_id=? AND i.id=?
+                """, Long.class, workspaceId, itemId));
+    }
+
     public static String workUrl(JdbcTemplate jdbc, long workId) {
         String table = workTable(jdbc, workId);
         return Objects.requireNonNull(jdbc.queryForObject(

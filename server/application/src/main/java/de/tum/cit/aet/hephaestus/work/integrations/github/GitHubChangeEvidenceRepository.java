@@ -14,8 +14,8 @@ import org.springframework.data.repository.Repository;
 interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     /** This connection of the workspace reads the item {@code i} now. */
     String READ_NOW = """
-            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_reader reads
-                WHERE reads.item_id=i.id AND reads.connection_id=:connectionId AND reads.ended_at IS NULL)
+            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_connection reads JOIN connection active ON active.workspace_id=reads.workspace_id AND active.id=reads.connection_id
+                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.connection_id=:connectionId AND active.state='ACTIVE')
             """;
 
     String ON_CHANGE = " i.kind=:change AND w.id=:changeId AND " + READ_NOW;
@@ -82,25 +82,29 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
                     THEN CAST(w.checks_runs AS text) END AS checks_runs,
                 w.checks_state,w.checks_sha,w.merge_state_status,w.discussion_read_whole,w.discussions_observed_at
             FROM item i
+            JOIN item_connection selected ON selected.workspace_id=i.workspace_id AND selected.item_id=i.id
+                AND selected.connection_id=:connectionId
             JOIN item owner ON owner.workspace_id=i.workspace_id AND owner.removed_at IS NULL
-                AND owner.id=CASE WHEN i.kind=:#{#kinds.review()} THEN i.parent_id ELSE i.id END
+                AND owner.id=CASE WHEN i.kind=:#{#kinds.review()} THEN selected.parent_item_id ELSE i.id END
                 AND owner.kind=CASE WHEN i.kind=:#{#kinds.review()} THEN :#{#kinds.change()} ELSE i.kind END
-            JOIN (SELECT :#{#kinds.issue()} AS kind,id,provider_id,repository_id,html_url,number,title,false AS draft,
+            JOIN (SELECT :#{#kinds.issue()} AS kind,id,provider_id,native_id,repository_id,html_url,number,title,false AS draft,
                     NULL AS base_ref_name,NULL AS head_ref_name,NULL AS head_sha,CAST(NULL AS timestamptz) AS read_whole_at,
                     CAST(NULL AS jsonb) AS checks_runs,NULL AS checks_state,NULL AS checks_sha,
                     NULL AS merge_state_status,discussion_read_whole,discussions_observed_at
                 FROM github.issue WHERE deleted_at IS NULL AND NOT authored_text_erased
-                UNION ALL SELECT :#{#kinds.change()},id,provider_id,repository_id,html_url,number,title,coalesce(draft,false),
+                UNION ALL SELECT :#{#kinds.change()},id,provider_id,native_id,repository_id,html_url,number,title,coalesce(draft,false),
                     base_ref_name,head_ref_name,head_sha,read_whole_at,checks_runs,checks_state,checks_sha,
                     merge_state_status,discussion_read_whole,discussions_observed_at
                 FROM github.pull_request WHERE deleted_at IS NULL AND NOT authored_text_erased) w
-                ON w.id=owner.source_id AND w.kind=owner.kind
-            JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=owner.parent_id
-                AND parent.source_id=w.repository_id AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
+                ON w.provider_id=owner.server_id AND CAST(w.native_id AS text)=owner.native_id AND w.kind=owner.kind
+            JOIN item_connection held ON held.workspace_id=owner.workspace_id AND held.item_id=owner.id
+                AND held.connection_id=selected.connection_id
+            JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=held.parent_item_id
+                AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN github.repository r ON r.id=w.repository_id AND r.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool AND length(w.title)<=512 AND length(r.name_with_owner)<=512
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(r.native_id AS text) AND length(w.title)<=512 AND length(r.name_with_owner)<=512
                 AND (i.kind<>:#{#kinds.review()} OR EXISTS (SELECT 1 FROM github.review v
-                    WHERE v.id=i.source_id AND v.provider_id=w.provider_id AND v.pull_request_id=w.id))
+                    WHERE CAST(v.native_id AS text)=i.native_id AND v.provider_id=w.provider_id AND v.pull_request_id=w.id))
                 AND
             """ + READ_NOW)
     Optional<WorkRow> findWork(
@@ -117,7 +121,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
                     AND
             """ + SUBMITTED + """
                     AS allowed
-                FROM item i JOIN github.pull_request w ON w.id=i.source_id
+                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 JOIN github.review_comment c ON c.pull_request_id=w.id
                 LEFT JOIN github.review_thread t ON t.id=c.thread_id
                 LEFT JOIN github.review_comment answered ON answered.id=c.in_reply_to_id
@@ -145,7 +149,7 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
 
     @NativeQuery("""
             SELECT c.id,t.state,t.resolution_changed_at,c.start_line,c.original_commit_id,c.html_url
-            FROM item i JOIN github.pull_request w ON w.id=i.source_id AND w.deleted_at IS NULL
+            FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.deleted_at IS NULL
             JOIN github.review_thread t ON t.pull_request_id=w.id AND t.provider_id=w.provider_id
             JOIN github.review_comment c ON c.thread_id=t.id AND c.pull_request_id=w.id AND c.provider_id=w.provider_id
             WHERE t.id=:threadId AND NOT c.authored_text_erased AND

@@ -12,20 +12,20 @@ import org.springframework.data.repository.Repository;
 interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> {
     /** This connection of the workspace reads the item {@code i} now. */
     String READ_NOW = """
-            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_reader reads
-                WHERE reads.item_id=i.id AND reads.connection_id=:connectionId AND reads.ended_at IS NULL)
+            i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (SELECT FROM item_connection reads JOIN connection active ON active.workspace_id=reads.workspace_id AND active.id=reads.connection_id
+                WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.connection_id=:connectionId AND active.state='ACTIVE')
             """;
 
     /** The note {@code n} is on the changes of the merge request {@code w} that this connection reads now. */
     String NOTES = """
-            FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id
+            FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
             JOIN gitlab.note n ON n.merge_request_id=w.id AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
             LEFT JOIN gitlab.discussion d ON d.id=n.discussion_id AND d.merge_request_id=w.id
             WHERE i.kind=:change AND w.id=:changeId AND
             """ + READ_NOW;
 
     /** The names of the item kinds. */
-    record Kinds(String review, String change, String issue, String repository) {}
+    record Kinds(String change, String issue, String repository) {}
 
     interface WorkRow {
         long getId();
@@ -84,27 +84,23 @@ interface GitLabChangeEvidenceRepository extends Repository<MergeRequest, Long> 
                 w.title,w.draft,w.target_branch,w.source_branch,w.head_sha,w.read_whole_at,w.pipeline_status,w.pipeline_sha,
                 w.merge_status,w.discussions_read_whole,w.discussions_unstored_notes,w.discussions_observed_at
             FROM item i
-            JOIN item owner ON owner.workspace_id=i.workspace_id AND owner.removed_at IS NULL
-                AND owner.id=CASE WHEN i.kind=:#{#kinds.review()} THEN i.parent_id ELSE i.id END
-                AND owner.kind=CASE WHEN i.kind=:#{#kinds.review()} THEN :#{#kinds.change()} ELSE i.kind END
-            JOIN (SELECT :#{#kinds.issue()} AS kind,id,provider_id,project_id,web_url,iid,title,false AS draft,
+            JOIN item_connection selected ON selected.workspace_id=i.workspace_id AND selected.item_id=i.id
+                AND selected.connection_id=:connectionId
+            JOIN (SELECT :#{#kinds.issue()} AS kind,id,provider_id,native_id,project_id,web_url,iid,title,false AS draft,
                     NULL AS target_branch,NULL AS source_branch,NULL AS head_sha,read_whole_at,NULL AS pipeline_status,
                     NULL AS pipeline_sha,NULL AS merge_status,discussions_read_whole,discussions_unstored_notes,
                     discussions_observed_at
                 FROM gitlab.issue WHERE deleted_at IS NULL AND NOT authored_text_erased AND NOT confidential
-                UNION ALL SELECT :#{#kinds.change()},id,provider_id,project_id,web_url,iid,title,draft,target_branch,
+                UNION ALL SELECT :#{#kinds.change()},id,provider_id,native_id,project_id,web_url,iid,title,draft,target_branch,
                     source_branch,head_sha,read_whole_at,head_pipeline_status,head_pipeline_sha,
                     detailed_merge_status,discussions_read_whole,discussions_unstored_notes,discussions_observed_at
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased) w
-                ON w.id=owner.source_id AND w.kind=owner.kind
-            JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.id=owner.parent_id
-                AND parent.source_id=w.project_id AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
+                ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
+            JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=selected.parent_item_id
+                AND parent.kind=:#{#kinds.repository()} AND parent.removed_at IS NULL
             JOIN gitlab.project p ON p.id=w.project_id AND p.provider_id=w.provider_id
-            WHERE i.id=:itemId AND i.source_tool=:tool
+            WHERE i.id=:itemId AND i.source_tool=:tool AND parent.server_id=w.provider_id AND parent.native_id=CAST(p.native_id AS text)
                 AND length(w.title)<=512 AND length(p.path_with_namespace)<=512
-                AND (i.kind<>:#{#kinds.review()}
-                    OR EXISTS (SELECT 1 FROM gitlab.approval a WHERE a.id=i.source_id AND a.merge_request_id=w.id)
-                    OR EXISTS (SELECT 1 FROM gitlab.discussion d WHERE d.id=i.source_id AND d.merge_request_id=w.id))
                 AND
             """ + READ_NOW)
     Optional<WorkRow> findWork(long workspaceId, long connectionId, long itemId, String tool, Kinds kinds);

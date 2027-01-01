@@ -20,6 +20,12 @@ public interface WorkReads {
 
     Matches find(long workspaceId, String provider, long accountId, Purpose purpose, Find query);
 
+    /** Count only confirmed reads. A gap prevents any conclusion about the rest of the revision. */
+    record Capture(long opened, Optional<Gap> gap) {}
+
+    /** Invoke outside the event transaction. Retry with the same cause until the provider confirms the revision. */
+    Capture captureChanges(long workspaceId, long connectionId, UUID cause, Address changes);
+
     enum Owner { WORK, FINDING, CASE, TRACE }
 
     record Read(Authorized reader, UUID cause, Owner owner) {}
