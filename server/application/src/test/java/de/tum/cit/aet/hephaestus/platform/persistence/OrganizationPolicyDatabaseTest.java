@@ -50,7 +50,6 @@ class OrganizationPolicyDatabaseTest {
             entry("product_feedback_destination", "The installation has one destination for product feedback."),
             entry("provenance_signing_key", "The installation signs its exports."),
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
-            entry("release_activation", "The installation activates one release."),
             entry("restore_barrier", "A restore holds the entire installation."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
             entry("system_secret", "The server protects its own keys."));

@@ -191,7 +191,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_settings",
             "review_scope_repository",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
-            "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",

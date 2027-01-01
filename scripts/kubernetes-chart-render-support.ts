@@ -77,7 +77,7 @@ export const external = {
 };
 /** The API server as the network plugin sees it after the Service address is translated. */
 export const kubernetesApi = { cidr: "192.168.5.15/32", port: 6443 };
-export const rolloutAccess = { networkPolicy: { kubernetesApi } };
+export const apiEndpoint = { networkPolicy: { kubernetesApi } };
 
 export type Resource = Record<string, unknown>;
 /** A values file path, or values to write to a file. */
@@ -368,11 +368,11 @@ export const profiles = ["dev", "small", "cluster", "external"] as const;
 export const layersFor = (name: (typeof profiles)[number]) => {
 	switch (name) {
 		case "external": {
-			return [profile("small"), prepared, operator, rolloutAccess, external];
+			return [profile("small"), prepared, operator, apiEndpoint, external];
 		}
 		case "small":
 		case "cluster": {
-			return [profile(name), prepared, operator, rolloutAccess];
+			return [profile(name), prepared, operator, apiEndpoint];
 		}
 		case "dev": {
 			return [profile(name), prepared, operator];
@@ -380,7 +380,6 @@ export const layersFor = (name: (typeof profiles)[number]) => {
 	}
 };
 export const bundled = (name: (typeof profiles)[number]) => name !== "external";
-export const hasRolloutAccess = (name: (typeof profiles)[number]) => name !== "dev";
 export const imageOf = {
 	runtime: "runtime",
 	server: "server",

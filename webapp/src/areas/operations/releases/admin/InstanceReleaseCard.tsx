@@ -72,44 +72,6 @@ function releaseLabel({ version, channel }: Pick<ReleaseStatus["running"], "vers
 	}
 }
 
-function ReleaseHistory({ release }: { release: ReleaseStatus }) {
-	if (release.history.length === 0) {
-		return null;
-	}
-	return (
-		<Collapsible>
-			<CollapsibleTrigger render={<Button type="button" variant="quiet" size="sm" />}>
-				Show release history
-			</CollapsibleTrigger>
-			<CollapsibleContent className="mt-2">
-				<ul className="space-y-1.5">
-					{release.history.map((entry) => (
-						<li key={entry.id} className="flex min-w-0 items-center gap-2 text-sm">
-							<span className="min-w-0 truncate font-mono">{releaseLabel(entry)}</span>
-							{entry.revision !== undefined && (
-								<span className="shrink-0 text-xs text-muted-foreground">
-									revision {entry.revision}
-								</span>
-							)}
-							<RelativeTime
-								value={entry.startedAt}
-								className="ml-auto shrink-0 text-xs whitespace-nowrap"
-							/>
-						</li>
-					))}
-				</ul>
-				<p className="mt-2 text-xs text-muted-foreground">
-					Each rollout in {release.running.environment} that a server read appears once, with its
-					Kubernetes revision. A restart adds nothing, and a rollback adds an entry. A gap in the
-					revisions is a rollout that no server read.
-					{release.history.some((entry) => entry.revision === undefined) &&
-						" An entry without a revision is a server start that could not read its rollout. Each such start adds an entry."}
-				</p>
-			</CollapsibleContent>
-		</Collapsible>
-	);
-}
-
 function CheckSummary({ release }: { release: ReleaseStatus }) {
 	const { description } = definitionFor(RELEASE_CHECK_STATUS_DEFS, release.status);
 	const checked = <RelativeTime value={release.lastSuccess} fallback="at an unknown time" />;
@@ -291,13 +253,7 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 			</div>
 
 			<p className="text-sm">
-				Running in <span className="font-medium">{release.running.environment}</span>
-				{release.runningSince !== undefined && (
-					<>
-						, started <RelativeTime value={release.runningSince} />
-					</>
-				)}
-				.
+				Running in <span className="font-medium">{release.running.environment}</span>.
 			</p>
 
 			<p className="text-sm text-muted-foreground">
@@ -353,8 +309,6 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 					</p>
 				</CollapsibleContent>
 			</Collapsible>
-
-			<ReleaseHistory release={release} />
 		</>
 	);
 }

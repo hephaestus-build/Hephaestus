@@ -108,7 +108,6 @@ public class WorkspaceScopedTables {
             // App; no tenant dimension exists
             "github.webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
-            "release_activation",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
             "provider_event_step",
             // Native-account email subscriptions are independent of workspace membership.

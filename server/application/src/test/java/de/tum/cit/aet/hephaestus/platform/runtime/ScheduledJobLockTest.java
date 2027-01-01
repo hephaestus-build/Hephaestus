@@ -63,7 +63,6 @@ class ScheduledJobLockTest {
             Map.entry("FeedbackDeliveryFreshness#sample", "LOCAL"),
             Map.entry("ReleaseCheckService#poll", "LOCAL"),
             Map.entry("GitHubAppSubscriptionMonitor#check", "LOCAL"),
-            Map.entry("ReleaseHistory#report", "ROW"),
             Map.entry("CredentialReencryptionJob#rotateBatch", "ROW"),
             Map.entry("SyncJobService#refreshLeases", "LOCAL"),
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),

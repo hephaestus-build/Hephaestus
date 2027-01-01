@@ -1148,7 +1148,6 @@ Database tests, drills and browser suites have their own path conditions.
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
 The `kubernetes` path filter selects the cluster legs for chart, platform, gateway and runtime changes.
-It selects them for `operations/releases/kubernetes` too, because the release history drill proves the revisions that this package reads.
 The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
 That code is `mentoring/sessions`.
 
@@ -1534,7 +1533,7 @@ Thus, it builds no image and runs no cluster leg unless the pull request carries
 
 If `Changes` passed, **Re-run failed jobs** keeps its result, so it keeps the draft tier.
 The merge group runs the suites and the images that a draft skips.
-It also runs the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill) when their inputs change.
+It also runs the [recovery drill](#recovery-tests) when its inputs change.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
 ### Reuse of the draft run
@@ -2233,19 +2232,6 @@ The drill removes the disposable source claim, provisions a fresh claim and volu
 The drill requires removal of the old volume, checks the replacement node and requires both rows after replay.
 It applies clone lockdown before application roles restart.
 It preserves the cluster configuration and Secrets. It does not rehearse recovery of those files or an off-node host failure.
-
-## Release history drill
-
-The latest-minor `amd64` leg runs `scripts/release-history-drill.ts` nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
-The `release-history` path filter owns those inputs: the server template of the chart, the drill, and the server package `operations/releases/kubernetes`.
-
-After the install and the upgrade, each recorded revision must be one that the cluster rolled out. The newest must be the running one.
-Then it deletes a server Pod, runs `helm rollback` to the install, and runs `kubectl rollout undo`.
-It requires that the restart adds no entry and that each rollback adds its new revision as the newest entry.
-
-The Helm leg runs before the kubectl leg. `kubectl rollout undo` takes over fields, and a later Helm change to them conflicts.
-The drill is the last step of the leg for the same reason.
-A change elsewhere in `operations/releases` does not select the drill. Its integration tests and the nightly run cover it.
 
 ## Workflow validation
 

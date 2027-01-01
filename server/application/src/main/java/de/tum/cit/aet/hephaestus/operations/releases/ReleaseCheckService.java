@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.Failed;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.Found;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseCheckClient.NotModified;
 import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.LatestReleaseDTO;
-import de.tum.cit.aet.hephaestus.operations.releases.ReleaseStatusDTO.ReleaseStartDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -59,7 +58,6 @@ public class ReleaseCheckService {
     }
 
     private final RunningRelease running;
-    private final ReleaseHistory history;
     private final ReleaseCheckClient client;
     private final Clock clock;
     private final boolean enabled;
@@ -67,13 +65,8 @@ public class ReleaseCheckService {
     private final ReentrantLock checking = new ReentrantLock();
 
     public ReleaseCheckService(
-            RunningRelease running,
-            ReleaseHistory history,
-            ReleaseCheckClient client,
-            Clock clock,
-            ReleaseProperties properties) {
+            RunningRelease running, ReleaseCheckClient client, Clock clock, ReleaseProperties properties) {
         this.running = running;
-        this.history = history;
         this.client = client;
         this.clock = clock;
         this.enabled = properties.checkEnabled();
@@ -163,8 +156,6 @@ public class ReleaseCheckService {
         else if (Version.parse(latest.version()).isGreaterThan(Version.parse(identity.version()))) {
             status = ReleaseCheckStatus.UPDATE_AVAILABLE;
         } else status = ReleaseCheckStatus.CURRENT;
-        var recent = history.recent();
-        Instant runningSince = history.runningSince(recent);
         return new ReleaseStatusDTO(
                 identity,
                 status,
@@ -173,8 +164,6 @@ public class ReleaseCheckService {
                 current.nextCheck(),
                 current.retryUntil(),
                 current.failure(),
-                latest,
-                runningSince,
-                recent.stream().map(ReleaseStartDTO::from).toList());
+                latest);
     }
 }

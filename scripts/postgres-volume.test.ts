@@ -23,7 +23,7 @@ import {
 	list,
 	podSpec,
 	rendered,
-	rolloutAccess,
+	apiEndpoint,
 } from "./kubernetes-chart-render-support.ts";
 import { bounded } from "./lib/process.ts";
 
@@ -571,7 +571,7 @@ void test(
 function restoreScript(majorVersion: 18 | 19): string {
 	const restore = rendered([
 		...layersFor("small"),
-		rolloutAccess,
+		apiEndpoint,
 		{
 			postgresql: {
 				majorVersion,

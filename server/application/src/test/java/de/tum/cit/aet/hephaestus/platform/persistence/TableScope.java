@@ -110,7 +110,6 @@ enum TableScope {
                         "provider_event_step",
                         "provider_resource_operation",
                         "public_usage_policy",
-                        "release_activation",
                         "restore_barrier",
                         "shedlock",
                         "silent_mode",

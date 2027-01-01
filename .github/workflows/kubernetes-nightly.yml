@@ -53,7 +53,6 @@ jobs:
       eviction-drill: true
       arm64: true
       backup-drill: true
-      history-drill: true
 
   # A pull request or merge group qualifies the runtime only when it changes what the qualification judges, and a push
   # to main never does, so a change outside that filter could break the qualification unseen. Each night it runs on the

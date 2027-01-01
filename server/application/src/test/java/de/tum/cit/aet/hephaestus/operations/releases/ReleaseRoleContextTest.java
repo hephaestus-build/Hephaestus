@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.releases;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
 import org.junit.jupiter.api.Tag;
@@ -12,7 +11,6 @@ import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfigura
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class ReleaseRoleContextTest {
@@ -23,15 +21,12 @@ class ReleaseRoleContextTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RestClientAutoConfiguration.class))
             .withBean(Clock.class, Clock::systemUTC)
-            .withBean(ReleaseActivationRepository.class, () -> mock(ReleaseActivationRepository.class))
-            .withBean(TransactionTemplate.class, () -> mock(TransactionTemplate.class))
             .withPropertyValues("spring.application.version=1.2.3")
             .withUserConfiguration(
                     PropertiesConfiguration.class,
                     ValidationAutoConfiguration.class,
                     RunningRelease.class,
                     ReleaseCheckClient.class,
-                    ReleaseHistory.class,
                     ReleaseCheckService.class,
                     ReleaseAdminController.class);
 
@@ -46,7 +41,6 @@ class ReleaseRoleContextTest {
                         .hasNotFailed()
                         .hasSingleBean(RunningRelease.class)
                         .doesNotHaveBean(ReleaseCheckClient.class)
-                        .doesNotHaveBean(ReleaseHistory.class)
                         .doesNotHaveBean(ReleaseCheckService.class)
                         .doesNotHaveBean(ReleaseAdminController.class));
     }

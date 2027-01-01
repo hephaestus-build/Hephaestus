@@ -192,7 +192,6 @@ const release = {
 		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
-	history: [],
 } satisfies Wire<ReleaseStatus>;
 
 const destinations = {

@@ -193,7 +193,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "DatabaseRestore", // The last restore of the whole database
             "SilentMode", // One state for all sends of this instance
             "EmergencyStopRow", // One stop for all work of this instance
-            "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );
 
