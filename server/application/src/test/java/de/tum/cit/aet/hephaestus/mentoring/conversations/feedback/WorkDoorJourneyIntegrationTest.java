@@ -22,6 +22,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
@@ -154,6 +156,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private OutlineDocumentRepository outlineDocuments;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -471,6 +476,33 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
         assertThat(tool.stamps).isEmpty();
         assertThat(eraseResting(colleague)).isEqualTo(1);
+    }
+
+    /** The preparation has no transaction of its own, and the rows of a document open only inside their workspace. */
+    @Test
+    void shouldNameThePersonOnACommentWhoseSenderHadReadTheirDocument() {
+        var document = OutlineTestFixtures.document(
+                outlineDocuments,
+                OutlineTestFixtures.connection(
+                        connections, workspaceRepository.findById(ws).orElseThrow()));
+        var colleague = new PersonScope(
+                accountId(persistUser("door-colleague-document")),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(Objects.requireNonNull(document.getId())),
+                List.of());
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        senderHadLookedAt(Objects.requireNonNull(document.getItemId()));
+
+        assertThat(restingRows(colleague).rows()).hasSize(1);
+        prepareErasure(colleague);
+
+        jdbc.update("DELETE FROM outline.document WHERE id=?", document.getId());
+        assertThat(restingRows(colleague).rows())
+                .as("the comment names the person, also after their document is gone")
+                .hasSize(1);
     }
 
     private void senderHadLookedAt(long read) {

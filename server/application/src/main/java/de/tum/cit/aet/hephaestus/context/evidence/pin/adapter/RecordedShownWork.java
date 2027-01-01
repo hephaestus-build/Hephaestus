@@ -32,10 +32,9 @@ class RecordedShownWork implements ShownWork {
 
     @Override
     public Map<Long, Shown> of(PersonScope person) {
-        var documentIds = documents.itemIds(person.outlineDocumentIds());
         var shown = new HashMap<Long, Shown>();
         for (long workspace : spaces.allIds()) {
-            var work = records.inWorkspace(workspace, () -> work(workspace, person, documentIds));
+            var work = records.inWorkspace(workspace, () -> work(workspace, person));
             work.values().stream()
                     .min(Comparator.naturalOrder())
                     .ifPresent(since -> shown.put(workspace, new Shown(since, work.keySet())));
@@ -43,13 +42,14 @@ class RecordedShownWork implements ShownWork {
         return shown;
     }
 
-    private Map<String, Instant> work(long workspace, PersonScope person, List<Long> documentIds) {
+    private Map<String, Instant> work(long workspace, PersonScope person) {
         var work = new HashMap<String, Instant>();
         records.work(
                         workspace,
                         person.accountId(),
                         person.userIds(),
-                        documentIds,
+                        // The rows of a document open only inside their workspace.
+                        documents.itemIds(person.outlineDocumentIds()),
                         person.identities().stream()
                                 .map(SourceDependencies::writer)
                                 .toArray(String[]::new))
