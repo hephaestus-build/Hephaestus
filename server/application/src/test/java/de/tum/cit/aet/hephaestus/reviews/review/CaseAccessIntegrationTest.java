@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.adapter.WorkspaceFeedbackPurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
@@ -286,7 +286,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     }
 
     @Test
-    void shouldEraseAllCasesAtWorkspacePurge(@Autowired PracticesWorkspacePurgeAdapter purge) {
+    void shouldEraseAllCasesAtWorkspacePurge(@Autowired WorkspaceFeedbackPurgeAdapter purge) {
         transactions.run(() -> purge.deleteWorkspaceData(item.workspaceId()));
         assertRemoved();
     }

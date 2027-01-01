@@ -21,7 +21,8 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
     private List<WorkspacePurgeContributor> contributors;
 
     /**
-     * The inbox goes first, as its handlers lock an event before its rows. The Slack content eraser takes the channels
+     * The inbox goes first, as its handlers lock an event before its rows. The feedback goes
+     * before the connections, whose end refuses an unsettled comment. The Slack content eraser takes the channels
      * and the context fence before the mentor rows. The mentor rows go before a review or a team deletion could cascade
      * into them (transactions.mdx § 6). The practices go right after the reviews, results and setups that pin them.
      * The outbox actions go after the rows that they serve, as in the lock order.
@@ -35,6 +36,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
             assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence(
                             "ConsumerInboxPurge",
+                            "WorkspaceFeedbackPurgeAdapter",
                             "ConnectionPurgeContributor",
                             "SlackPurgeContributor",
                             "PracticesWorkspacePurgeAdapter",
@@ -44,7 +46,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
                     .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");
             assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .as("the delete of feedback can keep another place of a copy")
-                    .containsSubsequence("PracticesWorkspacePurgeAdapter", "OwnerRowsPurgeContributor");
+                    .containsSubsequence("WorkspaceFeedbackPurgeAdapter", "OwnerRowsPurgeContributor");
         }
     }
 

@@ -326,7 +326,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Each other writer of those rows holds the owner's row first, so it waits there.
 - **A workspace purge.** It holds the workspace row first, so each writer that shares that row waits there.
   Below it, the purge can hold its own context fence before the removal locks of the repositories.
-  It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
+  It deletes the feedback before it ends the connections (`WorkspaceFeedbackPurgeAdapter`).
+  That step locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
+  The purge runs its mentor step after the Slack content eraser and before the practices purge.
   It deletes the memberships last, and each deletion updates the account row of its member.
 - **The personal space of a person who is erased.** The step locks the space's row `FOR UPDATE` after the accounts (`lockPersonalSpace`).
   Before this step, the person erasure suspends the space, and the owner's write fence refuses a new write.
@@ -441,7 +443,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The absorption of an account locks the reviews before that (`PracticesPrivacyRepository.lockAccountResults`).
   An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
   The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
-  Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
+  Only the removal of a workspace deletes setups. It locks all results of the workspace (`WorkspaceFeedbackPurgeAdapter`) and deletes them before that (`PracticesWorkspacePurgeAdapter`).
 - The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ReviewItemPersonDataStore`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.

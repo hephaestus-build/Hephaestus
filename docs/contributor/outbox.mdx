@@ -190,7 +190,8 @@ The removal of a workspace runs these steps in this order:
 
 1. It suspends the workspace under the workspace lock. From then on, no attempt starts to write a comment on the work.
 2. It gives each comment without an outcome one readback, before it ends a connection (`UnsettledComments.lookOnce`).
-3. It counts the comments that stay unsettled, and deletes them with the workspace.
+3. It counts the comments that stay unsettled, and deletes their feedback before it ends the connections.
+   The end of a connection refuses an unsettled comment (`WorkspaceFeedbackPurgeAdapter`).
 
 The count is in the `workspace.purged` log record and in the audit entry of the workspace status (`unsettledComments`).
 

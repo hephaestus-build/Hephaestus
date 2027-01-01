@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.adapter.WorkspaceFeedbackPurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -91,6 +92,9 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private WorkspaceFeedbackPurgeAdapter feedbackPurge;
 
     @Autowired
     private PracticesWorkspacePurgeAdapter practicesPurge;
@@ -1441,7 +1445,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
                 .containsExactly(unconfirmedAnswers(asked, 1));
-        transactions.executeWithoutResult(tx -> practicesPurge.deleteWorkspaceData(workspace.getId()));
+        transactions.executeWithoutResult(tx -> {
+            feedbackPurge.deleteWorkspaceData(workspace.getId());
+            practicesPurge.deleteWorkspaceData(workspace.getId());
+        });
 
         WorkspaceTestFixtures.inWorkspace(
                 fixtureRows,
