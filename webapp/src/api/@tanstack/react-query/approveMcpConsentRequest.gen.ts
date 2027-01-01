@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { approveMcpConsentRequest } from "../../sdk/approveMcpConsentRequest.gen.js";
+import type { Options } from "../../sdk.gen";
+import { approveMcpConsentRequest } from "../../sdk/approveMcpConsentRequest.gen";
 import type {
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestError,
 	ApproveMcpConsentRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Approve an MCP client for a workspace

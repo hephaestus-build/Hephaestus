@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listOutlineDocuments } from "../../sdk/listOutlineDocuments.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listOutlineDocuments } from "../../sdk/listOutlineDocuments.gen";
 import type {
 	ListOutlineDocumentsData,
 	ListOutlineDocumentsError,
 	ListOutlineDocumentsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listOutlineDocumentsQueryKey = (options: Options<ListOutlineDocumentsData>) =>
 	createQueryKey("listOutlineDocuments", options, false, ["outline-document"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceCreateLlmModel } from "../../sdk/workspaceCreateLlmModel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceCreateLlmModel } from "../../sdk/workspaceCreateLlmModel.gen";
 import type {
 	WorkspaceCreateLlmModelData,
 	WorkspaceCreateLlmModelError,
 	WorkspaceCreateLlmModelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Create a model on your AI provider

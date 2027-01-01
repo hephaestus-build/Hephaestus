@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { leaveMentoringPlanContact } from "../../sdk/leaveMentoringPlanContact.gen.js";
+import type { Options } from "../../sdk.gen";
+import { leaveMentoringPlanContact } from "../../sdk/leaveMentoringPlanContact.gen";
 import type {
 	LeaveMentoringPlanContactData,
 	LeaveMentoringPlanContactError,
 	LeaveMentoringPlanContactResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Take your name off a Mentoring Plan

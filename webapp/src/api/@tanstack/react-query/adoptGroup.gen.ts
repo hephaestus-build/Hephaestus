@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adoptGroup } from "../../sdk/adoptGroup.gen.js";
-import type { AdoptGroupData, AdoptGroupError, AdoptGroupResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adoptGroup } from "../../sdk/adoptGroup.gen";
+import type { AdoptGroupData, AdoptGroupError, AdoptGroupResponse } from "../../types.gen";
 
 /**
  * Adopt all available practices in a catalog group

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { includeConnectionCollections } from "../../sdk/includeConnectionCollections.gen.js";
+import type { Options } from "../../sdk.gen";
+import { includeConnectionCollections } from "../../sdk/includeConnectionCollections.gen";
 import type {
 	IncludeConnectionCollectionsData,
 	IncludeConnectionCollectionsError,
 	IncludeConnectionCollectionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Include collections in what an Outline connection reads

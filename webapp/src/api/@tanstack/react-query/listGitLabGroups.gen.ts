@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { listGitLabGroups } from "../../sdk/listGitLabGroups.gen.js";
+import type { Options } from "../../sdk.gen";
+import { listGitLabGroups } from "../../sdk/listGitLabGroups.gen";
 import type {
 	ListGitLabGroupsData,
 	ListGitLabGroupsError,
 	ListGitLabGroupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * List one page of the GitLab groups that the user of an access token is a member of

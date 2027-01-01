@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { read } from "../../sdk/read.gen.js";
-import type { ReadData, ReadError, ReadResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { read } from "../../sdk/read.gen";
+import type { ReadData, ReadError, ReadResponse } from "../../types.gen";
 
 export const readQueryKey = (options: Options<ReadData>) =>
 	createQueryKey("read", options, false, ["Connections"]);

@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnCheck } from "../../sdk/getOwnCheck.gen.js";
-import type { GetOwnCheckData, GetOwnCheckError, GetOwnCheckResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnCheck } from "../../sdk/getOwnCheck.gen";
+import type { GetOwnCheckData, GetOwnCheckError, GetOwnCheckResponse } from "../../types.gen";
 
 export const getOwnCheckQueryKey = (options: Options<GetOwnCheckData>) =>
 	createQueryKey("getOwnCheck", options, false, ["Practice Checks"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeSlackPersonalContext } from "../../sdk/revokeSlackPersonalContext.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeSlackPersonalContext } from "../../sdk/revokeSlackPersonalContext.gen";
 import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextError,
 	RevokeSlackPersonalContextResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop using your personal context in this workspace's Slack direct messages

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getConnectionRepository } from "../../sdk/getConnectionRepository.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getConnectionRepository } from "../../sdk/getConnectionRepository.gen";
 import type {
 	GetConnectionRepositoryData,
 	GetConnectionRepositoryError,
 	GetConnectionRepositoryResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getConnectionRepositoryQueryKey = (options: Options<GetConnectionRepositoryData>) =>
 	createQueryKey("getConnectionRepository", options, false, ["GitHub repositories"]);

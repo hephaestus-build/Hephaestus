@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { endConnectionProject } from "../../sdk/endConnectionProject.gen.js";
+import type { Options } from "../../sdk.gen";
+import { endConnectionProject } from "../../sdk/endConnectionProject.gen";
 import type {
 	EndConnectionProjectData,
 	EndConnectionProjectError,
 	EndConnectionProjectResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End a paused project and remove its work from Hephaestus

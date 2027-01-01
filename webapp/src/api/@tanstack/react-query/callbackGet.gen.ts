@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { callbackGet } from "../../sdk/callbackGet.gen.js";
-import type { CallbackGetData, CallbackGetError } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { callbackGet } from "../../sdk/callbackGet.gen";
+import type { CallbackGetData, CallbackGetError } from "../../types.gen";
 
 export const callbackGetQueryKey = (options: Options<CallbackGetData>) =>
 	createQueryKey("callbackGet", options, false, ["o-auth-callback"]);

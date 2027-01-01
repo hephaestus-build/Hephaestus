@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { approveHostPairing } from "../../sdk/approveHostPairing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { approveHostPairing } from "../../sdk/approveHostPairing.gen";
 import type {
 	ApproveHostPairingData,
 	ApproveHostPairingError,
 	ApproveHostPairingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Approve an editor's pairing request by picking its code

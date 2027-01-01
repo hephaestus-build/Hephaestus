@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setConversationVote } from "../../sdk/setConversationVote.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setConversationVote } from "../../sdk/setConversationVote.gen";
 import type {
 	SetConversationVoteData,
 	SetConversationVoteError,
 	SetConversationVoteResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const setConversationVoteMutation = (
 	options?: Partial<Options<SetConversationVoteData>>,

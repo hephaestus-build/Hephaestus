@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateLoginProvider } from "../../sdk/adminUpdateLoginProvider.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateLoginProvider } from "../../sdk/adminUpdateLoginProvider.gen";
 import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderError,
 	AdminUpdateLoginProviderResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update a login provider

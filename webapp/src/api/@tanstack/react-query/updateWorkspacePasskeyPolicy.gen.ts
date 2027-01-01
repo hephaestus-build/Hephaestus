@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateWorkspacePasskeyPolicy } from "../../sdk/updateWorkspacePasskeyPolicy.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateWorkspacePasskeyPolicy } from "../../sdk/updateWorkspacePasskeyPolicy.gen";
 import type {
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyError,
 	UpdateWorkspacePasskeyPolicyResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update workspace admin passkey policy

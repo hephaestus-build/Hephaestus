@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConnectionProviderResourceCleanups } from "../../sdk/listConnectionProviderResourceCleanups.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConnectionProviderResourceCleanups } from "../../sdk/listConnectionProviderResourceCleanups.gen";
 import type {
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsError,
 	ListConnectionProviderResourceCleanupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConnectionProviderResourceCleanupsQueryKey = (
 	options: Options<ListConnectionProviderResourceCleanupsData>,

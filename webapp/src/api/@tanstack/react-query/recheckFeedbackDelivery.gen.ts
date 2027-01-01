@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { recheckFeedbackDelivery } from "../../sdk/recheckFeedbackDelivery.gen.js";
+import type { Options } from "../../sdk.gen";
+import { recheckFeedbackDelivery } from "../../sdk/recheckFeedbackDelivery.gen";
 import type {
 	RecheckFeedbackDeliveryData,
 	RecheckFeedbackDeliveryError,
 	RecheckFeedbackDeliveryResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const recheckFeedbackDeliveryMutation = (
 	options?: Partial<Options<RecheckFeedbackDeliveryData>>,

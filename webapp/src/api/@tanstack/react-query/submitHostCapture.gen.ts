@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { submitHostCapture } from "../../sdk/submitHostCapture.gen.js";
+import type { Options } from "../../sdk.gen";
+import { submitHostCapture } from "../../sdk/submitHostCapture.gen";
 import type {
 	SubmitHostCaptureData,
 	SubmitHostCaptureError,
 	SubmitHostCaptureResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Submit a board captured for a review

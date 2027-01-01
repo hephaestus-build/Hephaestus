@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConnectionChannels } from "../../sdk/listConnectionChannels.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConnectionChannels } from "../../sdk/listConnectionChannels.gen";
 import type {
 	ListConnectionChannelsData,
 	ListConnectionChannelsError,
 	ListConnectionChannelsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConnectionChannelsQueryKey = (options: Options<ListConnectionChannelsData>) =>
 	createQueryKey("listConnectionChannels", options, false, ["Slack channels"]);

@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listGitLabGroupMembers } from "../../sdk/listGitLabGroupMembers.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listGitLabGroupMembers } from "../../sdk/listGitLabGroupMembers.gen";
 import type {
 	ListGitLabGroupMembersData,
 	ListGitLabGroupMembersError,
 	ListGitLabGroupMembersResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listGitLabGroupMembersQueryKey = (options: Options<ListGitLabGroupMembersData>) =>
 	createQueryKey("listGitLabGroupMembers", options, false, ["GitLab"]);

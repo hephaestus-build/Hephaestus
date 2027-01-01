@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { countReviewFeedbackByLocation } from "../../sdk/countReviewFeedbackByLocation.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { countReviewFeedbackByLocation } from "../../sdk/countReviewFeedbackByLocation.gen";
 import type {
 	CountReviewFeedbackByLocationData,
 	CountReviewFeedbackByLocationError,
 	CountReviewFeedbackByLocationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const countReviewFeedbackByLocationQueryKey = (
 	options: Options<CountReviewFeedbackByLocationData>,

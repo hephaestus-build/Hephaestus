@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateAiChoice } from "../../sdk/updateAiChoice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateAiChoice } from "../../sdk/updateAiChoice.gen";
 import type {
 	UpdateAiChoiceData,
 	UpdateAiChoiceError,
 	UpdateAiChoiceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Change your AI choice without changing workspace membership

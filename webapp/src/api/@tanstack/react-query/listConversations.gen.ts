@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConversations } from "../../sdk/listConversations.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConversations } from "../../sdk/listConversations.gen";
 import type {
 	ListConversationsData,
 	ListConversationsError,
 	ListConversationsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConversationsQueryKey = (options: Options<ListConversationsData>) =>
 	createQueryKey("listConversations", options, false, ["Conversation"]);

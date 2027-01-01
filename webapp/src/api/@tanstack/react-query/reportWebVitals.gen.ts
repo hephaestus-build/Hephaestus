@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { reportWebVitals } from "../../sdk/reportWebVitals.gen.js";
+import type { Options } from "../../sdk.gen";
+import { reportWebVitals } from "../../sdk/reportWebVitals.gen";
 import type {
 	ReportWebVitalsData,
 	ReportWebVitalsError,
 	ReportWebVitalsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Record the measurements of one page visit

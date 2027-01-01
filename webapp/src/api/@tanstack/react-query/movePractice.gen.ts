@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { movePractice } from "../../sdk/movePractice.gen.js";
-import type { MovePracticeData, MovePracticeError, MovePracticeResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { movePractice } from "../../sdk/movePractice.gen";
+import type { MovePracticeData, MovePracticeError, MovePracticeResponse } from "../../types.gen";
 
 export const movePracticeMutation = (
 	options?: Partial<Options<MovePracticeData>>,

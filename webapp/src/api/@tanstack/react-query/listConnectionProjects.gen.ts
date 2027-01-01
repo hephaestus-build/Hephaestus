@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConnectionProjects } from "../../sdk/listConnectionProjects.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConnectionProjects } from "../../sdk/listConnectionProjects.gen";
 import type {
 	ListConnectionProjectsData,
 	ListConnectionProjectsError,
 	ListConnectionProjectsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConnectionProjectsQueryKey = (options: Options<ListConnectionProjectsData>) =>
 	createQueryKey("listConnectionProjects", options, false, ["GitLab projects"]);

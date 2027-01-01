@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateOperatorStatement } from "../../sdk/adminUpdateOperatorStatement.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateOperatorStatement } from "../../sdk/adminUpdateOperatorStatement.gen";
 import type {
 	AdminUpdateOperatorStatementData,
 	AdminUpdateOperatorStatementError,
 	AdminUpdateOperatorStatementResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Change who runs this server

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { narrowResearchReservedDays } from "../../sdk/narrowResearchReservedDays.gen.js";
+import type { Options } from "../../sdk.gen";
+import { narrowResearchReservedDays } from "../../sdk/narrowResearchReservedDays.gen";
 import type {
 	NarrowResearchReservedDaysData,
 	NarrowResearchReservedDaysError,
 	NarrowResearchReservedDaysResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Make days available that are reserved without an export record

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateLlmSettings } from "../../sdk/adminUpdateLlmSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateLlmSettings } from "../../sdk/adminUpdateLlmSettings.gen";
 import type {
 	AdminUpdateLlmSettingsData,
 	AdminUpdateLlmSettingsError,
 	AdminUpdateLlmSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update instance-wide LLM governance settings

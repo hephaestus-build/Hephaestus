@@ -2,20 +2,20 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetLlmUsageReport } from "../../sdk/adminGetLlmUsageReport.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetLlmUsageReport } from "../../sdk/adminGetLlmUsageReport.gen";
 import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportError,
 	AdminGetLlmUsageReportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetLlmUsageReportQueryKey = (options?: Options<AdminGetLlmUsageReportData>) =>
 	createQueryKey("adminGetLlmUsageReport", options, false, ["Admin"]);
 
 /**
- * Per-workspace LLM spend rollup for one month (all workspaces)
+ * Monthly costs of shared models by organization and local workspace costs
  */
 export const adminGetLlmUsageReportOptions = (options?: Options<AdminGetLlmUsageReportData>) =>
 	queryOptions<

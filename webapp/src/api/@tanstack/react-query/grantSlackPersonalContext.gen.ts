@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { grantSlackPersonalContext } from "../../sdk/grantSlackPersonalContext.gen.js";
+import type { Options } from "../../sdk.gen";
+import { grantSlackPersonalContext } from "../../sdk/grantSlackPersonalContext.gen";
 import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextError,
 	GrantSlackPersonalContextResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Use your personal context in this workspace's Slack direct messages

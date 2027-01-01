@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listSlackThreadMessages } from "../../sdk/listSlackThreadMessages.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listSlackThreadMessages } from "../../sdk/listSlackThreadMessages.gen";
 import type {
 	ListSlackThreadMessagesData,
 	ListSlackThreadMessagesError,
 	ListSlackThreadMessagesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listSlackThreadMessagesQueryKey = (options: Options<ListSlackThreadMessagesData>) =>
 	createQueryKey("listSlackThreadMessages", options, false, ["slack-thread"]);

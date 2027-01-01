@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getConsentStatus } from "../../sdk/getConsentStatus.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getConsentStatus } from "../../sdk/getConsentStatus.gen";
 import type {
 	GetConsentStatusData,
 	GetConsentStatusError,
 	GetConsentStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getConsentStatusQueryKey = (options?: Options<GetConsentStatusData>) =>
 	createQueryKey("getConsentStatus", options, false, ["Consent"]);

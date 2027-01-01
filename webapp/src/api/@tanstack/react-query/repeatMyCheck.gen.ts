@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { repeatMyCheck } from "../../sdk/repeatMyCheck.gen.js";
-import type {
-	RepeatMyCheckData,
-	RepeatMyCheckError,
-	RepeatMyCheckResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { repeatMyCheck } from "../../sdk/repeatMyCheck.gen";
+import type { RepeatMyCheckData, RepeatMyCheckError, RepeatMyCheckResponse } from "../../types.gen";
 
 /**
  * Check one practice again on the current work

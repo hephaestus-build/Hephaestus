@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { resolveWorkLink } from "../../sdk/resolveWorkLink.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { resolveWorkLink } from "../../sdk/resolveWorkLink.gen";
 import type {
 	ResolveWorkLinkData,
 	ResolveWorkLinkError,
 	ResolveWorkLinkResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const resolveWorkLinkQueryKey = (options: Options<ResolveWorkLinkData>) =>
 	createQueryKey("resolveWorkLink", options, false, ["work-links"]);

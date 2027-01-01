@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getPracticeGuidance } from "../../sdk/getPracticeGuidance.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getPracticeGuidance } from "../../sdk/getPracticeGuidance.gen";
 import type {
 	GetPracticeGuidanceData,
 	GetPracticeGuidanceError,
 	GetPracticeGuidanceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getPracticeGuidanceQueryKey = (options: Options<GetPracticeGuidanceData>) =>
 	createQueryKey("getPracticeGuidance", options, false, ["practice-catalog"]);

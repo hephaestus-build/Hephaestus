@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOutlineInsights } from "../../sdk/getOutlineInsights.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOutlineInsights } from "../../sdk/getOutlineInsights.gen";
 import type {
 	GetOutlineInsightsData,
 	GetOutlineInsightsError,
 	GetOutlineInsightsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOutlineInsightsQueryKey = (options: Options<GetOutlineInsightsData>) =>
 	createQueryKey("getOutlineInsights", options, false, ["outline-document"]);

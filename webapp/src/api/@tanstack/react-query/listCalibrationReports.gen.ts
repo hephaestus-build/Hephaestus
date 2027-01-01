@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listCalibrationReports } from "../../sdk/listCalibrationReports.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listCalibrationReports } from "../../sdk/listCalibrationReports.gen";
 import type {
 	ListCalibrationReportsData,
 	ListCalibrationReportsError,
 	ListCalibrationReportsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listCalibrationReportsQueryKey = (options: Options<ListCalibrationReportsData>) =>
 	createQueryKey("listCalibrationReports", options, false, ["Calibration"]);

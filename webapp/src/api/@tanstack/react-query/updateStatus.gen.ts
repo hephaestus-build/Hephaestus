@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateStatus } from "../../sdk/updateStatus.gen.js";
-import type { UpdateStatusData, UpdateStatusError, UpdateStatusResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateStatus } from "../../sdk/updateStatus.gen";
+import type { UpdateStatusData, UpdateStatusError, UpdateStatusResponse } from "../../types.gen";
 
 /**
  * Update workspace lifecycle status
