@@ -77,7 +77,7 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
                 transactions,
                 mock(),
                 mock(),
-                new GitLabConnectionReads(stops, connected));
+                new GitLabConnectionReads(stops, connected), mock());
     }
 
     @Test
