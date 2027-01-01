@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -21,12 +22,37 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
+    @Test
+    void offersSubmittedDesignReadsAndAddsFileEventsOnlyWhenConnected() {
+        var items = new ItemDescriptorRegistry(List.of(new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
+        var work = mock(WorkDeclarations.class);
+        var options = new PracticeDefinitionOptionsService(items, work, mock(ItemEventCoverage.class));
+        var submitted = options.options(10L).itemTypes().getFirst();
+        assertThat(submitted.readSources()).extracting(source -> source.source())
+                .containsExactlyInAnyOrder("design.content", "design.work.elements");
+        assertThat(submitted.events()).isEmpty();
+        assertThat(submitted.aboutRoles()).isEmpty();
+        assertThat(submitted.feedbackOnWork()).isFalse();
+        var file = mock(WorkDeclarations.Declaration.class);
+        when(file.kind()).thenReturn(FigmaFileDescriptor.FILE);
+        when(file.sources()).thenReturn(Set.of(new SourceKind("design.content"), new SourceKind("design.file.pages")));
+        when(work.connected(10L)).thenReturn(List.of(file));
+        when(work.commentsOn(FigmaFileDescriptor.FILE)).thenReturn(true);
+        var connected = options.options(10L).itemTypes().getFirst();
+        assertThat(connected.readSources()).extracting(source -> source.source())
+                .containsExactlyInAnyOrder("design.content", "design.file.pages", "design.work.elements");
+        assertThat(connected.events()).extracting(event -> event.name()).containsExactly("new_version");
+        assertThat(connected.aboutRoles()).containsExactly(AboutRole.AUTHOR);
+        assertThat(connected.feedbackOnWork()).isTrue();
+    }
+
     @Test
     void shouldUseTheRegisteredProviderAndConnectedCoverageForEventOptions() {
         var items = mock(ItemDescriptorRegistry.class);

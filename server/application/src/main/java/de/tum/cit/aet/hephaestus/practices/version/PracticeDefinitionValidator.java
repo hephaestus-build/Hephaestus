@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -33,18 +34,28 @@ public class PracticeDefinitionValidator {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
         var descriptors = kind.descriptors(items.all());
         if (descriptors.isEmpty()) throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
-        for (var descriptor : descriptors) validate(descriptor, definition);
+        if (validateSubmission(descriptors, definition)) return;
+        var live = descriptors.stream().filter(d -> !d.kind().isCapturedWork()).toList();
+        if (live.isEmpty()) throw new InvalidInputException("Choose parts and events available for the submitted work.");
+        for (var descriptor : live) validate(descriptor, definition);
+    }
+
+    private boolean validateSubmission(List<ItemDescriptor> descriptors, PracticeDefinition definition) {
+        if (definition.about() != null || !definition.reviewOn().events().isEmpty()) return false;
+        for (var descriptor : descriptors) {
+            if (!descriptor.kind().isCapturedWork()
+                    || UncapturableReads.of(items, definition.reads(), descriptor.kind().value()) != null) continue;
+            validate(descriptor, definition);
+            return true;
+        }
+        return false;
     }
 
     /** A workspace can ask only for parts and destinations offered by its connected readers. */
     public void validate(long workspaceId, PracticeKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
         var descriptors = kind.descriptors(items.all());
-        if (!descriptors.isEmpty()
-                && descriptors.stream().allMatch(item -> item.kind().isCapturedWork())) {
-            validate(kind, definition);
-            return;
-        }
+        if (validateSubmission(descriptors, definition)) return;
         var connected = work.connected(workspaceId).stream()
                 .filter(d -> kind.matches(d.kind()))
                 .toList();
