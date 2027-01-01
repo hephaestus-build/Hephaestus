@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -397,7 +400,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             var holder = StoredWorkFixtures.selectPlace(
                     testWorkspace.getId(),
-                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()),
+                    WorkFixtures.active(testWorkspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY)),
                     testRepository.getId());
             var item = StoredWorkFixtures.selectWork(testWorkspace.getId(), holder.itemId(), issue.getId());
             jdbc.update("""
@@ -407,7 +410,22 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var version = Objects.requireNonNull(
                     transactions.execute(ignored -> issueVersions.of(item.workspaceId(), issue.getId())));
 
-            processor.processDeleted(createBasicIssueDto(9102L, 42), createContext());
+            long other = workspaceRepository
+                    .save(WorkspaceTestFixtures.activeWorkspace("shared-deletion"))
+                    .getId();
+            var otherRoot = StoredWorkFixtures.selectPlace(
+                    other,
+                    WorkFixtures.active(other, new ItemKind(ItemKind.GITHUB_REPOSITORY)),
+                    testRepository.getId());
+            var second = StoredWorkFixtures.selectWork(other, otherRoot.itemId(), issue.getId());
+            OrganizationJobs.workspace(testWorkspace.getId())
+                    .run(() -> processor.processDeleted(createBasicIssueDto(9102L, 42), createContext()));
+            assertThat(jdbc.queryForObject(
+                            "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND id=?",
+                            Boolean.class,
+                            other,
+                            second.itemId()))
+                    .isTrue();
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 42))
                     .isEmpty();
             assertThat(jdbc.queryForObject(

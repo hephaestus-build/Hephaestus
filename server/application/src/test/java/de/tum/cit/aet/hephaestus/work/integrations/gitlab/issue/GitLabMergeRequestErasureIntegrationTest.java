@@ -6,11 +6,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
@@ -20,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmiss
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle.SharedItemDeleted;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +41,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -104,6 +112,50 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         Boolean remembered = transactions.execute(
                 status -> deletedItems.contains(project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, nativeId));
         assertThat(remembered).isTrue();
+    }
+
+    @Test
+    void shouldFinishADeletionAfterARestartEvenWhenTheOtherWorkspacePauses(
+            @Autowired EventPublicationRegistry publications,
+            @Autowired FailedEventPublications failed,
+            @Autowired SharedEventRecorder events) {
+        var change = mergeRequest(NUMBER, true);
+        long other = otherWorkspace();
+        var parent = StoredWorkFixtures.selectPlace(other, WorkspaceTestFixtures.sourceId(other), project.getId());
+        long target = item(other, change.getId(), parent.itemId());
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("""
+                CREATE FUNCTION block_shared_deletion() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'interrupted withdrawal'; END $$
+                """);
+        try {
+            owner.execute("CREATE TRIGGER block_shared_deletion BEFORE DELETE ON item_connection FOR EACH ROW"
+                    + " WHEN (OLD.item_id = " + target + ") EXECUTE FUNCTION block_shared_deletion()");
+            assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
+            assertThat(mergeRequests.existsById(change.getId())).isFalse();
+            assertThat(isShown(target)).isTrue();
+        } finally {
+            owner.execute("DROP TRIGGER IF EXISTS block_shared_deletion ON item_connection");
+            owner.execute("DROP FUNCTION block_shared_deletion()");
+        }
+        var notice = events.of(SharedItemDeleted.class, SharedItemDeleted::workspaceId, other)
+                .getFirst();
+        assertThat(notice.itemId()).isEqualTo(target);
+        // A crash leaves the publication in progress. Restart recovery must no longer need the provider row.
+        assertThat(jdbc.update("""
+                UPDATE event_publication SET status='PROCESSING' WHERE completion_date IS NULL AND event_type=?
+                AND serialized_event::jsonb->>'itemId'=?
+                """, SharedItemDeleted.class.getName(), Long.toString(target)))
+                .isOne();
+        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", other);
+        DuePublications.age(jdbc, SharedItemDeleted.class);
+        publications.markStalePublicationsFailed(status -> Duration.ofMinutes(15));
+        new NotificationRedeliveryJob(failed).resubmitFailed();
+        assertThat(isShown(target)).isFalse();
+        transactions.executeWithoutResult(status -> publisher.publishEvent(notice));
+        assertThat(events.of(SourceErased.class, SourceErased::workspaceId, other))
+                .hasSize(1);
+        assertThat(isShown(parent.itemId())).isTrue();
     }
 
     private long otherWorkspace() {

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
@@ -8,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDel
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -18,13 +21,20 @@ import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryStops;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 @ConditionalOnServerRole
@@ -39,6 +49,9 @@ public class ScmRepositoryItemLifecycle {
 
     private final IssueEvidenceVersion issueVersions;
     private final ItemIndexService writer;
+    private final ItemEventService events;
+    private final ApplicationEventPublisher publisher;
+    private final TransactionTemplate transactions;
 
     @EventListener
     @Transactional
@@ -118,10 +131,59 @@ public class ScmRepositoryItemLifecycle {
         }
     }
 
+    public record SharedItemDeleted(long workspaceId, long itemId, Instant occurredAt, FoundBy foundBy) {}
+
+    private void notifyOtherImports(List<String> kinds, long id, EventContext context) {
+        for (var item : selections.otherImports(kinds, id)) {
+            publisher.publishEvent(new SharedItemDeleted(
+                    item.workspaceId(),
+                    item.itemId(),
+                    context.occurredAt(),
+                    context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC));
+        }
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void onSharedDeletion(SharedItemDeleted deletion) {
+        // The listener inherits the publisher's workspace. Start a separate job in the same organization
+        // and keep the publication open until that job commits.
+        var organization = OrganizationJobs.requireCurrent();
+        try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture.runAsync(
+                            () -> organization
+                                    .bind()
+                                    .run(() -> OrganizationJobs.workspace(deletion.workspaceId())
+                                            .run(() -> transactions.executeWithoutResult(
+                                                    status -> withdrawDeleted(deletion)))),
+                            jobs)
+                    .join();
+        }
+    }
+
+    private void withdrawDeleted(SharedItemDeleted deletion) {
+        var copies = selections.missing(deletion.workspaceId(), deletion.itemId());
+        boolean withdrawn = false;
+        for (var copy : copies) {
+            if (imports.withdraw(copy.source(), copy.itemId())) withdrawn = true;
+        }
+        if (!withdrawn) return;
+        var item = copies.getFirst().item();
+        // This workspace can no longer pin the issue with its own delivered comments excluded.
+        if (item.kind().isIssue())
+            events.recordWithheld(
+                    item,
+                    new ItemEventName(item.kind().value() + ".deleted"),
+                    deletion.occurredAt(),
+                    deletion.foundBy(),
+                    null,
+                    null);
+    }
+
     // The publisher still holds the mirror until synchronous consumers capture its final version.
     @EventListener
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
+        notifyOtherImports(ScmWorkItemIndex.ISSUES, event.issueId(), event.context());
         for (var item : selections.selected(ScmWorkItemIndex.ISSUES, new Long[] {event.issueId()})) {
             var version = issueVersions.of(item.workspaceId(), event.issueId());
             if (imports.withdraw(item.source(), item.itemId())) {
@@ -141,6 +203,7 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
+        notifyOtherImports(ScmWorkItemIndex.CHANGES, event.pullRequestId(), event.context());
         for (var item : selections.selected(ScmWorkItemIndex.CHANGES, new Long[] {event.pullRequestId()})) {
             imports.withdraw(item.source(), item.itemId());
         }

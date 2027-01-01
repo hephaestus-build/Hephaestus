@@ -176,6 +176,28 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
              w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number
             """;
 
+    record ImportedItem(long workspaceId, long itemId) {}
+
+    // A bound transaction sees only its own item_connection rows. The item identities belong to the organization.
+    @WorkspaceAgnostic("Address a confirmed deletion to the other workspaces before the shared row goes away")
+    @NativeQuery("SELECT i.workspace_id,i.id FROM item i JOIN " + WORK + """
+             w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            WHERE w.id=:id AND i.kind IN (:kinds) AND i.removed_at IS NULL
+              AND i.workspace_id<>public.current_owner_workspace()
+            ORDER BY i.workspace_id,i.id
+            """)
+    List<ImportedItem> otherImports(List<String> kinds, long id);
+
+    @NativeQuery("""
+            SELECT i.workspace_id,c.connection_id,i.id,i.kind FROM item i
+            JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            WHERE i.workspace_id=:workspaceId AND i.id=:itemId
+              AND NOT EXISTS (SELECT FROM\s""" + WORK + """
+                 w WHERE w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id)
+            ORDER BY c.connection_id
+            """)
+    List<Selection> missing(long workspaceId, long itemId);
+
     @WorkspaceAgnostic("A deletion or erasure applies to all selections of the affected provider rows")
     @NativeQuery("SELECT i.workspace_id,c.connection_id,i.id,i.kind " + WORK_ITEMS + """
             WHERE w.id=ANY(CAST(:ids AS bigint[])) AND i.kind IN (:kinds)
