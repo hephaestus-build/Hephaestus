@@ -13940,6 +13940,14 @@ CREATE TABLE public.personal_message_place (
 
 CREATE INDEX idx_personal_place_connection ON public.personal_message_place (workspace_id,connection_id);
 CREATE INDEX idx_personal_place_account ON public.personal_message_place (organization_id,account_id);
+ALTER TABLE slack.direct_message_grant ENABLE ROW LEVEL SECURITY;
+CREATE POLICY direct_message_grant_owner ON slack.direct_message_grant TO hephaestus_app
+    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+CREATE POLICY direct_message_grant_export ON slack.direct_message_grant FOR SELECT TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+CREATE POLICY direct_message_grant_erasure ON slack.direct_message_grant FOR DELETE TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+
 ALTER TABLE public.personal_message_place ENABLE ROW LEVEL SECURITY;
 CREATE POLICY place_owner ON public.personal_message_place TO hephaestus_app
     USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());

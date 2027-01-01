@@ -227,6 +227,7 @@ enum TableScope {
                         "session",
                         "slack.channel_consent_event",
                         "slack.channel_member",
+                        "slack.direct_message_grant",
                         "slack.team_member",
                         "personal_message_delivery",
                         "personal_message_place",
@@ -267,8 +268,7 @@ enum TableScope {
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
-                        "product_feedback_consent",
-                        "slack.direct_message_grant");
+                        "product_feedback_consent");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
             case INSTANCE_OR_WORKSPACE ->

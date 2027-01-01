@@ -193,7 +193,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
-        if (table.equals("personal_message_place") || table.equals("personal_message_delivery")) {
+        if (table.equals("personal_message_place")
+                || table.equals("personal_message_delivery")
+                || table.equals("slack.direct_message_grant")) {
             assertPolicies(
                     table,
                     List.of(
