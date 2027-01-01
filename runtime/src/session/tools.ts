@@ -17,7 +17,7 @@ import { readWork, workTools } from "./reads.ts";
 import { sha } from "#src/transport.ts";
 
 import { parts, recorded, type Java } from "./java.ts";
-import { learn, toolOf, type Journal, type Turn } from "./journal.ts";
+import { learn, type Journal, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import { history } from "./wire.ts";
 
@@ -400,11 +400,7 @@ export function shared(desk: Desk) {
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn, room } = placed(desk, api);
-				const page = journal.history(
-					history.parse(JSON.parse(a.request)),
-					room,
-					toolOf(turn.asked?.surface),
-				);
+				const page = journal.history(history.parse(JSON.parse(a.request)), room);
 				storage.transactionSync(() => {
 					journal.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
 					if (page.op === "messages") {

@@ -27,15 +27,6 @@ When the person asks a question, answer it with your final text. Use reply to in
 export const keep =
 	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
 
-// In a direct message of another tool the personal session knows less: that tool keeps every message, and its
-// admins can read them. The person's profile, work and feedback stay in the app.
-export const directMessage = `You talk with one person in a direct message of another tool. That tool keeps this conversation, and its admins can read it.
-You can answer questions about the practices of their team, which practices shows, and about what they wrote to you here.
-You do not see their work, their feedback, their goals or what they wrote to you in Hephaestus. Never guess about these. When they ask about them, say that they can ask you in Hephaestus.
-Answer the person with your final text. To remain silent, call end.`;
-// The tools of a direct message.
-export const allowed = new Set(["end", "history", "practices"]);
-
 const checks = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("list"),
@@ -88,7 +79,7 @@ export async function respond(
 ) {
 	const { storage, journal, java } = desk;
 	const to = turn.asked?.surface ?? { kind: "app" };
-	// A direct message of a tool shows nothing of the app. One check has one link.
+	// The app displays one link for each check.
 	const links = new Map<string, Link>();
 	for (const link of to.kind === "app" ? references : []) {
 		const id = link.id.trim();
