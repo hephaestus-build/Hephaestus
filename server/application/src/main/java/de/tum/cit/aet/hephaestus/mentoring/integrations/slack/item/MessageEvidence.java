@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -95,7 +95,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 .value()
                 .equals(request.version())) return UNAVAILABLE;
         var now = clock.instant();
-        var oldest = now.minus(Duration.ofDays(89));
+        var oldest = now.minus(SlackHistory.VISIBLE_HISTORY);
         var all = payload.path("messages");
         var origin = source.origin();
         var names = authors.names(ws, team.teamId(), all);

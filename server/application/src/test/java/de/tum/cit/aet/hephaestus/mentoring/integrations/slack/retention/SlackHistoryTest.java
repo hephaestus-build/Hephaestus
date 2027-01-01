@@ -21,6 +21,7 @@ class SlackHistoryTest extends BaseUnitTest {
         var now = Instant.parse("2028-02-29T13:45:00Z");
         var year = Instant.parse("2027-02-28T13:45:00Z");
 
+        when(connections.retentionDays(1)).thenReturn(OptionalInt.empty());
         when(connections.retentionDays(2)).thenReturn(OptionalInt.of(365));
         when(connections.retentionDays(3)).thenReturn(OptionalInt.of(500));
 

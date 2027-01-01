@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 public record SlackHistory(MessageHistory connections, Retention retention) {
+    /** Slack can hide messages after 90 days. Allow one day for the difference between the two clocks. */
+    public static final Duration VISIBLE_HISTORY = Duration.ofDays(89);
+
     public Instant cutoff(long workspaceId, Instant now) {
         Instant history = retention.historyCutoff(now);
         var days = connections.retentionDays(workspaceId);

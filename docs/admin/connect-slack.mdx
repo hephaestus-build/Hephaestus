@@ -112,6 +112,11 @@ After that, the server ignores the client ID and secret of the chart for account
 Hephaestus starts a history sync when an admin activates a channel.
 If a server stops during that sync, another server can continue the job.
 
+When you open a thread that started at least 89 days ago in Work, Hephaestus checks the messages with Slack again.
+If Slack does not return all the messages on that page, Hephaestus withholds the page.
+This can happen if Slack limits requests or hides earlier messages on the free plan.
+This check does not change the history period.
+
 ## Undo
 
 1. In each workspace with a Slack connection, select **Disconnect Slack** if its Slack data must be erased.
