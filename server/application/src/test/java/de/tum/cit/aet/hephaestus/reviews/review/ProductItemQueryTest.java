@@ -171,7 +171,11 @@ class ProductItemQueryTest extends BaseUnitTest {
         var item = new ItemRef(1, 2, new ItemKind("example.file"), 3L);
         var version = new ItemVersion("41", "first");
         var pinned = new ItemSnapshot(
-                item, version, null, Map.of(), List.of(),
+                item,
+                version,
+                null,
+                Map.of(),
+                List.of(),
                 new ItemLabel(2, "File", "File", "file", null, null, null, null));
         var kinds = Set.of(new SourceKind("example.pages"), new SourceKind("example.text"));
         var queued = query.queued(pinned, kinds, null);

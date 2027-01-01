@@ -244,7 +244,8 @@ public class ProductItemQuery {
     /** A change between the pin and the queue must not give an old review the fingerprint of newer work. */
     Map<SourceKind, String> queued(ItemSnapshot pinned, Set<SourceKind> kinds, @Nullable UUID occasion) {
         var item = pinned.item();
-        if (item.kind().isCapturedWork()) return read(item, kinds, occasion, pinned.version()).fingerprints();
+        if (item.kind().isCapturedWork())
+            return read(item, kinds, occasion, pinned.version()).fingerprints();
         if (fingerprintReaders.stream().anyMatch(reader -> reader.supports(item)))
             return read(item, kinds, occasion, null).fingerprints();
         return revision(item, pinned.version(), kinds).fingerprints();
@@ -253,12 +254,14 @@ public class ProductItemQuery {
     private static FingerprintRead revision(ItemRef item, ItemVersion version, Set<SourceKind> kinds) {
         var fingerprints = new HashMap<SourceKind, String>();
         for (var kind : kinds)
-            fingerprints.put(kind, new CanonicalDigest()
-                    .add(item.kind().value())
-                    .add(kind.value())
-                    .add(version.value())
-                    .addNullable(version.baseVersion())
-                    .hex());
+            fingerprints.put(
+                    kind,
+                    new CanonicalDigest()
+                            .add(item.kind().value())
+                            .add(kind.value())
+                            .add(version.value())
+                            .addNullable(version.baseVersion())
+                            .hex());
         return new FingerprintRead(Map.copyOf(fingerprints), null);
     }
 
