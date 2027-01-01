@@ -19,6 +19,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.git.GitCommits;
+import de.tum.cit.aet.hephaestus.work.git.GitFiles;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.util.ArrayList;
 import java.net.URI;
 import java.util.List;
@@ -42,12 +45,27 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             GITLAB_MERGE_REQUEST, new Kind("change", "Open the description or search the changed files.",
                     "Search by title, project or !number.", Map.of("description", "Title and description",
                     "change", "File patches at a head commit",
+                                    "commits", "Read the commits from base to head, or open one by SHA",
+                                    "repository", "Search files at the head commit and open one by path",
                                     "reviews", "Read the visible review decisions in submission order", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
                     Map.of("closes", "Issues this merge request closes"), Set.of("description", "reviews", "checks", "discussion")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
                     "Search by title, project or #number.", Map.of("description", "Title and description", "discussion", "Issue notes"),
                     Map.of("closes", "Merge requests that close this issue"), Set.of("discussion")));
+    private final GitFiles files;
+    private final GitCommits commits;
     private final GitLabSelection selection;
+
+    private static GitCommits.Range range(Work row) {
+        return new GitCommits.Range(new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()),
+                row.base(), row.version());
+    }
+
+    private static GitFiles.Tree tree(Work row) {
+        return new GitFiles.Tree(new RepositoryKey(row.receiver().workspaceId(), row.repositoryId()),
+                row.version(), row.writers());
+    }
+
     private final GitLabDiffs changes;
     private final GitLabChecks checks;
     private final GitLabDiscussionReads discussion;
@@ -91,9 +109,9 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         // Visibility of a pipeline can be narrower than visibility of a merge request or its files.
         if (address.part().equals("checks") && !access.parameters().checks()) return Optional.empty();
-        boolean files = address.part().equals("reviews") || address.part().equals("change");
-        if (!files && !address.part().equals("discussion") && address.member().isPresent()) return Optional.empty();
-        return selection.one(access, address.item(), files).filter(row -> row.kind().equals(address.kind()));
+        boolean needsFiles = Set.of("commits", "repository", "reviews", "change").contains(address.part());
+        if (!needsFiles && !address.part().equals("discussion") && address.member().isPresent()) return Optional.empty();
+        return selection.one(access, address.item(), needsFiles).filter(row -> row.kind().equals(address.kind()));
     }
 
     @Override
@@ -141,6 +159,8 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
             return new Content(root(row), row.writers(), Optional.empty());
         }
+        if (address.part().equals("commits")) return commits.open(range(row), address);
+        if (address.part().equals("repository")) return files.open(tree(row), address);
         if (address.part().equals("reviews")) return selection.reviews(row).open(address);
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("checks")) return checks.open(row, access.parameters().origin(), address.version());
@@ -195,6 +215,8 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (query instanceof Search search && root.part().equals("commits")) return commits.search(range(row), search);
+        if (query instanceof Search search && root.part().equals("repository")) return files.search(tree(row), search);
         if (query instanceof Search search && root.part().equals("reviews")) return selection.reviews(row).search(search);
         if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (root.part().equals("checks")) {

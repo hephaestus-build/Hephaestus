@@ -83,7 +83,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
             String body,
             Set<PersonIdentity> writers,
             @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
-            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
+            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor, @Nullable String base) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -153,7 +153,7 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                                     ? Set.of()
                                     : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
                             row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
-                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class));
+                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class), row.getString("base_sha"));
                 })
                 .list();
     }

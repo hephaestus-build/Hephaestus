@@ -68,7 +68,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             long repositoryId, String version, String updated, String title, String body,
             Set<PersonIdentity> writers,
             @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
-            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
+            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor, @Nullable String base) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -90,7 +90,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private static final String SUBJECTS = """
             SELECT i.id,w.native_id,r.native_id AS native_project_id,r.path_with_namespace,w.iid,i.kind,
                    w.id AS row_id, r.id AS project_id, i.server_id, w.head_sha, w.updated_at, w.title, w.description,
-                   upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,
+                   upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
@@ -103,11 +103,11 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
             JOIN (
                 SELECT 'gitlab.merge_request' AS kind,project_id,native_id,iid,id,head_sha,updated_at,title,description,author_id,provider_id,
-                       state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author
+                       state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author,base_sha
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
                 SELECT 'gitlab.work_item',project_id,native_id,iid,id,NULL,updated_at,title,description,author_id,provider_id,
-                       state,created_at,closed_at,NULL,NULL
+                       state,created_at,closed_at,NULL,NULL,NULL
                 FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
             ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND CAST(w.native_id AS text)=i.native_id
             LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
@@ -153,7 +153,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     updated, row.getString("title"), Objects.requireNonNullElse(row.getString("description"), ""),
                     author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
                             row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
-                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class));
+                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class), row.getString("base_sha"));
         }).list();
     }
 

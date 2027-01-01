@@ -39,7 +39,7 @@ class GitLabChecksTest extends BaseUnitTest {
     private static final URI ORIGIN = URI.create("https://gitlab.example.org");
     private static final GitLabSelection.Work WORK = new GitLabSelection.Work(
             new Requests.Receiver(1, 2), "3", "gitlab.merge_request", 4, 5, "group/project", 9, 6, 7,
-            "source-sha", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null);
+            "source-sha", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
     private static final Report FIRST = new Report(WORK.path(), WORK.iid(), Optional.empty(), Optional.empty());
     private static final Report JOB = new Report(WORK.path(), WORK.iid(), Optional.of("88"), Optional.empty());
     private final Requests.ConnectionClient client = mock();

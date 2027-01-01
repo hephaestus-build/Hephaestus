@@ -34,7 +34,7 @@ class GitHubReadTest extends BaseUnitTest {
     private final Requests.Transport transport = mock();
     private final GitHubSubjects subjects = mock();
     private final GitHubIntegration configuration = new GitHubIntegration();
-    private final GitHubRead read = new GitHubRead(mock(), subjects, mock(), mock(), mock());
+    private final GitHubRead read = new GitHubRead(mock(), mock(), mock(), subjects, mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -92,12 +92,12 @@ class GitHubReadTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var selection = mock(GitHubSelection.class);
         ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
-        var provider = new GitHubRead(selection, subjects, mock(), new GitHubDiscussion(clients, removals, selection), mock());
+        var provider = new GitHubRead(mock(), mock(), selection, subjects, mock(), new GitHubDiscussion(clients, removals, selection), mock());
         assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST)).independentVersions()).contains("discussion");
         var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
         when(clients.open(OWNER)).thenReturn(client);
         var work = new GitHubSelection.Work(OWNER, "44",
-                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null);
+                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
         when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
         when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
         var description = (ItemParts.Content) provider.open(access, work.address());

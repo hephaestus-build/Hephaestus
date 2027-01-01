@@ -28,10 +28,10 @@ import org.junit.jupiter.api.Test;
 class GitLabReadTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
     private static final GitLabSelection.Work WORK = new GitLabSelection.Work(OWNER, "4", "gitlab.merge_request",
-            44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null);
+            44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
-    private final GitLabRead read = new GitLabRead(selection, mock(), mock(), mock(), mock());
+    private final GitLabRead read = new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -77,7 +77,7 @@ class GitLabReadTest extends BaseUnitTest {
     void opensTheSelectedReplyButNeitherAnInternalNoteNorAnErasedAuthor() {
         var clients = mock(ConnectionClients.class);
         var removals = mock(Removals.class);
-        var provider = new GitLabRead(selection, mock(), mock(), new GitLabDiscussionReads(clients, removals, selection), mock());
+        var provider = new GitLabRead(mock(), mock(), selection, mock(), mock(), new GitLabDiscussionReads(clients, removals, selection), mock());
         assertThat(provider.sharedPart(WORK.kind())).contains("change");
         ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
