@@ -13,7 +13,6 @@ class ChangeReviewReasonTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "WITHHELD,NO_ACTIVE_PRACTICE,NO_MATCHING_PRACTICE",
-        "WITHHELD,MEMBER_AI_DECLINED,WITHHELD",
         "WITHHELD,PERSON_DATA_ERASED,WITHHELD",
         "WAITING,CONSENT_WITHHELD,WAITING",
         "WITHHELD,BOT_AUTHOR,BOT",

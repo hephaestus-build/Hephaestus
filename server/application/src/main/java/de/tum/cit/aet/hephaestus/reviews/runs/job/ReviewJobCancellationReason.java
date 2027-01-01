@@ -8,7 +8,6 @@ public enum ReviewJobCancellationReason {
     DRAIN_IMMEDIATE,
     BUDGET_EXHAUSTED,
     MODEL_UNAVAILABLE,
-    MEMBER_AI_DECLINED,
     PERSON_DATA_ERASED,
     /**
      * No owner attributes the kind of a source that the job reads, so nobody can prove that it holds no restricted

@@ -379,6 +379,7 @@ Such a choice has these Checks:
   The reason is `REQUESTER_UNLINKED`. A member whom an admin hides gets `OUT_OF_REVIEW_SCOPE`.
   Both reasons come before the AI choice, so they are the same for each choice.
 - `MEMBER_AI_DECLINED` means a choice that the person made. A missing choice has the reason `MEMBER_AI_NOT_CHOSEN`.
+  Only the person who asks reads these two reasons and `REQUESTER_UNLINKED`. The history of the work cannot store them.
 - A request can carry a question. The model reads the question, which is the words of the person who asks.
   Thus, the full choice of that person decides the model, as for a board.
   The review stops if that person leaves the workspace or changes to No AI.

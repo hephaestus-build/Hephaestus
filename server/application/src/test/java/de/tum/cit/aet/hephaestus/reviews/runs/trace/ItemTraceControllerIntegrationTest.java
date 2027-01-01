@@ -127,7 +127,6 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         for (var stored : List.of(
                 List.of("WAITING", "CONSENT_WITHHELD"),
                 List.of("EXPIRED", "CONSENT_WITHHELD"),
-                List.of("WITHHELD", "MEMBER_AI_DECLINED"),
                 List.of("WITHHELD", "NO_ACTIVE_PRACTICE"))) {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .update(

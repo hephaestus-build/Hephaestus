@@ -586,10 +586,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("item", check.getItemId())
                 .update();
 
-        var answers = staffAnswers(check, event, "CONSENT_WITHHELD", "MEMBER_AI_DECLINED");
+        var answers = staffAnswers(check, event, "ROLE_UNAVAILABLE", "CONSENT_WITHHELD");
 
-        assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("CONSENT_WITHHELD"));
-        assertThat(answers.getLast()).contains("MEMBER_AI_DECLINED");
+        assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("ROLE_UNAVAILABLE"));
+        assertThat(answers.getLast()).contains("CONSENT_WITHHELD");
     }
 
     private List<String> staffAnswers(ReviewCheck check, UUID event, String practiceReason, String eventReason) {

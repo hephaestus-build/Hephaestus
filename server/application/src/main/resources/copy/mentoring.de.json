@@ -233,7 +233,6 @@
   "work.reason.lease-lost-after-write": "Der Versuch endete, bevor er die Änderung bestätigen konnte.",
   "work.reason.lineage-closed": "Die erste Version dieses Feedbacks hat die Aufbewahrungsfrist überschritten, daher wurde die Änderung nicht gesendet. Eine spätere Prüfung veröffentlicht neues Feedback.",
   "work.reason.malformed-candidate": "Das vorgeschlagene Ergebnis hat ein ungültiges Format.",
-  "work.reason.member-ai-declined": "Die KI-Einstellungen lassen diese Prüfung nicht zu.",
   "work.reason.met-coverage-incomplete": "Der Prüfumfang reichte nicht aus, um die Praktik zu bestätigen.",
   "work.reason.met-on-incomplete-capture": "Das erfasste Material stützt keine Aussage über die gesamte Arbeit.",
   "work.reason.model-unavailable": "Das Modell war nicht verfügbar.",
