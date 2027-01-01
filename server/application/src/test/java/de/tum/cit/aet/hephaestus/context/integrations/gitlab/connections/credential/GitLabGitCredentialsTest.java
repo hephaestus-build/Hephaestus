@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.creden
 
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.granted;
-import static de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures.sentToken;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.granted;
+import static de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures.sentToken;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitAccess;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredentialFixtures;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.GitRefusal;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitAccess;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.git.access.GitRefusal;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;

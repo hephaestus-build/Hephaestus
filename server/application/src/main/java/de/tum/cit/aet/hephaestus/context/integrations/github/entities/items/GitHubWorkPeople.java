@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitRecordedWork;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -168,7 +169,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
                 SELECT DISTINCT w.id FROM github.pull_request w
                 JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
                 JOIN git.commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND
-                """ + UNLINKED_COMMIT, changeIds);
+                """ + GitRecordedWork.UNLINKED_COMMIT, changeIds);
     }
 
     private static String union(Set<Part> parts) {

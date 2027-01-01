@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;

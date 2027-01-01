@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
@@ -78,7 +78,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private ErasedScmPeople erasedPeople;
 
     @Autowired
-    private CommitContributorRepository contributors;
+    private GitActors contributors;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;

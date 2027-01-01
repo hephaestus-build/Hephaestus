@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubWorkRequests;

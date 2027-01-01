@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;

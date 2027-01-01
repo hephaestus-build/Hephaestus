@@ -28,13 +28,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSo
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubCommitMetadata;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
@@ -251,7 +251,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         var sourceWrites = context.getBean(SourceWrites.class);
         erased = context.getBean(ErasedCommitActors.class);
-        var contributors = context.getBean(CommitContributorRepository.class);
+        var contributors = context.getBean(GitActors.class);
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         service = service();

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;

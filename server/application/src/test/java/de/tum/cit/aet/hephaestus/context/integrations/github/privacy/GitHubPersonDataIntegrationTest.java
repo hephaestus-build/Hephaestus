@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserReposit
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;

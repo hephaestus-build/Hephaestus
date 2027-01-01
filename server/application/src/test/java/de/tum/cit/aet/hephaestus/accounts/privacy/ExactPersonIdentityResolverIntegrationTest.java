@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;

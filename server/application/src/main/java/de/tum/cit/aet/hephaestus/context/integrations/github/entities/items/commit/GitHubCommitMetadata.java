@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit;
 
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;

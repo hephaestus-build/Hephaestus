@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.events;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

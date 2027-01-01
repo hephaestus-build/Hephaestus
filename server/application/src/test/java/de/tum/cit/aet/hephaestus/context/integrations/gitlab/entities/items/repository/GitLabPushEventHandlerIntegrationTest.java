@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettin
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
@@ -254,7 +254,8 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest implemen
         long server = Objects.requireNonNull(project.getServerId());
         addresses.keep(server, "author@example.org");
         addresses.keep(server, "coauthor@example.org");
-        var payload = objectMapper.readTree(new ClassPathResource("integrations/gitlab/push.json").getContentAsByteArray());
+        var payload =
+                objectMapper.readTree(new ClassPathResource("integrations/gitlab/push.json").getContentAsByteArray());
         var commit = (ObjectNode) payload.path("commits").path(0);
         ((ObjectNode) commit.path("author")).put("name", "Gone").put("email", "Author@example.org");
         commit.put("message", "Work\n\nCo-authored-by: Gone <Coauthor@example.org>");

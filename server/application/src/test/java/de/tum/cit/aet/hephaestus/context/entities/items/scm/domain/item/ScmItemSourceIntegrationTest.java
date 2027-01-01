@@ -45,8 +45,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressLink;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -65,10 +63,13 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressLink;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery.AddressOwner;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.MergeRequestCommitRepository;
@@ -232,10 +233,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private CommitRepository commits;
 
     @Autowired
-    private CommitContributorRepository contributors;
+    private GitActors contributors;
 
     @Autowired
-    private ScmContributorQueryRepository contributorQueries;
+    private GitContributorQuery contributorQueries;
 
     @Autowired
     private WorkPeople workPeople;

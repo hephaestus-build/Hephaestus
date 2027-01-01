@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.CommitMessages;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.CommitMessages;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Comparator;

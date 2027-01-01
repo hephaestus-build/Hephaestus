@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.privacy.scm;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
@@ -11,7 +12,6 @@ import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     private final ProviderUserRepository users;
     private final JdbcTemplate jdbc;
+    private final GitContributorQuery contributors;
 
     @Override
     public List<Long> mirrorIds(PersonIdentity identity) {
@@ -54,16 +55,6 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     @Override
     public List<String> names(Collection<Long> mirrorIds) {
         if (mirrorIds.isEmpty()) return List.of();
-        // A review reads a committer's name as Git records it, and that can differ from the profile.
-        return jdbc.query(
-                """
-                SELECT DISTINCT BTRIM(stored.name) FROM provider_user u
-                LEFT JOIN git.actor_account l ON l.user_id=u.id AND l.until IS NULL
-                LEFT JOIN git.actor c ON c.id=l.actor_id
-                CROSS JOIN LATERAL (VALUES (u.login), (u.name), (c.name)) stored(name)
-                WHERE u.id=ANY(?) AND BTRIM(stored.name)<>''
-                """,
-                (rs, row) -> Objects.requireNonNull(rs.getString(1)),
-                new SqlArrayValue("bigint", mirrorIds.toArray()));
+        return contributors.names(mirrorIds.toArray(Long[]::new));
     }
 }

@@ -102,8 +102,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Through project owner (ID-based: ownerId -> Organization/Repository/User)
             // Through repository (commit -> Repository -> Organization <- Workspace)
             "Commit", // through Repository -> Organization <- Workspace
-            "CommitIdentityChange", // through actor -> monitored repository
-            "CommitIdentityResolution", // through monitored repository
+            "GitActorAccount", // through actor -> monitored repository
+            "GitAccountQuestion", // through monitored repository
             "CommitFileChange", // through Commit -> Repository -> Organization <- Workspace
             // Through repository (discussion -> Repository -> Organization <- Workspace)
             // Unified integration framework

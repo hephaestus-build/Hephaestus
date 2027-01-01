@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolChangeEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
 import java.util.List;

@@ -109,8 +109,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
                                 + " it from TableUses.PLATFORM_USES")
                 .isEqualTo(TableUses.PLATFORM_USES);
-        assertThat(tables.values().stream().map(TableUses::outsideItsTool))
-                .as("Only the integrations folder of a tool uses a table in the schema of the tool")
+        assertThat(tables.entrySet().stream().map(entry -> TableUses.outsideItsTool(entry.getKey(), entry.getValue())))
+                .as("Each integration owns its tables. A host can read the Git facts of its work")
                 .allMatch(Set::isEmpty);
         TableUses.refused(tables, modules, schema)
                 .forEach((module, lines) ->

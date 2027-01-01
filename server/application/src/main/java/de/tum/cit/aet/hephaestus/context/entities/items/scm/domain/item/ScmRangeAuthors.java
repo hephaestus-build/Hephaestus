@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAddressRules;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager.CommitSignature;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAddressRules;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitContributorQuery;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.cache.SnapshotMemo;
 import java.util.HashMap;
@@ -39,7 +40,7 @@ class ScmRangeAuthors {
             Pattern.compile("(?im)^[ \\t]*co-authored-by:[^<\\r\\n]*<\\s*([^<>\\s]+)\\s*>");
 
     private final GitRepositoryManager git;
-    private final ScmContributorQueryRepository queries;
+    private final GitContributorQuery queries;
     private final CommitAuthorResolver resolver;
     private final IdentityProviderLookup providers;
     private final List<CommitAddressRules> rules;

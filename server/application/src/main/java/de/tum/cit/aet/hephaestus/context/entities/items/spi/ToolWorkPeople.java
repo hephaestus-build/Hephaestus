@@ -64,16 +64,6 @@ public interface ToolWorkPeople {
     /** Those of the changes with a commit that an erasure took the author's text off. */
     List<Long> changesWithErasedCommitAuthor(Collection<Long> changeIds);
 
-    /** Those of the changes with a commit that fulfils {@link #UNLINKED_COMMIT}. */
+    /** Changes with a commit whose authorship cannot be verified. */
     List<Long> changesWithUnlinkedCommitAuthor(Collection<Long> changeIds);
-
-    /** A missing primary author or an author without a current account prevents attribution. */
-    String UNLINKED_COMMIT = """
-            (c.text_erased OR NOT EXISTS (
-                SELECT FROM git.commit_actor ca WHERE ca.commit_id=c.id AND ca.role='AUTHOR')
-            OR EXISTS (
-                SELECT FROM git.commit_actor ca
-                LEFT JOIN git.actor_account l ON l.actor_id=ca.actor_id AND l.until IS NULL
-                WHERE ca.commit_id=c.id AND ca.role<>'COMMITTER' AND l.user_id IS NULL))
-            """;
 }

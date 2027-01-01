@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
@@ -82,7 +82,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private MergeRequestCommitRepository mergeRequestCommits;
 
     @Mock
-    private CommitContributorRepository commitContributorRepository;
+    private GitActors commitContributorRepository;
 
     @Mock
     private ProviderUserRepository userRepository;

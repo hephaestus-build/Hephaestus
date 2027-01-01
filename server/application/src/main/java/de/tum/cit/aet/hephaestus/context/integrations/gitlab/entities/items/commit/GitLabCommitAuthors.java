@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.com
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.privacy.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
@@ -29,7 +29,7 @@ class GitLabCommitAuthors {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitAuthors.class);
 
-    private final CommitContributorRepository commitContributorRepository;
+    private final GitActors commitContributorRepository;
     private final ProviderUserRepository userRepository;
     private final GitLabUserService userService;
     private final CommitErasure erasure;

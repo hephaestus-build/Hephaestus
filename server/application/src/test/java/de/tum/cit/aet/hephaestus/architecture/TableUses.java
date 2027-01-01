@@ -472,16 +472,36 @@ final class TableUses {
      * The uses of a tool's table, as {@code gitlab.issue}, outside that tool: by a class outside its {@code integrations}
      * folder, or by a key of a table in another schema. The tables that every tool shares are in {@code public}.
      */
-    static Set<Use> outsideItsTool(Collection<Use> uses) {
+    static Set<Use> outsideItsTool(String kind, Collection<Use> uses) {
         var outside = new TreeSet<Use>();
         for (Use use : uses) {
             int point = use.used().indexOf('.');
             if (point < 0) continue;
             String tool = use.used().substring(0, point);
+            if (tool.equals("git") && connectsToGit(kind, use)) continue;
             if (!use.user().startsWith(tool + ".") && !use.user().contains(".integrations." + tool + "."))
                 outside.add(use);
         }
         return outside;
+    }
+
+    /** A host joins its work to Git. Only Git writes its tables. No hosting key can point at a person. */
+    private static boolean connectsToGit(String kind, Use use) {
+        if (kind.equals(KEY)) {
+            return switch (use.used()) {
+                case "git.repository" ->
+                    Set.of("github.repository", "gitlab.project").contains(use.user());
+                case "git.commit" ->
+                    Set.of("github.commit", "github.pull_request_commit", "gitlab.merge_request_commit")
+                            .contains(use.user());
+                default -> false;
+            };
+        }
+        return kind.equals(READS)
+                && (use.user().contains(".context.integrations.github.")
+                        || use.user().contains(".context.integrations.gitlab."))
+                && Set.of("git.repository", "git.commit", "git.actor", "git.commit_actor", "git.actor_account")
+                        .contains(use.used());
     }
 
     private static boolean writes(String kind) {

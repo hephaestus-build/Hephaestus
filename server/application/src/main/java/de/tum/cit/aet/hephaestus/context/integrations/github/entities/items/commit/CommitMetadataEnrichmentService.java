@@ -7,11 +7,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRole;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.privacy.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,7 +45,7 @@ import org.springframework.stereotype.Service;
  * <p>
  * <b>Contributors (R1):</b> Fetches all authors from GitHub's {@code Commit.authors(first:10)}
  * GraphQL field, which automatically parses Co-authored-by trailers from squash merge commit
- * messages. Stores each author as a {@link CommitContributor} row with role AUTHOR (ordinal 0
+ * messages. Stores each author as a {@link CommitRole} row with role AUTHOR (ordinal 0
  * for primary) or CO_AUTHOR (ordinal 1+ for co-authors).
  * <p>
  * <b>PR Links (R2):</b> Fetches associated pull requests from GitHub's
@@ -94,7 +94,7 @@ public class CommitMetadataEnrichmentService {
     private final CommitRepository commitRepository;
     private final GitHubCommitMetadata metadata;
     private final PullRequestRepository pullRequests;
-    private final CommitContributorRepository contributorRepository;
+    private final GitActors contributorRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -506,7 +506,7 @@ public class CommitMetadataEnrichmentService {
                 continue;
             }
 
-            String role = ordinal == 0 ? CommitContributor.AUTHOR.name() : CommitContributor.CO_AUTHOR.name();
+            String role = ordinal == 0 ? CommitRole.AUTHOR.name() : CommitRole.CO_AUTHOR.name();
 
             contributorRepository.upsertContributorByNativeUserId(commitId, nativeUserId, role, name, email, ordinal);
         }
@@ -538,7 +538,7 @@ public class CommitMetadataEnrichmentService {
         }
 
         contributorRepository.upsertContributorByNativeUserId(
-                commitId, nativeUserId, CommitContributor.COMMITTER.name(), name, email, 0);
+                commitId, nativeUserId, CommitRole.COMMITTER.name(), name, email, 0);
     }
 
     private boolean linkPullRequests(List<?> nodes, Long commitId, Long repositoryId) {

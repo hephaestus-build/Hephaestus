@@ -113,8 +113,8 @@ class ForeignKeyDirectionDatabaseTest {
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
         assertThat(uses.values()).as("The schema has functions and keys").noneMatch(Set::isEmpty);
-        assertThat(TableUses.outsideItsTool(keys))
-                .as("A key to a table of a tool starts in the schema of the tool. A tool's own key can name public")
+        assertThat(TableUses.outsideItsTool(TableUses.KEY, keys))
+                .as("Tools can name public tables. Only a host can also reference its Git repositories and commits")
                 .isEmpty();
         assertThat(TableUses.acrossPlatform(uses, modules, schema))
                 .as("The platform uses no table of a module, and only the platform writes its own")

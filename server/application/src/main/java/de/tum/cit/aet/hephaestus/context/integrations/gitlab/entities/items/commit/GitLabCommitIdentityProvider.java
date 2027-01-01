@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityProvider;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.ProviderCredentialPauseRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityStop;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CredentialGeneration;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.ProviderCredentialPauseRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;

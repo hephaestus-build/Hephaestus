@@ -7,17 +7,17 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitAuthorResolver;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CoAuthor;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
-import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRole;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryFetchException;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
@@ -46,7 +46,7 @@ public class GitLabCommitBackfillService {
     private final GitLabRepositoryFetch repositoryFetch;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
-    private final CommitContributorRepository contributorRepository;
+    private final GitActors contributorRepository;
     private final CommitAuthorResolver authorResolver;
 
     public GitLabCommitBackfillService(
@@ -54,7 +54,7 @@ public class GitLabCommitBackfillService {
             GitLabRepositoryFetch repositoryFetch,
             CommitRepository commitRepository,
             CommitDetailsPersister persister,
-            CommitContributorRepository contributorRepository,
+            GitActors contributorRepository,
             CommitAuthorResolver authorResolver,
             SyncTargetProvider syncTargetProvider,
             GitLabProjectAdmission admission) {
@@ -155,7 +155,7 @@ public class GitLabCommitBackfillService {
             CoAuthor ca = coAuthors.get(i);
             Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), serverId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
-                    commitId, coAuthorUserId, CommitContributor.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
+                    commitId, coAuthorUserId, CommitRole.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }
     }
 }

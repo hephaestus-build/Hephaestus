@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.Crede
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.GitActorRows;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionJob;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionProperties;
-import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityResolutionRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitIdentityResolutionProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitAccountQuestionRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.CommitIdentityResolutionJob;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
@@ -117,7 +117,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private GitLabUserService gitlabUsers;
 
     @Autowired
-    private CommitIdentityResolutionRepository resolutions;
+    private GitAccountQuestionRepository resolutions;
 
     private final List<Long> workspaceIds = new ArrayList<>();
     private final List<Long> repositoryIds = new ArrayList<>();
