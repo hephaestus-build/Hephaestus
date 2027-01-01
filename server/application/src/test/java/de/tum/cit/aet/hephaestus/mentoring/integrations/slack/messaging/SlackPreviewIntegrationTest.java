@@ -38,10 +38,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -95,9 +93,6 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackMessageRepository messages;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private SlackMessageService slack;
@@ -451,7 +446,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                                 ws, team, "C1", ts)
                         .orElseThrow();
-                page.add(items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), source));
+                page.add(new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, source));
             }
         });
         when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);

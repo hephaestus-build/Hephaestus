@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -111,6 +113,27 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(identities.resolveActiveAccountId(3L, "U1", "T1")).thenReturn(Optional.of(9L));
         lenient().when(consent.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         lenient().when(slack.standing(GRANT, "U1")).thenReturn(Standing.MEMBER);
+    }
+
+    @Test
+    void shouldConfirmPlainTextWithoutFileOrReactionAccessAndRefuseAnEdit() {
+        String ts = "1700000000.000001";
+        var turn = new ThreadDiscussion.Message(
+                ts, Instant.ofEpochSecond(1700000000, 1000), false, false, "U1", "yes", null, null, null);
+        var discussion = new ThreadDiscussion.Discussion(ts, List.of(turn), false);
+        var row = new Message();
+        row.setTs(ts);
+        row.setUser("U1");
+        row.setText("yes");
+        when(slack.currentPage(GRANT, "C1", ts))
+                .thenReturn(Optional.of(new SlackMessageService.HistoryPage(List.of(row), null)));
+
+        assertThat(readers.confirm(TEAM, "C1", discussion)).containsOnlyKeys(ts);
+        row.setText("no");
+        assertThat(readers.confirm(TEAM, "C1", discussion)).isEmpty();
+        row.setText("yes");
+        row.setChannel("C2");
+        assertThat(readers.confirm(TEAM, "C1", discussion)).isEmpty();
     }
 
     private static SettledCandidateRow candidate(long thread, String channel) {

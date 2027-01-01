@@ -55,13 +55,11 @@ public class SlackThread {
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
 
-    /** An unproven import is never reassigned when the workspace reconnects. */
-    @Column(name = "connection_id", updatable = false)
-    private @Nullable Long connectionId;
+    @Column(name = "connection_id", updatable = false, nullable = false)
+    private Long connectionId;
 
-    /** A thread without evidence of its original team remains unavailable. */
-    @Column(name = "slack_team_id", length = 32)
-    private @Nullable String slackTeamId;
+    @Column(name = "slack_team_id", length = 32, nullable = false)
+    private String slackTeamId;
 
     @Column(name = "slack_channel_id", nullable = false, length = 32)
     private String slackChannelId;

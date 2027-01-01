@@ -73,6 +73,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(threads.threadId(item)).thenReturn(19L);
         lenient().when(connections.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
         var projector = new SlackThreadProjector(
                 threads,
@@ -266,8 +267,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAThreadFromAnotherWorkspaceIsNotVisibleThere() {
         readyThread();
-        assertCode(
-                new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertCode(new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L), ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -409,8 +409,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(source.permits(
-                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L),
-                        SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
 

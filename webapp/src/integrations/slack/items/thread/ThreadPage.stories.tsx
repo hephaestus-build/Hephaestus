@@ -95,8 +95,20 @@ export const PartOfThread = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1, name: "Thread" })).toBeVisible();
+		await expect(canvas.queryByText(/Should the route keep/u)).toBeNull();
 		await expect(canvas.getByText("Partial thread · 3 messages shown")).toBeVisible();
 		await expect(canvas.queryByText(/\d replies/u)).toBeNull();
+	},
+});
+
+export const EditedOpening = meta.story({
+	args: { reference: { ...reference, title: "Previous opening" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+			"Should the route keep a stop that closed for the winter?",
+		);
+		await expect(canvas.queryByText("Previous opening")).toBeNull();
 	},
 });
 
