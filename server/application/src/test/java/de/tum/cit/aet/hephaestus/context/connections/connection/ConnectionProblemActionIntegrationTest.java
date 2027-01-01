@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.creden
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,6 +75,9 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
 
     @Autowired
     private ConnectedProjectRepository projects;
+
+    @Autowired
+    private SystemSecrets secrets;
 
     private Workspace workspace;
 
@@ -209,7 +214,7 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
                         });
             }
             case RECONNECT -> {
-                // The app of the fixture has no readable secret. An admin stores one first.
+                // Rotate the app secret before the admin reconnects.
                 if (connection.getConfig() instanceof SlackConfig slack)
                     send(
                                     HttpMethod.PATCH,
@@ -267,6 +272,8 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
         Connection connection = config instanceof SlackConfig slack
                 ? ConnectionFixtures.slack(workspace.getId(), slack)
                 : new Connection(workspace.getId(), config.kind(), config);
+        if (config instanceof SlackConfig)
+            WorkFixtures.slackApp(workspace.getId()).signWith(secrets, "test-signing-key");
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var writer = unreadable ? new CredentialBundleConverter("z".repeat(32)) : converter;
         connection.setCredentials(new BearerToken("old", null), writer);
