@@ -166,6 +166,22 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     void releaseEndedTraces(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
+    /** Copy only the references of the verified inputs, never the text or the trace deadline. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,finding_id)
+            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address,:finding
+            FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:review
+              AND artifact_id=ANY(CAST(:parts AS uuid[]))
+            """)
+    int keepFinding(
+            @Param("workspaceId") long workspaceId,
+            @Param("review") UUID review,
+            @Param("finding") UUID finding,
+            @Param("authority") String authority,
+            @Param("parts") UUID[] parts);
+
     /** Serialize the decision about a first read, never object I/O. */
     @NativeQuery("""
             SELECT true FROM pg_advisory_xact_lock(
@@ -189,9 +205,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id,finding_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END,
+                    CASE WHEN :kind='FINDING' THEN :owner END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
