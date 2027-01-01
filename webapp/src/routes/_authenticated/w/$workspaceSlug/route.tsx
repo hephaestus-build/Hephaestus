@@ -29,7 +29,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
-import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import {
 	isAppAdmin,
@@ -39,7 +39,6 @@ import {
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
 } from "@/runtime/auth/guard";
-import { designLink } from "./-DesignLink";
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
 // The gate answers on navigation only. A workspace revoked while a reader sits on one of its pages
@@ -183,51 +182,43 @@ function WorkspaceLayout() {
 						value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
 					>
 						<WorkWorkspace value={member ? workspaceSlug : undefined}>
-							<MarkdownWorkLink
-								value={member ? (href, label) => designLink(workspaceSlug, href, label) : undefined}
-							>
-								<OutlineComparisonProvider>
-									<SlackEarlierMessagesProvider>
-										<DetailBoundary
-											workspaceSlug={workspaceSlug}
-											resolve={(address) => {
-												if (!member || settingUp || workspace.status === "SUSPENDED") {
+							<OutlineComparisonProvider>
+								<SlackEarlierMessagesProvider>
+									<DetailBoundary
+										workspaceSlug={workspaceSlug}
+										resolve={(address) => {
+											if (!member || settingUp || workspace.status === "SUSPENDED") {
+												return;
+											}
+											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+											if (address.pathname.startsWith(prefix)) {
+												const itemId = address.pathname.slice(prefix.length);
+												const search = itemSearch.strict().safeParse(address.search);
+												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
 													return;
 												}
-												const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-												if (address.pathname.startsWith(prefix)) {
-													const itemId = address.pathname.slice(prefix.length);
-													const search = itemSearch.strict().safeParse(address.search);
-													if (!WORK_ITEM_ID.test(itemId) || !search.success) {
-														return;
-													}
-													return {
-														title: "Work",
-														content: (
-															<WorkItem
-																workspaceSlug={workspaceSlug}
-																itemId={itemId}
-																type={search.data.type}
-																panel
-															/>
-														),
-													};
-												}
-												return (
-													practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-													reviewDetail(
-														address,
-														workspaceSlug,
-														hasMinimumWorkspaceRole(role, "ADMIN"),
-													)
-												);
-											}}
-										>
-											<Outlet />
-										</DetailBoundary>
-									</SlackEarlierMessagesProvider>
-								</OutlineComparisonProvider>
-							</MarkdownWorkLink>
+												return {
+													title: "Work",
+													content: (
+														<WorkItem
+															workspaceSlug={workspaceSlug}
+															itemId={itemId}
+															type={search.data.type}
+															panel
+														/>
+													),
+												};
+											}
+											return (
+												practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+												reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+											);
+										}}
+									>
+										<Outlet />
+									</DetailBoundary>
+								</SlackEarlierMessagesProvider>
+							</OutlineComparisonProvider>
 						</WorkWorkspace>
 					</EvidenceReaderContext>
 				</WorkOptionsContext>

@@ -25593,20 +25593,27 @@ paths:
           maxLength: 1024
           minLength: 0
       - in: query
-        name: offset
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maximum: 2147483547
+          pattern: "0|[1-9][0-9]{0,9}"
+      - in: query
+        name: size
         required: false
         schema:
           type: integer
           format: int32
-          default: 0
-          maximum: 2147483627
-          minimum: 0
+          default: 20
+          maximum: 100
+          minimum: 1
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FigmaFileList"
+                $ref: "#/components/schemas/CursorPageDTOAdmittedWorkItem"
           description: OK
         "4XX":
           content:
@@ -33700,6 +33707,19 @@ components:
       - CURRENT
       - STALE
       - UNVERIFIABLE
+    CursorPageDTOAdmittedWorkItem:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmittedWorkItem"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOAuthEventView:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -36388,20 +36408,6 @@ components:
           type: string
       required:
       - name
-    FigmaFileList:
-      type: object
-      properties:
-        files:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdmittedWorkItem"
-        incomplete:
-          type: boolean
-        nextOffset:
-          type: integer
-          format: int32
-      required:
-      - files
     FigmaFilePage:
       type: object
       properties:

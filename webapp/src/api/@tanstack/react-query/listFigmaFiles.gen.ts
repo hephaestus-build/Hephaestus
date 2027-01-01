@@ -49,7 +49,7 @@ export const listFigmaFilesInfiniteOptions = (options: Options<ListFigmaFilesDat
 		ListFigmaFilesError,
 		InfiniteData<ListFigmaFilesResponse>,
 		QueryKey<Options<ListFigmaFilesData>>,
-		number | Pick<QueryKey<Options<ListFigmaFilesData>>[0], "body" | "headers" | "path" | "query">
+		string | Pick<QueryKey<Options<ListFigmaFilesData>>[0], "body" | "headers" | "path" | "query">
 	>(
 		// @ts-ignore
 		{
@@ -63,7 +63,7 @@ export const listFigmaFilesInfiniteOptions = (options: Options<ListFigmaFilesDat
 						? pageParam
 						: {
 								query: {
-									offset: pageParam,
+									cursor: pageParam,
 								},
 							};
 				const params = createInfiniteParams(queryKey, page);
