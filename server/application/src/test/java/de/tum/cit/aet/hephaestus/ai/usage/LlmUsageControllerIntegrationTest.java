@@ -666,10 +666,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(BudgetFixtures.origin(jdbc, stored.getId(), "WORKSPACE")).isNull();
     }
 
-    /**
-     * The previous release writes only the amount, so during the upgrade and after a rollback a budget can hold an
-     * amount beside the origin of an earlier no limit. The amount wins.
-     */
+    /** The database accepts an amount beside the origin of an earlier no limit. The amount wins. */
     @Test
     @WithAdminUser
     void anAmountBesideALeftoverOriginReadsAsALimit() {
@@ -678,7 +675,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 jdbc,
                 workspace.getId(),
                 boundJdbc -> boundJdbc.update(
-                        "UPDATE llm_budget SET monthly_usd = 12.00, origin = 'UPGRADE' WHERE workspace_id = ? AND purse = 'INSTANCE'",
+                        "UPDATE llm_budget SET monthly_usd = 12.00, origin = 'ADMIN' WHERE workspace_id = ? AND purse = 'INSTANCE'",
                         workspace.getId()));
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,

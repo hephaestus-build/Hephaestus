@@ -60,7 +60,7 @@ class LiquibaseBaselineIntegrationTest {
             FROM instance_llm_settings
             """)).containsExactly("1:t");
         assertThat(query(database, "SELECT purse FROM llm_budget WHERE monthly_usd IS NULL ORDER BY purse"))
-                .containsExactly("INSTALLATION", "PERSONAL");
+                .containsExactly("INSTALLATION");
         assertThat(query(database, "SELECT engaged::text FROM emergency_stop")).containsExactly("false");
         assertThat(query(database, "SELECT provider_changes_held::text FROM connection_public_address"))
                 .containsExactly("false");

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService.MonthWindow;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -385,12 +386,11 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID id = Objects.requireNonNull(
                 open(workspace, OWN_PROVIDER, BigDecimal.ONE).call());
         jdbc.update("UPDATE llm_usage_event SET occurred_at = occurred_at - interval '1 month' WHERE id = ?", id);
-        WorkspaceTestFixtures.inWorkspace(
-                jdbc,
-                workspace,
-                boundJdbc -> boundJdbc.update(
+        // The application cannot change the totals or the month of a budget, so the owner of the table does.
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
                         "UPDATE llm_budget SET month_start = month_start - interval '1 month', open_usd = 1, upper_bound_usd = 1, unmeasured_calls = 1 WHERE workspace_id = ? AND purse = 'WORKSPACE'",
-                        workspace));
+                        workspace);
 
         assertThat(open(workspace, OWN_PROVIDER, DIME).verdict()).isEqualTo(LlmBudgetHold.FITS);
         assertCurrentSpend(workspace);
