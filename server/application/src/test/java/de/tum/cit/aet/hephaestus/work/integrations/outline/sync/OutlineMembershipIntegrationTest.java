@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Col
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
@@ -117,6 +118,10 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void setUp() {
         workspace = createWorkspace(
                 "outline-people", "Outline people", "outline-people", AccountType.ORG, persistUser("outline-owner"));
+        OrganizationJobs.workspace(workspace.getId()).run(this::registerMembersAndDocument);
+    }
+
+    private void registerMembersAndDocument() {
         reader = member("outline-reader");
         peer = member("outline-peer");
         stranger = member("outline-stranger");
@@ -317,8 +322,13 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         listed.access().groups()),
                 listed.groupMembers());
         var users = List.of(new DocumentUser(readerSubject, false), new DocumentUser("peer-subject", false));
-        var stamped = sync.store(
-                grant(), collection.selection(), collections.databaseNow(), membership, Map.of(listedDocument, users));
+        var stamped = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> sync.store(
+                        grant(),
+                        collection.selection(),
+                        collections.databaseNow(),
+                        membership,
+                        Map.of(listedDocument, users)));
         assertThat(stamped.orElseThrow()).containsExactly(listedDocument.id());
         assertThat(subjects()).containsExactly(readerSubject, "peer-subject", "peer-subject", readerSubject);
         assertThat(documentUsers()).containsExactlyInAnyOrder(readerSubject, "peer-subject");
@@ -336,6 +346,10 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Test
     void shouldForgetTheListWhenTheCollectionIsPausedAndStoreNoneWhileItIs() {
+        OrganizationJobs.workspace(workspace.getId()).run(this::checkPauseAndResume);
+    }
+
+    private void checkPauseAndResume() {
         var before = collection.selection();
         store(everybody());
 
@@ -374,11 +388,13 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private boolean store(Memberships listed) {
-        var current = collections
-                .findByWorkspaceIdAndId(workspace.getId(), collection.getId())
-                .orElseThrow();
-        return sync.store(grant(), current.selection(), collections.databaseNow(), listed, Map.of())
-                .isPresent();
+        return OrganizationJobs.workspace(workspace.getId()).call(() -> {
+            var current = collections
+                    .findByWorkspaceIdAndId(workspace.getId(), collection.getId())
+                    .orElseThrow();
+            return sync.store(grant(), current.selection(), collections.databaseNow(), listed, Map.of())
+                    .isPresent();
+        });
     }
 
     private Outline.Access grant() {
