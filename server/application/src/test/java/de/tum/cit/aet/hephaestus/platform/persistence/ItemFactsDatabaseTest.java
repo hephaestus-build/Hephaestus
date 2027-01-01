@@ -19,7 +19,8 @@ class ItemFactsDatabaseTest {
     @Test
     void shouldPermitOnlyTheOwnerToChangeFactsAndNeverChangeIdentity() throws Exception {
         var database = withHistory("prod");
-        for (String change : List.of("parent_id=NULL", "source_id=102", "kind='scm.issue'", "source_tool='GITLAB'", "created_at=now()")) {
+        for (String change : List.of(
+                "parent_id=NULL", "source_id=102", "kind='scm.issue'", "source_tool='GITLAB'", "created_at=now()")) {
             assertThatThrownBy(() -> execute(database, "UPDATE item SET " + change + " WHERE id=4"))
                     .hasMessageContaining("item identity is immutable");
         }
@@ -28,17 +29,21 @@ class ItemFactsDatabaseTest {
                 "UPDATE item SET title='Words' WHERE id=4",
                 "INSERT INTO item(workspace_id,kind,source_id,source_tool,listed,title) VALUES (992101,'scm.issue',102,'GITHUB',true,'Hidden')",
                 "INSERT INTO item_person(item_id,workspace_id,user_id,role) VALUES (4,992101,992103,'ASSIGNEE')")) {
-            assertThatThrownBy(() -> execute(application, write)).rootCause().isInstanceOfSatisfying(
-                    PSQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("42501"));
+            assertThatThrownBy(() -> execute(application, write))
+                    .rootCause()
+                    .isInstanceOfSatisfying(
+                            PSQLException.class,
+                            error -> assertThat(error.getSQLState()).isEqualTo("42501"));
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "UPDATE github.pull_request SET deleted_at=now()",
-        "UPDATE github.pull_request SET authored_text_erased=true, title=NULL",
-        "DELETE FROM github.pull_request"
-    })
+    @ValueSource(
+            strings = {
+                "UPDATE github.pull_request SET deleted_at=now()",
+                "UPDATE github.pull_request SET authored_text_erased=true, title=NULL",
+                "DELETE FROM github.pull_request"
+            })
     void shouldRemoveWordsAndPeopleWhenTheSourceCanNoLongerBeShown(String change) throws Exception {
         var database = withHistory("prod");
         String shown = "SELECT title || ':' || user_id FROM item i JOIN item_person p ON p.item_id=i.id WHERE i.id=4";
@@ -46,7 +51,8 @@ class ItemFactsDatabaseTest {
         execute(database, change + " WHERE id=992109");
         assertThat(column(database, "SELECT (NOT listed AND title IS NULL AND url IS NULL)::text FROM item WHERE id=4"))
                 .containsExactly("true");
-        assertThat(column(database, "SELECT user_id::text FROM item_person WHERE item_id=4")).isEmpty();
+        assertThat(column(database, "SELECT user_id::text FROM item_person WHERE item_id=4"))
+                .isEmpty();
         assertThatThrownBy(() -> execute(database, "UPDATE item SET title='Hidden' WHERE id=4"))
                 .hasMessageContaining("ck_item_listed");
     }

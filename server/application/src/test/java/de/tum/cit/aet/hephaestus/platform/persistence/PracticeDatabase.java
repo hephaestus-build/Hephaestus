@@ -23,7 +23,8 @@ public final class PracticeDatabase {
     public static synchronized TestDatabase withHistory(String context) throws Exception {
         var template = NATIVE_TEMPLATES.get(context);
         if (template == null) {
-            template = PostgreSQLTestContainer.copyDatabase("history_" + context, NativePracticeFixture.schema(context));
+            template =
+                    PostgreSQLTestContainer.copyDatabase("history_" + context, NativePracticeFixture.schema(context));
             try (var input = Objects.requireNonNull(
                     PracticeDatabase.class.getResourceAsStream("/db/practice-native/history-rows.sql"))) {
                 execute(template, new String(input.readAllBytes(), StandardCharsets.UTF_8));

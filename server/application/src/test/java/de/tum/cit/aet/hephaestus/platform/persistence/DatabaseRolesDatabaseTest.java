@@ -354,7 +354,6 @@ class DatabaseRolesDatabaseTest {
                         || right.contains("clear_feedback_call_content(")
                         || right.contains("feedback_call_export_changed("));
 
-
         TestDatabase restored = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_restored");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_restored");
         String administrator = PostgreSQLTestContainer.administrator().username();

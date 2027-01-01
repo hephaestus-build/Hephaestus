@@ -16,7 +16,11 @@ class PracticeV1FreshInstallDatabaseTest {
         var database = PostgreSQLTestContainer.createDatabase(
                 "practice_v1_fresh_" + UUID.randomUUID().toString().replace("-", ""));
         PostgreSQLTestContainer.migrateDatabase(database, context);
-        assertThat(PracticeDatabase.column(database, "SELECT conname FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated")).isEmpty();
+        assertThat(
+                        PracticeDatabase.column(
+                                database,
+                                "SELECT conname FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated"))
+                .isEmpty();
         assertThat(
                         PracticeDatabase.column(
                                 database,
