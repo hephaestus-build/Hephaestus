@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
@@ -2497,7 +2498,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING','PLANNED' FROM stored
                 """, work.getWorkspaceId(), work.getId());
         }
-        allStores.seedGitLab(target.getId(), Objects.requireNonNull(scm.getId()), 997000L);
+        long groupConnection = Objects.requireNonNull(connections
+                .saveAndFlush(new Connection(
+                        firstWorkspace, IntegrationKind.GITLAB, new GitLabConfig(scm.getServerUrl(), 997000L, null)))
+                .getId());
+        allStores.seedGitLab(
+                target.getId(), Objects.requireNonNull(scm.getId()), 997000L, firstWorkspace, groupConnection);
         var github = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
@@ -2530,7 +2536,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
-        otherSourceRows.seedGitLab(other.getId(), Objects.requireNonNull(scm.getId()), 997400L);
+        otherSourceRows.seedGitLab(
+                other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection);
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedGitHub(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);

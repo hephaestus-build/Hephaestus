@@ -1342,9 +1342,13 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** Returns the merge request that the workspace can index. */
-    long seedGitLab(long user, long provider, long base) {
+    long seedGitLab(long user, long provider, long base, long workspace, long connection) {
         row(
                 "gitlab.group",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
                 "id",
                 base,
                 "native_id",

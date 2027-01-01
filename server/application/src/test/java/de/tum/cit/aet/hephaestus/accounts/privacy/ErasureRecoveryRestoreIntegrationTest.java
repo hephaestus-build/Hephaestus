@@ -2239,14 +2239,23 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long colleagueId = Objects.requireNonNull(colleague.getId());
         // Commits of both tools are in one table, so each tool has its own IDs.
         long ids = gitHub ? 971000L : 973000L;
+        var scope = gitHub ? workspace : gitLabWorkspace();
         var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
         indexPullRequest(
-                gitHub ? theirs.seedGitHub(developerId, provider, ids) : theirs.seedGitLab(developerId, provider, ids));
+                gitHub
+                        ? theirs.seedGitHub(developerId, provider, ids)
+                        : theirs.seedGitLab(
+                                developerId, provider, ids, scope.getId(), WorkspaceTestFixtures.connectionOf(scope)));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
         indexPullRequest(
                 gitHub
                         ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
-                        : unrelated.seedGitLab(colleagueId, provider, ids + 1000));
+                        : unrelated.seedGitLab(
+                                colleagueId,
+                                provider,
+                                ids + 1000,
+                                scope.getId(),
+                                WorkspaceTestFixtures.connectionOf(scope)));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),

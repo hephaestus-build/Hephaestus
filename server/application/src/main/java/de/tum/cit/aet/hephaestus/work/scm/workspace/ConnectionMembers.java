@@ -112,7 +112,7 @@ class ConnectionMembers {
         Long provider = repositorySources.providerIds(workspaceId).get(source.connectionId());
         if (account == null || provider == null) return Optional.empty();
         Set<Long> users = rosters.stream()
-                .flatMap(tool -> tool.people(provider, account).stream())
+                .flatMap(tool -> tool.people(source.connectionId(), provider, account).stream())
                 .collect(Collectors.toSet());
         List<PersonIdentity> people = providers.actors(users).values().stream()
                 .filter(GitProviderRegistry.ActorProfile::human)

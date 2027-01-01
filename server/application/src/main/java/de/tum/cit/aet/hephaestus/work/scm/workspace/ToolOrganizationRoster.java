@@ -11,5 +11,5 @@ public interface ToolOrganizationRoster {
      * @param accountId the tool's id of the organization
      * @return the ids of the stored users
      */
-    Set<Long> people(long providerId, long accountId);
+    Set<Long> people(long connectionId, long providerId, long accountId);
 }
