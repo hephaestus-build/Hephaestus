@@ -271,7 +271,10 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.state()).isEqualTo("OPEN");
         assertThat(shown.commits()).as("GitHub did not send the counts yet").isNull();
         assertThat(shown.changedFiles()).isNull();
-        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, id, 10))
+        var history = rows.happened().history(ScmItemEvents.PULL_REQUEST, id, 0, 10);
+        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, id, 2, 10))
+                .isEqualTo(history.subList(2, history.size()));
+        assertThat(history)
                 .extracting(ToolWorkHistory.Event::kind)
                 .containsExactlyInAnyOrder("PULL_REQUEST_OPENED", "COMMENTED", "CODE_COMMENTED", "REVIEW_COMMENTED");
         assertThat(rows.happened().replies(id, 10)).singleElement().satisfies(reply -> {

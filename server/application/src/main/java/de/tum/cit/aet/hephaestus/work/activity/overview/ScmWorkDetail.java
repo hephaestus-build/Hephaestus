@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader.HistoryPage;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
@@ -52,7 +53,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmWorkDetail {
-    private static final int LIMIT = 100;
+    private static final Page FIRST = new Page(0, 100);
     private static final Collator NAMES = Collator.getInstance(Locale.ROOT);
     private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
             .thenComparing(reviewer -> reviewer.user().displayName(), NAMES)
@@ -174,17 +175,25 @@ public class ScmWorkDetail {
         if (!diffs.isEnabled()
                 || revision == null
                 || source == null
-                || !item.kind().equals(ScmItemEvents.PULL_REQUEST)) return null;
+                || !item.kind().isChange()) return null;
         var row = rows(item).work(item.kind(), source).orElse(null);
         if (row == null || !revision.equals(row.sha())) return null;
         var current = diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision);
         return current == null ? null : new Mirror(row.baseSha(), current);
     }
 
-    private Optional<Read> read(
-            ItemRef item, long accountId, Visible reference, @Nullable String revision, @Nullable Mirror before) {
-        boolean pull = item.kind().equals(ScmItemEvents.PULL_REQUEST);
-        if (!pull && !item.kind().equals(ScmItemEvents.ISSUE)) return Optional.empty();
+    private record Selected(
+            long source,
+            long connection,
+            ToolWorkRows rows,
+            ToolWorkRows.Work row,
+            ScmReferences.Page page,
+            Visible repo,
+            boolean files) {}
+
+    private Optional<Selected> selected(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+        boolean pull = item.kind().isChange();
+        if (!pull && !item.kind().isIssue()) return Optional.empty();
         var source = selections.selectedRow(item).orElse(null);
         var connection = item.connectionId();
         var current =
@@ -200,6 +209,64 @@ public class ScmWorkDetail {
         var page = references.page(item.workspaceId()).onConnection(connection);
         var place = page.repository(row.providerId(), row.repositoryId(), row.path(), row.url());
         if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();
+        return Optional.of(new Selected(
+                source,
+                connection,
+                rows,
+                row,
+                page,
+                repo,
+                revision != null
+                        || manifest(item)
+                                .map(ScmManifest::repositoryGrantCoversAllFeatures)
+                                .orElse(false)));
+    }
+
+    public Optional<HistoryPage> history(
+            ItemRef item, long accountId, Visible reference, @Nullable String revision, Page position) {
+        return transactions.snapshot(() -> selected(item, accountId, reference, revision)
+                .map(selection -> history(selection, item, reference, position)));
+    }
+
+    private HistoryPage history(Selected selection, ItemRef item, Visible reference, Page position) {
+        var rows = selection.rows();
+        long source = selection.source();
+        var row = selection.row();
+        var page = selection.page();
+        boolean files = selection.files();
+        var events = rows.happened().history(item.kind(), source, position.offset(), position.limit() + 1);
+        var history = events.stream()
+                .limit(position.limit())
+                .map(event -> {
+                    var actor = user(page, row.providerId(), event.actor());
+                    return new SourceOccurrenceDTO(
+                            event.kind(),
+                            event.at(),
+                            actor != null && actor.reference() instanceof Visible visible ? visible : null,
+                            event.body(),
+                            !files || event.path() == null ? null : plain(event.path()),
+                            files ? event.line() : null,
+                            event.threadId(),
+                            event.decision(),
+                            links.comment(reference, event.url()),
+                            event.id());
+                })
+                .toList();
+        return new HistoryPage(history, events.size() > position.limit());
+    }
+
+    private Optional<Read> read(
+            ItemRef item, long accountId, Visible reference, @Nullable String revision, @Nullable Mirror before) {
+        var selected = selected(item, accountId, reference, revision);
+        if (selected.isEmpty()) return Optional.empty();
+        var selection = selected.get();
+        var row = selection.row();
+        long source = selection.source();
+        var rows = selection.rows();
+        var page = selection.page();
+        boolean pull = item.kind().isChange();
+        var repo = selection.repo();
+        long connection = selection.connection();
         var repository = new RepositoryInfoDTO(row.repositoryId(), repo, null);
         var people = rows.people(item.kind(), source).stream()
                 .collect(Collectors.groupingBy(
@@ -208,9 +275,7 @@ public class ScmWorkDetail {
                                 person -> Objects.requireNonNull(user(page, row.providerId(), person.account())),
                                 Collectors.toList())));
         // Where files require a separate grant, preview supplies a revision only to a reader of the files.
-        var tool = manifest(item);
-        boolean files = revision != null
-                || tool.map(ScmManifest::repositoryGrantCoversAllFeatures).orElse(false);
+        boolean files = selection.files();
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
@@ -234,24 +299,7 @@ public class ScmWorkDetail {
         var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
                 .toList();
-        var events = rows.happened().history(item.kind(), source, LIMIT + 1);
-        var history = events.stream()
-                .limit(LIMIT)
-                .map(event -> {
-                    var actor = user(page, row.providerId(), event.actor());
-                    return new SourceOccurrenceDTO(
-                            event.kind(),
-                            event.at(),
-                            actor != null && actor.reference() instanceof Visible visible ? visible : null,
-                            event.body(),
-                            !files || event.path() == null ? null : plain(event.path()),
-                            files ? event.line() : null,
-                            event.threadId(),
-                            event.decision(),
-                            links.comment(reference, event.url()),
-                            event.id());
-                })
-                .toList();
+        var history = history(selection, item, reference, FIRST);
         String pipelineUrl = files ? pipeline(row, reference) : null;
         var mirror = before != null
                         && files
@@ -266,8 +314,8 @@ public class ScmWorkDetail {
                 labels,
                 files ? row.head() : null,
                 files ? row.base() : null,
-                history,
-                events.size() > LIMIT,
+                history.events(),
+                history.earlier(),
                 files ? checks(row, reference) : null,
                 files ? row.changedFiles() : null,
                 files ? row.additions() : null,
@@ -278,12 +326,12 @@ public class ScmWorkDetail {
                 pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
                 pull && files
                         ? ReviewDiscussions.read(
-                                rows.happened().replies(source, LIMIT + 1),
+                                rows.happened().replies(source, FIRST.limit() + 1),
                                 page,
                                 row.providerId(),
                                 links,
                                 reference,
-                                LIMIT)
+                                FIRST.limit())
                         : new WorkDiscussionsDTO(false, List.of()),
                 mirror == null ? null : mirror.changes(),
                 pull && files ? commits(rows, source, row, page, reference, mirror) : null,

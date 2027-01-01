@@ -19,8 +19,8 @@ class GitLabWorkHistory implements ToolWorkHistory {
     private final GitLabWorkRowsRepository rows;
 
     @Override
-    public List<Event> history(ItemKind kind, long sourceId, int maximum) {
-        return rows.history(type(kind), List.of(sourceId), maximum).stream()
+    public List<Event> history(ItemKind kind, long sourceId, int offset, int maximum) {
+        return rows.history(type(kind), List.of(sourceId), offset, maximum).stream()
                 .map(row -> new Event(
                         row.id(),
                         row.kind(),

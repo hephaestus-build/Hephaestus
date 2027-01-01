@@ -110,7 +110,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 """, change.getId(), person().getId());
         erase(erased);
 
-        var history = rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 50);
+        var history = rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 0, 50);
 
         assertThat(history)
                 .extracting(ToolWorkHistory.Event::kind, ToolWorkHistory.Event::body, ToolWorkHistory.Event::decision)
@@ -125,8 +125,10 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(ToolWorkHistory.Event::threadId)
                 .containsExactly(theirs.getNativeId());
-        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 2))
+        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 0, 2))
                 .isEqualTo(history.subList(0, 2));
+        assertThat(rows.happened().history(ScmItemEvents.MERGE_REQUEST, change.getId(), 2, 50))
+                .isEqualTo(history.subList(2, history.size()));
     }
 
     @Test
