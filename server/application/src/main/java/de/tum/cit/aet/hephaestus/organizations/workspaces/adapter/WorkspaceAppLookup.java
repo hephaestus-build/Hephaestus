@@ -11,12 +11,12 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Hold the active workspace until the app lookup finishes. Suspension and purge take the same row for update. */
-@Service
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
