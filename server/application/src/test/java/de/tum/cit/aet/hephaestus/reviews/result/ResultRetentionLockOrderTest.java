@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
@@ -55,7 +55,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
                 items,
                 mock(FeedbackErasure.class),
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
-                new PracticeTrialProperties(Duration.ofDays(30)),
+                new Retention(24, 90),
                 mock(PlatformTransactionManager.class),
                 Clock.systemUTC());
 

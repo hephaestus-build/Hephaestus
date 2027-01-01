@@ -1398,7 +1398,7 @@ A trial publishes no `ReviewCompleted`.
 The developer's practice page never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.
-`ResultRetentionService` clears a trial's report `hephaestus.practices.trials.retention` after it ends.
+The server clears a trial report after the history period, measured from the end of the trial.
 Person erasure clears the report of each trial that read the person's work or evidence copied from it.
 The review row stays, as every review's does, and retention removes the trial's runs.
 

@@ -30,7 +30,6 @@ class CaseAccess {
     private final StandingWorkspaceAccess admins;
     private final SubmittedVersions versions;
     private final Clock clock;
-    private final PracticeTrialProperties trials;
 
     record Dependencies(
             long practiceId,
@@ -81,7 +80,6 @@ class CaseAccess {
         var now = clock.instant();
         var deps = capture.dependencies();
         if (!capture.expiresAt().isAfter(now)
-                || !capture.capturedAt().plus(trials.retention()).isAfter(now)
                 || !admins.mayAdminister(ws, owner)
                 || people.anyRefuses(deps)) return Access.ENDED;
         var item = items.find(ws, capture.item()).orElse(null);

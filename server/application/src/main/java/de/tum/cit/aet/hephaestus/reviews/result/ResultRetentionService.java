@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionPropertie
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * creation, then every result that no remaining feedback cites and
  * no running review reads, counted from when it was recorded. A result therefore stays as long as the latest delivery
  * that cites it. The versions of an edited feedback go together, counted from the newest (ADR 0184). It also clears the
- * report of each trial once {@link PracticeTrialProperties#retention()} has passed since the trial ended.
+ * report of each trial at the end of its history.
  */
 @Slf4j
 @Service
@@ -42,7 +42,7 @@ public class ResultRetentionService {
     private final ItemIndexService items;
     private final FeedbackErasure erasure;
     private final FeedbackRetentionProperties retention;
-    private final PracticeTrialProperties trials;
+    private final Retention history;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
 
@@ -51,13 +51,12 @@ public class ResultRetentionService {
     @WorkspaceAgnostic("Enumerates workspaces before each workspace's scoped retention transactions")
     public void purge() {
         var cutoff = clock.instant().minus(retention.feedbackRetention());
-        var trialCutoff = clock.instant().minus(trials.retention());
+        var trialCutoff = history.historyCutoff(clock.instant());
         var workspaces = new TreeSet<>(erasure.workspacesWithExpired(cutoff));
         workspaces.addAll(reviews.workspacesWithExpiredProof(cutoff, trialCutoff));
         for (var workspace : workspaces) {
             try {
                 purgeWorkspace(workspace, cutoff);
-                // A trial's report cites someone's work for a shorter period (ADR 0118 decision 8).
                 new TransactionTemplate(transactions)
                         .executeWithoutResult(status -> reviews.clearExpiredTrialReports(workspace, trialCutoff));
             } catch (RuntimeException e) {

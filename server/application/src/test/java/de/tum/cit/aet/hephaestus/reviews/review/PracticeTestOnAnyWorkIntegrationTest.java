@@ -305,7 +305,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         setExpected(tried, id, ResultOutcome.COULD_NOT_DETERMINE);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()-interval '1 day'
+                UPDATE calibration_capture SET captured_at=now()-interval '25 months'
                 WHERE id=?
                 """, id);
         putExpected(tried, id, tried.admin(), answer)

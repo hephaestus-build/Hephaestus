@@ -35,8 +35,7 @@ import tools.jackson.databind.JsonNode;
         },
         indexes = {
             @Index(name = "idx_calibration_capture_list", columnList = "account_id,workspace_id,captured_at,id"),
-            @Index(name = "idx_calibration_capture_item", columnList = "workspace_id,item_id"),
-            @Index(name = "idx_calibration_capture_expiry", columnList = "expires_at")
+            @Index(name = "idx_calibration_capture_item", columnList = "workspace_id,item_id")
         })
 public class CalibrationCapture {
     @Id
@@ -59,9 +58,6 @@ public class CalibrationCapture {
 
     @Column(name = "captured_at", nullable = false)
     private Instant capturedAt;
-
-    @Column(name = "expires_at", nullable = false)
-    private Instant expiresAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")

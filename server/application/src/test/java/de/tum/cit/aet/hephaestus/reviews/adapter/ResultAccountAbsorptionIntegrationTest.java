@@ -164,8 +164,8 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
             """, Long.class, link.workspace()));
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies)
-                VALUES(gen_random_uuid(),?,?,?,'1',now(),now()+interval '1 day',repeat('a',64),
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
+                VALUES(gen_random_uuid(),?,?,?,'1',now(),repeat('a',64),
                 '{"kind":"scm.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
                 """, link.workspace(), account, item);
         var trial = UUID.randomUUID();
