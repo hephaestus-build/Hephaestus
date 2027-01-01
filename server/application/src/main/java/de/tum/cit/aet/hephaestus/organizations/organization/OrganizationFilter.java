@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,7 +69,10 @@ class OrganizationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // The separate runtime connector authenticates the caller before resolving the workspace or draft.
-        return RUNTIME.matches(request);
+        // A refusal reaches the error page under another address.
+        return RUNTIME.matches(request)
+                || (request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI) instanceof String refused
+                        && refused.startsWith("/internal/runtime/"));
     }
 
     @Override
