@@ -2,7 +2,6 @@ import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectGenuinelyDisabled } from "@/test/controls";
-import { visibleText } from "@/test/dom";
 
 import type { ReleaseStatus } from "@/api/types.gen";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
