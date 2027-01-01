@@ -78,6 +78,11 @@ public interface AppRegistrations {
         }
     }
 
+    /** Serialize changes in the organization and hold the active workspace, if any, until commit. */
+    interface Locks {
+        boolean holdForChange(@Nullable Long workspaceId);
+    }
+
     AppRegistrationsDTO list(long workspaceId);
 
     IntegrationAppDTO create(long workspaceId, RegisterAppDTO request);

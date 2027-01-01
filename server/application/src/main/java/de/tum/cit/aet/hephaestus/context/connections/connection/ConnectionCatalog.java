@@ -20,7 +20,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What the admin pages read about the connections of a workspace. {@link ConnectionAdminService} changes them. */
+/** What the admin pages read about the connections of a workspace. {@link ConnectionAdminService} changes them.
+ * App availability takes a share lock on the workspace. PostgreSQL refuses it in a read-only transaction. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -43,7 +44,7 @@ public class ConnectionCatalog {
      * What a workspace can connect. The rows still repeat the connection of each tool, for the pages that do not read
      * {@link #listForWorkspace} yet.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         var entries = new ArrayList<IntegrationCatalogEntryDTO>();
@@ -153,13 +154,13 @@ public class ConnectionCatalog {
     }
 
     /** Every connection, also an ended one. */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ConnectionDetailDTO> listForWorkspace(long workspaceId) {
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         return details(workspaceId, rows, rows);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ConnectionDetailDTO read(long workspaceId, long id) {
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         return details(workspaceId, rows.stream().filter(row -> row.id() == id).toList(), rows).stream()

@@ -40,23 +40,6 @@ class IntegrationAppRepository {
                 .toList();
     }
 
-    void lockOrganization() {
-        // Serialize enabling and creating apps, including the first one when no app row exists yet.
-        jdbc.sql("SELECT id FROM organization WHERE id=current_organization() FOR UPDATE")
-                .query(Long.class)
-                .single();
-    }
-
-    /** A status change and a purge of the workspace wait until the transaction ends. */
-    boolean holdActive(long workspace) {
-        return jdbc.sql("SELECT status FROM workspace WHERE id=? FOR SHARE")
-                .param(workspace)
-                .query(String.class)
-                .optional()
-                .filter("ACTIVE"::equals)
-                .isPresent();
-    }
-
     int eraseWorkspace(long workspace) {
         return jdbc.sql("DELETE FROM integration_app WHERE workspace_id=?")
                 .param(workspace)
