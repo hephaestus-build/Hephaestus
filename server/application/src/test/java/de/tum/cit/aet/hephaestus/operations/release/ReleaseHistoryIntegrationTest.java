@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.release;
 import static de.tum.cit.aet.hephaestus.operations.release.ReleaseFixtures.running;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ class ReleaseHistoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Environment environment;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** Each test gets its own deployment environment, so rows other tests wrote are not in its history. */

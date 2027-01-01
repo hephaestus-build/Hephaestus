@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -33,6 +34,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     ReviewIntegrationData data;
@@ -136,7 +141,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 "PUBLIC");
         StoredWorkFixtures.connect(jdbc, workspaceId, connection.getId(), place);
         var pull = StoredWorkFixtures.work(jdbc, place, true, 7, "Retained pilot work", null);
-        jdbc.update("UPDATE " + pull.table() + " SET base_sha = NULL WHERE id = ?", pull.id());
+        fixtureRows.update("UPDATE " + pull.table() + " SET base_sha = NULL WHERE id = ?", pull.id());
         var item = pull.select(workspaceId, connection.getId());
         String path = "/practices/items/" + item.itemId() + "/facts";
         get(path)
@@ -151,7 +156,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
-        jdbc.update("UPDATE " + pull.table() + " SET base_sha = ? WHERE id = ?", "b".repeat(40), pull.id());
+        fixtureRows.update("UPDATE " + pull.table() + " SET base_sha = ? WHERE id = ?", "b".repeat(40), pull.id());
         get(path)
                 .expectStatus()
                 .isOk()

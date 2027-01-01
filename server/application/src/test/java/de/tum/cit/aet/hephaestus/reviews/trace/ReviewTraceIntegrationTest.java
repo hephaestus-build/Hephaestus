@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -65,6 +66,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

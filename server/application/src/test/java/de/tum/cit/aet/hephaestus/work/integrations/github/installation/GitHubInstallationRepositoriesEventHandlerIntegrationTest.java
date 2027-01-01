@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
@@ -81,6 +82,10 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -224,7 +229,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
                     CompletableFuture.runAsync(() -> handle(handler, event, observations.databaseTime()), executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT id FROM github.repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, addedId))
                         .isEqualTo(addedId);
             });

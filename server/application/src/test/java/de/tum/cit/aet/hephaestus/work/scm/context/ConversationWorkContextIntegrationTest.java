@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -83,6 +84,10 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ConnectionRepository connectionRepository;
 
     private final AtomicLong nativeIds = new AtomicLong(140_000);
@@ -142,7 +147,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         .map(c -> c.path("headline").asString()))
                 .containsExactly("Add the parser", "Fix the parser test");
         assertThat(change.path("commits").get(0).path("url").asString())
-                .isEqualTo(jdbc.queryForObject("SELECT html_url FROM git_commit WHERE id = ?", String.class, first))
+                .isEqualTo(
+                        fixtureRows.queryForObject("SELECT html_url FROM git_commit WHERE id = ?", String.class, first))
                 .startsWith(INSTANCE + "/context/course/-/commit/");
         assertThat(change.path("files")
                         .valueStream()
@@ -301,7 +307,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         block(visibleBlocked, assigned);
         for (Place repository : List.of(unmonitored, foreign, course)) {
             Work closing = pullRequest(repository, 70 + (int) (repository.id() % 20), tutor);
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO gitlab.merge_request_closing_issue (merge_request_id, issue_id) VALUES (?, ?)",
                     closing.id(),
                     assigned.id());
@@ -642,7 +648,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     /** A merge request whose numbers of commits and changed files GitLab did not say. */
     private Work pullRequest(Place project, int number, User author) {
         Work change = StoredWorkFixtures.work(jdbc, project, true, number, "MR !" + number, null);
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE gitlab.merge_request SET author_id = ?, created_at = ?, updated_at = ?, commits = NULL,
                     changed_files = NULL WHERE id = ?
                 """, author.getId(), Timestamp.from(yesterday), Timestamp.from(yesterday), change.id());
@@ -668,18 +674,19 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void assign(Work issue, User user) {
-        jdbc.update("INSERT INTO gitlab.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue.id(), user.getId());
+        fixtureRows.update(
+                "INSERT INTO gitlab.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue.id(), user.getId());
     }
 
     private void block(Work blocked, Work blocking) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO gitlab.issue_blocking (blocked_issue_id, blocking_issue_id) VALUES (?, ?)",
                 blocked.id(),
                 blocking.id());
     }
 
     private void reviewer(Work change, User user, String state) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO gitlab.reviewer (merge_request_id, user_id, state) VALUES (?, ?, ?)",
                 change.id(),
                 user.getId(),
@@ -692,7 +699,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     /** GitLab has no review of its own: the first note of a discussion on the code is one. */
     private void review(Work change, User reviewer, String body) {
-        jdbc.update(
+        fixtureRows.update(
                 """
                 WITH started AS (
                     INSERT INTO gitlab.discussion (provider_id, native_id, merge_request_id, resolved, created_at)
@@ -713,7 +720,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private long commit(Place project, User author, String message, Instant at, @Nullable Work of) {
         String sha = String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet());
-        long commit = Objects.requireNonNull(jdbc.queryForObject(
+        long commit = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO git_commit (sha, message, html_url, authored_at, committed_at, repository_id, author_id,
                     additions, deletions, changed_files)
@@ -728,7 +735,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 project.id(),
                 author.getId()));
         if (of != null) {
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO gitlab.merge_request_commit (merge_request_id, commit_id) VALUES (?, ?)",
                     of.id(),
                     commit);
@@ -738,10 +745,10 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     /** @param files the added and the deleted lines of each file */
     private void capture(long commit, Map<String, List<Integer>> files) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE git_commit SET git_details_captured_at = ? WHERE id = ?", Timestamp.from(yesterday), commit);
         files.forEach((path, lines) ->
-                jdbc.update("""
+                fixtureRows.update("""
                 INSERT INTO commit_file_change (commit_id, filename, change_type, additions, deletions, changes)
                 VALUES (?, ?, 'MODIFIED', ?, ?, ?)
                 """, commit, path, lines.get(0), lines.get(1), lines.get(0) + lines.get(1)));

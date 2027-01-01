@@ -30,7 +30,6 @@ import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 import reactor.core.publisher.Flux;
@@ -39,9 +38,6 @@ import reactor.core.publisher.Flux;
 class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
 
     private static final int LIMIT = McpRequestSizeFilter.MAX_BODY_BYTES;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -148,7 +144,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP request size");
         workspace.setAccountLogin(workspaceSlug + "-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, fixtureSql, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

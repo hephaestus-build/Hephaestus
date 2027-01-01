@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
@@ -115,6 +116,10 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private WaitingConnectionReads reads;
@@ -427,20 +432,20 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sweep() {
-        jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
+        fixtureRows.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
         ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
         dispatcher.reconcile();
     }
 
     private List<@Nullable String> syncs() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT type || ' ' || trigger_source FROM sync_job WHERE connection_id = ?",
                 String.class,
                 connection.getId());
     }
 
     private List<@Nullable String> operations() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT r.state FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
                         + " WHERE c.connection_id = ?",
                 String.class,

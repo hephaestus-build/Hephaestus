@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -35,6 +36,10 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private QueryPlans plans;
@@ -65,7 +70,8 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDropOnlyTheReviewRowOfABoardReview() {
-        var shown = jdbc.sql("SELECT q.id FROM review q WHERE q.workspace_id = :ws AND " + BoardAudience.REVIEW_Q)
+        var shown = fixtureRows
+                .sql("SELECT q.id FROM review q WHERE q.workspace_id = :ws AND " + BoardAudience.REVIEW_Q)
                 .param("ws", ws)
                 .query(UUID.class)
                 .list();
@@ -83,7 +89,8 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDropTheResultsOfABoardReview() {
-        var sql = jdbc.sql("SELECT r.id FROM review_check r WHERE r.workspace_id = :ws AND " + BoardAudience.CHECK)
+        var sql = fixtureRows
+                .sql("SELECT r.id FROM review_check r WHERE r.workspace_id = :ws AND " + BoardAudience.CHECK)
                 .param("ws", ws)
                 .query(UUID.class)
                 .list();

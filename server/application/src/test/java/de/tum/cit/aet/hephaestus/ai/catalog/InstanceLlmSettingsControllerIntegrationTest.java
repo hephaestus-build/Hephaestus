@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -39,6 +40,7 @@ class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInte
     private AccountRepository accounts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

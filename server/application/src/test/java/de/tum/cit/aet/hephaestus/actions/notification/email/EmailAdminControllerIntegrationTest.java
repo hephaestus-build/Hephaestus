@@ -324,6 +324,6 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setSilentMode(boolean engaged) {
-        SilentModeRows.set(jdbc, engaged);
+        SilentModeRows.set(fixtureSql, engaged);
     }
 }

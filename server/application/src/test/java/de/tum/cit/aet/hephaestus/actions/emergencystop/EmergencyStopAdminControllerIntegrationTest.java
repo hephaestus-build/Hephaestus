@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.actions.emergencystop.EmergencyStopAdminControl
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -44,6 +45,10 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     private long adminId;
@@ -54,8 +59,8 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         adminId = Objects.requireNonNull(
                 persistInstanceAdmin("Emergency stop admin").getId());
         admin = "mock-jwt-admin-" + adminId;
-        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOff(jdbc);
+        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test
@@ -92,7 +97,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         turnSilentModeOff(beforeTheStop).expectStatus().isEqualTo(412).expectBody(Void.class);
         turnSilentModeOff(silentTag()).expectStatus().isOk().expectBody(Void.class);
         assertThat(egress.deliveryAllowed("test")).isTrue();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT event_type || ' ' || (CAST(details AS jsonb) ->> 'engaged') FROM auth_event"
                                 + " WHERE event_type IN ('EMERGENCY_STOP_CHANGED', 'SILENT_MODE_CHANGED')"
                                 + " AND acting_account_id = ? ORDER BY id",
@@ -107,13 +112,13 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldKeepTheReasonOfSilentModeThatWasOnBeforeTheStop() {
-        jdbc.update("UPDATE silent_mode SET engaged = TRUE, reason = 'Earlier incident' WHERE id = 1");
+        fixtureRows.update("UPDATE silent_mode SET engaged = TRUE, reason = 'Earlier incident' WHERE id = 1");
         String beforeTheStop = silentTag();
 
         var on = body(send(HttpMethod.PUT, admin, null));
         body(send(HttpMethod.DELETE, admin, on.etag()));
 
-        assertThat(jdbc.queryForObject("SELECT reason FROM silent_mode WHERE id = 1", String.class))
+        assertThat(fixtureRows.queryForObject("SELECT reason FROM silent_mode WHERE id = 1", String.class))
                 .isEqualTo("Earlier incident");
         turnSilentModeOff(beforeTheStop).expectStatus().isEqualTo(412).expectBody(Void.class);
         assertThat(silentMode.isSilentModeEngaged()).isTrue();
@@ -189,7 +194,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         var stopping = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE emergency_stop SET engaged = TRUE, stopped_at = now() WHERE id = 1"));
+                () -> fixtureRows.update("UPDATE emergency_stop SET engaged = TRUE, stopped_at = now() WHERE id = 1"));
 
         var off = CompletableFuture.supplyAsync(() -> turnSilentModeOff(tag)
                 .expectBody(Void.class)
@@ -211,7 +216,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private String silentTag() {
-        return "\"" + jdbc.queryForObject("SELECT revision FROM silent_mode WHERE id = 1", String.class) + "\"";
+        return "\"" + fixtureRows.queryForObject("SELECT revision FROM silent_mode WHERE id = 1", String.class) + "\"";
     }
 
     private WebTestClient.ResponseSpec turnSilentModeOff(String etag) {

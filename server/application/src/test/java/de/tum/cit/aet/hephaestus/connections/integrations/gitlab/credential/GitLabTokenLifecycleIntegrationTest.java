@@ -185,7 +185,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     @BeforeEach
     void permitRotation() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     // The other tests of this application use the same client: neither their calls nor the answers here may cross over.
@@ -318,7 +318,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
                         1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(2)));
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
         tokens.check(workspace, renewal);
         verify(rotation, never()).rotateToken(any(), any());
         assertThat(connections

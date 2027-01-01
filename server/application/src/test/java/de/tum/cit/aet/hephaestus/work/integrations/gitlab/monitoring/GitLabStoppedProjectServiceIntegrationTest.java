@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCl
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
@@ -121,6 +122,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ConnectionService connectionService;
@@ -269,7 +274,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(stoppedProjects.getStoppedProjects(own.getId(), WorkspaceTestFixtures.sourceId(own.getId())))
                 .isEmpty();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT refs->>'connectionId' FROM privacy_journal WHERE entry_id = ?", Long.class, second))
                 .as("a recovery finds the project's server through it, also after a disconnect")
                 .isEqualTo(stops.find(own.getId()).orElseThrow().connectionId());
@@ -667,7 +672,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                             WorkspaceTestFixtures.sourceId(claiming.getId()),
                             project.getPathWithNamespace()))
                     .isEmpty();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                             Long.class,
                             claiming.getId(),
@@ -735,7 +740,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long activeRoot(Workspace workspace, long repositoryId) {
-        var rows = jdbc.queryForList(
+        var rows = fixtureRows.queryForList(
                 "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=? AND i.removed_at IS NULL",
                 Long.class,
                 workspace.getId(),
@@ -861,7 +866,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private long monitorAndIndex(Workspace workspace, Project project) {
         var stored = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         syncTargets.reconcileSyncTargetIdentity(stored.getId(), project.getNativeId(), project.getPathWithNamespace());
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                 Long.class,
                 workspace.getId(),
@@ -869,7 +874,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private long member(Workspace workspace, long mergeRequestId, long root) {
-        var rows = jdbc.queryForList(
+        var rows = fixtureRows.queryForList(
                 "SELECT DISTINCT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id JOIN gitlab.merge_request m ON m.provider_id=i.server_id AND CAST(m.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.merge_request' AND m.id=? AND c.parent_item_id=?"
                         + " AND removed_at IS NULL",
                 Long.class,
@@ -881,7 +886,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean active(Workspace workspace, long itemId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT removed_at IS NULL FROM item WHERE workspace_id=? AND id=?",
                 Boolean.class,
                 workspace.getId(),

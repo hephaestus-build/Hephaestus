@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -40,6 +41,10 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private QueryPlans plans;
@@ -181,7 +186,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var review = data.continuingReview(local, person, 0, 2);
         rows.audience(review.getId(), ReviewAudience.OPERATIONAL);
         // Give both pinned practices a check for the same version of the work.
-        var ids = jdbc.sql("""
+        var ids = fixtureRows
+                .sql("""
                 INSERT INTO review_check
                 SELECT copy.* FROM review_check r
                 JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=:review
@@ -201,7 +207,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var first = checks.findByIdAndWorkspaceId(ids.getFirst(), workspaceId).orElseThrow();
         var second = checks.findByIdAndWorkspaceId(ids.getLast(), workspaceId).orElseThrow();
         var piece = rows.feedback(review.getId(), first, "ON_WORK", "WITHHELD", "ITEM_MERGED", false);
-        jdbc.sql("""
+        fixtureRows
+                .sql("""
                 INSERT INTO text_source(id, workspace_id, feedback_id, person_account_id, check_id, ordinal)
                 VALUES (gen_random_uuid(), :ws, :piece, :person, :check, 1)
                 """)

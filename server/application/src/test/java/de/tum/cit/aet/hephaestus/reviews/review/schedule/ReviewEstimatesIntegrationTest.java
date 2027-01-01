@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     ReviewBatchCostEstimator costs;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     ReviewIntegrationData.Scenario scenario;

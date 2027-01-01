@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +17,7 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SuppressedPeople people;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

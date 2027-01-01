@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -99,6 +100,10 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -140,7 +145,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     @AfterEach
     void forgetGitLab() {
         reset(client);
-        jdbc.update(
+        fixtureRows.update(
                 "DELETE FROM provider_resource_operation WHERE parent_id IN (?, ?)",
                 groupId + "/" + firstProject,
                 groupId + "/" + secondProject);
@@ -167,7 +172,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
         newTokenStatus.set(200);
         for (UUID removal : removals) {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE provider_resource_operation SET next_attempt_at = clock_timestamp() - interval '1 second'"
                             + " WHERE id = ?",
                     removal);
@@ -197,7 +202,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
     /** The states of the removals of both project webhooks. */
     private List<String> states() {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT state FROM provider_resource_operation WHERE parent_id IN (?, ?)",
                         String.class,
@@ -274,7 +279,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     }
 
     private List<UUID> removalsOf(Connection owner) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT operation_id FROM provider_resource_operation_owner WHERE workspace_id = ? AND connection_id = ?",
                         UUID.class,

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDat
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -71,6 +72,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SharedEventRecorder recorder;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** Reads and writes the rows of every workspace, which the application cannot. */
@@ -540,7 +542,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The outbox has an action for the send, so the send has a place outside Hephaestus. */
     private void proposeOnTheTool(String key) {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         long connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         assertThat(declared.propose(new Proposal(

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -92,6 +93,10 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -413,7 +418,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     void shouldRetainNoWordsOfAnErasedAuthorFromTheReviewOfTheirPullRequest() throws Exception {
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         long pullRequestId = storedPullRequest().getId();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.pull_request SET author_id = NULL, authored_text_erased = true, title = 'Erased work', body = NULL"
                         + " WHERE id = ?",
                 pullRequestId);
@@ -426,7 +431,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         handleIn(workspaceId, handler, event);
 
         assertThat(submittedOccasions(event)).hasSize(1);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM item_event WHERE evidence::text LIKE '%Words of the author%'"
                                 + " OR evidence::text LIKE '%More words%'",
                         Long.class))
@@ -473,7 +478,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         var writer = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE github.pull_request SET head_sha = ?, updated_at = now() WHERE id = ?",
                         newerHead,
                         pullRequestId));
@@ -565,7 +570,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     }
 
     private List<Map<String, @Nullable Object>> occasions(String name, long sourceId) {
-        return jdbc.queryForList("""
+        return fixtureRows.queryForList("""
                 SELECT e.id, e.item_version, jsonb_exists(e.evidence -> 'state', 'baseBranch') AS base_branch_recorded
                 FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id

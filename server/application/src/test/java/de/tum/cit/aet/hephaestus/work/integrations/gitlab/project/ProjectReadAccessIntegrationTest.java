@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -84,6 +85,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ScmWorkDetail details;
@@ -199,7 +204,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         }
         assertThat(confirmed()).containsExactlyInAnyOrder(old.getId(), stopped.getId(), refused.getId());
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE gitlab.connected_project SET readers_synced_at = now() - interval '49 hours' WHERE id = ?",
                 connected(workspace, old).getId());
         record(workspace, stopped, new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
@@ -252,7 +257,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         completeMembers(unnamed);
         assertThat(confirmed()).containsExactly(named.getId());
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE gitlab.connected_project SET proof_access_generation = proof_access_generation + 1 WHERE id = ?",
                 connected(workspace, named).getId());
 
@@ -293,7 +298,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var merger = user("project-merger");
         var work = merged(project, merger);
         var opened = open(work);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO gitlab.merge_request_assignee(merge_request_id,user_id) VALUES (?,?)",
                 work.id(),
                 id(merger));
@@ -398,7 +403,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(whole.checkRuns()).isNotNull();
         assertThat(whole.discussions().threads()).isNotEmpty();
 
-        jdbc.update("UPDATE gitlab.project SET repository_access='DISABLED' WHERE id=?", project.getId());
+        fixtureRows.update("UPDATE gitlab.project SET repository_access='DISABLED' WHERE id=?", project.getId());
 
         assertThatThrownBy(() -> read(opened, HEAD))
                 .as("a page that still names the commit")
@@ -504,13 +509,13 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** A resolved discussion with three notes of the reader on a line that the merge request removes. */
     private void discussion(StoredWorkFixtures.Work work) {
         long discussion = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                 INSERT INTO gitlab.discussion(native_id,provider_id,merge_request_id,resolved)
                 VALUES ('6a9c1750b37d',?,?,true) RETURNING id
                 """, Long.class, work.place().providerId(), work.id()));
         for (int turn = 1; turn <= 3; turn++) {
             var at = Timestamp.from(MERGED.plusSeconds(turn));
-            jdbc.update(
+            fixtureRows.update(
                     """
                     INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,
                         old_path,new_path,old_line,commit_sha,created_at,updated_at)
@@ -556,7 +561,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /** Without the time of this read, nobody gets access. A save of the test's own copy takes the time away. */
     private void featuresWereRead(Project project) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE gitlab.project SET feature_access_read_at = statement_timestamp() WHERE id = ?",
                 project.getId());
     }
@@ -578,7 +583,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private void confirmedPublic(Project project) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE gitlab.connected_project c SET repository_visibility_confirmed_at = statement_timestamp(),"
                         + " public_observation_at = statement_timestamp(), proof_connection_id = s.connection_id,"
                         + " proof_access_generation = s.repository_access_generation FROM workspace_source_provider s"

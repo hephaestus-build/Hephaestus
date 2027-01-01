@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -37,6 +38,10 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private IdentityProvider github;
     private IdentityProvider gitlab;
@@ -106,7 +111,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable Long linkedUser(long commit) {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT user_id FROM commit_contributor WHERE commit_id = ? AND email = ?", Long.class, commit, email);
     }
 

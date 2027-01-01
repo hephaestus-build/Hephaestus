@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -85,6 +86,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private WebTestClient client;
@@ -190,7 +195,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(replyRecords(request)).isZero();
         // #5979: the pass that settled the reply recorded it once, for a later recovery; the waiting pass did not. The
         // fact names the reply by digest only.
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT refs->>'accountId' || ' ' || (refs->'replyDigests')::text FROM privacy_journal"
                                 + " WHERE kind='SLACK_REPLIES_SETTLED' AND erasure_request_id=?",
                         String.class,
@@ -208,7 +213,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         long mate = teammate();
         Asked asked = deliveredTo(mate, "D0RETAINED", developer);
         retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
                 .isZero();
 
@@ -266,7 +271,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.run(request);
 
         assertComplete(request);
-        var fact = jdbc.queryForObject(
+        var fact = fixtureRows.queryForObject(
                 "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED' AND entry_id=?",
                 String.class,
                 request);
@@ -468,7 +473,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stopped.copies())
                 .containsExactly(
                         new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.DELETE_FAILED));
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
                 .containsExactly("DELETE_RETRY_EXHAUSTED");
         assertThat(deleted).hasSize(attempts).containsOnly(postedReply(CHANNEL, asked));
@@ -514,7 +519,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         dropFromSelection(request, SlackReplyDeletion.STORE, "locator", postedReply(CHANNEL, later));
         // The location of the person's own answer names the reply too.
         dropFromSelection(request, "feedback_copy_location", "locator", postedReply(CHANNEL, later));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
                 request);
         assertThat(personData.get(request).copies())
@@ -536,7 +541,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** Takes the rows whose {@code column} is {@code value} out of the request's frozen selection of {@code store}. */
     private void dropFromSelection(UUID request, String store, String column, String value) {
         String rows = "{" + store + ",rows}";
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
                     (SELECT coalesce(jsonb_agg(row_key), '[]'::jsonb)
                        FROM jsonb_array_elements(selections_json::jsonb #> ?::text[]) row_key
@@ -560,7 +565,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         var resting = personData.get(request).request();
         assertThat(resting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(resting.getNextCheckAt()).isAfter(resting.getWaitingSince());
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM person_data_request WHERE id=? AND (next_check_at IS NULL"
                                 + " OR next_check_at<=clock_timestamp())",
                         Long.class,
@@ -568,7 +573,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isZero();
 
         assertThat(replyDeletions.stillDeleting(request)).isTrue();
-        assertThat(jdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE person_data_reply_deletion SET locator=split_part(locator,'?',1) WHERE request_id=?",
                         request))
                 .isOne();
@@ -664,7 +669,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stopped.copies())
                 .containsExactly(
                         new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT outcome, resolved_at FROM person_data_reply_deletion WHERE request_id=?", request))
                 .singleElement()
                 .satisfies(reply ->
@@ -689,7 +694,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         var stopped = personData.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, postKey(asked)))
                 .isZero();
     }
@@ -737,7 +742,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** Whether each of the request's replies is resolved, by locator. */
     private Map<String, Boolean> resolvedReplies(UUID request) {
         Map<String, Boolean> resolved = new HashMap<>();
-        jdbc.query(
+        fixtureRows.query(
                 "SELECT locator, resolved_at IS NOT NULL FROM person_data_reply_deletion WHERE request_id=?",
                 rs -> {
                     resolved.put(rs.getString(1), rs.getBoolean(2));
@@ -748,7 +753,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The action of a reply, which holds its post or its removal. */
     private Map<String, @Nullable Object> removal(Asked asked) {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT state,wanted,wanted_revision,subject_account_id,native_recipient,expires_at,"
                         + "payload->>'erased' AS erased FROM agent_action WHERE idempotency_key=?",
                 postKey(asked));
@@ -775,7 +780,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(openLanes(request)).containsExactly(lanes.get(0));
         replyDeletions.remove(request);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
                 .containsExactlyInAnyOrder(null, "DELETED");
     }
@@ -811,7 +816,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
-        jdbc.update(
+        fixtureRows.update(
                 "DELETE FROM feedback WHERE workspace_id=? AND id IN (SELECT feedback_id FROM feedback_copy"
                         + " WHERE chat_locator=?)",
                 workspace.getId(),
@@ -948,7 +953,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldListTheDmOfASelectedFeedbackCopyAlongsideItsReceipt() {
         long mate = teammate();
         Asked asked = deliveredTo(mate, "D0OTHER", developer);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE feedback_copy SET chat_earlier=? WHERE chat_locator=?",
                 unconfirmedAnswers("D0OTHER", asked, 1),
                 postedReply("D0OTHER", asked));
@@ -1146,7 +1151,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.run(request);
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET selections_json=(selections_json::jsonb - 'llm_usage_event')::text WHERE id=?",
                 request);
         unanswered(onItsWay);
@@ -1222,7 +1227,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         unanswered(earlier);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, true);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',"
                         + "selected_again_at=now(),listed_copies_json=NULL WHERE id=?",
                 request);
@@ -1264,7 +1269,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         personData.requestErasure(request, administrator, false, confirmedLine);
         personData.run(request);
         assertThat(personData.get(request).request().getSelectedAgainAt()).isNotNull();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',waiting_for=NULL,"
                         + "waiting_since=NULL,next_check_at=NULL WHERE id=?",
                 request);
@@ -1404,7 +1409,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                         + asked.question());
         transactions.executeWithoutResult(tx -> practicesPurge.deleteWorkspaceData(workspace.getId()));
 
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM feedback WHERE workspace_id=?", Long.class, workspace.getId()))
                 .isZero();
     }
@@ -1424,7 +1429,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The request as a pass leaves it whose reply step ended and whose next step failed. */
     private void settledReplies(UUID request) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET completed_json=? WHERE id=?",
                 mapper.writeValueAsString(
                         Map.of(SlackReplyDeletion.STORE, new PersonDataStoreReceipt(0, Instant.now(), administrator))),
@@ -1450,7 +1455,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The request's erasure facts: the one that admitted it, and those that a resume records under the request. */
     private List<String> erasureFacts(UUID request) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED'"
                                 + " AND (entry_id=? OR erasure_request_id=?)",
@@ -1493,7 +1498,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The last time of a removal passes, and the outbox ends it. */
     private void expire(Asked asked, UUID request) {
         String key = postKey(asked);
-        jdbc.update("UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", key);
+        fixtureRows.update("UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", key);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
             ActionTestSupport.due(jdbc, key);
             executor.runDue();
@@ -1503,7 +1508,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The request's lanes whose delete may still run, in a stable order. */
     private List<String> openLanes(UUID request) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT DISTINCT a.lane_key FROM agent_action a JOIN person_data_reply_deletion r"
                                 + " ON a.lane_key='slack_reply:'||substring(r.locator from 'question=(.{36})')"
@@ -1535,13 +1540,13 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private long replyRecords(UUID request) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM person_data_reply_deletion WHERE request_id=?", Long.class, request));
     }
 
     /** The request of the developer's account deletion, which Hephaestus erases without an administrator. */
     private UUID accountDeletionRequest() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?"
                         + " ORDER BY created_at DESC LIMIT 1",
                 UUID.class,
@@ -1567,7 +1572,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isAccepted()
                 .expectBody(Void.class);
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?"
                         + " ORDER BY created_at DESC LIMIT 1",
                 UUID.class,
@@ -1641,7 +1646,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** An answer to the developer whose send Slack has not answered yet, enqueued {@code age} ago. */
     private Asked sending(String channel, Duration age) {
         Asked asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), null);
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
                     subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
@@ -1694,7 +1699,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                         _ -> false,
                         null),
                 check);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT ended_at IS NOT NULL FROM agent_action WHERE id=?", Boolean.class, asked.question()))
                 .isTrue();
     }
@@ -1712,7 +1717,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private String copyOf(Asked asked) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT id FROM feedback_copy WHERE chat_locator=?",
                         UUID.class,
                         postedReply(asked.channel(), asked)))

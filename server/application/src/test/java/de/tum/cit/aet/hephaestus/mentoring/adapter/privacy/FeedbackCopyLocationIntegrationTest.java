@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -71,6 +72,10 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -287,7 +292,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> erase(quoted(QUOTED))).isInstanceOf(PersonDataCopyUnresolved.class);
 
         assertThat(count("SELECT count(*) FROM feedback")).isOne();
-        assertThat(jdbc.queryForList("SELECT id FROM feedback_copy", UUID.class))
+        assertThat(fixtureRows.queryForList("SELECT id FROM feedback_copy", UUID.class))
                 .containsExactly(copy);
     }
 
@@ -428,7 +433,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepThePlaceWhenASourceErasureDeletesTheFeedback() {
         UUID feedback = deliveredLongAgo(QUOTED);
         commented(feedback, COMMENT);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
@@ -513,7 +518,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** The function cannot read the constant, so this pins the two texts to each other. */
     @Test
     void shouldCompareACopiedIdentityAsEveryOtherStoreDoes() {
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT prosrc FROM pg_proc WHERE oid='public.person_feedback_copy_locations(jsonb)'::regprocedure",
                         String.class))
                 .contains(CopiedIdentityMatch.PERSON);
@@ -542,7 +547,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private PersonIdentity developerIsUnclaimed() {
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5151", null);
         developer = people.ensureHuman(identity, "Unclaimed developer").requireAccountId();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
                 check.getWorkspaceId(),
                 developer);
@@ -607,7 +612,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private UUID deliveredLongAgo(String... quoted) {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at,delivered_at,copied_identities_recorded)"
                         + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
@@ -621,7 +626,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 delivered,
                 delivered);
         for (String subject : quoted)
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_type,provider_origin,subject)"
                             + " VALUES(?,?,'GITLAB',?,?)",
                     check.getWorkspaceId(),
@@ -671,7 +676,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     /** The ended readback of a copy that the provider did not answer. */
     private void checkedWithoutAnswer(UUID feedback) {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, subject_account_id, attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
                 VALUES (gen_random_uuid(), ?, 'WORK_COMMENT', 'POST', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
@@ -680,7 +685,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private long expireUntil(String cutoff) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT public.delete_feedback_copy_locations(?, CAST(? AS timestamptz))",
                 Long.class,
                 check.getWorkspaceId(),
@@ -698,6 +703,6 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String sql) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class));
+        return Objects.requireNonNull(fixtureRows.queryForObject(sql, Long.class));
     }
 }

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Recepti
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssues;
@@ -127,6 +128,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private long workspaceId;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -29,6 +30,7 @@ abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     @Autowired
+    @FixtureSql.Rows
     protected JdbcTemplate jdbc;
 
     @Autowired

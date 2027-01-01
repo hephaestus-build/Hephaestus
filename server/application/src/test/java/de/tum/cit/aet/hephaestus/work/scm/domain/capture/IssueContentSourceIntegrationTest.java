@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -44,6 +45,10 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -87,14 +92,15 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var last = child(place, 4, parent, false);
         child(place, 5, other, true);
         var deleted = child(place, 6, parent, true);
-        jdbc.update("UPDATE " + deleted.table() + " SET deleted_at = now() WHERE id = ?", deleted.id());
+        fixtureRows.update("UPDATE " + deleted.table() + " SET deleted_at = now() WHERE id = ?", deleted.id());
 
         var counted = metadata(parent);
         assertThat(counted.get("sub_issues_total").asLong()).isEqualTo(2);
         assertThat(counted.get("sub_issues_completed").asLong()).isEqualTo(1);
         assertThat(counted.get("sub_issues_source").asString()).isEqualTo("children");
 
-        jdbc.update("UPDATE " + last.table() + " SET parent_issue_id = NULL WHERE parent_issue_id = ?", parent.id());
+        fixtureRows.update(
+                "UPDATE " + last.table() + " SET parent_issue_id = NULL WHERE parent_issue_id = ?", parent.id());
         var unknown = metadata(parent);
         assertThat(unknown.get("sub_issues_total").isNull()).isTrue();
         assertThat(unknown.get("sub_issues_completed").isNull()).isTrue();

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
@@ -56,6 +57,10 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private WorkspaceNamespaceReservation namespaceReservation;
 
     @Autowired
@@ -73,7 +78,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ownerId = Objects.requireNonNull(persistAccount("Personal owner").getId());
         spaceId = PersonalSpaceFixtures.insert(jdbc, ownerId);
         slug = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, spaceId));
+                fixtureRows.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, spaceId));
     }
 
     @Test
@@ -81,14 +86,14 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherId = Objects.requireNonNull(persistAccount("Someone else").getId());
 
         assertRefused(
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
                         spaceId,
                         otherId),
                 "a personal space has one member");
         for (String role : new String[] {"ADMIN", "OWNER"}) {
             assertRefused(
-                    () -> jdbc.update(
+                    () -> fixtureRows.update(
                             "UPDATE membership SET role = ? WHERE workspace_id = ? AND account_id = ?",
                             role,
                             spaceId,
@@ -103,10 +108,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long teamId = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("team-of-the-member"))
                 .getId();
-        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, otherId);
+        fixtureRows.update(
+                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, otherId);
 
         assertRefused(
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE membership SET workspace_id = ? WHERE workspace_id = ? AND account_id = ?",
                         spaceId,
                         teamId,
@@ -114,7 +120,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "a personal space has one member");
         // The owner's own row may not become another account's either.
         assertRefused(
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE membership SET account_id = ? WHERE workspace_id = ? AND account_id = ?",
                         otherId,
                         spaceId,
@@ -130,11 +136,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
 
         assertRefused(
-                () -> jdbc.update("UPDATE workspace SET personal_account_id = ? WHERE id = ?", otherId, spaceId),
+                () -> fixtureRows.update("UPDATE workspace SET personal_account_id = ? WHERE id = ?", otherId, spaceId),
                 "keeps its kind and its personal owner");
         // A valid personal slug and owner in the same update, so only the kind trigger can refuse it.
         assertRefused(
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE workspace SET kind = 'PERSONAL', personal_account_id = ?, slug = ?" + " WHERE id = ?",
                         otherId,
                         PersonalSpaceFixtures.slug(),
@@ -145,7 +151,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseAPersonalSlugForATeam() {
         assertRefused(
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "INSERT INTO workspace (slug, display_name, account_login, account_type, status)"
                                 + " VALUES (?, 'Team', 'team-login', 'ORG', 'ACTIVE')",
                         PersonalSpaceFixtures.slug()),
@@ -183,7 +189,8 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long teamId = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("team-of-the-subject"))
                 .getId();
-        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, ownerId);
+        fixtureRows.update(
+                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, ownerId);
         var memberships = personData.contributors().stream()
                 .filter(store -> store.store().equals("membership"))
                 .findFirst()
@@ -219,7 +226,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldEndThePersonalSpaceAndKeepOnlyATokenOfItsAddressWhenTheAccountIsErased() {
         var team = WorkspaceTestFixtures.saveWithSettings(
-                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
+                workspaces, fixtureSql, WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
         String teamSlug = team.getWorkspaceSlug();
         assertThat(reserved(slug)).isTrue();
         // An audit row holds its workspace: its key has no delete action, so the teardown must remove it.
@@ -230,7 +237,8 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         personDataService.eraseForAccount(ownerId);
 
         assertThat(workspaces.findById(spaceId)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM membership WHERE workspace_id = ?", Long.class, spaceId))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM membership WHERE workspace_id = ?", Long.class, spaceId))
                 .isZero();
         for (String settings : List.of("practice_settings", "feedback_settings", "review_settings"))
             assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))
@@ -243,14 +251,16 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a new personal space never draws the address")
                 .isTrue();
         assertThat(reserved(teamSlug)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, spaceTrail))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, spaceTrail))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, teamTrail))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE id = ?", Long.class, teamTrail))
                 .isOne();
     }
 
     private long auditRow(long workspaceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys)"
                         + " VALUES (?, 'SYSTEM', 'WORKSPACE_ROLE', 'member', 'CREATED', '{role}') RETURNING id",
                 Long.class,
@@ -258,7 +268,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean reserved(String reservation) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM workspace_slug_reservation WHERE slug = ?)", Boolean.class, reservation));
     }
 

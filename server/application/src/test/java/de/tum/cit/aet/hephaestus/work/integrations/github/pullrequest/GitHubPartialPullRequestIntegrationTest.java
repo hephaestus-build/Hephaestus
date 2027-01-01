@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubCheckSuiteEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubCommitCheckRuns;
@@ -176,6 +177,10 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private Repository repository;
     private Workspace workspace;
@@ -348,9 +353,10 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         if (delivery.equals("COMMENT")) comment(work, true, "open");
         else receive(Partial.valueOf(delivery), work);
 
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                         SELECT l.name FROM github.pull_request_label il JOIN github.label l ON l.id = il.label_id WHERE il.pull_request_id = ?
-                        """, String.class, stored().getId())).containsExactly("delivered");
+                        """, String.class, stored().getId()))
+                .containsExactly("delivered");
     }
 
     @Test
@@ -452,7 +458,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFillARowOfTheLastReleaseOnce() throws Exception {
         sync(whole(VERSION, 3));
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE github.pull_request SET merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
                     read_whole_at = NULL WHERE id = ?
                 """, stored().getId());
@@ -471,7 +477,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCorrectARowOfTheLastReleaseThroughTheSync() throws Exception {
         sync(whole(VERSION, 3));
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE github.pull_request SET merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
                     read_whole_at = NULL WHERE id = ?
                 """, stored().getId());
@@ -671,7 +677,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheVersionOfARowThatTheLastReleaseStoredWithAnEmptyDescription(boolean fromWebhook)
             throws Exception {
         sync(whole(VERSION, 3));
-        jdbc.update("UPDATE github.pull_request SET body = '' WHERE id = ?", stored().getId());
+        fixtureRows.update("UPDATE github.pull_request SET body = '' WHERE id = ?", stored().getId());
         String version = version();
 
         if (fromWebhook) webhook(whole("2025-10-28T22:00:00Z", 3).putNull("body"));
@@ -785,7 +791,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         for (int number = 1; number <= 4; number++) {
             sync(merged(VERSION).put("id", 9_000L + number).put("number", number));
         }
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE github.pull_request SET deleted_at = now() WHERE repository_id = ? AND number = 4",
                 repository.getId());
 
@@ -1006,7 +1012,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> opened() {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 """
                 SELECT e.item_version, e.pending_fence FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
@@ -1015,7 +1021,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private long edits() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 SELECT count(*) FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
@@ -1043,7 +1049,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     /** The column itself: {@link PullRequest#isMerged} also reads the merge time. */
     private boolean mergedFlag() {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT merged FROM github.pull_request WHERE id = ?", Boolean.class, stored().getId()));
     }
 
