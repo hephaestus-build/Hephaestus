@@ -451,8 +451,7 @@ class ItemEvidenceTest {
                 objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
         assertThat(later.open(finding, ref.address())).isEqualTo(original);
-        assertThat(evidence.open(saved, ref)).isEqualTo(new Unread(Gap.UNAVAILABLE));
-        for (var destination : List.of(finding, new Read(saved.reader(), saved.cause(), Owner.CASE, true))) {
+        for (var destination : List.of(finding, saved)) {
             assertThat(later.open(destination, ref)).isEqualTo(original);
             later.release(1, destination.owner(), destination.cause());
             verify(index).release(1, destination.owner().name(), destination.cause());

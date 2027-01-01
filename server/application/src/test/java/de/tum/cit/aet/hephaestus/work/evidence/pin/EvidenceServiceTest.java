@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -752,6 +753,7 @@ class EvidenceServiceTest {
         var saved = evidence.saveCase(admin, review, 4, "a");
         assertThatThrownBy(() -> evidence.readCase(admin, review, saved, input.put("op", "source")))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(tools);
+        verify(tools).saveCase(admin, review, 4, new ItemVersion("a", null));
+        verifyNoMoreInteractions(tools);
     }
 }

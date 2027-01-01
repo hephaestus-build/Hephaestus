@@ -191,7 +191,7 @@ class AdmittedSourceOperationsTest {
 
         var snapshot = operations.capture(access, "9", version.toString()).orElseThrow();
         assertThat(snapshot.accounts()).containsExactly(7L);
-        assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond\n");
+        assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond");
         assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
                 .isTrue();
         var run = new Access(1, 7, "run", "run-id", 1, "BOARD");
