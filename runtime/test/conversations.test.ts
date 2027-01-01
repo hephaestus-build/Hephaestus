@@ -804,9 +804,16 @@ await test("a corrected answer can depend on a later message in the same direct 
 		[first, second],
 	);
 });
+const words = (id: string, text: string) => ({ item: "42", id, words: text });
+const comment = (of: string) => ({ item: of, id: "1", words: "x" });
+const wrote = (who: string, message = `of ${who}`) => ({
+	item: "42",
+	id: message,
+	words: "x",
+	who,
+});
 await test("what was told ends when it is not so any more", () => {
 	const conversations = new Conversations(store(), "shared:42", standing);
-	const words = (id: string, text: string) => ({ item: "42", id, words: text });
 	const left = (turn: string) => conversations.uncompared(turn, "main", false);
 	conversations.tell([words("a", "old"), words("b", "same")], "main");
 	conversations.tell([words("a", "new")], "main");
@@ -816,13 +823,13 @@ await test("what was told ends when it is not so any more", () => {
 		"a transcript holds the first words also after it heard the new ones",
 	);
 	conversations.compared("first", { gone: [], compared: ["42"] });
-	assert.equal(conversations.stale, undefined);
+	assert.equal(conversations.stale(), undefined);
 	assert.deepEqual(left("first"), [], "another try of the turn does not ask the tool again");
 	assert.equal(left("second").length, 1, "the next turn does");
 	conversations.compared("second", { gone: [words("a", "old")], compared: ["42"] });
-	assert.deepEqual(conversations.stale, [{ item: "42", id: "a" }]);
+	assert.deepEqual(conversations.stale(), [{ item: "42", id: "a" }]);
 	conversations.renew();
-	assert.equal(conversations.stale, undefined);
+	assert.equal(conversations.stale(), undefined);
 	assert.deepEqual(left("third"), [], "no transcript and no note holds words any more");
 });
 await test("a turn compares a limited number of items, and the oldest make room", () => {
@@ -834,7 +841,7 @@ await test("a turn compares a limited number of items, and the oldest make room"
 			mock.timers.tick(1000);
 		}
 		conversations.compared("turn", { gone: [], compared: [] });
-		assert.deepEqual(conversations.stale, [{ item: "item0", id: "a" }]);
+		assert.deepEqual(conversations.stale(), [{ item: "item0", id: "a" }]);
 	} finally {
 		mock.timers.reset();
 	}
@@ -875,7 +882,7 @@ await test("a deletion takes the notes that were written after the message was t
 });
 await test("a turn compares its own conversation first, and work of a note that it shows", () => {
 	const conversations = new Conversations(store(), "shared:42", standing);
-	const note = (id: string, item: string) => {
+	const note = (id: string, on: string) => {
 		const at = new Date().toISOString();
 		return conversations.memory.write(
 			{
@@ -885,18 +892,17 @@ await test("a turn compares its own conversation first, and work of a note that 
 				about: [],
 				readers: standing.readers,
 				by: "session",
-				copied: { from: at, to: at, items: [item] },
+				copied: { from: at, to: at, items: [on] },
 			},
 			null,
 		);
 	};
-	const words = (item: string) => ({ item, id: "a", words: "x" });
-	conversations.tell([words("1"), words("2")], "elsewhere");
-	conversations.tell([words("3")], "main");
+	conversations.tell([comment("1"), comment("2")], "elsewhere");
+	conversations.tell([comment("3")], "main");
 	const kept = note("kept", "1");
 	const other = note("other", "7");
 	const items = (notes: boolean) =>
-		conversations.uncompared("turn", "main", notes).map(({ item, here }) => [item, here]);
+		conversations.uncompared("turn", "main", notes).map((one) => [one.item, one.here]);
 	assert.deepEqual(items(false), [["3", true]]);
 	assert.deepEqual(items(true), [
 		["3", true],
@@ -906,7 +912,7 @@ await test("a turn compares its own conversation first, and work of a note that 
 	// Nobody could read the work of the note in time. The note stays, and this turn does not show it.
 	conversations.compared("turn", { gone: [], compared: ["3"] });
 	conversations.unsure(conversations.uncompared("turn", "main", true), true);
-	assert.equal(conversations.stale, undefined);
+	assert.equal(conversations.stale(), undefined);
 	assert.deepEqual(
 		[kept, other].map((one) => conversations.sure(one)),
 		[false, true],
@@ -914,7 +920,7 @@ await test("a turn compares its own conversation first, and work of a note that 
 
 	// Nobody could read the work of the conversation in time. Its words go, and no note ends.
 	conversations.unsure(conversations.uncompared("next", "main", true), true);
-	assert.deepEqual(conversations.stale, []);
+	assert.deepEqual(conversations.stale(), []);
 	conversations.renew();
 	assert.deepEqual(items(false), []);
 	assert.deepEqual(
@@ -928,7 +934,6 @@ await test("a person without a name keeps one number, and nobody else gets it", 
 	const kv = store();
 	let conversations = new Conversations(kv, "shared:42", standing);
 	const at = "2027-01-01T00:00:00Z";
-	const told = (who: string) => ({ item: "42", id: `of ${who}`, words: "x", who });
 	const names = (...people: string[]) => {
 		const news = conversations.named({
 			state: "read",
@@ -939,7 +944,7 @@ await test("a person without a name keeps one number, and nobody else gets it", 
 			here: people.map((who) => ({ who, at, text: "x" })),
 			top: [{ at, text: "mine" }],
 			others: [],
-			told: people.map(told),
+			told: people.map((who) => wrote(who)),
 		});
 		assert.ok(news.state === "read");
 		assert.deepEqual(news.top, [{ at, text: "mine" }], "a line without a person is its own");
@@ -952,15 +957,102 @@ await test("a person without a name keeps one number, and nobody else gets it", 
 	assert.deepEqual(names("8", "7", "writer:ana"), ["Person 3", "Person 2", "Person 1"]);
 
 	conversations.forget("7");
-	assert.deepEqual(
-		names("9", "7"),
-		["Person 4", "Person 5"],
-		"an erased number is never used again",
-	);
+	assert.deepEqual(names("9"), ["Person 4"], "an erased number is never used again");
 
 	// No account names Ana. Their number goes with the last message that was told.
-	conversations.tell([told("writer:ana")], "main");
-	conversations.compared("turn", { gone: [told("writer:ana")], compared: ["42"] });
+	conversations.tell([wrote("writer:ana")], "main");
+	conversations.compared("turn", { gone: [wrote("writer:ana")], compared: ["42"] });
 	conversations.renew();
-	assert.deepEqual(names("writer:ana"), ["Person 6"]);
+	assert.deepEqual(names("writer:ana"), ["Person 5"]);
+});
+await test("news that was read before an erasure or a takeover brings no old account back", async () => {
+	const kv = store();
+	const conversations = new Conversations(kv, "shared:42", standing);
+	const at = "2027-01-01T00:00:00Z";
+	const line = (who: string) => ({ who, at, text: "x" });
+	const news = (who: string) => ({
+		state: "read" as const,
+		read: "",
+		more: false,
+		fromTop: false,
+		items: ["42"],
+		here: [line(who), line(who)],
+		top: [],
+		others: [],
+		told: [wrote(who, "late")],
+	});
+	const stored = () => JSON.stringify([...kv.list({})]);
+	const read = async (who: string, meanwhile: () => void) => {
+		let names: (string | undefined)[] = [];
+		const attempt = conversations.questionRead(
+			"turn",
+			"main",
+			async () => {
+				await Promise.resolve();
+				meanwhile();
+				return news(who);
+			},
+			(found) => {
+				const named = conversations.named(found);
+				assert.ok(named.state === "read");
+				names = named.here.map(({ by }) => by);
+				return { items: found.items, told: found.told };
+			},
+		);
+		await attempt.catch((error: unknown) => {
+			assert.match(String(error), /Source removed/u);
+		});
+		return names;
+	};
+	const who = () =>
+		[...kv.list<{ messages: { who?: string }[] }>({ prefix: "told:" })].flatMap(([, known]) =>
+			known.messages.map((one) => one.who),
+		);
+
+	conversations.named(news("7"));
+	conversations.tell([wrote("7"), wrote("8")], "main");
+	await read("7", () => {
+		conversations.forget("7");
+	});
+	assert.equal(kv.get("nameless:7"), undefined);
+	assert.ok(!who().includes("7"), stored());
+	assert.ok(who().includes("8"), "the messages of other people keep their person");
+	// The server can still name the person until its own erasure ends. Nothing of that is stored.
+	const names = await read("7", () => undefined);
+	assert.equal(names.length, 2);
+	assert.equal(names[0], names[1], "one person has one number in one piece of news");
+	assert.equal(kv.get("nameless:7"), undefined);
+	assert.ok(!who().includes("7"), stored());
+
+	conversations.named(news("8"));
+	const old = kv.get("nameless:8");
+	const cause = { source: "system" as const, id: crypto.randomUUID(), at };
+	await read("8", () => {
+		conversations.apply({ at, cause, body: { kind: "rename", subject: "8", now: "9" } }, cause.id);
+	});
+	assert.equal(kv.get("nameless:8"), undefined);
+	assert.equal(kv.get("nameless:9"), old);
+	assert.ok(!who().includes("8") && who().includes("9"), stored());
+});
+await test("two turns that start together keep what each of them compared", () => {
+	const conversations = new Conversations(store(), "shared:42", standing);
+	conversations.tell([{ item: "42", id: "1", words: "x" }], "main");
+	const open = (turn: string) => conversations.uncompared(turn, "main", false).length;
+	conversations.compared("one", { gone: [], compared: ["42"] });
+	conversations.compared("two", { gone: [], compared: ["42"] });
+	assert.deepEqual([open("one"), open("two"), open("three")], [0, 0, 1]);
+});
+await test("a conversation hears what it lost until it reads it again", () => {
+	const conversations = new Conversations(store(), "shared:42", standing);
+	conversations.tell([comment("42"), comment("43"), comment("44")], "main");
+	conversations.tell([comment("43")], "other");
+	const left = conversations.uncompared("turn", "main", false, "44");
+	assert.equal(left[0]?.item, "44", "the item where somebody asked comes first");
+	conversations.unsure(left, false, new Set(["42"]));
+	conversations.renew();
+	assert.deepEqual(conversations.lost("main"), ["43", "44"], "nobody may read 42 any more");
+	assert.deepEqual(conversations.lost("other"), ["43"]);
+	conversations.tell([comment("43")], "main");
+	assert.deepEqual(conversations.lost("main"), ["44"]);
+	assert.deepEqual(conversations.lost("other"), ["43"]);
 });

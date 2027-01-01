@@ -25,12 +25,13 @@ import type { Envelope, PlaceNews } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
 import { preferencesText } from "#src/together/render.ts";
+import { AwayError, waits } from "./away.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { news, offers, type Java } from "./java.ts";
-import { addressed, destination, messageOf, newsText, told } from "./place.ts";
+import { addressed, destination, lostText, messageOf, newsText, told } from "./place.ts";
 import { results, readWork, workTools } from "./reads.ts";
-import { AwayError, RefusedError, waits } from "./refused.ts";
+import { RefusedError } from "./refused.ts";
 import { character, practiceTool, report, shownItems } from "./tools.ts";
 
 export const questionRequests = 6;
@@ -234,11 +235,23 @@ type Phase =
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
 	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
+// The tasks that still hold a question. One that only confirms has its answer.
+const open = async (session: Harness) => {
+	const { tasks } = await session.inspect(cx);
+	return tasks
+		.filter(({ record }) => record.kind === "session.question")
+		.map(({ record }) => ({
+			id: record.id,
+			room: record.conversationId,
+			input: asking.parse(record.input),
+			done: "checkpoint" in record.state && confirms(record.state.checkpoint),
+		}));
+};
 export function questions(
 	java: Java,
 	conversations: Conversations,
 	// Whether everything that the session was told still stands. Otherwise no question starts.
-	fresh: (turn: string, room: string) => Promise<boolean>,
+	fresh: (question: { turn: string; room: string; item: string }) => Promise<boolean>,
 ) {
 	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
 		try {
@@ -277,18 +290,20 @@ export function questions(
 					if (task.input.again === true) {
 						const sent = await own.call("receipt", { key: `reply:${cause.id}` }, receipt);
 						if (sent.state !== "missing") {
-							return runtime.commit(
+							await runtime.commit(
 								() => ({
 									status: "running",
 									checkpoint: { phase: "confirm", outcome: "admitted" },
 								}),
 								ctx,
 							);
+							return;
 						}
 					}
 					// A repair goes on in the transcript that holds its question.
-					if (!repair && !(await fresh(task.input.turn, key))) {
-						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					if (!repair && !(await fresh({ turn: task.input.turn, room: key, item }))) {
+						await runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+						return;
 					}
 					opened = await conversations.questionRead(
 						task.input.turn,
@@ -296,16 +311,17 @@ export function questions(
 						async () => {
 							const found = await question(own, task.input);
 							// A repair goes on in the conversation that has heard it.
-							heard =
-								found && !repair
-									? conversations.named(await hear(own, task.input, since))
-									: undefined;
+							heard = found && !repair ? await hear(own, task.input, since) : undefined;
 							return found;
 						},
-						(found) => ({
-							items: found ? [item, ...(heard?.state === "read" ? heard.items : [])] : [],
-							told: [...(found?.told ?? []), ...(heard?.state === "read" ? heard.told : [])],
-						}),
+						(found) => {
+							// Only news that nothing ended on its way may give a person a number.
+							heard &&= conversations.named(heard);
+							return {
+								items: found ? [item, ...(heard?.state === "read" ? heard.items : [])] : [],
+								told: [...(found?.told ?? []), ...(heard?.state === "read" ? heard.told : [])],
+							};
+						},
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
@@ -327,6 +343,7 @@ export function questions(
 						ctx,
 					);
 				}
+				const lost = lostText(conversations.lost(key)).map((text) => `${text}\n\n`);
 				await runtime.commit(async (tx) => {
 					// Another thread can wait for its answer now. Its question is news here too.
 					const { items: others } = await tx.scanTasks(
@@ -356,7 +373,7 @@ export function questions(
 					await room.admit(tx, {
 						type: "input",
 						requestId: repair ? `repair:${cause.id}` : cause.id,
-						content: `${heard ? `${newsText(heard, since === undefined, opened.reach, answering)}\n\n` : ""}Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refused?.why)}. Answer this question once more with that correction or call end.` : ""}`,
+						content: `${heard ? `${newsText(heard, since === undefined, opened.reach, answering)}\n\n` : ""}${lost.join("")}Work version ${JSON.stringify(version)}\n${opened.content}${repair ? `\nYour answer was refused. Nothing was sent. The reason was ${JSON.stringify(refused.why)}. Answer this question once more with that correction or call end.` : ""}`,
 						entry: {
 							kind: "session.question",
 							data: {
@@ -689,18 +706,6 @@ export function questions(
 			state.requests[index] = { position: id, digest };
 			return id;
 		}, cx);
-	// The tasks that still hold a question. One that only confirms has its answer.
-	const open = async (session: Harness) => {
-		const { tasks } = await session.inspect(cx);
-		return tasks
-			.filter(({ record }) => record.kind === "session.question")
-			.map(({ record }) => ({
-				id: record.id,
-				room: record.conversationId,
-				input: asking.parse(record.input),
-				done: "checkpoint" in record.state && confirms(record.state.checkpoint),
-			}));
-	};
 	return {
 		extension,
 		checked,
@@ -712,15 +717,15 @@ export function questions(
 			const decidedOnly: Question[] = [];
 			for (const { id, input, done } of await open(session)) {
 				const index = Object.keys(receipts).find((key) => receipts[key]?.position === id);
-				const receipt = index === undefined ? undefined : receipts[index];
+				const admitted = index === undefined ? undefined : receipts[index];
 				if (done || input.stopped === true) {
 					decidedOnly.push(input);
-				} else if (index === undefined || !receipt) {
+				} else if (index === undefined || !admitted) {
 					// Both come in one commit. Closing now would lose a question that nobody answered.
 					throw new Error("A question has no receipt");
 				} else {
-					delete receipts[index];
-					waiting.push({ index, digest: receipt.digest, input: { ...input, again: true } });
+					Reflect.deleteProperty(receipts, index);
+					waiting.push({ index, digest: admitted.digest, input: { ...input, again: true } });
 				}
 			}
 			return {
@@ -748,12 +753,13 @@ export function questions(
 			});
 		},
 		async working(session: Harness) {
-			return (await open(session)).length > 0;
+			const waiting = await open(session);
+			return waiting.length > 0;
 		},
 		// Ends the answers that are being written. Each still clears its acknowledgment.
 		async stop(session: Harness) {
-			const rooms = new Set((await open(session)).map(({ room }) => room));
-			for (const id of rooms) {
+			const waiting = await open(session);
+			for (const id of new Set(waiting.map(({ room }) => room))) {
 				const room = await session.conversation(id, cx);
 				await room?.abort(cx, { background: true });
 			}

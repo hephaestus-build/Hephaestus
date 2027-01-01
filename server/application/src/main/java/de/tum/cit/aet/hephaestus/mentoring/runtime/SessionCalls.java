@@ -148,8 +148,11 @@ class SessionCalls {
         found.gone().forEach(one -> told(gone.addObject(), one));
         found.compared().forEach(answer.putArray("compared")::add);
         found.unread().forEach(answer.putArray("unread")::add);
-        found.away().forEach(answer.putArray("away")::add);
-        found.until().ifPresent(until -> answer.put("until", until.toString()));
+        var away = answer.putArray("away");
+        found.away().forEach((item, until) -> {
+            var one = away.addObject().put("item", item);
+            until.ifPresent(at -> one.put("until", at.toString()));
+        });
         return answer;
     }
 

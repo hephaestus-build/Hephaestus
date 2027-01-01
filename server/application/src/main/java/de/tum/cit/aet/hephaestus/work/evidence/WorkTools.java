@@ -42,7 +42,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -300,16 +299,19 @@ public class WorkTools {
      *
      * @param gone deleted, or with other words now
      * @param unread the items that nobody can read now, so another try says the same
-     * @param away the items whose tool gives no answer now
-     * @param until when such a tool takes requests again, if it says so
+     * @param away the items whose tool gives no answer now, each with the time when the tool takes requests again, if
+     *     it says so
      */
     public record Comparison(
-            List<Told> gone, Set<String> compared, Set<String> unread, Set<String> away, Optional<Instant> until) {}
+            List<Told> gone, Set<String> compared, Set<String> unread, Map<String, Optional<Instant>> away) {}
 
     /** Each item can ask its tool, so this runs in no transaction. The caller waits 15 seconds for its answer. */
     private static final Duration COMPARE_TIME = Duration.ofSeconds(6);
 
     private static final int COMPARED_AT_ONCE = 8;
+
+    /** Stands for the messages of a part that nobody could name when it was shown. */
+    private static final String UNKNOWN = "unknown";
 
     /** @param account the person of a personal session; 0 for a session that writes for every reader */
     public Comparison compare(long workspace, long account, List<Told> told) {
@@ -325,11 +327,7 @@ public class WorkTools {
         // Everything that people wrote there is gone too. The session drops its transcripts then, so no tool is asked.
         if (!removed.isEmpty())
             return new Comparison(
-                    told.stream().filter(one -> removed.contains(one.item())).toList(),
-                    removed,
-                    Set.of(),
-                    Set.of(),
-                    Optional.empty());
+                    told.stream().filter(one -> removed.contains(one.item())).toList(), removed, Set.of(), Map.of());
         var rows = order.stream()
                 .map(item -> Objects.requireNonNull(stored.get(item)))
                 .toList();
@@ -337,20 +335,17 @@ public class WorkTools {
         try {
             read = account == 0 ? row -> shared(workspace, row.id()) : personal(workspace, account);
         } catch (SecurityException denied) {
-            return new Comparison(List.of(), Set.of(), Set.copyOf(order), Set.of(), Optional.empty());
+            return new Comparison(List.of(), Set.of(), Set.copyOf(order), Map.of());
         }
         var now = new HashMap<String, Map<String, Posted>>();
         var complete = new HashSet<String>();
         var compared = new HashSet<String>();
         var unread = new HashSet<String>();
-        var away = new HashSet<String>();
-        var until = Optional.<Instant>empty();
+        var away = new HashMap<String, Optional<Instant>>();
         for (var one : looked(rows, read, time)) {
-            if (one.away() != null) {
-                away.add(one.item());
-                var next = Optional.ofNullable(one.away().until());
-                until = Stream.concat(until.stream(), next.stream()).max(Comparator.naturalOrder());
-            } else if (one.said() == null) unread.add(one.item());
+            if (one.away() != null)
+                away.put(one.item(), Optional.ofNullable(one.away().until()));
+            else if (one.said() == null) unread.add(one.item());
             else {
                 compared.add(one.item());
                 complete.addAll(one.said().complete());
@@ -360,14 +355,16 @@ public class WorkTools {
         }
         order.stream().filter(complete::contains).forEach(compared::add);
         unread.removeAll(compared);
-        away.removeAll(compared);
+        away.keySet().removeAll(compared);
         var gone = told.stream()
                 .filter(one -> {
+                    // No message has this name. The item can name other items in `complete`, and never itself.
+                    if (one.id().equals(UNKNOWN)) return compared.contains(one.item());
                     var message = now.getOrDefault(one.item(), Map.of()).get(one.id());
                     return message == null ? complete.contains(one.item()) : !one.stands(message);
                 })
                 .toList();
-        return new Comparison(gone, compared, unread, away, until);
+        return new Comparison(gone, compared, unread, away);
     }
 
     /** @param said null while nobody can read it */
@@ -690,7 +687,7 @@ public class WorkTools {
         var into = answer.putArray("told");
         if (said.isEmpty()) {
             // Nobody knows which messages these are. No message has this name, so the next comparison ends the copy.
-            into.addObject().put("item", address.item()).put("id", "unknown").put("words", "");
+            into.addObject().put("item", address.item()).put("id", UNKNOWN).put("words", "");
             return;
         }
         var places = new HashSet<String>();

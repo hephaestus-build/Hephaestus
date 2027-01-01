@@ -470,7 +470,11 @@ for (const version of [
 			.parse(JSON.parse(after.reply.at(-1)?.details ?? "null"));
 		assert.deepEqual(
 			action.input,
-			JSON.parse(JSON.stringify({ text, message: "review:11", thread, question: from, reach })),
+			Object.fromEntries(
+				Object.entries({ text, message: "review:11", thread, question: from, reach }).filter(
+					([, value]) => value !== undefined,
+				),
+			),
 			version,
 		);
 		continue;
@@ -523,11 +527,11 @@ const remove = async (message = "review:11") => {
 	assert.equal(typeof (await request(sent)), "number");
 };
 // Somebody edits a message, and no notice reaches the session.
-const edit = async (id: string) => {
-	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${id}`);
+const edit = async (edited: string) => {
+	const response = await fetch(`http://127.0.0.1:${host.port}/edit?id=${edited}`);
 	assert.ok(response.ok);
 };
-const tool = async (mode: "slow" | "away" | "works") => {
+const tool = async (mode: "slow" | "away" | "other" | "works") => {
 	const response = await fetch(`http://127.0.0.1:${host.port}/tool?mode=${mode}`);
 	assert.ok(response.ok);
 };
@@ -627,6 +631,30 @@ assert.equal(back.reply.length, beforeAway.reply.length + 1);
 assert.equal(back.told.length, beforeAway.told.length + 3);
 assert.equal(fromStart(back), false, "nothing was lost");
 
+// The tool never answers again. The question waits for a limited time. Then it is answered without the old words.
+await tool("away");
+const beforeLimit = state.parse(await request());
+const limited = await ask("beside");
+await wait("told", beforeLimit.told.length + 2);
+assert.equal(state.parse(await request()).reply.length, beforeLimit.reply.length);
+const atLimit = await wait("done", beforeLimit.done.length + 1);
+assert.equal(atLimit.done.at(-1)?.key, limited);
+assert.equal(atLimit.reply.length, beforeLimit.reply.length + 1);
+assert.ok(
+	atLimit.told.length <= beforeLimit.told.length + 6,
+	"the waits are as long as the tool says",
+);
+assert.ok(fromStart(atLimit), "nothing that could not be compared is used");
+
+// Another tool gives no answer. Nobody waits for it. What it showed is gone, and the model knows that.
+await tool("other");
+await answerTo("v1");
+assert.equal(await held("item:77 before."), false);
+const other = await answerTo("beside");
+assert.ok(fromStart(other), "the words of the other tool are gone");
+assert.equal(await held("item:77 before."), true);
+await tool("works");
+
 // Two people have no name. Each kept their number over every turn and every stop of the process.
 await answerTo("v1");
 assert.equal(await held("Person 1"), true);
@@ -686,8 +714,8 @@ const asks = (asked: string) => ({
 const answersOf = async (ids: readonly string[]) => {
 	for (let i = 0; i < 400; i += 1) {
 		const { done, reply } = state.parse(await request());
-		const settled = new Set(done.map(({ key }) => key));
-		if (ids.every((asked) => settled.has(asked))) {
+		const ended = new Set(done.map(({ key }) => key));
+		if (ids.every((asked) => ended.has(asked))) {
 			const sent = new Set(reply.map(({ key }) => key));
 			return ids.filter((asked) => sent.has(`reply:${asked}`));
 		}
@@ -743,7 +771,7 @@ assert.deepEqual(await answersOf(every), every, "every accepted question gets it
 	};
 	assert.equal(typeof (await request(JSON.stringify(practice), "place")), "number");
 	const used = await wait("done", after.done.length + 1);
-	assert.ok(used.reply.at(-1)?.details.includes("You use one practice."));
+	assert.ok(used.reply.at(-1)?.details.includes("You use one practice.") === true);
 }
 assert.deepEqual(await control("erase"), { ok: true, value: { state: "canceled" } });
 await restart();

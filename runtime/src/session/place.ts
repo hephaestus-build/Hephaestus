@@ -102,6 +102,13 @@ const line = ({ by, at, text }: Line) => `${at} ${by ?? "You"}: ${quote(text)}`;
 const section = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
 // What the conversation has not heard. `answering` names the threads where another turn answers now.
+// What a conversation knew and could not read again.
+export const lostText = (items: readonly string[]) =>
+	items.length === 0
+		? []
+		: [
+				`You knew ${items.map((item) => `item:${item}`).join(", ")} before. It could not be read again, so its content is not here now. If you need it for your answer, open it. If that fails, say that you cannot read that tool now. If you do not need it, do not mention it.`,
+			];
 export function newsText(
 	news: PlaceNews,
 	first: boolean,

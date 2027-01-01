@@ -25,8 +25,7 @@ export const comparison = z.strictObject({
 	gone: z.array(told),
 	compared: z.array(id),
 	unread: z.array(id),
-	away: z.array(id),
-	until: z.iso.datetime().optional(),
+	away: z.array(z.strictObject({ item: id, until: z.iso.datetime().optional() })),
 }) satisfies z.ZodType<Comparison>;
 export const news = z.discriminatedUnion("state", [
 	z.strictObject({

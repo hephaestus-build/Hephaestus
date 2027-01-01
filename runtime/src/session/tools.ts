@@ -82,7 +82,6 @@ async function callerOf(api: ToolExecutionApi) {
 			}
 			cursor = page.next;
 		} while (cursor !== undefined);
-		return undefined;
 	}, cx);
 }
 // The turn that a transcript works on. A turn that no longer stands gets no tool.

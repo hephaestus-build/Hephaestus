@@ -115,10 +115,8 @@ export interface Comparison {
 	compared: readonly Id[];
 	// Nobody can read these now, so another try says the same.
 	unread: readonly Id[];
-	// The tool of these gives no answer now.
-	away: readonly Id[];
-	// When the tool takes requests again, if it says so.
-	until?: string;
+	// The tool of these gives no answer now. `until`: when it takes requests again, if it says so.
+	away: readonly { item: Id; until?: string }[];
 }
 export type Delivery =
 	| { state: "confirmed"; nativeId: string }

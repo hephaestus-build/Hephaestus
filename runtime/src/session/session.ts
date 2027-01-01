@@ -43,11 +43,13 @@ import {
 } from "#src/together/render.ts";
 import { javaRequest, sha, type Env } from "#src/transport.ts";
 
+import { AwayError, waits } from "./away.ts";
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { comparison, Java, offers, parts, profile, recorded, refusals } from "./java.ts";
+import { lostText } from "./place.ts";
 import { activeQuestion, questions, type Waiting } from "./question.ts";
-import { AwayError, RefusedError, waits } from "./refused.ts";
+import { RefusedError } from "./refused.ts";
 import { outdated, retries, type Posted } from "./timeline.ts";
 import { character, final, placed, refusable, repeat, returned, shared } from "./tools.ts";
 import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
@@ -307,6 +309,19 @@ export async function receiveSession(
 
 // One durable session. Its address is `kind:subject` and never changes.
 // Rebuild the transcript from conversations and notes. Read current work through Java.
+// The input as the personal session of the account got it that this session absorbed.
+function before(entry: Envelope, workspace: string, original: string) {
+	const person = personOf(entry.to);
+	const prior = structuredClone(entry);
+	prior.to = `personal:${workspace}/${original}`;
+	if (prior.cause.source === "person" && prior.cause.id === person) {
+		prior.cause.id = original;
+	}
+	if (prior.body.kind === "said" && prior.body.message.sender === person) {
+		prior.body.message.sender = original;
+	}
+	return prior;
+}
 export class Session extends Erasable<Env> {
 	protected session?: Promise<{
 		harness: Harness;
@@ -325,6 +340,8 @@ export class Session extends Erasable<Env> {
 	private merging = false;
 	// A settings change can reach the session before the refusal that registered its wait.
 	private changes = 0;
+	// So long a question waits for the tool where it was asked, in milliseconds.
+	protected readonly patience: number = 600_000;
 	private java(at: Identity) {
 		return new Java(this.env, at.workspace, at.address, async (...args) => {
 			const { changes } = this;
@@ -460,7 +477,8 @@ export class Session extends Erasable<Env> {
 			this.session ??= this.open(new Java(this.env, at.workspace, at.address));
 		}
 		const current = await this.session;
-		await this.admitting?.catch(() => {});
+		// Its own caller hears a failure.
+		await Promise.allSettled([this.admitting]);
 		// Transfer only receipts, and the addresses of the questions that wait, before dropping the transcript.
 		const removal = onItem && current ? await current.question.removal(current.harness) : undefined;
 		await current?.harness.close(cx);
@@ -527,21 +545,10 @@ export class Session extends Erasable<Env> {
 			}
 			const previous = kv.get<Receipt>(index);
 			if (previous) {
-				let expected = digest;
-				if (previous.person !== undefined) {
-					// The input was accepted by the personal session of an account that this one absorbed.
-					const person = personOf(entry.to);
-					const original = previous.person;
-					const prior = structuredClone(entry);
-					prior.to = `personal:${at.workspace}/${original}`;
-					if (prior.cause.source === "person" && prior.cause.id === person) {
-						prior.cause.id = original;
-					}
-					if (prior.body.kind === "said" && prior.body.message.sender === person) {
-						prior.body.message.sender = original;
-					}
-					expected = await digestOf(prior);
-				}
+				const expected =
+					previous.person === undefined
+						? digest
+						: await digestOf(before(entry, at.workspace, previous.person));
 				return previous.digest === expected
 					? success(previous.value ?? { position: previous.position })
 					: refused("conflict");
@@ -952,13 +959,27 @@ export class Session extends Erasable<Env> {
 			},
 		}));
 	}
+	// The question that a model request answers. It must still be the open one of its conversation.
+	private async answered(checked: { room: ConversationId; turn: string } | undefined) {
+		const { kv } = this.ctx.storage;
+		if (this.inactive() || kv.get<boolean>("closed") === true || !this.session) {
+			throw new Error("Session closed");
+		}
+		const { harness } = await this.session;
+		const active =
+			checked && (await harness.commit(async (tx) => activeQuestion(tx, checked.room), cx));
+		if (!active || active.turn !== checked.turn) {
+			throw new Error("Missing permission to answer this question");
+		}
+		return active;
+	}
 	private async open(java: Java, initialSizes = this.ctx.storage.kv.get<Model>("model")) {
 		let sizes = initialSizes;
 		const { storage } = this.ctx;
 		const desk = this.desk(java);
 		const registry = createRegistry();
-		const question = questions(java, desk.conversations, async (turn, room) =>
-			this.fresh(java, turn, room, false),
+		const question = questions(java, desk.conversations, async ({ turn, room, item }) =>
+			this.fresh(java, { turn, room, own: item, notes: false }),
 		);
 		const turns = turnsOf(desk);
 		registry.install(question.extension);
@@ -1064,18 +1085,7 @@ export class Session extends Erasable<Env> {
 					const { messages, tools } = requested.parse(context);
 					const last = messages.at(-1) ?? {};
 					if (modelId === "question") {
-						if (this.inactive() || storage.kv.get<boolean>("closed") === true || !this.session) {
-							throw new Error("Session closed");
-						}
-						const current = await this.session;
-						const checked = question.checked.get(last);
-						const active =
-							checked &&
-							(await current.harness.commit(async (tx) => activeQuestion(tx, checked.room), cx));
-						if (!active || active.turn !== checked?.turn) {
-							throw new Error("Missing permission to answer this question");
-						}
-						const { cause, turn } = active;
+						const { cause, turn } = await this.answered(question.checked.get(last));
 						try {
 							return await metered(this.env, storage, java.binding, call, cause, turn)(request);
 						} catch (error) {
@@ -1145,9 +1155,9 @@ export class Session extends Erasable<Env> {
 		);
 		if (storage.kv.get<boolean>("reset") !== true) {
 			const asked = [...storage.kv.list<Waiting>({ prefix: "asked:" })];
-			for (const [name, waiting] of asked) {
+			for (const [stored, waiting] of asked) {
 				await question.enter(harness, waiting);
-				storage.kv.delete(name);
+				storage.kv.delete(stored);
 			}
 			if (!this.waiting) {
 				harness.resume();
@@ -1164,9 +1174,11 @@ export class Session extends Erasable<Env> {
 		const { conversations } = this;
 
 		const room = conversations.room(turn.room) ?? conversations.standing;
-		const notes = (
-			await conversations.memory.select(room.readers, async (of) => java.opens(room.readers, of))
-		).filter((note) => conversations.sure(note));
+		const all = await conversations.memory.select(room.readers, async (of) =>
+			java.opens(room.readers, of),
+		);
+		const notes = all.filter((note) => conversations.sure(note));
+		const unsure = all.filter((note) => !conversations.sure(note));
 		const rows = await rowsOf(turn, java);
 		if (!rows) {
 			// Acknowledge only what this turn saw. A newer revision has its own wake.
@@ -1191,6 +1203,12 @@ export class Session extends Erasable<Env> {
 		return [
 			"Now. This replaces every earlier copy.",
 			rows.text,
+			...lostText(conversations.lost(turn.room)),
+			...(unsure.length === 0
+				? []
+				: [
+						`${String(unsure.length)} of your notes cannot be compared with their source now, so they are not here. Do not say that you have no notes.`,
+					]),
 			...lines(
 				"These calls of this turn first had no answer. This is their answer. Do not repeat them in other words.",
 				late.map(
@@ -1387,24 +1405,29 @@ export class Session extends Erasable<Env> {
 	}
 	// Compares what this turn uses with the tools. A notice can be lost, and some tools send none. So every turn asks
 	// before it starts. False: some of it was deleted, has other words or could not be read in time. No turn starts
-	// until it is gone from the transcripts. Throws while the tool of this conversation gives no answer at all.
-	private async fresh(java: Java, turn: string, room: string, notes: boolean) {
+	// until it is gone from the transcripts. Throws while the tool of `own` gives no answer, for a limited time. Then, and
+	// for every other tool at once, the words go and the turn starts without them.
+	private async fresh(
+		java: Java,
+		{ turn, room, own, notes }: { turn: string; room: string; own?: string; notes: boolean },
+	) {
 		const { conversations } = this;
 		const { storage } = this.ctx;
-		if (conversations.stale !== undefined) {
+		if (conversations.stale() !== undefined) {
 			return false;
 		}
-		const name = `away:${room}`;
-		const waited = storage.kv.get<{ tries: number; until: number }>(name);
+		const wait = `away:${room}`;
+		const waited = storage.kv.get<{ since: number; tries: number; until: number }>(wait);
 		if (waited && Date.now() < waited.until) {
 			throw new AwayError(waited.until);
 		}
 		const closed = new Set<string>();
-		let left = conversations.uncompared(turn, room, notes);
+		const denied = new Set<string>();
+		let left = conversations.uncompared(turn, room, notes, own);
 		// The second call asks only for what the first one had no time for.
 		for (let call = 0; call < 2; call += 1) {
 			const open = left.filter(({ item }) => !closed.has(item));
-			if (open.length === 0 || conversations.stale !== undefined) {
+			if (open.length === 0 || conversations.stale() !== undefined) {
 				break;
 			}
 			let result: z.infer<typeof comparison>;
@@ -1418,34 +1441,36 @@ export class Session extends Erasable<Env> {
 				throw error;
 			}
 			storage.transactionSync(() => conversations.compared(turn, result));
-			if (left.some(({ item, here }) => here && result.away.includes(item))) {
-				const tries = waited?.tries ?? 0;
-				const until = Math.max(
-					Date.now() + waits(tries),
-					result.until === undefined ? 0 : Date.parse(result.until),
-				);
-				storage.kv.put(name, { tries: tries + 1, until });
+			const asked = left.find(({ item, here }) => here && item === own);
+			const away = result.away.find(({ item }) => item === asked?.item);
+			const { since, tries } = waited ?? { since: Date.now(), tries: 0 };
+			if (away && Date.now() < since + this.patience) {
+				const from = away.until === undefined ? 0 : Date.parse(away.until);
+				const next = Math.max(Date.now() + waits(tries), from);
+				const until = Math.min(next, since + this.patience);
+				storage.kv.put(wait, { since, tries: tries + 1, until });
 				throw new AwayError(until);
 			}
-			for (const item of [...result.unread, ...result.away]) {
+			for (const item of result.unread) {
+				denied.add(item);
+			}
+			for (const item of [...result.unread, ...result.away.map((one) => one.item)]) {
 				closed.add(item);
 			}
-			left = conversations.uncompared(turn, room, notes);
+			left = conversations.uncompared(turn, room, notes, own);
 		}
 		storage.transactionSync(() => {
-			storage.kv.delete(name);
-			if (conversations.stale === undefined) {
-				conversations.unsure(left, notes);
-			}
+			storage.kv.delete(wait);
+			conversations.unsure(left, notes, denied);
 		});
-		if (conversations.stale !== undefined) {
+		if (conversations.stale() !== undefined) {
 			await storage.setAlarm(Date.now() + 1);
 		}
-		return conversations.stale === undefined;
+		return conversations.stale() === undefined;
 	}
 	// The turns that run now keep their transcripts to their end. So an edit never starts them again.
 	private async freshen(java: Java) {
-		if (this.conversations.stale === undefined) {
+		if (this.conversations.stale() === undefined) {
 			return;
 		}
 		const { harness, question } = await (this.session ??= this.open(java));
@@ -1575,7 +1600,9 @@ export class Session extends Erasable<Env> {
 				continue;
 			}
 			try {
-				if (!(await this.fresh(java, turn.id, turn.room, true))) {
+				// In the app nobody asks inside a tool.
+				const own = java.person === undefined ? parts(java.address).subject : undefined;
+				if (!(await this.fresh(java, { turn: turn.id, room: turn.room, own, notes: true }))) {
 					return;
 				}
 				await repeat(this.desk(java), turn);

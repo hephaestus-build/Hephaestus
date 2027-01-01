@@ -103,10 +103,10 @@ class ToldMessagesTest {
     void tellsWorkThatNobodyCanReadFromAToolThatGivesNoAnswer() {
         when(reader.discussion(any())).thenReturn(Optional.empty());
         assertThat(tools.compare(1, 0, TOLD))
-                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of("4"), Set.of(), Optional.empty()));
+                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of("4"), Map.of()));
         when(reader.discussion(any())).thenThrow(new AwayException(START, new IllegalStateException()));
         assertThat(tools.compare(1, 0, TOLD))
-                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of(), Set.of("4"), Optional.of(START)));
+                .isEqualTo(new WorkTools.Comparison(List.of(), Set.of(), Set.of(), Map.of("4", Optional.of(START))));
         // The news for a question is missing then, and the session asks again.
         assertThat(tools.discussion(1, 4)).isEmpty();
         when(readers.shared(1, 2L, "note", "4")).thenThrow(new SecurityException());
@@ -174,7 +174,7 @@ class ToldMessagesTest {
         });
         var found = tools.compare(1, 0, told);
         assertThat(found.away()).hasSize(50);
-        assertThat(found.until()).contains(START);
+        assertThat(found.away().values()).contains(Optional.of(START));
         // Those that started at the same time did not know it yet.
         assertThat(asked.get()).isLessThanOrEqualTo(8);
     }
@@ -255,12 +255,17 @@ class ToldMessagesTest {
         // Nobody can name the messages now. So the next comparison ends this copy.
         when(reader.discussion(any())).thenThrow(new AwayException(null, new IllegalStateException()));
         answer = tools.personal(1, 7, UUID.randomUUID(), "open", input);
-        doReturn(Optional.of(new Messages(List.of(said("4", "c1", "Hello.")), Set.of("4"))))
-                .when(reader)
-                .discussion(any());
-        var unknown = answer.path("told").path(0);
-        assertThat(tools.compare(1, 7, List.of(new Told("4", unknown.path("id").asString(), "", null)))
-                        .gone())
-                .hasSize(1);
+        var unknown =
+                List.of(new Told("4", answer.path("told").path(0).path("id").asString(), "", null));
+        assertThat(tools.compare(1, 7, unknown).gone()).isEmpty();
+        // A review says only what is left of its pull request.
+        for (var complete : List.of("4", "3")) {
+            doReturn(Optional.of(new Messages(List.of(said(complete, "c1", "Hello.")), Set.of(complete))))
+                    .when(reader)
+                    .discussion(any());
+            var found = tools.compare(1, 7, unknown);
+            assertThat(found.gone()).isEqualTo(unknown);
+            assertThat(found.compared()).containsExactly("4");
+        }
     }
 }

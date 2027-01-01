@@ -19,6 +19,7 @@ async function record(env: Env, kind: string, key: string, details: unknown) {
 }
 const at = { workspace: "17", address: "shared:42" } as const;
 export class Room extends Session {
+	protected override readonly patience = 8000;
 	async nextAlarm() {
 		return this.ctx.storage.getAlarm();
 	}
@@ -112,11 +113,27 @@ async function compared(
 ) {
 	const receiver = env.RECEIVER.getByName("test");
 	await receiver.record("told", key, JSON.stringify(all));
-	const mode = (await receiver.inspect()).tool?.at(-1)?.details;
+	const { tool } = await receiver.inspect();
+	const mode = tool?.at(-1)?.details;
 	const items = [...new Set(all.map(({ item }) => item))];
 	if (mode === "away") {
 		const until = new Date(Date.now() + 2000).toISOString();
-		return ok({ gone: [], compared: [], unread: [], away: items, until });
+		return ok({
+			gone: [],
+			compared: [],
+			unread: [],
+			away: items.map((item) => ({ item, until })),
+		});
+	}
+	if (mode === "other") {
+		// Only the tool of the question answers. The other one names a time that is far away.
+		const until = new Date(Date.now() + 3_600_000).toISOString();
+		return ok({
+			gone: [],
+			compared: items.filter((item) => item === "42"),
+			unread: [],
+			away: items.filter((item) => item !== "42").map((item) => ({ item, until })),
+		});
 	}
 	// A slow tool has time for eight of them.
 	const read = items.slice(0, 8);
@@ -196,21 +213,8 @@ function repairAnswer(content: string, messages: unknown[]) {
 		}
 	}
 }
-function answer(raw: string, image: typeof png) {
-	const { messages, last } = requestOf(raw);
-	if (raw.includes(image.data)) {
-		if (messages.at(-2)?.role !== "tool" || messages.at(-1)?.role !== "user") {
-			throw new Error("Image split a tool call from its result");
-		}
-		return { words: "Image checked." };
-	}
-	const latest = messages.findLast((m) => m.role === "user");
-	const content = JSON.stringify(latest);
-	const repair = repairAnswer(content, messages);
-	if (repair !== undefined) {
-		return repair;
-	}
-	checkFeedback(raw, content);
+// What the model answers without a look at anything else.
+function fixedAnswer(content: string, tries: boolean, last: boolean) {
 	if (content.includes("Where is the build?")) {
 		return { words: "See [this build](https://notes.invalid/private)." };
 	}
@@ -220,7 +224,7 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Try until done.")) {
 		return { words: " " };
 	}
-	if (last || (content.includes("Your answer was empty.") && raw.includes("Try until done."))) {
+	if (last || (tries && content.includes("Your answer was empty."))) {
 		return { name: "open", arguments: { item: "item:42", part: "checks" } };
 	}
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
@@ -238,6 +242,26 @@ function answer(raw: string, image: typeof png) {
 			arguments: { reason: "I answered." },
 			words: "The nightly build passed.",
 		};
+	}
+}
+function answer(raw: string, image: typeof png) {
+	const { messages, last } = requestOf(raw);
+	if (raw.includes(image.data)) {
+		if (messages.at(-2)?.role !== "tool" || messages.at(-1)?.role !== "user") {
+			throw new Error("Image split a tool call from its result");
+		}
+		return { words: "Image checked." };
+	}
+	const latest = messages.findLast((m) => m.role === "user");
+	const content = JSON.stringify(latest);
+	const repair = repairAnswer(content, messages);
+	if (repair !== undefined) {
+		return repair;
+	}
+	checkFeedback(raw, content);
+	const fixed = fixedAnswer(content, last || raw.includes("Try until done."), last);
+	if (fixed !== undefined) {
+		return fixed;
 	}
 	if (
 		content.includes("You: ") &&
@@ -280,13 +304,13 @@ function answerFromChecks(content: string, messages: { role: string }[]) {
 	}
 	throw new Error("Missing addressed question or previous answer");
 }
+const write = (place: string, more: object = {}) => ({
+	name: "reply",
+	arguments: { place, text: `Said ${place}.`, ...more },
+});
 // Where the model writes, by what the person asks.
 function placed(content: string, messages: unknown[]) {
 	const refused = JSON.stringify(messages.at(-1));
-	const write = (place: string, more: object = {}) => ({
-		name: "reply",
-		arguments: { place, text: `Said ${place}.`, ...more },
-	});
 	if (content.includes("Tell the people of the other thread.")) {
 		return refused.includes("have not heard of this thread")
 			? write("thread", { thread: "10" })
@@ -304,6 +328,11 @@ function placed(content: string, messages: unknown[]) {
 		return write("top");
 	}
 }
+const said = (by: string | undefined, text: string) => ({
+	...(by === undefined ? {} : { by }),
+	at: "2026-04-04T12:00:00Z",
+	text,
+});
 async function heard(
 	env: Env,
 	{ owner, thread, since }: z.infer<typeof call>["body"],
@@ -315,11 +344,6 @@ async function heard(
 		tool?.at(-1)?.details === "slow"
 			? Array.from({ length: 48 }, (_, n) => ({ item: String(100 + n), id: "a", words: "0" }))
 			: [];
-	const said = (by: string | undefined, text: string) => ({
-		...(by === undefined ? {} : { by }),
-		at: "2026-04-04T12:00:00Z",
-		text,
-	});
 	return ok({
 		state: "read",
 		read: `2026-04-04T12:00:00Z|${String(thread)}`,
@@ -351,10 +375,15 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const part = z.object({ part: z.enum(["checks", "image"]) }).safeParse(body.input);
 	if (part.success) {
 		await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
+		const { tool } = await receiver.inspect();
 		return ok({
 			state: "opened",
 			item: "item:42",
 			part: part.data.part,
+			// The answer of this call shows a comment of another tool.
+			...(tool?.at(-1)?.details === "other"
+				? { told: [{ item: "77", id: "linked", words: "0" }] }
+				: {}),
 			...(part.data.part === "image" ? { image: env.IMAGE } : {}),
 			kind: "change",
 			common: "change",
@@ -625,6 +654,70 @@ async function control(request: Request, env: Env) {
 			: await receiver.inspect(),
 	);
 }
+async function say(env: Env, key: string, request: unknown) {
+	const receiver = env.RECEIVER.getByName("test");
+	const { text } = z.object({ text: z.string() }).parse(request);
+	if (text.includes("notes.invalid/private") || text.startsWith("The work ")) {
+		await receiver.record("refused", key, JSON.stringify(request));
+		return ok(
+			text.startsWith("The work ")
+				? { ok: false, reason: "stale", n: 4, news: [] }
+				: {
+						ok: false,
+						reason: "notAllowed",
+						why: "Readers cannot open https://notes.invalid/private",
+						n: 3,
+						news: [],
+					},
+		);
+	}
+	await record(env, "reply", key, request);
+	return ok({ ok: true });
+}
+async function java(env: Env, { op, key, body }: z.infer<typeof call>) {
+	const receiver = env.RECEIVER.getByName("test");
+	if (op === "reserve" || op === "dispatch" || op === "settle") {
+		return payment(env, { op, key, body });
+	}
+	if (op === "offers") {
+		return available(env);
+	}
+	if (op === "news") {
+		await env.RECEIVER.getByName("test").record("news", key, JSON.stringify(body));
+		const { question } = await env.RECEIVER.getByName("test").inspect();
+		return heard(env, body, question?.at(-1)?.details.includes("everybody") === true);
+	}
+	if (op === "told") {
+		return compared(env, key, body.told ?? []);
+	}
+	if (op === "practices") {
+		if (body.owner.address !== at.address && body.item === undefined) {
+			return Response.json({ ok: false, reason: "invalid" });
+		}
+		return ok({
+			workspace: "Team",
+			practices: [{ id: "retry", title: "Name the retry", criteria: "Steps." }],
+		});
+	}
+	if (op === "open") {
+		return open(env, key, body);
+	}
+	if (body.op === "look") {
+		return picture(body.request);
+	}
+	if (op === "receipt") {
+		return receipt(env, key, body.key);
+	}
+	if (op === "decided") {
+		const state = await receiver.inspect();
+		if (state.stopping?.some((row) => row.key === key) === true) {
+			await record(env, "stopConfirm", key, body.id);
+		}
+		await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
+		return ok({ recorded: true });
+	}
+	return say(env, key, body.request);
+}
 const worker = {
 	async fetch(request: Request, env: Env) {
 		const receiver = env.RECEIVER.getByName("test");
@@ -637,65 +730,7 @@ const worker = {
 			});
 		}
 		if (new URL(request.url).hostname === "java") {
-			const { op, key, body } = call.parse(await request.json());
-
-			if (op === "reserve" || op === "dispatch" || op === "settle") {
-				return payment(env, { op, key, body });
-			}
-			if (op === "offers") {
-				return available(env);
-			}
-			if (op === "news") {
-				await env.RECEIVER.getByName("test").record("news", key, JSON.stringify(body));
-				const { question } = await env.RECEIVER.getByName("test").inspect();
-				return heard(env, body, question?.at(-1)?.details.includes("everybody") === true);
-			}
-			if (op === "told") {
-				return compared(env, key, body.told ?? []);
-			}
-			if (op === "practices") {
-				if (body.owner.address !== at.address && body.item === undefined) {
-					return Response.json({ ok: false, reason: "invalid" });
-				}
-				return ok({
-					workspace: "Team",
-					practices: [{ id: "retry", title: "Name the retry", criteria: "Steps." }],
-				});
-			}
-			if (op === "open") {
-				return open(env, key, body);
-			}
-			if (body.op === "look") {
-				return picture(body.request);
-			}
-			if (op === "receipt") {
-				return receipt(env, key, body.key);
-			}
-			if (op === "decided") {
-				const state = await receiver.inspect();
-				if (state.stopping?.some((row) => row.key === key) === true) {
-					await record(env, "stopConfirm", key, body.id);
-				}
-				await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
-				return ok({ recorded: true });
-			}
-			const { text } = z.object({ text: z.string() }).parse(body.request);
-			if (text.includes("notes.invalid/private") || text.startsWith("The work ")) {
-				await receiver.record("refused", key, JSON.stringify(body.request));
-				return ok(
-					text.startsWith("The work ")
-						? { ok: false, reason: "stale", n: 4, news: [] }
-						: {
-								ok: false,
-								reason: "notAllowed",
-								why: "Readers cannot open https://notes.invalid/private",
-								n: 3,
-								news: [],
-							},
-				);
-			}
-			await record(env, "reply", key, body.request);
-			return ok({ ok: true });
+			return java(env, call.parse(await request.json()));
 		}
 		return control(request, env);
 	},
