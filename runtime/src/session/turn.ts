@@ -12,8 +12,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { respond } from "#src/personal/kind.ts";
+import { undecided, type Turn } from "./conversations.ts";
 import { cx } from "./index.ts";
-import { undecided, type Turn } from "./journal.ts";
 import { unsaidNow, type Desk } from "./tools.ts";
 
 const turns = defineDoc<{
@@ -53,7 +53,7 @@ async function queued(
 	desk: Desk,
 ) {
 	for (const [position, { input, room }] of Object.entries(running)) {
-		if (room !== roomId || input === undefined || !desk.journal.turn(Number(position))) {
+		if (room !== roomId || input === undefined || !desk.conversations.turn(Number(position))) {
 			continue;
 		}
 		const submission = await tx.submission(input);
@@ -68,7 +68,10 @@ async function finishShared(desk: Desk, turn: Turn) {
 		const open = await unsaidNow(desk, turn.id, false);
 		if (open.length === 0) {
 			desk.storage.transactionSync(() =>
-				desk.journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),
+				desk.conversations.finish(turn, {
+					state: "quiet",
+					reason: "The model ended without a reason",
+				}),
 			);
 		}
 		return true;
@@ -77,7 +80,7 @@ async function finishShared(desk: Desk, turn: Turn) {
 	}
 }
 export function turnsOf(desk: Desk) {
-	const { journal, java, storage } = desk;
+	const { conversations, java, storage } = desk;
 	// These callbacks are stored with the message they change. A restarted task reads
 	// the next unconfirmed callback, including changes made while Java was away.
 	const confirm = defineTask<null, { phase: "send"; after?: number }, null>({
@@ -86,7 +89,7 @@ export function turnsOf(desk: Desk) {
 		initial: () => ({ phase: "send" }),
 		phases: {
 			async send(task, runtime, ctx) {
-				const row = journal.callbacks()[0];
+				const row = conversations.callbacks()[0];
 				if (row) {
 					try {
 						const result = await java.again(row.op, row.key, row.body);
@@ -97,7 +100,7 @@ export function turnsOf(desk: Desk) {
 					} catch {
 						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 					}
-					journal.confirmed(row);
+					conversations.confirmed(row);
 					return runtime.commit(
 						() => ({ status: "running", checkpoint: { phase: "send", after: row.n } }),
 						ctx,
@@ -130,8 +133,8 @@ export function turnsOf(desk: Desk) {
 				}
 				return runtime.commit(async (tx) => {
 					const state = await tx.doc(turns);
-					const turn = journal.turn(position);
-					if (!turn || !journal.current(turn)) {
+					const turn = conversations.turn(position);
+					if (!turn || !conversations.current(turn)) {
 						return done(state, position);
 					}
 					const input = await room.admit(tx, {
@@ -158,8 +161,8 @@ export function turnsOf(desk: Desk) {
 					throw new Error("Missing turn settlement");
 				}
 				const end = signal.value;
-				const turn = journal.turn(position);
-				if (turn && journal.current(turn) && end.type === "input") {
+				const turn = conversations.turn(position);
+				if (turn && conversations.current(turn) && end.type === "input") {
 					if (end.status === "done") {
 						const entry = await runtime.entry(end.answer, ctx);
 						const message = entry?.model?.find((m) => m.role === "assistant");
@@ -175,14 +178,14 @@ export function turnsOf(desk: Desk) {
 							await respond(desk, turn, text);
 						} else if (
 							java.person === undefined &&
-							journal.acted(turn) === true &&
+							conversations.acted(turn) === true &&
 							!(await finishShared(desk, turn))
 						) {
 							return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 						}
 					}
 					storage.transactionSync(() =>
-						journal.finish(turn, {
+						conversations.finish(turn, {
 							state: "failed",
 							reason: end.status === "done" ? undecided : "The turn could not finish.",
 						}),
@@ -216,7 +219,7 @@ export function turnsOf(desk: Desk) {
 		async acknowledge(room: Conversation) {
 			await room.commit(async (tx) => {
 				const state = await tx.doc(turns);
-				if (state.confirming === undefined && journal.callbacks().length > 0) {
+				if (state.confirming === undefined && conversations.callbacks().length > 0) {
 					state.confirming = await tx.createTask(confirm, null, {
 						ownership: { kind: "conversation" },
 						background: true,
@@ -227,7 +230,7 @@ export function turnsOf(desk: Desk) {
 		async admit(room: Conversation, turn: Turn, content: string) {
 			await room.commit(async (tx) => {
 				const state = await tx.doc(turns);
-				if (!journal.current(turn) || state.running[String(turn.position)]) {
+				if (!conversations.current(turn) || state.running[String(turn.position)]) {
 					return;
 				}
 				const task = await tx.createTask(
@@ -246,10 +249,10 @@ export async function submitted(harness: Pick<Harness, "snapshot">) {
 	return state?.running ?? {};
 }
 
-export async function withdraw(harness: Harness, desk: Pick<Desk, "journal">) {
+export async function withdraw(harness: Harness, desk: Pick<Desk, "conversations">) {
 	const running = await submitted(harness);
 	for (const [position, { room, input }] of Object.entries(running)) {
-		if (input === undefined || desk.journal.turn(Number(position))) {
+		if (input === undefined || desk.conversations.turn(Number(position))) {
 			continue;
 		}
 		if ((await harness.abortSubmission(input, cx)) !== "already_placed") {

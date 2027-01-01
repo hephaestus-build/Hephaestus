@@ -11,7 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * A session holds a note or a journal entry about a person or a tool account. An erasure of that subject goes to
+ * A session holds a note or a message about a person or a tool account. An erasure of that subject goes to
  * each session that has a row here. The subject is the account id of a person, or {@code tool:<id>} ({@link People}).
  */
 @Entity

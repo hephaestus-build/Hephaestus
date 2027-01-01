@@ -1503,9 +1503,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                                     {"omitted":[],"matches":[{"conversation":"WORDS","at":"2026-01-01T00:00:00Z",
                                      "entryId":"26ca21eb-34b3-4668-9816-edc4de0b0dde"}]}
                                     """;
-                        case "journal" -> """
-                                    [{"n":1,"at":"2026-01-01T00:00:00Z","cause":{"source":"person"},
-                                      "body":{"kind":"act","act":"reply","reason":"WORDS"}}]
+                        case "activity" -> """
+                                    [{"position":1,"at":"2026-01-01T00:00:00Z","source":"person",
+                                      "conversation":"main","kind":"reply","reason":"WORDS"}]
                                     """;
                         case "notes" -> """
                                     [{"id":"note","revision":1,"text":"WORDS","by":"session"}]
