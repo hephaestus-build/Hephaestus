@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
@@ -114,6 +115,10 @@ class ItemEvidenceTest {
     private boolean crash;
 
     private Read read(long account, String purpose) {
+        return read(account, purpose, mock());
+    }
+
+    private Read read(long account, String purpose, PersonAiChoices choices) {
         var grants = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {
@@ -126,7 +131,7 @@ class ItemEvidenceTest {
             }
         };
         return new Read(
-                new PartReads<>(provider.integration(), grants, purpose, mock()), UUID.randomUUID(), Owner.TRACE);
+                new PartReads<>(provider.integration(), grants, purpose, choices), UUID.randomUUID(), Owner.TRACE);
     }
 
     private void retain(UUID id) {
@@ -427,6 +432,40 @@ class ItemEvidenceTest {
         rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null, false));
         assertThat(evidence.open(shared, opened.reference())).isInstanceOf(Unread.class);
         assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
+    }
+
+    /** A person chooses No AI after the first read, and takes the choice back. */
+    @Test
+    void anAnswerWithoutTheWordsOfAPersonIsAnExcerptAndNeverTheWhole() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var own = new ItemContent.Part(PartType.TEXT, "first", "v1", ItemContent.Format.TEXT, "Question")
+                .by(new PersonIdentity(1, "allowing", null), null, Instant.EPOCH);
+        var theirs = new ItemContent.Part(PartType.TEXT, "second", "v1", ItemContent.Format.TEXT, "Answer")
+                .by(refusing, null, Instant.EPOCH);
+        doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(own, theirs)), Set.of(), Optional.empty()))
+                .when(provider)
+                .open(any(), any());
+        PersonAiChoices choices = mock();
+        var review = read(0, "REVIEW", choices);
+        var whole = (Opened) evidence.open(review, ADDRESS);
+        assertThat(whole.gap()).isEmpty();
+
+        when(choices.refusing(any())).thenReturn(Set.of(refusing));
+        var rest = (Opened) evidence.open(review, whole.reference());
+        assertThat(rest.content().parts()).extracting(ItemContent.Part::partKey).containsExactly("first");
+        assertThat(rest.gap()).contains(Gap.INCOMPLETE);
+        assertThat(rest.writers()).doesNotContain(refusing);
+        assertThat(rest.reference()).isNotEqualTo(whole.reference());
+        assertThat(rows.values())
+                .as("only the excerpt is marked as one, so it never answers a request for the whole")
+                .allSatisfy(row -> assertThat(Objects.requireNonNull(row.metadata())
+                                .pin()
+                                .path("excerpt")
+                                .asBoolean(false))
+                        .isEqualTo(row.id().equals(rest.reference().object())));
+
+        when(choices.refusing(any())).thenReturn(Set.of());
+        assertThat(evidence.open(review, whole.reference())).isEqualTo(whole);
     }
 
     @Test

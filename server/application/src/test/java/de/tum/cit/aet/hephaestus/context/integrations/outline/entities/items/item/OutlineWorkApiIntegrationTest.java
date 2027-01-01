@@ -55,6 +55,11 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
         return Set.of();
     }
 
+    @Override
+    protected boolean showsPeopleWhoChoseNoAi() {
+        return false;
+    }
+
     /** Outline names who wrote a page and not who wrote a passage, so the whole page is by the stranger. */
     @Override
     protected Said said() {

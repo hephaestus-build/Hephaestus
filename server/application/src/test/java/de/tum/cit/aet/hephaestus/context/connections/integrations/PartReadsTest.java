@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Noteb
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -156,6 +158,132 @@ class PartReadsTest implements ItemReads.Grants {
         assertEquals(
                 Optional.of(new ItemParts.Messages(List.of(kept, posted("2", "third", allowing)), Set.of("2"))),
                 session.messages(A));
+    }
+
+    /**
+     * The tool names several authors of a part, of the fields, of a list of versions and of a result. One of them chose
+     * No AI. Then no answer for a model has what that person wrote with the others, and a page of Hephaestus has it.
+     */
+    @Test
+    void oneAuthorOfSeveralWhoChoseNoAiTakesTheirWorkOutOfEachAnswerForAModel() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var allowing = new PersonIdentity(1, "allowing", null);
+        var other = new PersonIdentity(1, "other", null);
+        var item = Address.item("note", "1");
+        var comments = item.parts(PartType.COMMENT);
+        var own = comment("first", allowing);
+        var joint = comment("second", other);
+        var plan = new ItemContent.Part(PartType.ATTACHMENT, "plan.png", "v1", ItemContent.Format.IMAGE, "Plan");
+        var draft = new ItemContent.Part(PartType.ATTACHMENT, "draft.png", "v1", ItemContent.Format.IMAGE, "Draft");
+        var together = Map.of(joint.ref(), Set.of(refusing));
+        var said = content(new ItemContent("1", "v1", List.of(own, joint)), Set.of(), together);
+        var files = content(
+                new ItemContent("1", "v1", List.of(plan, draft)),
+                Set.of(),
+                Map.of(plan.ref(), Set.of(allowing), draft.ref(), Set.of(allowing, refusing)));
+        var fields = content(
+                new ItemContent("1", "v1", Map.of("title", "Plan"), List.of(), Map.of()),
+                Set.of(allowing, refusing),
+                Map.of());
+        var saved = content(
+                new ItemContent(
+                        "1",
+                        "v1",
+                        Map.of(),
+                        List.of(),
+                        Map.of(),
+                        Optional.of(List.of(
+                                new ItemContent.Version("2", null, refusing, null),
+                                new ItemContent.Version("1", null, allowing, null))),
+                        List.of()),
+                Set.of(),
+                Map.of());
+        var first = comments.part(PartType.COMMENT, "first").at("c-first");
+        var second = comments.part(PartType.COMMENT, "second").at("c-second");
+
+        var source = spy(provider);
+        var note = Objects.requireNonNull(provider.kinds().get("note"));
+        var types = new HashMap<>(note.parts());
+        types.put(PartType.COMMENT, ItemParts.Declared.text("The comments.").own().written());
+        types.put(PartType.ATTACHMENT, ItemParts.Declared.text("The files."));
+        doReturn(Map.of(
+                        "note",
+                        new ItemParts.Kind(
+                                note.common(), note.instructions(), note.filterHelp(), types, note.relations())))
+                .when(source)
+                .kinds();
+        doReturn(Optional.of("shown")).when(source).visibility(any(), any());
+        doAnswer(call -> {
+                    Address asked = call.getArgument(1);
+                    if (asked.partType().isEmpty()) return fields;
+                    if (asked.is(PartType.ATTACHMENT)) return files;
+                    return asked.partKey().isEmpty()
+                            ? said
+                            : content(new ItemContent("1", "v1", List.of(joint)), Set.of(), together);
+                })
+                .when(source)
+                .open(any(), any());
+        doReturn(saved).when(source).versions(any(), any());
+        doReturn(new ItemParts.Candidates(
+                                List.of(first, second), Optional.empty(), Optional.empty(), Optional.of("v1"))
+                        .matching(Map.of(first, List.of(Set.of(allowing)), second, List.of(Set.of(other, refusing)))))
+                .when(source)
+                .query(any(), any());
+        var picture = new ItemParts.Image(new byte[] {1});
+        doReturn(picture).when(source).image(any(), any());
+        PersonAiChoices choices = mock();
+        when(choices.refusing(any())).thenAnswer(call -> {
+            Collection<PersonIdentity> asked = call.getArgument(0);
+            return asked.contains(refusing) ? Set.of(refusing) : Set.of();
+        });
+        var review = new PartReads<>(source.integration(), this, "REVIEW", choices);
+
+        var rest = (ItemParts.Content) review.open(comments);
+        assertEquals(List.of(own.ref()), refs(rest.value().parts()));
+        assertEquals(Optional.of(Gap.INCOMPLETE), rest.gap());
+        assertTrue(rest.withheld());
+        assertEquals(Set.of(allowing, other), rest.writers());
+        assertEquals(Gap.REFUSED, review.open(comments.part(PartType.COMMENT, "second")));
+        assertEquals(Gap.REFUSED, review.open(item));
+        assertEquals(Gap.REFUSED, review.open(item.field("title")));
+        var versions = (ItemParts.Content) review.versions(item);
+        assertEquals(
+                List.of("1"),
+                versions.value().versions().orElseThrow().stream()
+                        .map(ItemContent.Version::id)
+                        .toList());
+        assertEquals(Optional.of(Gap.INCOMPLETE), versions.gap());
+        var found = review.search(new Search(comments, "word", PAGE));
+        assertEquals(List.of(first), found.items());
+        assertEquals(Optional.of(Gap.INCOMPLETE), found.gap());
+        assertTrue(found.completeAt().isEmpty());
+        var attached = item.parts(PartType.ATTACHMENT);
+        assertEquals(picture, review.image(attached.part(PartType.ATTACHMENT, "plan.png").at("v1"), files));
+        assertEquals(Gap.REFUSED, review.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
+        // A stored answer is asked again, so a choice after the first read counts.
+        assertEquals(
+                List.of(plan.ref()), refs(((ItemParts.Content) review.permitted(files)).value().parts()));
+
+        var page = new PartReads<>(source.integration(), this, "VIEW", choices);
+        var shown = (ItemParts.Content) page.open(comments);
+        assertEquals(List.of(own.ref(), joint.ref()), refs(shown.value().parts()));
+        assertTrue(shown.gap().isEmpty());
+        assertEquals(Map.of("title", "Plan"), ((ItemParts.Content) page.open(item)).value().fields());
+        assertEquals(List.of(first, second), page.search(new Search(comments, "word", PAGE)).items());
+        assertEquals(picture, page.image(attached.part(PartType.ATTACHMENT, "draft.png").at("v1"), files));
+    }
+
+    private static ItemContent.Part comment(String key, PersonIdentity writer) {
+        return new ItemContent.Part(PartType.COMMENT, key, "c-" + key, ItemContent.Format.TEXT, "A word")
+                .by(writer, null, Instant.EPOCH);
+    }
+
+    private static ItemParts.Content content(
+            ItemContent value,
+            Set<PersonIdentity> fieldAuthors,
+            Map<ItemContent.PartRef, Set<PersonIdentity>> authors) {
+        return new ItemParts.Content(
+                value, Set.of(), fieldAuthors, authors, false, Optional.empty(), Optional.empty());
     }
 
     private static ItemParts.Posted posted(String item, String id, PersonIdentity writer) {

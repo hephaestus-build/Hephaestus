@@ -136,6 +136,11 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     }
 
     @Override
+    protected boolean showsPeopleWhoChoseNoAi() {
+        return false;
+    }
+
+    @Override
     protected Said said() {
         var work = prepare();
         var item = Objects.requireNonNull(work.items().get("slack.thread"));

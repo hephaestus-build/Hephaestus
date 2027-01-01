@@ -97,6 +97,14 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
     /** Stores {@link #prepare() the work}, with words in it by the stranger. */
     protected abstract Said said();
 
+    /**
+     * Whether the tool shows the words of a person who chose No AI on the pages of Hephaestus. Outline and Slack leave
+     * them out of every read, before anybody asks who reads.
+     */
+    protected boolean showsPeopleWhoChoseNoAi() {
+        return true;
+    }
+
     /** The addresses that the tool still lacks. The suite fails when one of them answers, so a gap cannot outlive it. */
     protected abstract Set<String> missing();
 
@@ -237,7 +245,7 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
                     assertThat(opened.gap()).isPresent();
             }
             var page = reads.bind(workspace, said.connection(), said.work().reader(), Purpose.VIEW);
-            assertThat(words(page.open(said.part()))).contains(said.words());
+            assertThat(words(page.open(said.part())).contains(said.words())).isEqualTo(showsPeopleWhoChoseNoAi());
             return null;
         });
 
