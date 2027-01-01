@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -235,28 +237,6 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .list();
     }
 
-    public List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
-        if (keys.isEmpty()) return List.of();
-        return rows(
-                access.parameters(),
-                visible(access, false, """
-                AND i.id<>? AND (lower(r.name_with_owner) || '#' || w.number)=ANY(?)
-                ORDER BY i.id LIMIT ? OFFSET ?
-                """)
-                        .params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
-    }
-
-    public List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
-        boolean incoming = ItemKind.GITHUB_ISSUE.equals(source.kind());
-        String linked = incoming
-                ? " AND i.id IN (SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND to_item_id=?)"
-                : " AND i.id IN (SELECT to_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND from_item_id=?)";
-        return rows(
-                access.parameters(),
-                visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
-                        .params(access.parameters().workspaceId(), access.parameters().connectionId(), Long.parseLong(source.id()), limit, offset));
-    }
-
     public ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
@@ -273,6 +253,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
                     var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                    if (index < 500)
+                        CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
                     Member.field(fields, "state", row.getString("state"));
                     Member.field(fields, "author", author.subject());
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));

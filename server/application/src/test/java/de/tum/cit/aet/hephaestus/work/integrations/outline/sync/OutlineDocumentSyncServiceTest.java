@@ -210,6 +210,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 events,
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
+                mock(),
+                mock(),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,
@@ -298,7 +300,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 id, "/doc/" + id, id, T1, updatedAt, id, null, COLLECTION_ID, null, null, null, archivedAt);
     }
 
-    /** A row of the mirror, with its own id, as the database gives one. */
+    /* A row of the mirror, with its own id, as the database gives one. */
     private OutlineDocument mirrored(String documentId) {
         OutlineDocument doc = new OutlineDocument();
         doc.setId(mirrorIds.incrementAndGet());
@@ -309,8 +311,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         return doc;
     }
 
-    /**
-     * Puts {@code docs} in the mirror: the reconcile reads them as body-free snapshots, and a write
+    /*
+     * Puts docs in the mirror: the reconcile reads them as body-free snapshots, and a write
      * re-reads the row it is about to mutate — so both lookups must resolve to the same instances the
      * test then asserts on.
      */
@@ -465,7 +467,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-2");
     }
 
-    /** The clock of this server is ahead of the database in the first two rows and behind it in the last one. */
+    /* The clock of this server is ahead of the database in the first two rows and behind it in the last one. */
     @ParameterizedTest
     @CsvSource({
         "2026-02-01T00:00:00Z,2026-02-01T00:01:00Z,false,2",
@@ -513,8 +515,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(staleRow.getCreatedBySubject()).isNull();
     }
 
-    /**
-     * #5774 A10: a tree-only node carries no authorship, so the sync reads {@code documents.info} first. The write needs
+    /*
+     * #5774 A10: a tree-only node carries no authorship, so the sync reads documents.info first. The write needs
      * the people to admit them: the write fence takes a person under an erasure restriction off the document there.
      */
     @Test
@@ -916,7 +918,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(documentRepository, never()).saveAndFlush(any());
     }
 
-    /** A tree-only node whose authorship cannot be read is skipped in this pass: no body without its people. */
+    /* A tree-only node whose authorship cannot be read is skipped in this pass: no body without its people. */
     @Test
     void treeOnlyNode_withoutReadableAuthorship_isNotWritten() {
         listTreeOnlyNode();
@@ -929,7 +931,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(documentRepository, never()).saveAndFlush(argThat(d -> "doc-tree".equals(d.getDocumentId())));
     }
 
-    /** An archived document without a body is exported once, and its listed people reach the write that admits them. */
+    /* An archived document without a body is exported once, and its listed people reach the write that admits them. */
     @Test
     void archivedDocument_withoutABody_isExportedWithItsPeople() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
@@ -1400,7 +1402,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.getBodyMarkdown()).isNull();
     }
 
-    /** The refusal alone proves no deletion. */
+    /* The refusal alone proves no deletion. */
     @ParameterizedTest
     @ValueSource(strings = {"documents.update", "documents.archive", "documents.delete"})
     void shouldKeepADocumentThatOutlineRefusesForAnyOtherEvent(String event) {
@@ -1441,7 +1443,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.getBodyMarkdown()).isNull();
     }
 
-    /** The event says "unpublish", and Outline says that the document is published. */
+    /* The event says "unpublish", and Outline says that the document is published. */
     @Test
     void shouldKeepAPublishedDocumentWhenAnUnpublishEventArrives() {
         OutlineDocument row = mirrored("doc-1");
@@ -1636,7 +1638,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getLastSyncError()).contains("no document text");
     }
 
-    /** The job waits for a short limit. Move the provider clock forward before its second request. */
+    /* The job waits for a short limit. Move the provider clock forward before its second request. */
     @ParameterizedTest
     @ValueSource(ints = {403, 429})
     void shouldWaitForAShortLimitAndFinishTheCollection(int status) {
@@ -1666,7 +1668,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .build());
     }
 
-    /** The exception returned to the inbox carries the time from the provider. */
+    /* The exception returned to the inbox carries the time from the provider. */
     @ParameterizedTest
     @ValueSource(ints = {403, 429})
     void shouldGiveALimitedDeliveryBackToTheInbox(int status) {
@@ -1704,7 +1706,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.confirmAccess(previous, 1, 1)).isFalse();
     }
 
-    /** A delivery that names no document reads the whole workspace. It holds a worker of the inbox, so it never sleeps. */
+    /* A delivery that names no document reads the whole workspace. It holds a worker of the inbox, so it never sleeps. */
     @Test
     void shouldGiveALimitedDeliveryBackToTheInboxWhenItNamesNoDocument() {
         var limited = new ThrottleException(Instant.now().plusMillis(50));
@@ -1793,7 +1795,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, CONNECTION, Resource.COLLECTION.key(COLLECTION_ID));
     }
 
-    /** Outline sent the notice of an archived document after the deletion, so the copy already has that time. */
+    /* Outline sent the notice of an archived document after the deletion, so the copy already has that time. */
     @Test
     void shouldClearACopyThatHasTheTimeOfTheDeletionAndKeepANewerOne() {
         OutlineDocument same = mirrored("doc-1");
@@ -1857,7 +1859,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(documentRepository).saveAndFlush(current);
     }
 
-    /** The row as each of two transactions reads it. */
+    /* The row as each of two transactions reads it. */
     private void readsInTurn(OutlineDocument first, OutlineDocument second) {
         when(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(WORKSPACE, CONNECTION, "doc-1"))
                 .thenReturn(Optional.of(first))
@@ -1983,7 +1985,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString(), any());
     }
 
-    /** Somebody restored it from the archive after the live list and before the archived list, so it is in neither. */
+    /* Somebody restored it from the archive after the live list and before the archived list, so it is in neither. */
     @Test
     void shouldKeepADocumentThatIsInNoListAndThatOutlineStillHas() {
         OutlineDocument row = vanished("doc-1");
@@ -2133,7 +2135,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
     }
 
-    /** A mirrored document that no list of Outline has. */
+    /* A mirrored document that no list of Outline has. */
     private OutlineDocument vanished(String id) {
         OutlineDocument row = mirrored(id);
         row.setBodyMarkdown("# body");
@@ -2404,7 +2406,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(unseen.isDeleted()).isFalse();
     }
 
-    /** The lock of a workspace or a connection is short. Without the second try the document waits for the next pass. */
+    /* The lock of a workspace or a connection is short. Without the second try the document waits for the next pass. */
     @Test
     void shouldStoreADocumentInTheSamePassWhenALockSkippedItFirst() {
         var other = registerSecondCollection();
@@ -2452,7 +2454,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
     }
 
-    /** An event has no pass of its own that comes back, so the status of the collection must carry the work on. */
+    /* An event has no pass of its own that comes back, so the status of the collection must carry the work on. */
     @Test
     void shouldLeaveTheCollectionPendingWhenAVanishedDocumentLosesEachWriteOfAnEvent() {
         var vanished = mirrored("vanished");
@@ -2472,7 +2474,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getDocumentsSyncedAt()).isNull();
     }
 
-    /** A lost PENDING would leave the collection COMPLETE, and no later job would look for the document. */
+    /* A lost PENDING would leave the collection COMPLETE, and no later job would look for the document. */
     @Test
     void shouldFailTheEventWhenTheStatusOfACollectionLosesEachWrite() {
         inMirror(mirrored("vanished"));
@@ -2537,7 +2539,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
     }
 
-    /**
+    /*
      * Cancellation is checked per document, not just between collections, so a job cancelled while inside a
      * single large collection stops promptly rather than exporting up to the whole export budget of
      * documents after the admin pressed Cancel.
@@ -2560,10 +2562,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-3");
     }
 
-    /**
+    /*
      * An aborted enumeration is an incomplete one, so it must take the same exit a budget-exhausted pass
      * takes: PENDING (so a later job resumes it), never COMPLETE, and above all never the
-     * tombstone-by-absence sweep — its {@code seen} set is short by every document it did not reach.
+     * tombstone-by-absence sweep — its seen set is short by every document it did not reach.
      */
     @Test
     void cancellationMidCollection_leavesThePassPending_andTombstonesNothing() {
@@ -2598,7 +2600,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         verify(documentRepository, never()).saveAndFlush(argThat(OutlineDocument::isDeleted));
     }
 
-    /** Without a handle (scheduled tick, webhook, targeted kick) nothing is interruptible and the pass completes. */
+    /* Without a handle (scheduled tick, webhook, targeted kick) nothing is interruptible and the pass completes. */
     @Test
     void withoutAHandle_everyDocumentIsStillExported() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))

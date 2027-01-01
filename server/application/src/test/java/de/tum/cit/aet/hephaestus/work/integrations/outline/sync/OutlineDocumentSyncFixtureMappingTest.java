@@ -129,6 +129,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 OutlineClientFixture.sources(access),
                 mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
+                mock(),
+                mock(),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

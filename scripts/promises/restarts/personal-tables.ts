@@ -46,7 +46,6 @@ export const WITHOUT_A_ROW: Reasons = {
 			"session_item_read",
 			"session_person",
 		],
-	"Only a server without the runtime writes it.": ["calibration_file"],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"commit_contributor",
 		"commit_file_change",

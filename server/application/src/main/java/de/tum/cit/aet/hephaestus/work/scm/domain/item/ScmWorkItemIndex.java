@@ -4,13 +4,14 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
-import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -26,10 +27,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +47,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class ScmWorkItemIndex {
     private final ItemImports imports;
+    private final ItemMentions mentions;
     private final ItemRelations relations;
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
@@ -82,11 +86,13 @@ public class ScmWorkItemIndex {
         long connection = selection.source().connectionId();
         long root = selection.root().itemId();
         var change = select(selection, changeId, CHANGES, root).orElseThrow();
-        var targets = issueIds.stream().sorted()
+        var targets = issueIds.stream()
+                .sorted()
                 .map(id -> select(selection, id, ISSUES, root).orElseThrow())
                 .map(issue -> new ItemRelations.Target(description(issue), Optional.empty(), place))
                 .toList();
-        return relations.replace(workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
+        return relations.replace(
+                workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
     }
 
     private @Nullable Selection forWrite(long workspace, long repositoryId, @Nullable Long connection) {
@@ -173,14 +179,27 @@ public class ScmWorkItemIndex {
     }
 
     private static Address description(ItemRef item) {
-        return new Address(item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
+        return new Address(
+                item.kind().value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.empty());
     }
 
     void reconcile(Selection selection) {
         var source = selection.source();
-        for (var row : queries.live(
-                source.workspaceId(), source.connectionId(), selection.root().itemId())) {
-            supply(selection, row, selection.root().itemId());
+        int batch = 200;
+        String kind = "";
+        long id = 0;
+        while (true) {
+            var rows = queries.live(
+                    source.workspaceId(),
+                    source.connectionId(),
+                    selection.root().itemId(),
+                    kind,
+                    id,
+                    batch);
+            for (var row : rows) supply(selection, row, selection.root().itemId());
+            if (rows.size() < batch) return;
+            kind = rows.getLast().kind();
+            id = rows.getLast().id();
         }
     }
 
@@ -196,8 +215,22 @@ public class ScmWorkItemIndex {
     }
 
     private ItemRef supply(Selection selection, ScmItemQueryRepository.NativeWork row, long parentItemId) {
-        return imports.supply(
+        var selected = imports.supply(
                 selection.source(), selection.version(), new ItemKind(row.kind()), row.nativeId(), parentItemId);
+        if (row.updated() != null && row.url() != null) {
+            var links = ItemContent.urls(row.url());
+            mentions.stored(
+                    selected,
+                    "description",
+                    row.updated().toString(),
+                    links,
+                    Map.of(
+                            "title",
+                            Objects.requireNonNullElse(row.title(), ""),
+                            "body",
+                            Objects.requireNonNullElse(row.body(), "")));
+        }
+        return selected;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

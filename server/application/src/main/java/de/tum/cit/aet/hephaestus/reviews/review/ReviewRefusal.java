@@ -36,7 +36,6 @@ public enum ReviewRefusal {
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     CASE_REPOSITORY_UNCONFIRMED,
-    CASE_SOURCE_MISSING,
     /** The tool of the work did not confirm that the person can read it now, so no copy was kept. */
     CASE_WORK_UNREADABLE;
 

@@ -147,6 +147,18 @@ class OutlineIntegration implements Integration.Connect, Integration.Read<Docume
     }
 
     @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        return OutlineLinks.parse(link)
+                .map(doc -> new ItemContent.Destination(
+                        doc.slug(), doc.part(), doc.member(), Optional.empty(), Optional.empty()));
+    }
+
+    @Override
+    public List<URI> references(URI origin, URI source, String text) {
+        return OutlineLinks.references(origin, text).links();
+    }
+
+    @Override
     public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
         return OutlineLinks.parse(link).flatMap(destination -> documents.parse(access, destination));
     }

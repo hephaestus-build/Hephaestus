@@ -169,6 +169,11 @@ public interface ConnectionConfig {
                 : sourceNamespace(kind).map(PersonSourceNamespace::serverUrl);
     }
 
+    /** Work links can use a different host from the identity provider. */
+    default Optional<String> linkOrigin(IntegrationKind kind) {
+        return sourceOrigin(kind);
+    }
+
     /** The canonical origin of the provider namespace recorded for this connection. */
     default Optional<String> sourceOrigin(IntegrationKind kind) {
         return sourceServer(kind).flatMap(ScmOrigin::of);

@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -93,8 +94,50 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    private static final Pattern URL = Pattern.compile("https?://[^\\s<>|\\[\\]()\\x22]+");
+
+    public static List<URI> urls(String text) {
+        var links = new ArrayList<URI>();
+        var match = URL.matcher(text);
+        while (match.find()) {
+            try {
+                String found = match.group();
+                while (!found.isEmpty() && ".,:;!?".indexOf(found.charAt(found.length() - 1)) >= 0)
+                    found = found.substring(0, found.length() - 1);
+                var uri = URI.create(found);
+                if (uri.getHost() != null && uri.getRawUserInfo() == null) links.add(uri);
+            } catch (IllegalArgumentException malformed) {
+                // Invalid text is not a link.
+            }
+        }
+        return links;
+    }
+
+    /** A stable link key within this origin. Keep a member and place separate from the item's identity. */
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Destination(
+            String key, String part, Optional<String> member, Optional<String> place, Optional<String> version) {
+        public Destination(String key, String part) {
+            this(key, part, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+
+        public Destination {
+            if (key.isBlank() || part.isBlank()) throw new IllegalArgumentException("Invalid destination");
+        }
+    }
+
     @NamedInterface(name = "spi", propagate = false)
     public interface Links<A extends AccessParameters> {
+        /** Native shorthand and relative references in a stored text part. */
+        default List<URI> references(URI origin, URI source, String text) {
+            return List.of();
+        }
+
+        /** Parse only stable native identifiers. The item need not have arrived yet. */
+        default Optional<Destination> destination(URI origin, URI link) {
+            return Optional.empty();
+        }
+
         /** The framework has matched the configured origin. Never fetch the URL. */
         Optional<Target> parse(ItemAccess<A> access, URI origin, URI link);
 

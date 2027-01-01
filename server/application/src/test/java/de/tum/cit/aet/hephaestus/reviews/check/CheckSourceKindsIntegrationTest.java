@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,8 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                                         null,
                                         null,
                                         null,
-                                        CapturedTextProbe.NONE),
+                                        CapturedTextProbe.NONE,
+                                        Set.of()),
                                 Instant.now())
                         .check()
                         .getId()));

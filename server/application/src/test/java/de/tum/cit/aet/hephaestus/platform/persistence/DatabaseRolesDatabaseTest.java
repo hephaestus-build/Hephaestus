@@ -350,7 +350,6 @@ class DatabaseRolesDatabaseTest {
                         "hephaestus_app review_person: DELETE INSERT SELECT",
                         "hephaestus_app calibration_capture: DELETE INSERT SELECT",
                         "hephaestus_app calibration_capture.note: UPDATE",
-                        "hephaestus_app calibration_file: DELETE INSERT SELECT",
                         "hephaestus_app privacy_journal_backup_horizon: SELECT",
                         "hephaestus_app maintain_auth_event_partitions(): EXECUTE")
                 .noneMatch(right -> right.contains("forget_feedback_calls(")

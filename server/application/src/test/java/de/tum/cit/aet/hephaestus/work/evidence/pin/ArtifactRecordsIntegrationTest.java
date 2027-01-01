@@ -114,11 +114,15 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.hold(left, id)).isFalse();
             var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
             var person = new PersonScope(contributor, List.of(), List.of());
-            assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
+            assertThatThrownBy(() -> jdbc.queryForObject(
+                            "SELECT count(*) FROM artifact WHERE workspace_id=? AND id=?", Long.class, left, id))
                     .isInstanceOf(PermissionDeniedDataAccessException.class)
                     .hasMessageContaining("no workspace is bound");
             assertThatThrownBy(() -> jdbc.queryForObject(
-                            "SELECT count(*) FROM artifact_dependency WHERE artifact_id=?", Long.class, id))
+                            "SELECT count(*) FROM artifact_dependency WHERE workspace_id=? AND artifact_id=?",
+                            Long.class,
+                            left,
+                            id))
                     .isInstanceOf(PermissionDeniedDataAccessException.class)
                     .hasMessageContaining("no workspace is bound");
             transactions.executeWithoutResult(
@@ -315,7 +319,6 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         var address =
                 JsonNodeFactory.instance.objectNode().put("connectionId", 2).put("identity", "note-v1");
         address.putObject("address").put("item", "3").put("version", "v1").put("member", "docs/@author/README");
-        address.putArray("targets").add("4/7");
         var metadata = new ArtifactIndex.Metadata("input", "part", address, 42, List.of(), List.of("source"), null);
         try {
             jdbc.update("""
@@ -376,8 +379,6 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.previous(workspace, "TRACE", revised.deepCopy().put("member", "other")))
                     .isEmpty();
             records.recordRead(workspace, object, "TRACE", owner, "TRACE", address, null);
-            assertThat(records.referring(workspace, "4/7")).hasSize(1);
-            assertThat(records.referring(workspace, "2/7")).isEmpty();
             records.release(workspace, "TRACE", owner);
             assertThat(records.reads(workspace, "TRACE")).isEmpty();
             assertThat(records.reads(workspace, "CASE")).hasSize(1);
@@ -407,34 +408,44 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @UnboundEntryPoint
-    void traceExpiryKeepsOnlyTheInputsOfTheFinding(
+    void traceExpiryKeepsTheVerifiedReceiptsOfTheCheckAndTheInputsOfTheFinding(
             @Autowired ReviewIntegrationData data,
             @Autowired ReviewAdmissionData admissions,
-            @Autowired PersonDataCopyFence fence) {
-        var scenario = data.scenario();
-        long workspace = scenario.workspace().getId();
-        var pending =
-                admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        admissions.running(pending);
-        var check = admissions
-                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
-                .getFirst();
+            @Autowired PersonDataCopyFence fence,
+            @Autowired FixtureSql fixture) {
+        record Accepted(long workspace, UUID review, UUID check) {}
+        var accepted = fixture.first().bind().call(() -> {
+            var scenario = data.scenario();
+            var pending = admissions.pending(
+                    scenario, Instant.now(), scenario.account().getId());
+            admissions.running(pending);
+            var check = admissions
+                    .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
+                    .getFirst();
+            return new Accepted(scenario.workspace().getId(), pending.review().getId(), check);
+        });
+        long workspace = accepted.workspace();
+        var check = accepted.check();
         var finding = records.inWorkspace(
                 workspace,
                 () -> Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT id FROM finding WHERE workspace_id=? AND check_id=?", UUID.class, workspace, check)));
-        var review = pending.review().getId();
+        var review = accepted.review();
         var turn = UUID.randomUUID();
         var store = new InMemoryEvidenceObjects();
         var manifest = retained(workspace, store, review, "manifest");
         var cited = retained(workspace, store, review, "cited");
         var unused = retained(workspace, store, review, "unused");
+        var receipt = retained(workspace, store, review, "receipt");
         // An edit can cancel a turn while its first provider request is in flight.
         records.endTrace(workspace, turn);
         var conversation = retained(workspace, store, turn, "turn");
         assertThatThrownBy(() -> records.keepFinding(workspace, review, manifest, finding, Set.of(conversation)))
                 .isInstanceOf(SecurityException.class);
         records.keepFinding(workspace, review, manifest, finding, Set.of(cited));
+        assertThatThrownBy(() -> records.keepCheck(workspace, review, check, Set.of(conversation)))
+                .isInstanceOf(SecurityException.class);
+        records.keepCheck(workspace, review, check, Set.of(receipt));
         records.endTrace(workspace, review);
         var spaces = mock(Workspaces.class);
         when(spaces.allIds()).thenReturn(List.of(workspace));
@@ -447,7 +458,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 Clock.systemUTC(),
                 new Retention(24, 90));
         expiry.sweep();
-        assertThat(records.opened(workspace, "TRACE", review)).containsExactlyInAnyOrder(cited, unused);
+        assertThat(records.opened(workspace, "TRACE", review)).containsExactlyInAnyOrder(cited, unused, receipt);
         records.inWorkspace(
                 workspace,
                 () -> jdbc.update(
@@ -473,6 +484,8 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         afterGracePeriod(workspace);
         expiry.sweep();
         assertThat(store.recover(workspace, unused)).isEmpty();
+        assertThat(records.opened(workspace, "CHECK", check)).containsExactly(receipt);
+        assertThat(store.recover(workspace, receipt)).isPresent();
         assertThat(store.recover(workspace, conversation)).isEmpty();
         assertThat(store.recover(workspace, manifest)).isPresent();
         assertThat(store.recover(workspace, cited)).isPresent();
@@ -490,6 +503,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 }))
                 .isOne();
         assertThat(records.opened(workspace, "FINDING", finding)).isEmpty();
+        assertThat(records.opened(workspace, "CHECK", check)).isEmpty();
         assertThat(records.opened(workspace, "TRACE", following)).containsExactly(cited);
         afterGracePeriod(workspace);
         expiry.sweep();
@@ -500,6 +514,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         afterGracePeriod(workspace);
         expiry.sweep();
         assertThat(store.recover(workspace, cited)).isEmpty();
+        assertThat(store.recover(workspace, receipt)).isEmpty();
     }
 
     private void afterGracePeriod(long workspace) {

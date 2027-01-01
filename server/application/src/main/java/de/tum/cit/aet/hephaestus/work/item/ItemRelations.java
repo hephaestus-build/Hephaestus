@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
@@ -9,10 +10,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import java.util.ArrayList;
+import de.tum.cit.aet.hephaestus.work.item.RelationRows.Pending;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -31,19 +35,73 @@ public class ItemRelations {
         }
     }
 
-    /**
-     * The caller has read the complete part at this version under the source connection's write fence.
-     * @return whether the set of linked items changed
-     */
+    /** The caller has read the complete part at this version under the source connection's write fence. */
     @Transactional
     public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
-        if (relation.isBlank() || source.version().isEmpty()) throw new IllegalArgumentException("Missing relation or version");
+        if (relation.isBlank() || source.version().isEmpty())
+            throw new IllegalArgumentException("Missing relation or version");
         if (relation.equals("parent") && targets.stream().anyMatch(t -> t.address().item().equals(source.item())))
             return false;
-        return rows.replace(workspaceId, connectionId, source, relation, targets.stream()
-                .filter(target -> !target.address().item().equals(source.item()))
+        return rows.replace(
+                workspaceId,
+                connectionId,
+                source,
+                relation,
+                targets.stream()
+                        .filter(target -> !target.address().item().equals(source.item()))
+                        .distinct()
+                        .toList());
+    }
+
+    @Transactional
+    public void clear(long workspace, long connection, long item, String part) {
+        rows.lockLinks(workspace);
+        rows.identify(workspace, connection, item, List.of());
+        rows.clear(workspace, connection, item, part);
+    }
+
+    /** Parse text under its own origin. Links may resolve on other connections of the same workspace. */
+    @Transactional
+    public void mentions(Authorized reader, Address source, ItemContent content, List<URI> own, boolean imported) {
+        if (!source.item().equals(content.item()) || !source.version().equals(Optional.of(content.version())))
+            throw new IllegalArgumentException("The text does not belong to this version");
+        long workspace = reader.workspaceId();
+        long connection = reader.connectionId();
+        var links = new LinkedHashMap<URI, Set<String>>();
+        for (var part : content.parts()) {
+            if (part.kind() == ItemContent.Kind.UNREADABLE || part.kind() == ItemContent.Kind.CODE) continue;
+            var urls = new LinkedHashSet<>(part.links());
+            urls.addAll(ItemContent.urls(part.content()));
+            if (!own.isEmpty()) urls.addAll(reader.references(own.getFirst(), part.content()));
+            for (var url : urls)
+                links.computeIfAbsent(url, ignored -> new LinkedHashSet<>()).add(part.place());
+        }
+        var keys = own.stream()
+                .flatMap(uri -> reader.destination(uri).stream())
+                .map(ItemContent.Destination::key)
                 .distinct()
-                .toList());
+                .sorted()
+                .toList();
+        var pending = new LinkedHashSet<Pending>();
+        if (!links.isEmpty()) {
+            for (var candidate : readers.getObject().linked(reader)) {
+                if (candidate.workspaceId() != workspace) continue;
+                links.forEach((url, places) -> candidate
+                        .destination(url)
+                        .filter(to -> !keys.contains(to.key()))
+                        .ifPresent(to -> {
+                            for (var place : places) pending.add(new Pending(to, place));
+                        }));
+            }
+        }
+        rows.lockLinks(workspace);
+        if (imported) rows.identify(workspace, connection, Long.parseLong(source.item()), keys);
+        rows.replace(workspace, connection, source, "mentions", List.of());
+        for (var link : pending) rows.pending(workspace, connection, source, link);
+        pending.stream()
+                .map(p -> p.target().key())
+                .distinct()
+                .forEach(key -> rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key)));
     }
 
     public enum Inventory {
@@ -107,16 +165,27 @@ public class ItemRelations {
                 break;
             }
         }
+        boolean unresolved = !query.incoming()
+                && query.relation().equals("mentions")
+                && rows.unresolved(reader.workspaceId(), reader.connectionId(), root);
         if (!reader.visibility(root).equals(before)) return refused();
         var page = query.page();
         int end = page.offset() + page.limit();
         var next = end < found.size() ? Optional.of(new Page(end, page.limit())) : Optional.<Page>empty();
-        var items = found.entrySet().stream().skip(page.offset()).limit(page.limit()).map(entry -> {
-            var to = entry.getKey();
-            return new Located(to.connectionId(), to.address(), to.place(), List.copyOf(entry.getValue()));
-        }).toList();
+        var items = found.entrySet().stream()
+                .skip(page.offset())
+                .limit(page.limit())
+                .map(entry -> {
+                    var to = entry.getKey();
+                    return new Located(to.connectionId(), to.address(), to.place(), List.copyOf(entry.getValue()));
+                })
+                .toList();
         // An inaccessible or as yet unimported item can still have a link.
-        return new Matches(items, Optional.of(Gap.INCOMPLETE), next, Optional.empty());
+        return new Matches(
+                items,
+                Optional.of(unresolved && next.isEmpty() ? Gap.UNRESOLVED : Gap.INCOMPLETE),
+                next,
+                Optional.empty());
     }
 
     private static Matches refused() {

@@ -4,22 +4,30 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 /** Saves a case: it copies the work and the practice of a trial as they are now. */
 @Service
@@ -29,10 +37,13 @@ class CaseSaving {
     private final StandingWorkspaceAccess admins;
     private final EvidenceCopies copies;
     private final PersonDataCopyRecorder recorder;
-    private final CaseCaptures captures;
+    private final ProductItemQuery items;
+    private final ReviewPlanner planner;
+    private final WorkspaceQueries workspaces;
+    private final Clock clock;
+    private final Retention retention;
     private final CaseHold hold;
     private final ReviewRequestTransactions transactions;
-    private final CaseFiles files;
     private final CaseRows rows;
     private final CaseAccess access;
     private final Optional<RuntimeClient> runtime;
@@ -47,59 +58,68 @@ class CaseSaving {
         if (request.kind() != ReviewKind.TRIAL
                 || !Objects.equals(request.requestedById(), owner)
                 || !admins.mayAdminister(ws, owner)) throw CaseHold.unknown();
+        if (runtime.isEmpty())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_WORK_UNREADABLE);
+        var id = UUID.randomUUID();
         try (var _ = copies.capture(ws);
                 var copied = recorder.begin()) {
-            var taken = captures.take(request, owner, copied);
-            var capture = taken.capture();
-            var material =
-                    runtime.map(ignored -> new CaseRows.Material(taken.pinned(), taken.sources(), evidenceOf(capture)));
-            return keep(capture, material.isPresent(), () -> {
-                hold.hold(act, ws);
-                if (access.check(capture, true) != Access.AVAILABLE
-                        || !captures.sources(request, taken.pinned()).equals(taken.sources()))
-                    throw new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.VERSION_CHANGED,
-                            "The work or the practice changed. Save the case again.");
-                rows.insert(capture, note);
-                if (material.isPresent()) rows.attach(capture, material.orElseThrow());
-                else files.store(ws, owner, capture.id(), taken.frozen());
-                return cases.saved(capture).orElseThrow(CaseHold::unknown);
+            var item = items.require(ws, request.itemId());
+            var pinned = items.pin(item, request.version());
+            var plan = transactions.read(
+                    () -> planner.plan(request, workspaces.findById(ws).orElseThrow(), item, pinned, Map.of()));
+            items.hold(pinned, null).ifPresent(reason -> {
+                throw ReviewRequestRejected.held(reason);
             });
-        }
-    }
-
-    /** The copy is stored before the case, so a case that is not stored takes its copy with it. */
-    private SavedCaseDTO keep(Capture capture, boolean copied, Supplier<SavedCaseDTO> save) {
-        try {
-            return transactions.write(save);
-        } catch (RuntimeException failure) {
-            if (copied) {
+            var at = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            var references = new CapturedReferences();
+            var authority = new PinnedSources.Access(ws, owner, "case", id.toString(), 1, "OPERATIONAL");
+            try {
+                var pin = references.during(() -> evidence.saveCase(
+                        authority, id, item.itemId(), pinned.version().value()));
+                if (!copied.copiedJobIds().isEmpty()) throw new SecurityException();
+                var deps = new Dependencies(
+                        request.practiceIds().getFirst(),
+                        item.kind().value(),
+                        CaseAccess.connection(pinned),
+                        Stream.concat(pinned.roles().stream().map(RoleHolder::identity), references.writers().stream())
+                                .distinct()
+                                .toList(),
+                        copied.identities(),
+                        copied.writers(),
+                        copied.repositoryIds(),
+                        references.entries(),
+                        references.repositories(),
+                        List.of());
+                var capture = new Capture(
+                        id, ws, owner, item.itemId(), pinned.version().value(), at, retention.historyEnd(at), deps);
+                return transactions.write(() -> {
+                    hold.hold(act, ws);
+                    if (access.check(capture, true) != Access.AVAILABLE
+                            || !planner.plan(request, workspaces.findById(ws).orElseThrow(), item, pinned, Map.of())
+                                    .gatedVersions()
+                                    .equals(plan.gatedVersions()))
+                        throw new ReviewRequestRejected(
+                                ReviewRequestRejected.Reason.VERSION_CHANGED,
+                                "The work or the practice changed. Save the case again.");
+                    rows.insert(capture, note);
+                    rows.attach(capture, new CaseRows.Material(pinned, pin));
+                    return cases.saved(capture).orElseThrow(CaseHold::unknown);
+                });
+            } catch (RuntimeException failure) {
                 try {
-                    removal.removeCase(capture.workspace(), capture.id(), capture.item());
+                    removal.removeCase(ws, id, item.itemId());
                 } catch (RuntimeException left) {
                     failure.addSuppressed(left);
                 }
+                if (failure instanceof SecurityException)
+                    throw new ReviewRequestRejected(
+                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                            ReviewRefusal.CASE_WORK_UNREADABLE,
+                            null,
+                            failure);
+                throw failure;
             }
-            throw failure;
-        }
-    }
-
-    private JsonNode evidenceOf(Capture capture) {
-        try {
-            return evidence.saveCase(
-                    new PinnedSources.Access(
-                            capture.workspace(),
-                            capture.account(),
-                            "case",
-                            capture.id().toString(),
-                            1,
-                            "OPERATIONAL"),
-                    capture.id(),
-                    capture.item(),
-                    capture.version());
-        } catch (SecurityException refused) {
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_WORK_UNREADABLE, null, refused);
         }
     }
 }

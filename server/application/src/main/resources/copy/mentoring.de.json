@@ -350,7 +350,6 @@
   "review.refused.other-connection": "Eine andere Verbindung prüft dieses Repository und hat diese Arbeit noch nicht gelesen. Versuche es nach ihrer nächsten Aktualisierung noch einmal.",
   "review.refused.bot-work": "Hephaestus prüft keine Arbeit von Bots.",
   "review.refused.case-repository-unconfirmed": "Hephaestus konnte deinen Zugriff auf alle Repositorys in diesem Fall nicht bestätigen.",
-  "review.refused.case-source-missing": "Diese Version braucht eine Quelle, die in diesem Fall fehlt. Speichere einen neuen Fall und teste beide Versionen damit.",
   "review.refused.case-work-unreadable": "Hephaestus konnte diese Arbeit mit deinem Zugriff nicht lesen. Der Fall ist nicht gespeichert. Öffne die Arbeit in ihrem eigenen Tool. Wenn sie sich dort öffnet, versuche es später noch einmal.",
   "problem.review-refused": "Hephaestus kann diese Prüfung nicht starten.",
   "work-unreadable.item-removed": "Hephaestus kann diese Arbeit nicht lesen, weil die Arbeit oder die zu lesende Version nicht verfügbar ist.",

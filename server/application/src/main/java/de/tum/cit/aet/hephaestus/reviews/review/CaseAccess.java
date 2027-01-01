@@ -63,7 +63,6 @@ class CaseAccess {
             String version,
             Instant capturedAt,
             Instant expiresAt,
-            String digest,
             Dependencies dependencies) {}
 
     enum Access {

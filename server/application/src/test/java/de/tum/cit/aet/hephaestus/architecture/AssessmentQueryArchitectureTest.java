@@ -170,10 +170,8 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "calibration_capture,note",
         "calibration_capture,dependencies",
         "calibration_capture,runtime_case",
-        "calibration_file,content",
         "review,report",
         "review_practice,reason",
-        "review_practice,capture_decision",
         "review_item,reason",
         "review_item,detail"
     })
@@ -187,7 +185,8 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         assertThat(readsChecks("SELECT r.* FROM \"github\" . \"review\" r")).isFalse();
         assertThat(readsChecks("SELECT r.report FROM public.review r")).isTrue();
         assertThat(readsChecks("SELECT r.report FROM other.review r")).isTrue();
-        assertThat(readsChecks("SELECT r.report FROM github.review g JOIN public.review r ON r.workspace_id=g.id")).isTrue();
+        assertThat(readsChecks("SELECT r.report FROM github.review g JOIN public.review r ON r.workspace_id=g.id"))
+                .isTrue();
         assertThat(readsChecks("SELECT g.state FROM github.review g JOIN public.review r ON r.workspace_id=g.id"))
                 .isFalse();
     }
@@ -370,8 +369,9 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 String name = sqlName(qualified.substring(qualified.lastIndexOf('.') + 1));
                 String alias = relation.group("alias");
                 var columns = CHECK_RELATIONS.get(name);
-                if (columns != null && Boolean.FALSE.equals(SCHEMA_TABLES.get(sqlName(qualified).replaceAll("\\s", ""))))
-                    columns = null;
+                if (columns != null
+                        && Boolean.FALSE.equals(
+                                SCHEMA_TABLES.get(sqlName(qualified).replaceAll("\\s", "")))) columns = null;
                 if (columns != null) {
                     protectedRelation = true;
                     int select = block.projection();

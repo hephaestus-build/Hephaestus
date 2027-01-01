@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
@@ -286,8 +285,7 @@ public class ReviewedDiff {
         if (pair == null
                 || !ObjectId.isId(pair.base())
                 || !ObjectId.isId(pair.head())
-                || !SourceFingerprint.git(PullRequestContentSource.DIFF, pair.base() + ":" + pair.head())
-                        .equals(request.fingerprints().get(PullRequestContentSource.DIFF))
+                || !request.currentSources().contains(PullRequestContentSource.DIFF)
                 || location.first() < 1
                 || location.last() < location.first()
                 || location.path().length() > 1024

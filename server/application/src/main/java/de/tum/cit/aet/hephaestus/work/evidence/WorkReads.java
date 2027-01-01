@@ -38,7 +38,18 @@ public interface WorkReads {
         TRACE
     }
 
-    record Read(Authorized reader, UUID cause, Owner owner) {}
+    record Read(Authorized reader, UUID cause, Owner owner, boolean saving) {
+        public Read(Authorized reader, UUID cause, Owner owner) {
+            this(reader, cause, owner, false);
+        }
+
+        public boolean saved() {
+            return owner == Owner.CASE && !saving;
+        }
+    }
+
+    /** Save the selected item, its directly related work and the links between them. */
+    void saveCase(Read read, String kind, String item, String revision);
 
     /** Verify the projections of saved inputs for both the original audience and the current reader. */
     void requireVisible(Read original, long viewer, Set<UUID> inputs);
@@ -110,11 +121,7 @@ public interface WorkReads {
         return read.reader().search(query);
     }
 
-    default Candidates follow(Read read, Follow query) {
-        return read.reader().follow(query);
-    }
-
-    Matches followLinks(Read read, Follow query);
+    Matches follow(Read read, Follow query);
 
     Result open(Read read, Address address);
 

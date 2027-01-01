@@ -8,11 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -145,7 +140,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                             null,
                             citation.commit()));
             if (result instanceof EvidencePiece.Diff shown
-                    && request.fingerprints().containsKey(PullRequestContentSource.COMMENTS)) {
+                    && request.currentSources().contains(PullRequestContentSource.COMMENTS)) {
                 var discussion = discussion(request, work, source, citation);
                 if (discussion instanceof EvidencePiece.ReviewThread thread) return shown.withThread(thread);
             }
@@ -178,10 +173,9 @@ class ChangeEvidence implements EvidenceReader.Local {
 
     private EvidencePiece checkedRun(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         var path = RUN.matcher(citation.path());
-        var expected = request.fingerprints().get(PullRequestContentSource.CHECKS);
         var runs = checks(work.checks());
         var version = request.version().split(":", -1);
-        if (expected == null
+        if (!request.currentSources().contains(PullRequestContentSource.CHECKS)
                 || !path.matches()
                 || runs == null
                 || version.length < 5
@@ -196,15 +190,6 @@ class ChangeEvidence implements EvidenceReader.Local {
                 .put("merge_state_status", work.merge());
         stored.set("head_check_runs", json.valueToTree(runs));
         var record = PullRequestChecksRecord.mirrored(stored, json).orElseThrow();
-        var state = new SourceCaptureState.Available(
-                SourceContentState.NON_EMPTY,
-                runs.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
-                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
-        if (!expected.equals(SourceFingerprint.of(
-                json,
-                PullRequestContentSource.CHECKS,
-                state,
-                Map.of(PullRequestContentSource.CHECKS_FILE, json.writeValueAsBytes(record))))) return UNAVAILABLE;
         var selected = record.path("head_check_runs").path("runs").path(index).path(path.group(2));
         if (!selected.isString() || !citation.matches(selected.asString())) return UNAVAILABLE;
         return new EvidencePiece.Header(
@@ -332,23 +317,13 @@ class ChangeEvidence implements EvidenceReader.Local {
                         .isEmpty()
                 || request.item().connectionId() == null
                 || !boundedComments(ws, request.item().connectionId(), work.id())) return UNAVAILABLE;
+        if (!request.currentSources().contains(PullRequestContentSource.COMMENTS)) return UNAVAILABLE;
         var writers = new HashMap<Long, Long>();
         var record = comments.commentsForRead(work.id(), user -> {
             if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
             writers.put(user.getNativeId(), user.getId());
             return false;
         });
-        var state = new SourceCaptureState.Available(
-                SourceContentState.NON_EMPTY,
-                SourceCompleteness.COMPLETE,
-                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
-        String expected = request.fingerprints().get(PullRequestContentSource.COMMENTS);
-        if (expected == null
-                || !expected.equals(SourceFingerprint.of(
-                        json,
-                        PullRequestContentSource.COMMENTS,
-                        state,
-                        Map.of("context/comments.json", json.writeValueAsBytes(record))))) return UNAVAILABLE;
         boolean direct = PullRequestContentSource.DIFF.equals(citation.source());
         var fields = request.version().split(":", -1);
         JsonNode row;
@@ -369,7 +344,7 @@ class ChangeEvidence implements EvidenceReader.Local {
             var path = BODY.matcher(citation.path());
             if (!path.matches()) return citation.quoteOnly();
             row = record.path(Integer.parseInt(path.group(1)));
-            if (!citation.matches(row.path("body").asString(""))) return citation.quoteOnly();
+            if (!citation.matches(row.path("body").asString(""))) return UNAVAILABLE;
         }
         long threadId = row.path("thread").asLong(0);
         var commentsById = new HashMap<Long, ToolChangeEvidence.ThreadState>();

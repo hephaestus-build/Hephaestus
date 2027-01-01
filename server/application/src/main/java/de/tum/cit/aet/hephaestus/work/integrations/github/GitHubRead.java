@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
@@ -28,7 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -183,7 +184,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
-        return selected(access, address).map(row -> "github:" + row.repositoryId() + ":" + address.part());
+        return selected(access, address).map(row -> {
+            CapturedReferences.repository(row.repositoryId());
+            return "github:" + row.repositoryId() + ":" + address.part();
+        });
     }
 
     @Override
@@ -303,74 +307,52 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     result.next(),
                     result.completeAt());
         }
-        var root = query instanceof Search search ? search.root() : ((Follow) query).root();
+        if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
+        var root = search.root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
-        if (query instanceof Search search && root.part().equals("commits")) return commits.search(range(row), search);
-        if (query instanceof Search search && root.part().equals("repository")) return files.search(tree(row), search);
-        if (query instanceof Search search && root.part().equals("reviews"))
-            return selection.reviews(row).search(search);
-        if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
-        if (query instanceof Search search && root.part().equals("change"))
+        if (root.part().equals("commits")) return commits.search(range(row), search);
+        if (root.part().equals("repository")) return files.search(tree(row), search);
+        if (root.part().equals("reviews")) return selection.reviews(row).search(search);
+        if (root.part().equals("discussion")) return discussion.search(row, search);
+        if (root.part().equals("change"))
             return changes.search(row.change(), search);
-        String version = root.part().equals("change") ? row.version() : row.updated();
+        String version = row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();
-        if (query instanceof Search search) {
-            if (page.offset() != 0) return gap(Gap.INCOMPLETE);
-            boolean found = description(row).parts().stream()
-                    .anyMatch(part -> part.content()
-                            .toLowerCase(Locale.ROOT)
-                            .contains(search.text().toLowerCase(Locale.ROOT)));
-            return new Candidates(
-                    found ? List.of(row.address()) : List.of(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of(version));
-        }
-        var follow = (Follow) query;
-        if (follow.relation().equals("mentions")) {
-            if (follow.incoming() || !root.part().equals("description")) return gap(Gap.UNSUPPORTED);
-            return mentions(access, row, page);
-        }
-        if (!follow.relation().equals("closes")
-                || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
-        var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
-        // A missing local issue cannot disprove a link to a repository outside the selection.
-        var items = linked.stream().limit(page.limit()).map(Work::address).toList();
-        var places = new LinkedHashMap<Address, List<String>>();
-        for (var item : items)
-            places.put(item, List.of(follow.incoming() ? "closedByPullRequestsReferences" : "closingIssuesReferences"));
-        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty(), places);
+        if (page.offset() != 0) return gap(Gap.INCOMPLETE);
+        boolean found = description(row).parts().stream()
+                .anyMatch(part -> part.content()
+                        .toLowerCase(Locale.ROOT)
+                        .contains(search.text().toLowerCase(Locale.ROOT)));
+        return new Candidates(
+                found ? List.of(row.address()) : List.of(), Optional.empty(), Optional.empty(), Optional.of(version));
     }
 
     private static final Pattern REFERENCE = Pattern.compile(
             "(?<![A-Za-z0-9_./#])([A-Za-z0-9_-]++/[A-Za-z0-9_.-]++)?#([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
 
-    private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
-        var keys = new LinkedHashMap<String, List<String>>();
-        for (var part : description(source).parts()) {
-            if (!part.place().equals("title") && !part.place().equals("body")) continue;
-            var match = REFERENCE.matcher(part.content());
-            while (match.find()) {
-                String path = Objects.requireNonNullElse(match.group(1), source.repository());
-                var key = path.toLowerCase(Locale.ROOT) + "#" + match.group(2);
-                var places = keys.computeIfAbsent(key, ignored -> new ArrayList<>());
-                if (!places.contains(part.place())) places.add(part.place());
-            }
+    @Override
+    public List<URI> references(URI origin, URI source, String text) {
+        var path = PATH.matcher(source.getRawPath());
+        if (!path.matches()) return List.of();
+        var result = new LinkedHashSet<URI>();
+        var match = REFERENCE.matcher(text);
+        while (match.find()) {
+            var project = Objects.requireNonNullElse(match.group(1), path.group(1));
+            result.add(origin.resolve("/" + project + "/issues/" + match.group(2)));
         }
-        var items = selection.mentions(access, source, keys.keySet(), page.offset(), page.limit() + 1);
-        var places = new LinkedHashMap<Address, List<String>>();
-        for (var item : items.stream().limit(page.limit()).toList()) {
-            var key = item.repository().toLowerCase(Locale.ROOT) + "#" + item.number();
-            places.put(item.address(), Objects.requireNonNull(keys.get(key)));
-        }
-        return new Candidates(
-                List.copyOf(places.keySet()),
-                Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()),
-                Optional.empty(),
-                places);
+        return List.copyOf(result);
+    }
+
+    @Override
+    public Optional<ItemContent.Destination> destination(URI origin, URI link) {
+        if (link.getRawQuery() != null || link.getRawFragment() != null || link.getRawPath() == null)
+            return Optional.empty();
+        var matcher = PATH.matcher(link.getRawPath());
+        if (!matcher.matches()) return Optional.empty();
+        return Optional.of(new ItemContent.Destination(
+                matcher.group(1).toLowerCase(Locale.ROOT) + "#" + matcher.group(3), "description"));
     }
 
     @Override

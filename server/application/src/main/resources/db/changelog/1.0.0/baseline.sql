@@ -5779,26 +5779,13 @@ CREATE TABLE public.calibration_capture (
     item_id bigint NOT NULL,
     item_version character varying(1024) NOT NULL,
     captured_at timestamp with time zone NOT NULL,
-    digest character varying(64) NOT NULL,
     dependencies jsonb NOT NULL,
     note character varying(4000),
     note_edited_at timestamp with time zone,
     runtime_case jsonb,
     CONSTRAINT ck_calibration_capture_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
     CONSTRAINT ck_calibration_capture_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
-    CONSTRAINT ck_calibration_capture_shape CHECK ((((digest)::text ~ '^[0-9a-f]{64}$'::text) AND (((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE)))
-);
-
-CREATE TABLE public.calibration_file (
-    id uuid NOT NULL,
-    workspace_id bigint NOT NULL,
-    account_id bigint NOT NULL,
-    capture_id uuid NOT NULL,
-    path character varying(1024) NOT NULL,
-    sha256 character varying(64) NOT NULL,
-    permissions character varying(9) NOT NULL,
-    content bytea NOT NULL,
-    CONSTRAINT ck_calibration_file_shape CHECK (((length((path)::text) > 0) AND ((sha256)::text ~ '^[0-9a-f]{64}$'::text) AND (octet_length(content) <= 16777216)))
+    CONSTRAINT ck_calibration_capture_shape CHECK ((((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE))
 );
 
 CREATE TABLE public.calibration_session (
@@ -6624,6 +6611,7 @@ CREATE TABLE public.item_connection (
     source_tool varchar(48) NOT NULL,
     server_id bigint NOT NULL,
     parent_item_id bigint,
+    link_keys text[],
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -7907,12 +7895,10 @@ CREATE TABLE public.review_practice (
     practice_version_id bigint,
     status character varying(16) DEFAULT 'QUEUED'::character varying NOT NULL,
     reason character varying(48),
-    capture_decision jsonb,
     method jsonb,
     sealed_feedback_mode character varying(16),
     about character varying(16),
     CONSTRAINT ck_review_practice_about CHECK (((about)::text = ANY ((ARRAY['AUTHOR'::character varying, 'REVIEWER'::character varying, 'ASSIGNEE'::character varying, 'MERGER'::character varying])::text[]))),
-    CONSTRAINT ck_review_practice_decision CHECK (((capture_decision IS NULL) OR (jsonb_typeof(capture_decision) = 'object'::text))),
     CONSTRAINT ck_review_practice_method CHECK (((method IS NULL) OR ((jsonb_typeof(method) = 'object'::text) AND (((((method - 'models'::text) - 'modelDigest'::text) - 'epoch'::text) - 'engineBuild'::text) = '{}'::jsonb) AND
 CASE
     WHEN (jsonb_typeof((method -> 'models'::text)) = 'array'::text) THEN COALESCE(((method ->> 'modelDigest'::text) = (public.review_model_digest((method -> 'models'::text)))::text), false)
@@ -8989,9 +8975,6 @@ ALTER TABLE ONLY public.board_feedback_source
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT calibration_capture_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT calibration_file_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT calibration_session_pkey PRIMARY KEY (id);
 
@@ -9450,9 +9433,6 @@ ALTER TABLE ONLY public.calibration_capture
 
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
-
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT uk_calibration_file_path UNIQUE (account_id, workspace_id, capture_id, path);
 
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT uk_captured_version_request UNIQUE (workspace_id, account_id, request_key);
@@ -11667,9 +11647,6 @@ ALTER TABLE ONLY public.calibration_capture
 ALTER TABLE ONLY public.calibration_capture
     ADD CONSTRAINT sfk_calibration_capture_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.calibration_file
-    ADD CONSTRAINT sfk_calibration_file_capture FOREIGN KEY (capture_id, workspace_id, account_id) REFERENCES public.calibration_capture(id, workspace_id, account_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.calibration_session
     ADD CONSTRAINT sfk_calibration_session_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -12437,9 +12414,7 @@ ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY calibration_capture_owner ON public.calibration_capture TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
-ALTER TABLE public.calibration_file ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY calibration_file_owner ON public.calibration_file TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 
@@ -13122,8 +13097,6 @@ GRANT UPDATE(note_edited_at) ON TABLE public.calibration_capture TO hephaestus_a
 
 GRANT UPDATE(runtime_case) ON TABLE public.calibration_capture TO hephaestus_app;
 
-REVOKE ALL ON TABLE public.calibration_file FROM hephaestus_app;
-GRANT SELECT,INSERT,DELETE ON TABLE public.calibration_file TO hephaestus_app;
 
 REVOKE UPDATE ON public.item FROM hephaestus_app;
 GRANT UPDATE(removed_at, acting_connection_id) ON public.item TO hephaestus_app;
@@ -13985,7 +13958,8 @@ CREATE TABLE public.item_relation (
     connection_id bigint NOT NULL,
     from_item_id bigint NOT NULL,
     kind varchar(64) NOT NULL,
-    to_item_id bigint NOT NULL,
+    to_item_id bigint,
+    to_link varchar(64),
     from_part text NOT NULL,
     from_member text,
     from_place text NOT NULL,
@@ -13994,7 +13968,9 @@ CREATE TABLE public.item_relation (
     to_member text,
     to_place text,
     to_version text,
-    CONSTRAINT ck_item_relation_endpoints CHECK (from_item_id <> to_item_id),
+    CONSTRAINT ck_item_relation_endpoints CHECK (
+        (to_item_id IS NOT NULL AND from_item_id <> to_item_id AND to_link IS NULL)
+        OR (to_item_id IS NULL AND kind = 'mentions' AND to_link IS NOT NULL AND length(to_link) = 64)),
     FOREIGN KEY (workspace_id, connection_id, from_item_id)
         REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE,
     FOREIGN KEY (workspace_id, to_item_id)
@@ -14005,6 +13981,8 @@ CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_i
     WHERE kind IN ('blocks', 'related', 'duplicate', 'closes');
 CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
     WHERE kind = 'parent';
+CREATE INDEX idx_item_connection_links ON public.item_connection USING gin (link_keys);
+CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
 
@@ -14185,7 +14163,6 @@ END $$;
 
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
-CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
 
 CREATE FUNCTION public.release_artifact() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -14213,14 +14190,16 @@ END $$;
 REVOKE ALL ON FUNCTION public.release_artifacts(bigint,text,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.release_artifacts(bigint,text,uuid) TO hephaestus_app;
 
-CREATE FUNCTION public.release_finding_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.release_owned_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM public.release_artifacts(OLD.workspace_id,'FINDING',OLD.id);
+    PERFORM public.release_artifacts(OLD.workspace_id,TG_ARGV[0],OLD.id);
     RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.release_finding_artifacts() FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.release_owned_artifacts() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
-    FOR EACH ROW EXECUTE FUNCTION public.release_finding_artifacts();
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('FINDING');
+CREATE TRIGGER release_check_artifacts AFTER DELETE ON public.review_check
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('CHECK');
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.

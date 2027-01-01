@@ -260,7 +260,6 @@ enum TableScope {
                         "captured_version",
                         "calibration_capture",
                         "calibration_session",
-                        "calibration_file",
                         "client_session",
                         "client_sign_in_handoff",
                         "identity",
