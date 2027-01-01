@@ -1,7 +1,7 @@
 import markUrl from "@/brand/hephaestus-mark.webp?inline";
 
 /**
- * The practice review report's box in the provider's page, as plain DOM with no extension API, so the
+ * The review report's box in the provider's page, as plain DOM with no extension API, so the
  * content script and the tests build the same thing. It holds the generic loading line and the
  * extension-origin frame, and nothing else: whatever the report says about the work or the reader
  * exists only inside that frame, which the page cannot read.
@@ -35,7 +35,7 @@ export function renderReport(container: HTMLElement, source: string): ReportFram
 	const status = doc.createElement("div");
 	status.className = "bar";
 	status.setAttribute("role", "status");
-	status.innerHTML = `${MARK}<span class="name">Practice review</span>`;
+	status.innerHTML = `${MARK}<span class="name">Hephaestus review</span>`;
 	const line = doc.createElement("p");
 	line.textContent = LOADING_TEXT;
 	status.append(line);
@@ -44,7 +44,7 @@ export function renderReport(container: HTMLElement, source: string): ReportFram
 	// the extension page's own origin away from it, which its messages are checked against.
 	const iframe = document.createElement("iframe");
 	iframe.className = "frame";
-	iframe.title = "Hephaestus practice review";
+	iframe.title = "Hephaestus review";
 	iframe.hidden = true;
 	iframe.src = source;
 

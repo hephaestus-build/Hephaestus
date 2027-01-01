@@ -175,9 +175,7 @@ test.describe("inline review activity", () => {
 		const settingsFrame = await openInline(settings);
 		await settingsFrame.getByRole("button", { name: "Request review" }).last().click();
 		await withExtensionWindow(context, worker, /\/action\.html#/u, async (confirmation) => {
-			await expect(confirmation.getByRole("heading", { level: 1 })).toHaveText(
-				"Request a practice review",
-			);
+			await expect(confirmation.getByRole("heading", { level: 1 })).toHaveText("Request a review");
 			// The exact work and workspace, read afresh from Hephaestus.
 			const work = confirmation.getByRole("definition").first();
 			await expect(work).toContainText("ext/demo!5");

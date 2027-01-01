@@ -115,7 +115,7 @@ function loadable<T>(query: {
 	if (query.isError) {
 		return {
 			status: "error",
-			message: query.error?.message ?? "We could not load this practice review.",
+			message: query.error?.message ?? "We could not load this review.",
 		};
 	}
 	if (query.data !== undefined) {
@@ -266,7 +266,7 @@ function PageContent() {
 }
 
 /**
- * The practice review inside a provider's page, and the extension's main view. It reads, and asks
+ * The review inside a provider's page, and the extension's main view. It reads, and asks
  * the worker to open the extension's confirmation window for a review request; it never makes one itself, because the
  * provider's page could cover or move it to redirect a click. The worker decides what the frame may
  * ask from the tab that holds it, whatever the frame says.

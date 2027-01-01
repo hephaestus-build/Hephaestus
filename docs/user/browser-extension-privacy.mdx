@@ -18,7 +18,7 @@ Each instance’s privacy notice applies before you connect to it.
 ## What it reads and sends
 
 - **Sign-in information.** Sign-in uses your chosen instance and its identity provider. The extension receives account identity and credentials for its own session. It does not read your GitHub or GitLab password, cookies, or personal access tokens.
-- **The address of the work you open.** Once you allow a site, the extension recognizes supported issue, pull request, and merge request addresses. It sends the canonical work address to your instance immediately to look up the practice review. It sends the address again while the page stays open and the review may change.
+- **The address of the work you open.** Once you allow a site, the extension recognizes supported issue, pull request, and merge request addresses. It sends the canonical work address to your instance immediately to look up the review. It sends the address again while the page stays open and the review may change.
 - **Review records.** Your instance returns account and workspace information and records for display. These include comments recorded as posted for you: their locations, practices, delivery times, and addresses, never their text. An open report on the work page also shows your Checks: practice, outcome, severity, and one-sentence summary. For a practice that is not met, it also shows the summary of each problem.
 - **Review requests.** The extension’s only change is a review request, through its own confirmation window. It checks the work and your access again with the instance before you confirm. You cancel reviews and retry Checks in the web app.
 
@@ -36,7 +36,7 @@ It never shows feedback text.
 Other developers’ records are in the web app for people with permission.
 Report content stays in the extension’s frame, not in the provider page’s document.
 
-The host page can see the practice review box.
+The host page can see the review box.
 It can observe the box size, which is the same in each state until you open it.
 It cannot read the review records or open the box.
 The extension does not hide its installation.
@@ -57,7 +57,7 @@ Removing the extension deletes its local storage. It does not delete server reco
 ## AI processing and other recipients
 
 The extension does not call an AI provider.
-A practice review lookup does not start an AI review.
+Looking up a review does not start a new one.
 If you request and confirm a review, the server may process connected-source evidence with the workspace’s AI provider.
 Your AI choice and workspace controls apply.
 Feedback may then reach the configured destinations.
@@ -73,7 +73,7 @@ Help or privacy links open the named website under that site’s privacy terms.
 ## Limited Use
 
 The extension’s information use follows the [Chrome Web Store User Data Policy, including the Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
-Extension data only supplies and secures the in-page practice review described here.
+Extension data only supplies and secures the in-page review described here.
 Hephaestus does not sell it or use it for advertising, creditworthiness, lending eligibility, unrelated profiling, or research.
 Optional research participation does not authorize collection or reuse of extension browser activity for research.
 

@@ -1,7 +1,7 @@
 import type { WorkPageProvider } from "~/shared/work-url";
 
 /**
- * Where the practice review report goes in a provider's page: between the work's description and its
+ * Where the review report goes in a provider's page: between the work's description and its
  * activity, as a section of the work's own content column. Each slot is a boundary the provider's DOM
  * names with its own test hooks, partial names or ids, recorded from signed-in pages
  * (`docs/contributor/browser-extension.mdx` § Where the report goes); never a hashed class, a

@@ -3,7 +3,7 @@ title: Chrome extension
 description: How the Chrome extension is built, where its trust boundaries are, how to run and test it, and the path to the Chrome Web Store.
 ---
 
-`extension/` is a Chrome Manifest V3 extension built with [WXT](https://wxt.dev/) and React 19. It puts a practice review report into the provider's own page.
+`extension/` is a Chrome Manifest V3 extension built with [WXT](https://wxt.dev/) and React 19. It puts a review report into the provider's own page.
 The report shows what Hephaestus recorded about the pull request, merge request, or issue open in this tab.
 It includes the evidence and feedback delivery results. It is desktop Chrome only. Chrome on Android and
 iOS does not run desktop extensions.
@@ -530,7 +530,7 @@ To publish it, you need, once:
 2. A listing: name, description, icons, screenshots of the in-page report, the confirmation window
    and settings, and the support address.
 3. A privacy policy URL and completed privacy practices form.
-   State the single purpose: show the practice review a self-chosen Hephaestus instance recorded about the current tab's work.
+   State the single purpose: show the review a self-chosen Hephaestus instance recorded about the current tab's work.
    Justify each permission (`storage`, `identity`, `scripting`, and optional host permissions).
    Declare no remote code and the limited-use disclosure.
    After site permission, supported work addresses go automatically to the user's own instance.
@@ -574,7 +574,7 @@ self-hosting needs its own signing and distribution process as described in the 
 ### Listing and privacy fields
 
 Keep the submitted text, in-product disclosure and published notice consistent with the same
-release. The extension's single purpose is **See Hephaestus practice reviews for the
+release. The extension's single purpose is **See Hephaestus reviews for the
 GitHub and GitLab work you are viewing.** The default service is `https://hephaestus.build`. Custom
 instances are a secondary choice. A connected account, workspace access and an instance that
 supports the store extension ID are required. Do not advertise GitHub Enterprise, Slack, Outline or
@@ -617,11 +617,11 @@ Certify Limited Use only when the deployed data handling matches the published c
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `identity`             | Complete sign-in through the selected instance and its identity providers.                                                |
 | `storage`              | Keep the chosen instance locally and credentials in session memory.                                                       |
-| `scripting`            | Add the practice review report to supported pages on individually allowed sites.                                          |
+| `scripting`            | Add the review report to supported pages on individually allowed sites.                                          |
 | Optional `https://*/*` | Reach user-selected self-hosted Hephaestus and GitLab instances. Actual requests grant exact origins, never the wildcard. |
 
 The extension uses no remote executable code. JavaScript and images ship in the package, fonts use the system stack, and server APIs
-return data. A requested practice review can invoke the server's configured AI provider, which the instance notice covers. Do not describe self-hosting as a guarantee of local AI processing.
+return data. A requested review can invoke the server's configured AI provider, which the instance notice covers. Do not describe self-hosting as a guarantee of local AI processing.
 
 ### Store artwork and reviewer walkthrough
 
@@ -642,7 +642,7 @@ Supply exact GitHub and GitLab work links. Include these steps in
 the dashboard's private test-instructions field, keeping credentials out of the repository:
 
 1. Connect, sign in, finish the app's account setup if needed, and allow each demonstration site.
-2. Open the supplied issue and pull/merge-request links, and their changes. The practice review sits
+2. Open the supplied issue and pull/merge-request links, and their changes. The review sits
    after the description and above the changed files. Open it and compare its comments and
    results with the app.
 3. Choose **Request review** on a disposable work item: the confirmation window names the work and

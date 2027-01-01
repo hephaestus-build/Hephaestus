@@ -195,7 +195,7 @@ export async function forgetAction(deps: ActionDependencies, intentId: string): 
 function expired(): WorkerError {
 	return new WorkerError(
 		"expired",
-		"This confirmation is no longer valid. Start again from the practice review on the page.",
+		"This confirmation is no longer valid. Start again from the review on the page.",
 	);
 }
 

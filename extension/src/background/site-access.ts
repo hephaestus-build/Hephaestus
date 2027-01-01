@@ -12,7 +12,7 @@ export const PROVIDER_SCRIPT_FILE = "content-scripts/provider.js";
 
 /**
  * The pages the provider script should run on: every concrete origin the user granted, except the
- * instance itself — its own web app needs no practice review report. A wildcard grant (which the
+ * instance itself — its own web app needs no review report. A wildcard grant (which the
  * extension never asks for) is not treated as consent to run everywhere.
  */
 export function desiredMatches(granted: readonly string[], instanceOrigin?: string): string[] {

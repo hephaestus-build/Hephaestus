@@ -147,7 +147,7 @@ it.each([
 				...trace.review,
 				status: testCase.status,
 				completedAt: testCase.completedAt,
-				reviewLabel: "Practice review",
+				reviewLabel: "Hephaestus review",
 			},
 		},
 	};

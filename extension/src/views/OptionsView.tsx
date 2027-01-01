@@ -272,10 +272,10 @@ function SignedIn({
 				title="Sites"
 				description={
 					<>
-						Practice reviews appear only on the sites you allow. When you open a code change or
-						issue, the extension sends its address to {instance.host} to find its practice review.
-						It never sends the page’s content. To stop, remove the site. Chrome applies your choice
-						to all HTTPS ports on that host.
+						Reviews appear only on the sites you allow. When you open a code change or issue, the
+						extension sends its address to {instance.host} to find its review. It never sends the
+						page’s content. To stop, remove the site. Chrome applies your choice to all HTTPS ports
+						on that host.
 					</>
 				}
 			>
@@ -288,7 +288,7 @@ function SignedIn({
 				/>
 			</Card>
 			{sites.anyAllowed ? (
-				<Card title="Where to find practice reviews">
+				<Card title="Where to find reviews">
 					<UsageGuide />
 				</Card>
 			) : null}

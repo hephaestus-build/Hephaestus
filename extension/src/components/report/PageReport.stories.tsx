@@ -33,7 +33,7 @@ const ADMIN_ON_GITHUB = {
 };
 
 /**
- * The practice review on a work's own page, as it sits in the provider's content column: the box the
+ * The review on a work's own page, as it sits in the provider's content column: the box the
  * page draws around the frame (`content/report.css`), then the frame's content in the provider's
  * neutrals (`parameters.provider`, GitHub unless a story says otherwise).
  */
@@ -87,7 +87,7 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement, args }) => {
 		const toggle = canvas.getByRole("button", { expanded: false });
 		await expect(toggle).toHaveAccessibleName(
-			/^Practice review 3 comments for you · reviewed .+ ago$/u,
+			/^Hephaestus review 3 comments for you · reviewed .+ ago$/u,
 		);
 		await expect(row(canvasElement).getBoundingClientRect().height).toBe(REPORT_ROW_HEIGHT);
 		// Primer's small default button, not the web app's.
@@ -226,7 +226,7 @@ export const ReviewStatusUnavailable = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review No recorded comments for you · review status unavailable",
+			"Hephaestus review No recorded comments for you · review status unavailable",
 		);
 		// No comment and no check shows, so nothing is labelled as written by Hephaestus.
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
@@ -419,7 +419,7 @@ export const FirstRequestWaiting = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review Review waiting · No recorded comments for you",
+			"Hephaestus review Review waiting · No recorded comments for you",
 		);
 	},
 });
@@ -428,7 +428,7 @@ export const ReviewRunning = meta.story({
 	args: { activity: "RUNNING", expanded: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			/^Practice review Review running · 3 comments for you/u,
+			/^Hephaestus review Review running · 3 comments for you/u,
 		);
 		await expect(canvas.getByRole("button", { name: "Request review" })).toBeVisible();
 	},
@@ -464,7 +464,7 @@ export const ReviewFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			/^Practice review 3 comments for you · review failed$/u,
+			/^Hephaestus review 3 comments for you · review failed$/u,
 		);
 		await expect(canvas.getByText(/^The review stopped before it finished\./u)).toBeVisible();
 	},
@@ -591,9 +591,7 @@ export const NotConnected = meta.story({
 export const UnsupportedPage = meta.story({
 	args: { state: { status: "unsupported-page" }, expanded: true },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Open a code change or issue to see its practice review."),
-		).toBeVisible();
+		await expect(canvas.getByText("Open a code change or issue to see its review.")).toBeVisible();
 	},
 });
 
@@ -604,7 +602,7 @@ export const NotAvailable = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review Not available for this work",
+			"Hephaestus review Not available for this work",
 		);
 		await expect(canvas.queryByRole("button", { name: /Request/u })).toBeNull();
 	},

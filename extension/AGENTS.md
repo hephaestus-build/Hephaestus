@@ -1,7 +1,7 @@
 # Chrome extension
 
 This Chrome MV3 extension uses WXT, React 19, and Tailwind 4.
-It puts a practice review report into the current tab's pull request, merge request, or issue page.
+It puts a review report into the current tab's pull request, merge request, or issue page.
 It supports desktop Chrome only. The architecture record is ADR 0049. Operator and
 user docs are `docs/admin/browser-extension.mdx` and `docs/user/browser-extension.mdx`.
 

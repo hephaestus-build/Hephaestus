@@ -101,7 +101,7 @@ function outcomeText(outcome: ActionOutcome): {
 		case "SUBMITTED": {
 			return {
 				title: "Review requested",
-				body: "The review runs in the background. Its checks appear in the practice review on the page once they are recorded.",
+				body: "The review runs in the background. You can see the checks on the page as soon as Hephaestus records them.",
 				icon: CircleCheckIcon,
 				tone: "text-success",
 			};
@@ -176,7 +176,7 @@ function Result({
 export function ActionConfirmation({ state, onConfirm, onClose }: ActionConfirmationProps) {
 	if (state.status === "loading") {
 		return (
-			<Frame title="Request a practice review">
+			<Frame title="Request a review">
 				<div className="flex flex-col gap-2" aria-hidden>
 					<Skeleton className="h-4 w-3/4" />
 					<Skeleton className="h-20 w-full" />
@@ -216,15 +216,15 @@ export function ActionConfirmation({ state, onConfirm, onClose }: ActionConfirma
 	} else if (state.status === "unknown") {
 		result = (
 			<Result icon={CircleAlertIcon} tone="text-warning" title="No answer from Hephaestus">
-				Your request may or may not have gone through. Check the practice review on the page before
-				you try again.
+				Your request may or may not have gone through. Check the review on the page before you try
+				again.
 			</Result>
 		);
 	}
 	const finished =
 		state.status === "done" || state.status === "refused" || state.status === "unknown";
 	return (
-		<Frame title="Request a practice review">
+		<Frame title="Request a review">
 			<WorkCard preview={preview} />
 			{finished ? result : <p className="text-sm text-muted-foreground">{explanation(preview)}</p>}
 			<div className="flex flex-wrap justify-end gap-2">

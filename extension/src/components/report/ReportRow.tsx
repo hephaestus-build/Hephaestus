@@ -76,7 +76,7 @@ export function ReportRow({ summary, expanded, controls, onToggle, action }: Rep
 					<Status tone={summary.tone} />
 					<span className="flex min-w-0 items-baseline gap-2">
 						<span className="shrink-0 font-semibold group-hover:underline @max-[27rem]:sr-only">
-							Practice review
+							Hephaestus review
 						</span>
 						<span
 							className={cn(

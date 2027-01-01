@@ -92,8 +92,8 @@ export function WelcomeCard({
 				<ShieldCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
 				<p>
 					When you open a code change or issue on a site you allow, the extension sends its address
-					to your Hephaestus instance. It uses the address to find the practice review. It never
-					sends the page’s content.{" "}
+					to your Hephaestus instance. It uses the address to find the review. It never sends the
+					page’s content.{" "}
 					<ExternalLink href={privacyUrl} allowedOrigin={docsOrigin}>
 						How the extension handles data
 					</ExternalLink>

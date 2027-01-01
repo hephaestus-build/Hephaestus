@@ -24,9 +24,7 @@ const meta = preview.meta({
 
 export const RequestReview = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
-			"Request a practice review",
-		);
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Request a review");
 		await expect(canvas.getByText("HephaestusTest/lifecycle-validation#1")).toBeVisible();
 		await expect(canvas.getByText("github.com")).toBeVisible();
 		await expect(canvas.getByText("Add admin API")).toBeVisible();
@@ -138,8 +136,7 @@ export const NoLongerValid = meta.story({
 	args: {
 		state: {
 			status: "invalid",
-			message:
-				"This confirmation is no longer valid. Start again from the practice review on the page.",
+			message: "This confirmation is no longer valid. Start again from the review on the page.",
 		},
 	},
 	play: async ({ canvas }) => {

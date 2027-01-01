@@ -264,11 +264,11 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 		}
 		// These three states' action is on the line itself; the explanation does not repeat it.
 		case "not-configured": {
-			text = "Connect the extension to Hephaestus and sign in to see practice reviews here.";
+			text = "Connect the extension to Hephaestus and sign in to see reviews here.";
 			break;
 		}
 		case "signed-out": {
-			text = `Sign in to ${state.instanceHost} to see the practice review of this work.`;
+			text = `Sign in to ${state.instanceHost} to see the review of this work.`;
 			break;
 		}
 		case "extension-too-old": {
@@ -290,7 +290,7 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 			break;
 		}
 		case "unsupported-page": {
-			text = "Open a code change or issue to see its practice review.";
+			text = "Open a code change or issue to see its review.";
 			break;
 		}
 		case "choose-workspace": {
@@ -391,14 +391,14 @@ function useAnnouncement(text: string, settled: boolean): string {
 			first.current = text;
 		} else if (first.current !== text) {
 			first.current = text;
-			setAnnouncement(`Practice review: ${text}`);
+			setAnnouncement(`Hephaestus review: ${text}`);
 		}
 	}, [text, settled]);
 	return announcement;
 }
 
 /**
- * The practice review on the work's own page, as the provider's merge request reports are built: one
+ * The review on the work's own page, as the provider's merge request reports are built: one
  * line — what is happening, the reader's comments, when the work was reviewed — that opens, and only
  * it opens, into flat lists: the way to each comment, then what the review concluded about the
  * reader's work, then where the rest is. Nothing inside opens further. The line is the same height in
