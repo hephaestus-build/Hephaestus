@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -33,9 +32,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
             "hephaestus.auth.passkeys.workspace-admin-required=true"
         })
 class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
-    @Autowired
-    private JdbcTemplate jdbc;
-
     @Autowired
     private WebTestClient client;
 
@@ -79,7 +75,7 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     private Workspace workspace(Account account, Membership.WorkspaceRole role) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("assurance-" + UUID.randomUUID());
         workspace.setAdminPasskeyRequired(true);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
         membership.setWorkspace(workspace);

@@ -24,11 +24,12 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
@@ -213,7 +214,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 1,
                 Set.of(ThreadCaptureSource.SOURCE),
-                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                SourceContractVersion.VERSION,
                 3);
 
         var captured = captureSource()
@@ -256,7 +257,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
                         "asks-answerable-questions",
                         "gives-actionable-answers",
                         "posts-clear-status-and-blocker-updates");
-        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, Clock.systemUTC());
         for (var entry : chatPractices) {
             var reads = entry.getValue().definition().reads().sources();
             assertThat(reads).as(entry.getKey()).anySatisfy(read -> {

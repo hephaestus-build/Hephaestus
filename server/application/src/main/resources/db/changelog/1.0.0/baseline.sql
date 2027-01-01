@@ -10,6 +10,8 @@ CREATE SCHEMA lifecycle_private;
 
 ALTER SCHEMA lifecycle_private OWNER TO hephaestus_owner;
 
+CREATE SCHEMA figma;
+
 CREATE SCHEMA outline;
 
 CREATE SCHEMA partman;
@@ -4218,7 +4220,7 @@ CREATE TABLE public.session (
     copies_gone_items bigint[],
     CONSTRAINT ck_session_address CHECK (
 CASE
-    WHEN (account_id IS NULL) THEN (address ~ '^shared:[1-9][0-9]*$'::text)
+    WHEN (account_id IS NULL) THEN (address ~ '^shared:[1-9][0-9]{0,18}$'::text)
     ELSE (address = ((('personal:'::text || (workspace_id)::text) || '/'::text) || (account_id)::text))
 END),
     CONSTRAINT ck_session_copies_gone CHECK (
@@ -5676,7 +5678,7 @@ CREATE TABLE public.auth_event (
     user_agent character varying(512),
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6052,6 +6054,8 @@ CREATE TABLE public.connection_public_address (
 );
 
 CREATE TABLE public.connection_webhook (
+    subscription varchar(255),
+    CONSTRAINT ck_webhook_subscription CHECK (subscription IS NULL OR target='SUBSCRIPTION'),
     id uuid NOT NULL,
     registration_id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -6193,7 +6197,7 @@ CREATE TABLE public.feedback (
     CONSTRAINT ck_feedback_item_kind CHECK ((((item_id IS NOT NULL) AND (item_kind IS NOT NULL)) OR ((item_id IS NULL) AND (item_kind IS NULL) AND (item_tool IS NULL)))),
     CONSTRAINT ck_feedback_replaces_self CHECK (((replaces_id IS NULL) OR (replaces_id <> id))),
     CONSTRAINT ck_feedback_state CHECK (((state)::text = ANY (ARRAY[('AWAITING_APPROVAL'::character varying)::text, ('READY'::character varying)::text, ('DELIVERED'::character varying)::text, ('UNCONFIRMED'::character varying)::text, ('WITHHELD'::character varying)::text, ('REJECTED'::character varying)::text, ('REPLACED'::character varying)::text, ('FAILED'::character varying)::text]))),
-    CONSTRAINT ck_feedback_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['VOLUME_CAPPED'::character varying, 'COMPOSER_WITHHELD'::character varying, 'NOTHING_NEW'::character varying, 'REPEATS_DELIVERED_NOTE'::character varying, 'REACTED_DISAGREE'::character varying, 'REACTED_NOT_APPLICABLE'::character varying, 'CONVERSATION_EXPIRED'::character varying, 'DELIVERY_UNCONFIRMED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'CONSENT_WITHHELD'::character varying, 'ITEM_CLOSED'::character varying, 'ITEM_MERGED'::character varying, 'ITEM_STATE_INELIGIBLE'::character varying, 'ISSUE_SNAPSHOT_CHANGED'::character varying, 'PUBLIC_SUBJECT_INELIGIBLE'::character varying, 'NO_AI'::character varying, 'DELIVERY_OFF'::character varying, 'PERSON_SUPPRESSED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'EMPTY_AFTER_SANITIZE'::character varying, 'INSTANCE_SILENCED'::character varying, 'FEEDBACK_OFF'::character varying, 'FEEDBACK_ON_REQUEST'::character varying, 'WORKSPACE_DISABLED'::character varying, 'WORKSPACE_DELIVERY_PAUSED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'OUTSIDE_CURRENT_SCOPE'::character varying, 'APPROVAL_STALE'::character varying, 'PRACTICE_REQUIRES_APPROVAL'::character varying, 'APPROVAL_RETIRED'::character varying, 'WORK_COPY_OFF'::character varying, 'BACKFILL_QUIET'::character varying, 'RESULT_MARKED_INCORRECT'::character varying, 'REVIEWED_VERSION_CHANGED'::character varying, 'SOURCE_BRANCH_MISSING'::character varying, 'REVIEW_CANCELLED'::character varying, 'EVIDENCE_NOT_PERMITTED'::character varying, 'NO_EVIDENCE'::character varying, 'UNCORROBORATED'::character varying, 'PUBLIC_HISTORY_CHANGED'::character varying, 'PUBLIC_DELIVERY_UNRESOLVED'::character varying, 'STEP_LIMIT'::character varying, 'NOT_COMPOSED'::character varying, 'NOT_SENT_AGAIN'::character varying, 'DEADLINE_PASSED'::character varying, 'RESTORE_HELD'::character varying, 'LINEAGE_CLOSED'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying, 'PRACTICE_STOPPED'::character varying, 'WORK_CHANGED'::character varying, 'PRACTICE_CHANGED'::character varying, 'WORK_AND_PRACTICE_CHANGED'::character varying])::text[])))),
+    CONSTRAINT ck_feedback_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['VOLUME_CAPPED'::character varying, 'COMPOSER_WITHHELD'::character varying, 'NOTHING_NEW'::character varying, 'REPEATS_DELIVERED_NOTE'::character varying, 'REACTED_DISAGREE'::character varying, 'REACTED_NOT_APPLICABLE'::character varying, 'CONVERSATION_EXPIRED'::character varying, 'DELIVERY_UNCONFIRMED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'CONSENT_WITHHELD'::character varying, 'ITEM_CLOSED'::character varying, 'ITEM_MERGED'::character varying, 'ITEM_STATE_INELIGIBLE'::character varying, 'ISSUE_SNAPSHOT_CHANGED'::character varying, 'PUBLIC_SUBJECT_INELIGIBLE'::character varying, 'NO_AI'::character varying, 'DELIVERY_OFF'::character varying, 'PERSON_SUPPRESSED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'EMPTY_AFTER_SANITIZE'::character varying, 'INSTANCE_SILENCED'::character varying, 'FEEDBACK_OFF'::character varying, 'FEEDBACK_ON_REQUEST'::character varying, 'WORKSPACE_DISABLED'::character varying, 'WORKSPACE_DELIVERY_PAUSED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'OUTSIDE_CURRENT_SCOPE'::character varying, 'APPROVAL_STALE'::character varying, 'PRACTICE_REQUIRES_APPROVAL'::character varying, 'APPROVAL_RETIRED'::character varying, 'WORK_COPY_OFF'::character varying, 'BACKFILL_QUIET'::character varying, 'REVIEWED_VERSION_CHANGED'::character varying, 'SOURCE_BRANCH_MISSING'::character varying, 'REVIEW_CANCELLED'::character varying, 'EVIDENCE_NOT_PERMITTED'::character varying, 'NO_EVIDENCE'::character varying, 'UNCORROBORATED'::character varying, 'PUBLIC_HISTORY_CHANGED'::character varying, 'PUBLIC_DELIVERY_UNRESOLVED'::character varying, 'STEP_LIMIT'::character varying, 'NOT_COMPOSED'::character varying, 'NOT_SENT_AGAIN'::character varying, 'DEADLINE_PASSED'::character varying, 'RESTORE_HELD'::character varying, 'LINEAGE_CLOSED'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying, 'PRACTICE_STOPPED'::character varying, 'WORK_CHANGED'::character varying, 'PRACTICE_CHANGED'::character varying, 'WORK_AND_PRACTICE_CHANGED'::character varying, 'CHECK_MARKED_INCORRECT'::character varying])::text[])))),
     CONSTRAINT ck_feedback_withheld CHECK ((((state)::text <> 'WITHHELD'::text) OR (stop_reason IS NOT NULL)))
 );
 
@@ -6253,7 +6257,7 @@ CREATE TABLE public.feedback_copy (
     CONSTRAINT ck_feedback_copy_side CHECK (((side IS NULL) OR ((side)::text = ANY (ARRAY[('OLD'::character varying)::text, ('NEW'::character varying)::text])))),
     CONSTRAINT ck_feedback_copy_side_scope CHECK ((((kind)::text = ANY (ARRAY[('LINE_NOTE'::character varying)::text, ('FILE_NOTE'::character varying)::text])) OR (side IS NULL))),
     CONSTRAINT ck_feedback_copy_state CHECK (((chat_state)::text = ANY (ARRAY[('PLANNED'::character varying)::text, ('WRITE_STARTED'::character varying)::text, ('POSTED'::character varying)::text, ('FAILED'::character varying)::text, ('WITHHELD'::character varying)::text, ('RETRACTED'::character varying)::text]))),
-    CONSTRAINT ck_feedback_copy_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['VOLUME_CAPPED'::character varying, 'COMPOSER_WITHHELD'::character varying, 'NOTHING_NEW'::character varying, 'REPEATS_DELIVERED_NOTE'::character varying, 'REACTED_DISAGREE'::character varying, 'REACTED_NOT_APPLICABLE'::character varying, 'CONVERSATION_EXPIRED'::character varying, 'DELIVERY_UNCONFIRMED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'CONSENT_WITHHELD'::character varying, 'ITEM_CLOSED'::character varying, 'ITEM_MERGED'::character varying, 'ITEM_STATE_INELIGIBLE'::character varying, 'ISSUE_SNAPSHOT_CHANGED'::character varying, 'PUBLIC_SUBJECT_INELIGIBLE'::character varying, 'NO_AI'::character varying, 'DELIVERY_OFF'::character varying, 'PERSON_SUPPRESSED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'EMPTY_AFTER_SANITIZE'::character varying, 'INSTANCE_SILENCED'::character varying, 'FEEDBACK_OFF'::character varying, 'FEEDBACK_ON_REQUEST'::character varying, 'WORKSPACE_DISABLED'::character varying, 'WORKSPACE_DELIVERY_PAUSED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'OUTSIDE_CURRENT_SCOPE'::character varying, 'APPROVAL_STALE'::character varying, 'PRACTICE_REQUIRES_APPROVAL'::character varying, 'APPROVAL_RETIRED'::character varying, 'WORK_COPY_OFF'::character varying, 'BACKFILL_QUIET'::character varying, 'RESULT_MARKED_INCORRECT'::character varying, 'REVIEWED_VERSION_CHANGED'::character varying, 'SOURCE_BRANCH_MISSING'::character varying, 'REVIEW_CANCELLED'::character varying, 'EVIDENCE_NOT_PERMITTED'::character varying, 'NO_EVIDENCE'::character varying, 'UNCORROBORATED'::character varying, 'PUBLIC_HISTORY_CHANGED'::character varying, 'PUBLIC_DELIVERY_UNRESOLVED'::character varying, 'STEP_LIMIT'::character varying, 'NOT_COMPOSED'::character varying, 'NOT_SENT_AGAIN'::character varying, 'DEADLINE_PASSED'::character varying, 'RESTORE_HELD'::character varying, 'LINEAGE_CLOSED'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying, 'PRACTICE_STOPPED'::character varying, 'WORK_CHANGED'::character varying, 'PRACTICE_CHANGED'::character varying, 'WORK_AND_PRACTICE_CHANGED'::character varying])::text[])))),
+    CONSTRAINT ck_feedback_copy_stop_reason CHECK (((stop_reason IS NULL) OR ((stop_reason)::text = ANY ((ARRAY['VOLUME_CAPPED'::character varying, 'COMPOSER_WITHHELD'::character varying, 'NOTHING_NEW'::character varying, 'REPEATS_DELIVERED_NOTE'::character varying, 'REACTED_DISAGREE'::character varying, 'REACTED_NOT_APPLICABLE'::character varying, 'CONVERSATION_EXPIRED'::character varying, 'DELIVERY_UNCONFIRMED'::character varying, 'ITEM_GONE'::character varying, 'ITEM_NOT_VISIBLE'::character varying, 'CONSENT_WITHHELD'::character varying, 'ITEM_CLOSED'::character varying, 'ITEM_MERGED'::character varying, 'ITEM_STATE_INELIGIBLE'::character varying, 'ISSUE_SNAPSHOT_CHANGED'::character varying, 'PUBLIC_SUBJECT_INELIGIBLE'::character varying, 'NO_AI'::character varying, 'DELIVERY_OFF'::character varying, 'PERSON_SUPPRESSED'::character varying, 'RECIPIENT_UNAVAILABLE'::character varying, 'EMPTY_AFTER_SANITIZE'::character varying, 'INSTANCE_SILENCED'::character varying, 'FEEDBACK_OFF'::character varying, 'FEEDBACK_ON_REQUEST'::character varying, 'WORKSPACE_DISABLED'::character varying, 'WORKSPACE_DELIVERY_PAUSED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'OUTSIDE_CURRENT_SCOPE'::character varying, 'APPROVAL_STALE'::character varying, 'PRACTICE_REQUIRES_APPROVAL'::character varying, 'APPROVAL_RETIRED'::character varying, 'WORK_COPY_OFF'::character varying, 'BACKFILL_QUIET'::character varying, 'REVIEWED_VERSION_CHANGED'::character varying, 'SOURCE_BRANCH_MISSING'::character varying, 'REVIEW_CANCELLED'::character varying, 'EVIDENCE_NOT_PERMITTED'::character varying, 'NO_EVIDENCE'::character varying, 'UNCORROBORATED'::character varying, 'PUBLIC_HISTORY_CHANGED'::character varying, 'PUBLIC_DELIVERY_UNRESOLVED'::character varying, 'STEP_LIMIT'::character varying, 'NOT_COMPOSED'::character varying, 'NOT_SENT_AGAIN'::character varying, 'DEADLINE_PASSED'::character varying, 'RESTORE_HELD'::character varying, 'LINEAGE_CLOSED'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying, 'PRACTICE_STOPPED'::character varying, 'WORK_CHANGED'::character varying, 'PRACTICE_CHANGED'::character varying, 'WORK_AND_PRACTICE_CHANGED'::character varying, 'CHECK_MARKED_INCORRECT'::character varying])::text[])))),
     CONSTRAINT ck_feedback_copy_summary_body CHECK ((((kind)::text <> 'SUMMARY'::text) OR (body IS NULL)))
 );
 
@@ -6665,7 +6669,7 @@ CREATE TABLE public.learning_goal (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_learning_goal_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_learning_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'MENTOR'::text]))),
+    CONSTRAINT ck_learning_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'HEPHAESTUS'::text]))),
     CONSTRAINT ck_learning_goal_state CHECK ((state = ANY (ARRAY['ACTIVE'::text, 'REACHED'::text, 'ENDED'::text]))),
     CONSTRAINT ck_learning_goal_words CHECK ((words ~ '[^[:space:]]'::text))
 );
@@ -7004,7 +7008,7 @@ CREATE TABLE public.oauth_state_nonce (
     actor_account_id bigint,
     connection_id bigint,
     lifecycle_generation bigint NOT NULL,
-    CONSTRAINT ck_oauth_state_nonce_kind CHECK (((kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'SLACK'::character varying])::text[])))
+    CONSTRAINT ck_oauth_state_nonce_kind CHECK (((kind)::text = ANY ((ARRAY['FIGMA'::character varying, 'GITHUB'::character varying, 'SLACK'::character varying])::text[])))
 );
 
 CREATE TABLE public.operator_statement (
@@ -7286,7 +7290,7 @@ CREATE TABLE public.privacy_journal (
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
-    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'ENTRY_DELETED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying, 'TEAM_VERSION_WITHDRAWN'::character varying, 'TEAM_REMOVED'::character varying, 'TEAM_MEMBER_REMOVED'::character varying, 'TEAM_WORK_END_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );
 
@@ -7718,7 +7722,7 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_runtime_pin CHECK ((jsonb_typeof(runtime_pin) = 'object'::text)),
     CONSTRAINT ck_review_saved_case CHECK (((saved_case_id IS NULL) OR (((kind)::text = 'TRIAL'::text) AND ((origin)::text = 'TRIAL'::text)))),
     CONSTRAINT ck_review_status CHECK (((status)::text = ANY (ARRAY[('QUEUED'::character varying)::text, ('RUNNING'::character varying)::text, ('COMPLETE'::character varying)::text, ('PARTIAL'::character varying)::text, ('FAILED'::character varying)::text, ('CANCELLED'::character varying)::text]))),
-    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'RESULT_WITHHELD'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'EMERGENCY_STOP'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_review_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['TIMED_OUT'::character varying, 'EXECUTION_FAILED'::character varying, 'PREPARATION_FAILED'::character varying, 'PROCESSING_FAILED'::character varying, 'PERSON_DATA_ERASED'::character varying, 'STALE_ROLLOUT_REVISION'::character varying, 'CANCELLED_BY_ADMIN'::character varying, 'REPLACED'::character varying, 'EXECUTION_INCOMPLETE'::character varying, 'READINESS_REFUSED'::character varying, 'BUDGET'::character varying, 'DEADLINE'::character varying, 'CANCELLED'::character varying, 'EMERGENCY_STOP'::character varying, 'MODEL_UNAVAILABLE'::character varying, 'CONTRACT_CHANGED'::character varying, 'NO_SANDBOX_ROOM'::character varying, 'COMPOSITION_UNCONFIRMED'::character varying, 'PROVIDER_UNAVAILABLE'::character varying, 'EVIDENCE_TOO_LARGE'::character varying, 'SOURCES_MOVED'::character varying, 'NOT_RUN'::character varying, 'AUTHORITY_CHANGED'::character varying, 'BOARD_REVIEWS_OFF'::character varying, 'PERSON_ATTRIBUTION_UNKNOWN'::character varying, 'PRACTICES_DISABLED'::character varying, 'LINKED_WORK_NOT_ACCESSIBLE'::character varying, 'CALL_UNKNOWN'::character varying, 'WORKFLOW_FAILED'::character varying, 'EVIDENCE_NOT_READ'::character varying, 'ENGINE_CHANGED'::character varying, 'CHECK_WITHHELD'::character varying])::text[]))),
     CONSTRAINT ck_review_trial_kind CHECK ((((kind)::text = 'TRIAL'::text) = ((origin)::text = 'TRIAL'::text))),
     CONSTRAINT ck_review_version_kind CHECK (((version_kind)::text = ANY ((ARRAY['ITEM_REVISION'::character varying, 'SUBMITTED_VERSION'::character varying])::text[])))
 );
@@ -9666,7 +9670,7 @@ ALTER TABLE ONLY public.commit_contributor
     ADD CONSTRAINT uq_commit_contributor_commit_email_role UNIQUE (commit_id, email, role);
 
 ALTER TABLE ONLY public.connection_webhook
-    ADD CONSTRAINT uq_connection_webhook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id);
+    ADD CONSTRAINT uq_connection_webhook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id, subscription);
 
 ALTER TABLE ONLY public.connection_webhook_registration
     ADD CONSTRAINT uq_connection_webhook_registration_connection UNIQUE (connection_id, workspace_id);
@@ -12460,8 +12464,6 @@ ALTER TABLE public.artifact_dependency ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
 
-CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
-
 ALTER TABLE public.board_feedback ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY board_feedback_owner ON public.board_feedback TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
@@ -13266,10 +13268,43 @@ CREATE FUNCTION public.current_organization() RETURNS bigint LANGUAGE sql STABLE
     SELECT nullif(current_setting('hephaestus.organization_id',true),'')::bigint
 $$;
 
+-- A keyless artifact can outlive its workspace until the bucket confirms deletion.
+ALTER TABLE public.artifact ADD COLUMN organization_id bigint NOT NULL
+    DEFAULT public.current_organization() REFERENCES public.organization(id);
+
+CREATE FUNCTION public.check_artifact_owner() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP='UPDATE' THEN
+        IF (NEW.workspace_id, NEW.organization_id) IS DISTINCT FROM (OLD.workspace_id, OLD.organization_id) THEN
+            RAISE EXCEPTION 'The owner of an artifact cannot change.' USING ERRCODE='23514';
+        END IF;
+    ELSE
+        PERFORM FROM public.workspace
+        WHERE id=NEW.workspace_id AND organization_id=NEW.organization_id FOR KEY SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'The workspace does not belong to this organization.' USING ERRCODE='23503';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER check_artifact_owner BEFORE INSERT OR UPDATE OF workspace_id,organization_id ON public.artifact
+    FOR EACH ROW EXECUTE FUNCTION public.check_artifact_owner();
+
+-- The restrictive organization policy still applies after the workspace is gone.
+CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace() OR
+        (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
+         AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint))
+    WITH CHECK (workspace_id = public.current_owner_workspace() OR
+        (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
+         AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint));
+
 ALTER TABLE public.integration_server ADD CONSTRAINT fk_server_workspace
     FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id);
 
 CREATE TABLE public.integration_app (
+    CONSTRAINT ck_integration_app_type CHECK (type IN ('FIGMA','GITHUB','GITLAB','OIDC','OUTLINE','SLACK')),
     native_app_id varchar(128) CHECK (btrim(native_app_id) <> ''),
     native_app_type varchar(10),
     signing_secret text CHECK (btrim(signing_secret) <> ''),
@@ -13681,6 +13716,91 @@ DO $$ DECLARE t text; BEGIN
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('outline','OUTLINE');
+
+CREATE TABLE figma.selection (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    scope varchar(255) NOT NULL,
+    workspace_visible boolean NOT NULL,
+    CONSTRAINT uk_figma_selection UNIQUE (workspace_id,connection_id,scope),
+    CONSTRAINT uk_figma_selection_id UNIQUE (workspace_id,connection_id,id),
+    FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE
+);
+
+CREATE TABLE figma.file (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    selection_id uuid NOT NULL,
+    name text NOT NULL,
+    editor_type varchar(255) NOT NULL,
+    version varchar(255) NOT NULL,
+    reported_version varchar(255) NOT NULL,
+    version_author varchar(255),
+    comments_checked_at timestamptz NOT NULL,
+    last_touched_at timestamptz NOT NULL,
+    revision bigint NOT NULL,
+    CONSTRAINT uk_figma_file UNIQUE (workspace_id,connection_id,item_id),
+    FOREIGN KEY (workspace_id,connection_id,item_id)
+        REFERENCES public.item_connection(workspace_id,connection_id,item_id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id,connection_id,selection_id)
+        REFERENCES figma.selection(workspace_id,connection_id,id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_file_selection ON figma.file(workspace_id,connection_id,selection_id);
+
+CREATE TABLE figma.member_grant (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
+    app_id uuid NOT NULL REFERENCES public.integration_app(id),
+    lifecycle bigint NOT NULL,
+    revision bigint NOT NULL,
+    state_hash varchar(64),
+    state_expires_at timestamptz,
+    credentials_encrypted bytea,
+    key_version integer,
+    renewing_until timestamptz,
+    CONSTRAINT uk_figma_member_grant UNIQUE (workspace_id,connection_id,identity_id),
+    FOREIGN KEY (workspace_id,connection_id) REFERENCES public.connection(workspace_id,id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_member_identity ON figma.member_grant(identity_id);
+CREATE INDEX idx_figma_member_app ON figma.member_grant(app_id);
+
+CREATE TABLE figma.file_access (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    identity_id bigint NOT NULL,
+    reader_subject varchar(255) NOT NULL,
+    expires_at timestamptz NOT NULL,
+    CONSTRAINT uk_figma_file_access UNIQUE (workspace_id,connection_id,item_id,reader_subject),
+    FOREIGN KEY (workspace_id,connection_id,item_id)
+        REFERENCES figma.file(workspace_id,connection_id,item_id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id,connection_id,identity_id)
+        REFERENCES figma.member_grant(workspace_id,connection_id,identity_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_figma_file_access_identity ON figma.file_access(identity_id,workspace_id,connection_id);
+
+GRANT USAGE ON SCHEMA figma TO hephaestus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA figma TO hephaestus_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA figma TO hephaestus_app;
+
+DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['selection','file','member_grant','file_access'] LOOP
+        EXECUTE format('ALTER TABLE figma.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %1$s_owner ON figma.%1$I TO hephaestus_app
+            USING (workspace_id = public.current_owner_workspace())
+            WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+    END LOOP;
+END $$;
+SELECT public.install_tool_person_policies('figma','FIGMA');
 
 ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedReposi
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -61,6 +62,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private void lose(long scope, long monitor) {

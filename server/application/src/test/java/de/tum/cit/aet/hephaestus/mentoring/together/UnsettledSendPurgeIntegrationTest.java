@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -36,6 +37,7 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ItemSends sends;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private Workspace workspace;

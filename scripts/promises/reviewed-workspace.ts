@@ -17,7 +17,7 @@ import {
 
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
 export const SOURCE = "scm.general-review-comments";
-const KIND = "scm.pull_request";
+const KIND = "change";
 const BOARD_SOURCE = "design.work.elements";
 
 /** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
@@ -28,7 +28,7 @@ export const ownPractice = (slug: string, kind: string, sources: readonly string
 	position: null,
 	definition: {
 		name: slug,
-		reviewOn: { events: kind === KIND ? ["scm.pull_request.opened"] : [], state: {} },
+		reviewOn: { events: kind === KIND ? ["opened"] : [], state: {} },
 		appliesWhen: null,
 		about: kind === KIND ? "AUTHOR" : null,
 		reads: { sources: sources.map((source) => ({ source, need: "REQUIRED" })) },
@@ -204,7 +204,7 @@ export async function boardReviews({
 		await people.owner.json(
 			"POST",
 			`${place}/practices`,
-			ownPractice(slug, "design.board", [BOARD_SOURCE]),
+			ownPractice(slug, "design", [BOARD_SOURCE]),
 		),
 		"practice",
 	);

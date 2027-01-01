@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,10 +15,10 @@ import tools.jackson.databind.node.ObjectNode;
 public final class EvidenceSnapshotFixtures {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final ClasspathSourceCatalogRegistry CATALOG = new ClasspathSourceCatalogRegistry(MAPPER);
+    private static final ItemDescriptorRegistry DESCRIPTORS = ReviewDescriptors.all();
 
     public static CitationCapabilities citation(SourceKind kind) {
-        return CATALOG.current().source(kind).orElseThrow().citation();
+        return DESCRIPTORS.requireSource(kind).citation();
     }
 
     public static final String CAPTURED_AT = "2026-08-03T00:00:00Z";
@@ -31,8 +33,7 @@ public final class EvidenceSnapshotFixtures {
     public static ObjectNode snapshot(ObjectMapper mapper, String itemKind) {
         ObjectNode snapshot = mapper.createObjectNode();
         ObjectNode manifest = snapshot.putObject("manifest");
-        manifest.put("contractVersion", ClasspathSourceCatalogRegistry.CURRENT_VERSION.value());
-        manifest.put("catalogDigest", "0".repeat(64));
+        manifest.put("contractVersion", SourceContractVersion.CURRENT.value());
         manifest.put("itemKind", itemKind);
         manifest.put("capturedAt", CAPTURED_AT);
         manifest.putArray("sources");

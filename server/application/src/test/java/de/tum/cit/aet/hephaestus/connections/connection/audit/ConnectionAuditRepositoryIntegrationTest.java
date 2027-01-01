@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -42,6 +43,10 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     @Test
     void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetention() {
         var owner = persistUser("retention-owner");
@@ -59,13 +64,13 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
                 ConnectionAuditRetentionJob.RETENTION_DAYS - 1);
         // An admin's own action names the admin's account.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection_audit SET actor_account_id=? WHERE id IN (?,?)", accountId(owner), expired, inside);
 
         ScheduledLocks.free(jdbc, ConnectionAuditRetentionJob.class, "sweep");
         retention.sweep();
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id||':'||coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind"
                                 + " FROM connection_audit WHERE id IN (?,?,?)",
                         String.class,
@@ -76,7 +81,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                         expired + ":-:-:ADMIN",
                         otherExpired + ":-:-:ADMIN",
                         inside + ":retention-owner:Rotated by an admin:ADMIN");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM connection_audit WHERE actor_account_id=? AND id IN (?,?)",
                         Long.class,
                         accountId(owner),
@@ -96,7 +101,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 .executeWithoutResult(status -> history.record(
                         connection, state, state, Cause.byAccount("CHANGED", "ADMIN", accountId(owner), "c-1", "Why")));
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, detail"
                                 + " FROM connection_audit WHERE workspace_id = ?",
                         workspace.getId()))
@@ -119,7 +124,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         audits.save(new ConnectionAudit(
                 connection.getWorkspaceId(), connection.getId(), "CHANGED", state, state, "SYSTEM", null, "c-1", null));
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT from_state, to_state FROM connection_audit WHERE workspace_id = ?", workspace.getId()))
                 .containsEntry("from_state", state)
                 .containsEntry("to_state", state);
@@ -140,7 +145,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
 
     private long recordedDaysAgo(ConnectionAudit audit, int days) {
         long id = Objects.requireNonNull(audit.getId());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection_audit SET occurred_at = now() - make_interval(days => ?) WHERE id = ?", days, id);
         return id;
     }

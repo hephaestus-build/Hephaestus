@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -29,6 +30,7 @@ class PersonWorkErasedIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private AccountDeletionAdmission deletions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

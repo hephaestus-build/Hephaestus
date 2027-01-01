@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
@@ -38,6 +39,10 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -81,13 +86,13 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                 var older = server(existing)) {
             long id = accept(writer, "github.?.?.installation_repositories");
             boolean claimed = older.runOnce();
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("QUEUED");
             assertThat(claimed).isFalse();
-            assertThat(jdbc.queryForObject("SELECT attempt FROM provider_event WHERE id = ?", Integer.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT attempt FROM provider_event WHERE id = ?", Integer.class, id))
                     .isZero();
             assertThat(writer.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("DONE");
             verify(added).handle(any(), any());
             verifyNoInteractions(writer.publisher);
@@ -105,23 +110,24 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                 var older = server(existing)) {
             long id = accept(writer, first.getId(), "github.?.?.installation_repositories");
             long other = accept(writer, second.getId(), "github.?.?.installation");
-            jdbc.update("""
+            fixtureRows.update("""
                     UPDATE provider_event SET handler_key = NULL, received_at = now() - interval '20 minutes',
                         available_at = now() - interval '10 minutes',
                         transient_since = now() - interval '1 hour', attempt = 4, failures = 1 WHERE id = ?
                     """, id);
-            var before = jdbc.queryForMap("""
+            var before = fixtureRows.queryForMap("""
                     SELECT state, attempt, failures, available_at, transient_since FROM provider_event WHERE id = ?
                     """, id);
             assertThat(older.runOnce()).isTrue();
-            assertThat(jdbc.queryForMap("""
+            assertThat(fixtureRows.queryForMap("""
                     SELECT state, attempt, failures, available_at, transient_since FROM provider_event WHERE id = ?
                     """, id)).isEqualTo(before);
-            assertThat(jdbc.queryForObject("SELECT handler_key FROM provider_event WHERE id = ?", String.class, id))
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT handler_key FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo(new EventTypeKey(
                                     IntegrationKind.fromName(added.tool().toUpperCase(Locale.ROOT)), added.eventName())
                             .handlerKey());
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, other))
                     .isEqualTo("DONE");
             var gauges = new StoredGauges(older.meters, Clock.systemUTC());
             new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
@@ -145,13 +151,13 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
         try (var server = server(existing)) {
             long unknown = accept(server, first.getId(), "github.?.?.installation");
-            jdbc.update("UPDATE provider_event SET subject = 'github.next' WHERE id = ?", unknown);
+            fixtureRows.update("UPDATE provider_event SET subject = 'github.next' WHERE id = ?", unknown);
             long ready = accept(server, second.getId(), "github.?.?.installation");
             assertThat(server.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT state FROM provider_event WHERE id = ? AND attempt = 0", String.class, unknown))
                     .isEqualTo("QUEUED");
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, ready))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, ready))
                     .isEqualTo("DONE");
         }
     }
@@ -159,7 +165,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void resumesBeyondABatchOfNewerSubjectsWithTheSameDueTime() {
         try (var server = server(handler("installation"))) {
-            jdbc.update("""
+            fixtureRows.update("""
                     INSERT INTO provider_event
                       (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch, available_at)
                     SELECT 'github', 'github.next', 'GITHUB/installation.installation', 'new-' || n,
@@ -168,12 +174,13 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     """);
             long ready = accept(server, "github.?.?.installation");
             assertThat(server.runOnce()).isFalse();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE lease_epoch = 1", Integer.class))
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT count(*) FROM provider_event WHERE lease_epoch = 1", Integer.class))
                     .isEqualTo(16);
             assertThat(server.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, ready))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, ready))
                     .isEqualTo("DONE");
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM provider_event WHERE state = 'QUEUED' AND attempt = 0",
                             Integer.class))
                     .isEqualTo(17);
@@ -184,9 +191,10 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     void capturesAnOldSubjectThatNoLongerParsesForReplay() {
         try (var server = server(handler("installation"))) {
             long id = accept(server, "github.?.?.installation");
-            jdbc.update("UPDATE provider_event SET handler_key = NULL, subject = 'github.invalid' WHERE id = ?", id);
+            fixtureRows.update(
+                    "UPDATE provider_event SET handler_key = NULL, subject = 'github.invalid' WHERE id = ?", id);
             assertThat(server.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                     .endsWith("UnparseableEventSubjectException");
             assertThat(server.meters
@@ -206,7 +214,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             long id = accept(server, "github.?.?.installation");
             when(existing.isEnabled()).thenReturn(true, false);
             assertThat(server.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT state FROM provider_event WHERE id = ? AND attempt = 0", String.class, id))
                     .isEqualTo("QUEUED");
             assertThat(server.runOnce()).isFalse();
@@ -223,7 +231,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             long id = accept(server, workspace.getId(), subject);
             var expected = new Event.Processed(workspace.getId(), "github", "installation.installation", null);
             doAnswer(call -> {
-                        assertThat(jdbc.queryForObject(
+                        assertThat(fixtureRows.queryForObject(
                                         "SELECT state FROM provider_event WHERE id = ?", String.class, id))
                                 .isEqualTo("DONE");
                         throw new IllegalStateException("reader failed");
@@ -237,7 +245,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             long skipped = accept(server, workspace.getId(), subject);
             assertThat(server.runOnce()).isTrue();
             verify(server.publisher).publishEvent(expected);
-            assertThat(jdbc.queryForList(
+            assertThat(fixtureRows.queryForList(
                             "SELECT state FROM provider_event WHERE id IN (?, ?)", String.class, id, skipped))
                     .containsExactly("DONE", "DONE");
         }
@@ -251,7 +259,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         try (var server = server(List.of(admission), existing)) {
             long id = accept(server, "github.?.?.installation");
             assertThat(server.runOnce()).isTrue();
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("DONE");
             assertThat(server.consumer.lastHandledAt()).isNull();
             assertThat(server.meters
@@ -273,14 +281,14 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     void findsTheNextSupportedScopeBehindAnUnknownRoute() {
         var existing = handler("installation");
         try (var server = server(existing)) {
-            jdbc.update("""
+            fixtureRows.update("""
                     INSERT INTO provider_event
                       (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                     SELECT 'github', 'github.fixture.repo' || n || '.future', 'GITHUB/repository.future',
                            'scope-' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0 FROM generate_series(1, 3000) n
                     """);
             long id = accept(server, "github.?.?.installation");
-            jdbc.execute("ANALYZE provider_event");
+            fixtureRows.execute("ANALYZE provider_event");
             var plan = StoredEventHandling.explainClaim(
                     jdbc,
                     List.of("github"),
@@ -291,9 +299,9 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     Duration.ofMinutes(2),
                     false);
             LoggerFactory.getLogger(getClass()).info("Claim behind unsupported events\n{}", String.join("\n", plan));
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("LEASED");
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT count(*) FROM provider_event WHERE state = 'QUEUED' AND attempt = 0",
                             Integer.class))
                     .isEqualTo(3000);

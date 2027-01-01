@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.nio.charset.StandardCharsets;
@@ -93,6 +94,10 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private ApplicationContext context;
@@ -202,8 +207,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.
         ResearchChecks changing = (workspaceId, accounts, from, to, limit) -> {
             var found = checks.read(workspaceId, accounts, from, to, limit);
-            another.executeWithoutResult(status -> jdbc.sql(
-                            "UPDATE feedback SET created_at = '2001-01-01' WHERE workspace_id = ? AND id = ?")
+            another.executeWithoutResult(status -> fixtureRows
+                    .sql("UPDATE feedback SET created_at = '2001-01-01' WHERE workspace_id = ? AND id = ?")
                     .params(workspace, before)
                     .update());
             return found;
@@ -286,7 +291,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long own = Objects.requireNonNull(course.item().getId());
         long foreign = Objects.requireNonNull(other.item().getId());
         data.onOtherWork(course);
-        assertThat(jdbc.sql("SELECT item_end(?, ?, now())")
+        assertThat(fixtureRows
+                        .sql("SELECT item_end(?, ?, now())")
                         .params(workspace, own)
                         .query(Boolean.class)
                         .single())
@@ -394,7 +400,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
                                 workflow.practice())));
         // create() does not store the catalog slug. PracticeService writes both catalog columns after it.
         if (catalogSlug != null)
-            jdbc.sql("UPDATE practice SET catalog_slug=?, catalog_base=CAST(? AS jsonb) WHERE id=?")
+            fixtureRows
+                    .sql("UPDATE practice SET catalog_slug=?, catalog_base=CAST(? AS jsonb) WHERE id=?")
                     .params(
                             catalogSlug,
                             mapper.writeValueAsString(
@@ -413,7 +420,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assign(ReviewCheck own, Practice practice) {
-        jdbc.sql("INSERT INTO"
+        fixtureRows
+                .sql("INSERT INTO"
                         + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,capture_decision,method)"
                         + " SELECT review_id,workspace_id,?,?,status,capture_decision,method"
                         + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?")
@@ -422,7 +430,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     private void participates(Account account) {
-        jdbc.sql("INSERT INTO"
+        fixtureRows
+                .sql("INSERT INTO"
                         + " consent_decision(account_id,purpose,granted,mechanism,notice_version,research_organization,occurred_at)"
                         + " VALUES (?,'RESEARCH_PARTICIPATION',true,'ACCOUNT_SETTINGS',?,'AET',?)")
                 .params(
@@ -439,7 +448,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         private final List<ResearchDataset.PracticeVersion> practiceVersions = new ArrayList<>();
 
         void unchanged(Practice practice, Shipped shipped) {
-            String digest = jdbc.sql("SELECT review_digest FROM practice_version WHERE id=?")
+            String digest = fixtureRows
+                    .sql("SELECT review_digest FROM practice_version WHERE id=?")
                     .param(version(practice))
                     .query(String.class)
                     .single();

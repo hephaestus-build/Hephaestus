@@ -20,15 +20,17 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,10 +57,17 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     CheckEvidenceQuery evidence;
 
-    /** The authorization over the shipped catalog, whose decisions refuse only this use. */
+    @Autowired
+    ItemDescriptorRegistry descriptors;
+
+    @Autowired
+    WorkDeclarations declarations;
+
+    /** Refuse only the named use. */
     private EvidenceDeliveryAuthorization refusing(SourceKind source, SourceUsePurpose purpose) {
-        return new EvidenceDeliveryAuthorization(
-                SourceCatalogTestRegistries.withoutUse(source, purpose), access, evidence);
+        var restricted = Mockito.spy(descriptors);
+        Mockito.doReturn(false).when(restricted).isSourceUsePermitted(source, purpose);
+        return new EvidenceDeliveryAuthorization(restricted, declarations, access, evidence);
     }
 
     @ParameterizedTest

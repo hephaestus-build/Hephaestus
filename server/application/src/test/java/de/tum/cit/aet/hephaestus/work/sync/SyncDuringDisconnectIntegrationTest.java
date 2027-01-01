@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -82,6 +83,10 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldDisconnectBetweenTwoWritesOfARunningSyncAndEraseWhatTheFirstOneStored(IntegrationKind kind) {
@@ -116,10 +121,10 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(connection(workspaceId).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection(workspaceId).getEraseAfter()).isNull();
         var place = Objects.requireNonNull(stored.get());
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM " + place.connectedTable() + " WHERE workspace_id = ?", workspaceId))
                 .isEmpty();
-        assertThat(jdbc.queryForList("SELECT id FROM " + place.table() + " WHERE id = ?", place.id()))
+        assertThat(fixtureRows.queryForList("SELECT id FROM " + place.table() + " WHERE id = ?", place.id()))
                 .isEmpty();
         assertThat(jobRows.findById(sync.getId()).orElseThrow().getStatus())
                 .as("the late outcome of the runner does not replace the end")

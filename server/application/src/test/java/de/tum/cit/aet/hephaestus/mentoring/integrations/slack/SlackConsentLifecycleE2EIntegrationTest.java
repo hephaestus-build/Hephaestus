@@ -77,6 +77,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -199,6 +200,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
@@ -510,7 +515,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         workspaceId, C1, ConsentState.PENDING, ConsentState.ACTIVATING, null, null),
                 new SlackChannelConsentEvent(
                         workspaceId, C1, ConsentState.ACTIVATING, ConsentState.FAILED, null, null))) {
-            jdbcTemplate.update(
+            fixtureRows.update(
                     """
                     INSERT INTO slack.channel_consent_event(workspace_id,slack_channel_id,from_state,to_state,created_at)
                     VALUES (?,?,?,?,?)
@@ -646,7 +651,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         for (int attempt = 0;
                 attempt < 5 && currentChannel(C1).getConsentState() == ConsentState.ACTIVATING;
                 attempt++) {
-            jdbcTemplate.update(
+            fixtureRows.update(
                     "UPDATE agent_action SET leased_until = now() - interval '1 second', next_attempt_at = now()"
                             + " WHERE workspace_id = ? AND state = 'EXECUTING'",
                     workspaceId);
@@ -681,7 +686,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, replyTs))
                 .isTrue();
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT slack_thread_ts FROM slack.message "
                                 + "WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
                         String.class,
@@ -755,7 +760,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     private long threadCount(String channelId) {
-        Long n = jdbcTemplate.queryForObject(
+        Long n = fixtureRows.queryForObject(
                 "SELECT count(*) FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
@@ -791,7 +796,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> participantIds(long threadId) {
-        Long[] ids = jdbcTemplate.queryForObject(
+        Long[] ids = fixtureRows.queryForObject(
                 "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 threadId);
@@ -799,7 +804,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     private long messageCount(String channelId) {
-        Long n = jdbcTemplate.queryForObject(
+        Long n = fixtureRows.queryForObject(
                 "SELECT count(*) FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,

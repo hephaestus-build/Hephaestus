@@ -31,7 +31,7 @@ const DAY = 86_400_000;
 const practiceFile = `---
 format: hephaestus.practice/1
 name: Draft
-kind: design.board
+kind: design
 reviewOn: { events: [] }
 about: null
 reads:
@@ -114,7 +114,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		shownToPeople: true,
 	});
 	const schedule = await made("/practices/review-schedules", {
-		itemKind: "scm.pull_request",
+		itemKind: "gitlab.merge_request",
 		cadence: "WEEKLY",
 		enabled: false,
 		lookbackDays: 7,
@@ -124,7 +124,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const batch = await made(
 		"/practices/review-batches",
 		{
-			itemKind: "scm.pull_request",
+			itemKind: "gitlab.merge_request",
 			from: new Date(now - 3 * DAY).toISOString(),
 			to: new Date(now).toISOString(),
 			budgetUsd: null,

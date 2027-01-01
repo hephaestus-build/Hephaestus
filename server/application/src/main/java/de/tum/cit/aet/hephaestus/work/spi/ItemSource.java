@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -92,7 +92,7 @@ public interface ItemSource {
                 new UUID(0, 0),
                 0,
                 Set.of(kind),
-                ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                SourceContractVersion.VERSION,
                 3,
                 Set.of(kind),
                 occasion);

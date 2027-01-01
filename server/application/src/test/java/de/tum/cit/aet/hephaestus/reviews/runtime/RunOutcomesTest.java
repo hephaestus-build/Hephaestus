@@ -274,8 +274,11 @@ class RunOutcomesTest {
                     .put("part", parts[0]);
             if (parts.length > 2) {
                 switch (parts[2]) {
-                    case "outgoing", "incoming" -> query.put("op", "follow").put("part", "description")
-                            .put("relation", parts[0]).put("incoming", "incoming".equals(parts[2]));
+                    case "outgoing", "incoming" ->
+                        query.put("op", "follow")
+                                .put("part", "description")
+                                .put("relation", parts[0])
+                                .put("incoming", "incoming".equals(parts[2]));
                     case "other" -> query.put("item", "8");
                     case "cursor" -> receipt.put("cursor", "next");
                     case "member" -> query.put("member", "file");

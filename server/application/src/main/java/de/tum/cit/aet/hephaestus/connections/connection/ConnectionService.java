@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,14 +79,14 @@ public class ConnectionService {
     }
 
     /**
-     * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
+     * Decrypts the stored {@link AccessToken} of one Connection regardless of state. Empty once
      * credentials were purged (the DISCONNECTED transition).
      */
     @Transactional(readOnly = true)
-    public Optional<BearerToken> findBearerToken(long workspaceId, long connectionId) {
+    public Optional<AccessToken> findAccessToken(long workspaceId, long connectionId) {
         return connectionRepository
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .flatMap(credentialReader::credentialsOf)
-                .flatMap(b -> b instanceof BearerToken bt ? Optional.of(bt) : Optional.empty());
+                .flatMap(b -> b instanceof AccessToken bt ? Optional.of(bt) : Optional.empty());
     }
 }

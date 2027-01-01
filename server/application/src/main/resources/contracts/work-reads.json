@@ -236,6 +236,12 @@
 								},
 								"version": {
 									"type": "string"
+								},
+								"sourcePlaces": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								}
 							},
 							"required": [

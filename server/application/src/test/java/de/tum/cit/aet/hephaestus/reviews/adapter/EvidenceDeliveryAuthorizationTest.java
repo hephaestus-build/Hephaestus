@@ -20,10 +20,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -34,15 +36,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
 
 class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @Test
     void keepsVerifiedDeliveryIndependentOfRuntimeJobRetention() {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -69,10 +72,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
     void shouldAuthorizeProblemOnlyProofWhenEveryCitationAndLiveAccessPermitUse(SourceUsePurpose purpose) {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -128,10 +131,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("proofCases")
     void shouldDecideFromTheSourceKindsAndWithholdARowWithoutThem(SourceUsePurpose purpose, ProofCase proof) {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         var full = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -164,10 +167,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
     void shouldRejectDamagedProblemProofEvenWhenResultCitationsAreVerified(SourceUsePurpose purpose) {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -202,10 +205,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
     void shouldCheckEachCitedSourceForANewDeliveryNotOnlyTheRecordedKinds(SourceUsePurpose purpose) {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         // Recorded kinds that disagree with the citations: only the citations decide a new delivery.
         var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
@@ -229,10 +232,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(SourceUsePurpose.class)
     void shouldShowAResultThatOnlyConsultedUsableSourcesButNeverDeliverItAnew(SourceUsePurpose purpose) {
-        var sources = mock(ClasspathSourceCatalogRegistry.class);
+        var sources = mock(ItemDescriptorRegistry.class);
         var access = mock(CitedSourceAccess.class);
         var quotes = mock(EvidenceRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
+        var authorization = new EvidenceDeliveryAuthorization(sources, selected(), access, evidence(quotes));
         var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -275,5 +278,18 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
 
     private static CheckEvidenceQueryService evidence(EvidenceRepository quotes) {
         return new CheckEvidenceQueryService(quotes, new JsonMapper());
+    }
+
+    private WorkDeclarations selected() {
+        var work = mock(WorkDeclarations.class);
+        var selected = mock(WorkDeclarations.Declaration.class);
+        Mockito.lenient()
+                .when(selected.sources())
+                .thenReturn(Set.of(
+                        new SourceKind("scm.pull-request.diff"),
+                        new SourceKind("scm.pull-request.core"),
+                        new SourceKind("docs.document.core")));
+        Mockito.lenient().when(work.selected(eq(1L), any())).thenReturn(Map.of(0L, selected));
+        return work;
     }
 }

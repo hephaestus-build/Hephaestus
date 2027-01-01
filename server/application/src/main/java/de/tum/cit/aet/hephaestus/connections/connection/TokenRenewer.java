@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig.TokenMetadata;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal.Look;
@@ -156,10 +157,10 @@ public class TokenRenewer {
         var connection = active(workspaceId, connectionId, renewal.kind()).orElse(null);
         if (connection == null) return null;
         return connections
-                .findBearerToken(workspaceId, connection.getId())
+                .findAccessToken(workspaceId, connection.getId())
                 .map(token -> new Check(
                         renewal,
-                        new Token(workspaceId, connection.getConfig(), token.token()),
+                        new Token(workspaceId, connection.getConfig(), token),
                         connection.fencingToken(),
                         clock.instant(),
                         connection.getCredentialsRenewalSentAt()))
@@ -264,7 +265,7 @@ public class TokenRenewer {
                     logFailure(check, lost, new NoAnswer(false, null));
                     writes.executeWithoutResult(status -> {
                         // An after-commit listener can fail after the new token is already durable.
-                        if (!holds(check, renewed.token())) storeFailure(check, found, lost);
+                        if (!holds(check, renewed.credential())) storeFailure(check, found, lost);
                     });
                 }
             }
@@ -310,13 +311,18 @@ public class TokenRenewer {
     private void storeRenewal(Check check, Look.Accepted found, Renewal.Renewed renewed) {
         // The fence rejects a result for an earlier connection or token. The credential owner coordinates provider
         // identities before it takes its lifecycle lock.
+        var original = check.token().credential();
+        if (original.getClass() != renewed.credential().getClass()
+                || (original instanceof OAuthToken oauth
+                        && renewed.credential() instanceof OAuthToken next
+                        && !oauth.appId().equals(next.appId())))
+            throw new IllegalStateException("Renewal changed the credential type or app");
         var replaced = replaceToken.replace(
                 check.workspaceId(),
-                new BearerToken(
-                        renewed.token(), renewed.expiresAt().atStartOfDay().toInstant(ZoneOffset.UTC)),
+                renewed.credential(),
                 check.fence(),
                 new Cause(
-                        "PAT_ROTATED",
+                        original instanceof OAuthToken ? "OAUTH_REFRESHED" : "PAT_ROTATED",
                         "SYSTEM",
                         null,
                         UUID.randomUUID().toString(),
@@ -369,10 +375,10 @@ public class TokenRenewer {
                 connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_EXPIRING, !expiring);
     }
 
-    private boolean holds(Check check, String token) {
+    private boolean holds(Check check, AccessToken token) {
         return connections
-                .findBearerToken(check.workspaceId(), check.fence().connectionId())
-                .filter(stored -> stored.token().equals(token))
+                .findAccessToken(check.workspaceId(), check.fence().connectionId())
+                .filter(token::equals)
                 .isPresent();
     }
 

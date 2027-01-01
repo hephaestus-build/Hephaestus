@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -79,6 +80,10 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private Scenario scenario;
     private long workspace;
     private long person;
@@ -86,7 +91,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
     @BeforeEach
     void setUp() {
         clearRestore();
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         person = Objects.requireNonNull(scenario.account().getId());
@@ -94,9 +99,9 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     @AfterEach
     void clearRestore() {
-        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
-        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
-        SilentModeRows.turnOn(jdbc);
+        fixtureRows.update("DELETE FROM restore_barrier WHERE id = 1");
+        fixtureRows.update("DELETE FROM emergency_stop WHERE id = 1");
+        SilentModeRows.turnOn(fixtureSql);
     }
 
     @Test
@@ -113,7 +118,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
         assertHeld(waiting.getId(), run);
 
         // Neither the end of silent mode nor a restart with the same hold is a release.
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         assertHeld(waiting.getId(), run);
         assertThat(barrier.raiseForRestore(RESTORE_POINT)).isEmpty();
         assertHeld(waiting.getId(), run);

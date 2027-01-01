@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     private SharedWorkAiPermission rule;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private ReviewIntegrationData.Scenario course;

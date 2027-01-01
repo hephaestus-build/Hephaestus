@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -67,6 +68,10 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private AutowireCapableBeanFactory beans;
@@ -228,7 +233,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
         assertThat(startedServer().isDue(workspace.getId(), gitlab.getId(), tool))
                 .isFalse();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET webhook_check_next_at = now() - interval '1 second' WHERE id = ?",
                 gitlab.getId());
         assertThat(startedServer().isDue(workspace.getId(), gitlab.getId(), tool))

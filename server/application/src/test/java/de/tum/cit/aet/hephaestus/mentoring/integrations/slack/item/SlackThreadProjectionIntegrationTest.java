@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -43,6 +44,10 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private SlackThreadRepository threadRepository;
@@ -135,7 +140,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", rootTs, null);
         seedMessage(ws, "C1", replyTs, rootTs);
         long reviewed = linkedMember(ws, "thread-asker");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE slack.message SET author_account_id = ? WHERE workspace_id = ? AND slack_ts = ?",
                 reviewed,
                 ws,

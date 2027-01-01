@@ -14,6 +14,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -62,6 +63,7 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
     private static final String TOMCAT_PARSER = "org.apache.coyote.http11.Http11Processor";
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @LocalServerPort

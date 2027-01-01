@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -105,6 +106,10 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private GitLabUserService gitlabUsers;
 
     @Autowired
@@ -153,7 +158,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             fixture.changeEmail();
             long current = capture(scope, fixture.commit("new-email.txt"));
             seedAndRun(scope);
-            assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, old))
+            assertThat(fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, old))
                     .isNull();
             assertCorrection(scope, old, null, "NO_ACCOUNT", "no_account");
             long account = author(current);
@@ -258,13 +263,13 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     }
 
     private void seedAndRun(Scope scope) throws Exception {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO commit_identity_resolution (repository_id, commit_id, source, state, attempts)
                 SELECT DISTINCT ON (author_email) repository_id, id, 'AUTHOR', 'PENDING', 0
                 FROM git_commit WHERE repository_id = ? AND author_email <> ''
                 ORDER BY author_email, id DESC
                 """, scope.repositoryId());
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM commit_identity_resolution WHERE repository_id=? AND state='PENDING'",
                         Long.class,
                         scope.repositoryId()))
@@ -274,7 +279,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         ScheduledLocks.free(jdbc, CommitIdentityResolutionJob.class, "run");
         // As on the scheduled path: no ambient transaction or tenant is held by this caller.
         job.run();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM commit_identity_resolution WHERE repository_id=? AND state='PENDING'",
                         Long.class,
                         scope.repositoryId()))
@@ -283,17 +288,17 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
 
     private long author(long commitId) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commitId));
+                fixtureRows.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commitId));
     }
 
     private void assertCorrection(Scope scope, long commitId, @Nullable Long account, String state, String outcome) {
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT state FROM commit_identity_resolution WHERE repository_id=? AND commit_id=?",
                         String.class,
                         scope.repositoryId(),
                         commitId))
                 .isEqualTo(state);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM commit_identity_change WHERE target='git_commit.author_id' AND row_id=?"
                                 + " AND old_user_id=? AND new_user_id IS NOT DISTINCT FROM ? AND outcome=?",
                         Long.class,

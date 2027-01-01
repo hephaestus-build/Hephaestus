@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -160,6 +161,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private PublicApiUrls publicApiUrls;
 
     @Autowired
@@ -192,7 +197,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -227,7 +232,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -461,7 +466,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -537,7 +542,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -572,7 +577,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -587,7 +592,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -607,7 +612,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -661,7 +666,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         identity.commitAfter(
                 reconnect,
                 () -> new TransactionTemplate(manager)
-                        .executeWithoutResult(status -> assertThat(jdbc.queryForObject(
+                        .executeWithoutResult(status -> assertThat(fixtureRows.queryForObject(
                                         "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",
                                         Long.class,
                                         old.getWorkspaceId(),
@@ -678,7 +683,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         UUID removal = request(context, old).getFirst();
         // An earlier attempt ended without an answer, so a new address is free until the next attempt begins.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_resource_operation SET state='AWAITING_CONFIRMATION', attempt_epoch=1, removal_attempts=1, next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?",
                 removal);
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
@@ -793,7 +798,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             return hold(connections.saveAndFlush(owner), provider, provider.oldId);
         }));
         UUID id = request(context, old).getFirst();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_resource_operation SET state='NEEDS_AUTHORIZATION', next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?",
                 id);
         long before = rows.findById(id).orElseThrow().getAttemptEpoch();
@@ -904,7 +909,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -947,7 +952,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -1033,7 +1038,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     /** Stores the request that a disconnect of an earlier release left without a removal row. */
     private void requestTeardown(Connection connection, boolean requested) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_requested_at = CASE WHEN ? THEN now() END"
                         + " WHERE workspace_id = ? AND id = ?",
                 requested,

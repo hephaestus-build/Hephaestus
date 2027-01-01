@@ -33,9 +33,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCheckCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
@@ -71,7 +71,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
     final PersonIdentityResolver people = mock(PersonIdentityResolver.class);
     final People accounts = mock(People.class);
     final ItemSourceAccess source = mock(ItemSourceAccess.class);
-    final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
+    final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     final EvidenceRepository evidence = mock(EvidenceRepository.class);
     final JsonMapper json = new JsonMapper();
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
@@ -137,9 +137,9 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
     @BeforeEach
     void availableSource() {
-        Mockito.lenient().when(items.find(1, 2)).thenReturn(Optional.of(item));
+        Mockito.lenient().when(source.checksParents()).thenReturn(true);
         // A read of many rows reads their items at once; it finds what the single lookup finds.
-        Mockito.lenient().when(items.findAll(eq(1L), any())).thenAnswer(call -> {
+        Mockito.lenient().when(items.findAll(eq(1L), any(), any())).thenAnswer(call -> {
             Collection<Long> ids = call.getArgument(1);
             return ids.contains(2L) ? Map.of(2L, item) : Map.of();
         });
@@ -639,7 +639,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         // It names no practice version, so it counts as a check that could read every part.
         var closed =
                 resultBuilder(open).id(UUID.randomUUID()).itemId(other.itemId()).build();
-        when(items.findAll(eq(1L), any())).thenReturn(Map.of(item.itemId(), item, other.itemId(), other));
+        when(items.findAll(eq(1L), any(), any())).thenReturn(Map.of(item.itemId(), item, other.itemId(), other));
         when(source.permits(any(), eq(purpose), eq(audience))).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdIn(1, List.of(job)))
                 .thenReturn(List.of(judged(open), judged(closed)));
@@ -700,7 +700,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
 
         // Its work item is the same id, which is permitted in workspace 1, and workspace 2 does not hold it.
         assertThat(foreign).isEmpty();
-        verify(items).findAll(eq(2L), any());
+        verify(items).findAll(eq(2L), any(), any());
     }
 
     /**
@@ -736,10 +736,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
             Map<Long, ItemRef> workItems = Map.of(2L, item, 9L, repository, 11L, notARepository, 20L, refusedItem);
             Mockito.lenient().when(source.kinds()).thenReturn(Set.of(item.kind(), repository.kind()));
             Mockito.lenient().when(source.permits(repository, purpose)).thenReturn(true);
-            Mockito.lenient()
-                    .when(items.find(eq(1L), anyLong()))
-                    .thenAnswer(call -> Optional.ofNullable(workItems.get(call.<Long>getArgument(1))));
-            Mockito.lenient().when(items.findAll(eq(1L), any())).thenAnswer(call -> {
+            Mockito.lenient().when(items.findAll(eq(1L), any(), any())).thenAnswer(call -> {
                 Collection<Long> ids = call.getArgument(1);
                 Map<Long, ItemRef> found = new HashMap<>();
                 ids.stream().filter(workItems::containsKey).forEach(id -> found.put(id, workItems.get(id)));

@@ -107,6 +107,7 @@ export interface OwnItem extends WorkItemPage {
 export type OwnItemRead = (
 	path: { workspaceSlug: string; itemId: string },
 	signal: AbortSignal,
+	type?: string,
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */

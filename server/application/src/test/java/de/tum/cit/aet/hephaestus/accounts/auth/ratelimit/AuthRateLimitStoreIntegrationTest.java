@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import jakarta.servlet.FilterChain;
 import java.time.Duration;
 import java.util.UUID;
@@ -40,6 +41,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
     private AuthMetrics metrics;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
@@ -42,7 +42,7 @@ class IssueDetailsTest extends BaseUnitTest {
     private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
-    private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
+    private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final IssueDetails details = new IssueDetails(stored, deliveries, consent, catalog);
     private final User ada = user(55);
     private final StoredIssue issue = issue(ada);

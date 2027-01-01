@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -10,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
@@ -20,6 +24,7 @@ import org.springframework.stereotype.Component;
 public class ItemDescriptorRegistry {
 
     private final Map<ItemKind, ItemDescriptor> byKind;
+    private final Map<SourceKind, ReviewPart> parts;
 
     public ItemDescriptorRegistry(List<ItemDescriptor> descriptors) {
         this.byKind = descriptors.stream()
@@ -30,6 +35,12 @@ public class ItemDescriptorRegistry {
                             + a.getClass().getName()
                             + " vs "
                             + b.getClass().getName());
+                }));
+        parts = descriptors.stream()
+                .flatMap(item -> item.reviewParts().stream())
+                .collect(Collectors.toUnmodifiableMap(ReviewPart::kind, part -> part, (a, b) -> {
+                    if (!a.equals(b)) throw new IllegalStateException("Conflicting declarations for " + a.kind());
+                    return a;
                 }));
     }
 
@@ -56,5 +67,47 @@ public class ItemDescriptorRegistry {
                 .map(ItemEventDefinition::occasion)
                 .findFirst()
                 .orElse(OccasionKind.IMMEDIATE);
+    }
+
+    public ReviewPart requireSource(SourceKind source) {
+        return Optional.ofNullable(parts.get(source))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown source kind: " + source));
+    }
+
+    public boolean isSourceUsePermitted(SourceKind source, SourceUsePurpose purpose) {
+        return requireSource(source).uses().contains(purpose);
+    }
+
+    /** A composite part cannot prove which of its sources supplied the cited text. */
+    public Optional<SourceKind> openedSource(String nativeKind, String part) {
+        var kinds = all().stream()
+                .filter(item -> item.kind().value().equals(nativeKind) && item.reviewable())
+                .flatMap(item -> item.reviewParts().stream())
+                .filter(source -> source.followFrom().isEmpty() && source.part().equals(part))
+                .map(ReviewPart::kind)
+                .distinct()
+                .limit(2)
+                .toList();
+        return kinds.size() == 1 ? Optional.of(kinds.getFirst()) : Optional.empty();
+    }
+
+    /** A relation used as proof must start at the declared part, including a second relation needed for completeness. */
+    public boolean permitsFollow(String nativeKind, String part, String relation) {
+        return all().stream()
+                .filter(item -> item.kind().value().equals(nativeKind))
+                .allMatch(item -> item.reviewParts().stream()
+                        .filter(source -> source.followFrom().isPresent())
+                        .filter(source -> relation.equals(source.part())
+                                || relation.equals(item.rest().get(source.kind())))
+                        .allMatch(source -> source.followFrom().orElseThrow().equals(part)));
+    }
+
+    public Set<SourceKind> sourcesFor(String kind) {
+        return all().stream()
+                .filter(item ->
+                        item.kind().value().equals(kind) || item.kind().common().equals(kind))
+                .flatMap(item -> item.reviewParts().stream())
+                .map(ReviewPart::kind)
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

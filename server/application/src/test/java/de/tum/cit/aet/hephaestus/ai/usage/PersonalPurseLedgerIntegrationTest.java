@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -59,6 +60,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -113,10 +118,11 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
             personal(ada, "ENDED", "UNPRICED", null, null, now);
             personal(ada, "OPEN", "UNPRICED", null, "0.50", now);
             personal(ada, "ENDED", "UNPRICED", null, null, now.minus(Duration.ofDays(40)));
-            jdbc.update("INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
-                    + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
-                    + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
-                    + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
+            fixtureRows.update(
+                    "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
+                            + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
+                            + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
+                            + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
 
             sampler.sample();
 
@@ -158,7 +164,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         YearMonth month = YearMonth.of(2025, 7);
         long ada = accountId(persistUser("purse-late"));
         UUID abandoned = personal(ada, "OPEN", "PRICED", "0", "0.50", at(month, 2));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE llm_usage_event SET applied_per_1m_input_usd = 1, applied_per_1m_output_usd = 1,"
                         + " applied_per_1m_cache_read_usd = 1, applied_per_1m_cache_write_usd = 1 WHERE id = ?",
                 abandoned);
@@ -185,7 +191,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "purse-scope", "Purse", "purse-org", AccountType.ORG, persistUser("purse-owner"))
                 .getId();
 
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,model_kind,funding_source,"
                                 + "workspace_id,payer_account_id,call_state,initial_pricing_state,pricing_state,"
                                 + "occurred_at,started_at) VALUES (gen_random_uuid(),'PERSONAL_CONVERSATION',"
@@ -194,7 +200,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         workspace,
                         ada))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
                                 + "funding_source,payer_account_id,settle_after,call_state,initial_pricing_state,"
                                 + "pricing_state,occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',"
@@ -202,7 +208,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 + "now(),now())",
                         ada))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(
+        assertThatThrownBy(() -> fixtureRows.update(
                         "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,model_kind,funding_source,"
                                 + "payer_account_id,call_state,initial_pricing_state,pricing_state,cost_bound_usd,"
                                 + "occurred_at,started_at) VALUES (gen_random_uuid(),'PERSONAL_CONVERSATION',"
@@ -294,7 +300,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID call = personal(account, "OPEN", "UNPRICED", null, "0.50", occurredAt);
         UUID probe = instanceProbe("1.00", occurredAt);
         UUID source = UUID.fromString(column(call, "source_id"));
-        jdbc.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", source, probe);
+        fixtureRows.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", source, probe);
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
 
@@ -308,12 +314,12 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long account = accountId(persistUser("purse-draft-owner"));
         UUID call = personal(account, "OPEN", "UNPRICED", null, "0.50", Instant.now());
         UUID report = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
                 VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
                 """, report, account);
         UUID draft = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
                     settle_after,initial_pricing_state,pricing_state,call_state,cost_bound_usd,occurred_at,started_at)
                 VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',
@@ -329,7 +335,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 transactions,
                 jdbc,
                 () -> assertThat(ledger.lockCall(call, null)).isPresent(),
-                () -> assertThat(jdbc.queryForObject(
+                () -> assertThat(fixtureRows.queryForObject(
                                 "SELECT purse FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION' FOR UPDATE NOWAIT",
                                 String.class))
                         .isEqualTo("INSTALLATION"));
@@ -350,7 +356,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long payer = accountId(persistUser("purse-report-other-payer"));
         UUID call = personal(payer, "OPEN", "UNPRICED", null, "0.75", at(YearMonth.of(2031, 9), 2));
         UUID source = UUID.fromString(column(call, "source_id"));
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
                 VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
                 """, source, reporter);
@@ -378,7 +384,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 data.check(scenario, CheckOutcome.NOT_MET, Instant.now()).getReviewId());
         long payer = accountId(persistUser("purse-job-other-payer"));
         UUID call = personal(payer, "OPEN", "UNPRICED", null, "0.40", at(YearMonth.of(2031, 10), 2));
-        jdbc.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", job, call);
+        fixtureRows.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", job, call);
         var scope = new PersonScope(Objects.requireNonNull(scenario.account().getId()), List.of(), List.of());
         var store = ledgerStore();
 
@@ -404,13 +410,13 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldClearThePersonalConfirmationWhenTheChoiceChangesWithoutOne() {
         long ada = accountId(persistUser("purse-scope-cleared"));
         // Only an active account chooses how Hephaestus may use AI.
-        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ada);
+        fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ada);
         accounts.setAiChoice(ada, AiChoice.CLOUD, "2026-12-23");
-        jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", ada);
+        fixtureRows.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", ada);
 
         accounts.setAiChoice(ada, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
 
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT ai_personal_scope_at IS NULL FROM account WHERE id = ?", Boolean.class, ada))
                 .isTrue();
     }
@@ -431,7 +437,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
             Instant occurredAt) {
         UUID id = UUID.randomUUID();
         boolean open = callState.equals("OPEN");
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,model_kind,funding_source,"
                         + "payer_account_id,call_state,lease_epoch,settle_after,initial_pricing_state,pricing_state,"
                         + "cost_usd,cost_bound_usd,occurred_at,started_at) VALUES (?,'PERSONAL_CONVERSATION',"
@@ -452,7 +458,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private UUID instanceProbe(String cost, Instant occurredAt) {
         UUID id = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
                         + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,cost_usd,"
                         + "occurred_at,started_at) VALUES (?,'PROBE','PROBE',gen_random_uuid(),0,'CHAT','INSTANCE',?,"
@@ -473,12 +479,12 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private boolean exists(UUID id) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM llm_usage_event WHERE id = ?)", Boolean.class, id));
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM llm_usage_event WHERE id = ?)", Boolean.class, id));
     }
 
     private @Nullable String column(UUID id, String column) {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT CAST(" + column + " AS text) FROM llm_usage_event WHERE id = ?", String.class, id);
     }
 

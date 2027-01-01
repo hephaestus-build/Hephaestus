@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +23,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
 
     @Override
     protected List<ItemDescriptor> descriptors() {
-        return List.of();
+        return List.of(new FigmaFileDescriptor(), new CapturedBoardDescriptor());
     }
 
     @Test
@@ -30,6 +32,9 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         var figma = registry.manifestFor(IntegrationKind.FIGMA).orElseThrow();
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IntegrationKind.of(IdentityProviderType.FIGMA)).isEqualTo(figma.kind());
-        assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
+        assertThat(figma.reviewContribution().observes()).containsExactly(FigmaFileDescriptor.FILE);
+        assertThat(figma.reviewContribution().raises()).isEmpty();
+        assertThat(new FigmaFileDescriptor().reviewable()).isFalse();
+        assertThat(figma.submittedKinds()).containsExactly(CapturedBoardDescriptor.BOARD);
     }
 }

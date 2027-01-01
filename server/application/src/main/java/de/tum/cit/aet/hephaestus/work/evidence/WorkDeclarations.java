@@ -29,9 +29,17 @@ public class WorkDeclarations {
     private final ItemReaders connections;
     private final WorkItems items;
 
-    public record Declaration(String provider, ItemKind kind, ItemParts.Kind read, Set<CopyCapability> destinations) {
+    public record Declaration(
+            String provider,
+            ItemKind kind,
+            ItemParts.Kind read,
+            Set<CopyCapability> destinations,
+            Set<SourceKind> sources,
+            Set<SourceKind> complete) {
         public Declaration {
             destinations = Set.copyOf(destinations);
+            sources = Set.copyOf(sources);
+            complete = Set.copyOf(complete);
         }
 
         public boolean permits(Collection<String> parts, CopyCapability destination) {
@@ -41,10 +49,6 @@ public class WorkDeclarations {
 
     public List<Declaration> connected(long workspaceId) {
         return declared(connections.active(workspaceId).values());
-    }
-
-    public List<Declaration> registered() {
-        return declared(integrations.stream().map(Integration::provider).toList());
     }
 
     private List<Declaration> declared(Collection<String> providers) {
@@ -64,8 +68,31 @@ public class WorkDeclarations {
                 var destinations = review.delivers().getOrDefault(kind, Set.of()).stream()
                         .filter(descriptor.get().copyCapabilities()::contains)
                         .collect(Collectors.toSet());
-                if (result.putIfAbsent(kind, new Declaration(tool.path(), kind, read, destinations)) != null)
-                    throw new IllegalStateException("Two integrations claim the same kind of work");
+                for (var destination : descriptor.get().copyCapabilities())
+                    if (destination == CopyCapability.CONVERSATION || destination == CopyCapability.PRACTICE_PAGE)
+                        destinations.add(destination);
+                var sources = descriptor.get().reviewParts().stream()
+                        .filter(part -> part.followFrom()
+                                .map(root -> read.parts().containsKey(root)
+                                        && read.relations().containsKey(part.part()))
+                                .orElseGet(() -> read.parts().containsKey(part.part())))
+                        .map(ReviewPart::kind)
+                        .collect(Collectors.toSet());
+                var rest = descriptor.get().rest();
+                var complete = sources.stream()
+                        .filter(source -> {
+                            var extra = rest.get(source);
+                            return extra == null
+                                    || (descriptors
+                                                    .requireSource(source)
+                                                    .followFrom()
+                                                    .isPresent()
+                                            ? read.relations().containsKey(extra)
+                                            : read.parts().containsKey(extra));
+                        })
+                        .collect(Collectors.toSet());
+                if (result.putIfAbsent(kind, new Declaration(tool.path(), kind, read, destinations, sources, complete))
+                        != null) throw new IllegalStateException("Two integrations claim the same kind of work");
             }
         }
         return List.copyOf(result.values());
@@ -77,9 +104,11 @@ public class WorkDeclarations {
         var active = connections.active(workspaceId);
         var declarations = declared(active.values());
         var result = new HashMap<Long, Declaration>();
+        var seen = new HashSet<Long>();
         var ambiguous = new HashSet<Long>();
         for (var row : items.items(workspaceId, itemIds)) {
             if (!itemIds.contains(row.id()) || row.removedAt() != null || row.connectionId() == null) continue;
+            if (!seen.add(row.id())) ambiguous.add(row.id());
             for (var declaration : declarations) {
                 if (declaration.kind().value().equals(row.kind())
                         && declaration.provider().equals(active.get(row.connectionId()))

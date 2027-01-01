@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -66,6 +67,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private LlmConnectionRepository llmConnectionRepository;
@@ -154,7 +159,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         long item = WorkFixtures.supply(workspaceId, WorkFixtures.active(workspaceId, kind), kind,
                 Long.toString(++reviews), null).itemId();
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
                     version_kind, audience)
                 VALUES (gen_random_uuid(), ?, ?, ?, 'ITEM', 'version', 'EVENT', now(), 'ITEM_REVISION',
@@ -218,7 +223,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 sample.searchUnits())
                         : null));
         if (!verified)
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE llm_usage_event SET input_tokens = ?, output_tokens = ?, search_units = ? WHERE id = ?",
                     sample.inputTokens(),
                     sample.outputTokens(),
@@ -338,7 +343,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         UsageProvenance.PROXY,
                         MeasurementVerification.VERIFIED,
                         at));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE llm_usage_event SET occurred_at = ?, started_at = ? WHERE workspace_id = ? AND source_id = ?",
                 Timestamp.from(at),
                 Timestamp.from(at),
@@ -965,7 +970,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             record(workspace.getId(), sample);
             LlmUsageEvent original = eventsOf(workspace).getFirst();
             assertThat(original.getMeasurementVerification()).isEqualTo(MeasurementVerification.VERIFIED);
-            transactionTemplate.executeWithoutResult(status -> assertThat(jdbc.update(
+            transactionTemplate.executeWithoutResult(status -> assertThat(fixtureRows.update(
                             "UPDATE llm_usage_event SET measurement_verification = 'UNKNOWN' WHERE id = ?",
                             original.getId()))
                     .isEqualTo(1));

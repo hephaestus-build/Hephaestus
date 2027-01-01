@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
@@ -36,6 +37,10 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -122,7 +127,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
 
     private void thread(Work work, @Nullable String ref, String state) {
         if (work.stored().place().gitHub())
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state)"
                             + " VALUES (?,?,?,?,?)",
                     ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
@@ -131,7 +136,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
                     ref,
                     state);
         else
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO gitlab.discussion(provider_id,merge_request_id,native_id,resolved) VALUES (?,?,?,?)",
                     work.stored().place().providerId(),
                     work.stored().id(),

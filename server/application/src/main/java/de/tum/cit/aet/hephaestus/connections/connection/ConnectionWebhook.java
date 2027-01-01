@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_connection_webhook_project",
-                        columnNames = {"registration_id", "workspace_id", "target", "project_id"}),
+                        columnNames = {"registration_id", "workspace_id", "target", "project_id", "subscription"}),
         indexes = @Index(name = "idx_connection_webhook_native", columnList = "native_id, target"))
 public class ConnectionWebhook {
     @Id
@@ -39,6 +39,9 @@ public class ConnectionWebhook {
     @Column(name = "project_id", updatable = false)
     private @Nullable Long projectId;
 
+    @Column(updatable = false)
+    private @Nullable String subscription;
+
     @Column(name = "native_id", nullable = false, updatable = false)
     private String nativeId;
 
@@ -53,6 +56,7 @@ public class ConnectionWebhook {
         this.workspaceId = workspaceId;
         this.target = target;
         this.projectId = hook.projectId();
+        this.subscription = hook.subscription();
         this.nativeId = hook.nativeId();
         this.ownershipHash = hook.ownershipHash();
     }

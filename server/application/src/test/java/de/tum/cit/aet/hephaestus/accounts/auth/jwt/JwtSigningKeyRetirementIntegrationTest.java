@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +24,7 @@ class JwtSigningKeyRetirementIntegrationTest extends BaseIntegrationTest {
     private JwtSigningKeyRepository repository;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

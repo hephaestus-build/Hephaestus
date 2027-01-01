@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
@@ -50,6 +51,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private IdentityRepository identities;
@@ -246,7 +251,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isFalse();
 
         // A person who declined takes the words away. The review must not take the rest for the whole discussion.
-        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(fixture.other()));
+        fixtureRows.update(
+                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(fixture.other()));
         var partial = capture(fixture);
         assertThat(discussion(partial).status()).isEqualTo("partial");
         assertThat(discussion(partial).entries()).isEmpty();
@@ -347,7 +353,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     private User person(IdentityProvider provider, long id, String login) {
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(id, login, provider));
         TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
-        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
+        fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
         return user;
     }
 

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.version.UnofferedItemCapabilities;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -35,7 +34,6 @@ public class ReviewGate {
     private final ReviewPracticeQueries practices;
     private final ItemDescriptorRegistry items;
     private final JsonMapper json;
-    private final ClasspathSourceCatalogRegistry sources;
 
     /**
      * The practices that run on this review. An event review runs those that the joined occasions select, and those
@@ -146,7 +144,7 @@ public class ReviewGate {
 
     /**
      * The definition of a practice that Hephaestus reviews and no admin stopped, whose events and About role its item
-     * kind offers, and whose reads the current source catalog can capture for that kind.
+     * kind offers, and whose reads the integration can capture for that kind.
      */
     public Optional<PracticeDefinition> selectable(PracticeFacts practice, ItemDescriptor descriptor) {
         if (practice.stopped()) return Optional.empty();
@@ -182,7 +180,7 @@ public class ReviewGate {
         if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS;
         if (descriptor == null || UnofferedItemCapabilities.of(descriptor, definition) != null)
             return TrialRefusal.UNOFFERED_CAPABILITIES;
-        if (UncapturableReads.of(sources, definition.reads(), descriptor.kind().value()) != null)
+        if (UncapturableReads.of(items, definition.reads(), descriptor.kind().value()) != null)
             return TrialRefusal.UNCAPTURABLE_READS;
         return null;
     }

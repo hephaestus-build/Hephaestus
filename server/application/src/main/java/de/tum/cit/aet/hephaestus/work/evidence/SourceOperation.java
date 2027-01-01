@@ -31,7 +31,7 @@ record SourceOperation(
         SourceUsePurpose purpose,
         SourceContractVersion version,
         ItemEvidence evidence,
-        Map<SourceKind, SourceContract> outputs,
+        Map<SourceKind, ReviewPart> outputs,
         SourceOperationManifest.Reader reader) {
     private static final Logger log = LoggerFactory.getLogger(SourceOperation.class);
     private static final int MAX_ENTRIES = 50_000;
@@ -42,11 +42,7 @@ record SourceOperation(
     }
 
     static Optional<SourceOperation> declare(
-            IntegrationManifest manifest,
-            ItemDescriptor descriptor,
-            boolean submitted,
-            SourceUsePurpose purpose,
-            SourceCatalog catalog) {
+            IntegrationManifest manifest, ItemDescriptor descriptor, boolean submitted, SourceUsePurpose purpose) {
         if (!(manifest instanceof SourceOperationManifest reads)
                 || !descriptor.reviewable()
                 || submitted != (manifest.kind().family() == IntegrationFamily.SUBMISSION)) return Optional.empty();
@@ -55,15 +51,14 @@ record SourceOperation(
                 : manifest.reviewContribution().observes();
         var kind = descriptor.kind();
         if (!kinds.contains(kind)) return Optional.empty();
-        var outputs = catalog.sources().stream()
-                .filter(contract -> contract.appliesTo(kind.value())
-                        && contract.permittedUses().contains(purpose))
-                .collect(Collectors.toUnmodifiableMap(SourceContract::kind, Function.identity()));
+        var outputs = descriptor.reviewParts().stream()
+                .filter(part -> part.uses().contains(purpose))
+                .collect(Collectors.toUnmodifiableMap(ReviewPart::kind, Function.identity()));
         var evidence = descriptor.evidence();
         if (!outputs.containsKey(evidence.recordSource())) return Optional.empty();
         return reads.reader(kind)
                 .map(reader -> new SourceOperation(
-                        manifest.kind(), kind, purpose, catalog.version(), evidence, outputs, reader));
+                        manifest.kind(), kind, purpose, SourceContractVersion.CURRENT, evidence, outputs, reader));
     }
 
     /** Refusals carry no data. An omitted or withdrawn section cannot prove that the source was empty. */
@@ -165,9 +160,6 @@ record SourceOperation(
                 || !validPath(entry.path())) return "ADDRESS_NOT_VALID";
         if (section.scope().equals("record") && !entry.kind().equals(evidence.recordSource())) {
             return "NOT_THE_RECORD_SOURCE";
-        }
-        if (section.status().equals("complete") && !contract.supportsComplete()) {
-            return "COMPLETE_NOT_SUPPORTED";
         }
         var base = entry.base();
         if (section.scope().equals("change") && (base == null || base.isBlank())) return "BASE_MISSING";
