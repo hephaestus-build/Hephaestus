@@ -1475,34 +1475,6 @@ $_$;
 
 ALTER FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.card_command_export(command_keys jsonb) RETURNS SETOF jsonb
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-        SELECT jsonb_build_object('operation_id', c.operation_id, 'workspace_id', c.workspace_id)
-            || CASE WHEN f.person_account_id = public.current_owner_account() THEN jsonb_build_object(
-                'feedback_id', c.feedback_id, 'copy_feedback_id', c.copy_feedback_id,
-                'command', c.command, 'state', c.state, 'reason', c.reason,
-                'confirmed_at', c.confirmed_at, 'settled_at', c.settled_at)
-               ELSE '{}'::jsonb END
-        FROM jsonb_to_recordset(command_keys) AS k(operation_id uuid, workspace_id bigint)
-        JOIN public.card_command c USING (operation_id, workspace_id)
-        JOIN public.feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
-        ORDER BY c.operation_id
-    $$;
-
-ALTER FUNCTION public.card_command_export(command_keys jsonb) OWNER TO hephaestus_owner;
-
-CREATE FUNCTION public.card_command_keys(feedback_ids uuid[]) RETURNS TABLE(operation_id uuid, workspace_id bigint)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-        SELECT c.operation_id, c.workspace_id FROM public.card_command c
-        WHERE c.feedback_id = ANY(feedback_ids) OR c.copy_feedback_id = ANY(feedback_ids)
-    $$;
-
-ALTER FUNCTION public.card_command_keys(feedback_ids uuid[]) OWNER TO hephaestus_owner;
-
 CREATE FUNCTION public.require_complete_check() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -5853,22 +5825,6 @@ CREATE SEQUENCE public.captured_work_id_seq
 
 ALTER SEQUENCE public.captured_work_id_seq OWNED BY public.captured_work.id;
 
-CREATE TABLE public.card_command (
-    operation_id uuid NOT NULL,
-    workspace_id bigint NOT NULL,
-    feedback_id uuid NOT NULL,
-    copy_feedback_id uuid NOT NULL,
-    command character varying(16) NOT NULL,
-    state character varying(8) NOT NULL,
-    reason character varying(16),
-    confirmed_at timestamp(6) with time zone NOT NULL,
-    settled_at timestamp(6) with time zone,
-    CONSTRAINT ck_card_command_command CHECK (((command)::text = ANY (ARRAY[('WITHDRAW'::character varying)::text, ('POST_EXACT'::character varying)::text, ('REQUEST_NEW_COPY'::character varying)::text, ('EXCLUDE_PROBLEM'::character varying)::text, ('INCLUDE_PROBLEM'::character varying)::text]))),
-    CONSTRAINT ck_card_command_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY (ARRAY[('ATTEMPT_LIMIT'::character varying)::text, ('DEADLINE'::character varying)::text, ('WORK_MOVED_ON'::character varying)::text, ('RESTORED'::character varying)::text])))),
-    CONSTRAINT ck_card_command_settled CHECK (((((state)::text = 'PENDING'::text) = (settled_at IS NULL)) AND (((state)::text = 'REFUSED'::text) = (reason IS NOT NULL)))),
-    CONSTRAINT ck_card_command_state CHECK (((state)::text = ANY ((ARRAY['DONE'::character varying, 'REFUSED'::character varying, 'ENDED'::character varying])::text[])))
-);
-
 CREATE TABLE public.case_expectation (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -8991,9 +8947,6 @@ ALTER TABLE ONLY public.captured_version
 ALTER TABLE ONLY public.captured_work
     ADD CONSTRAINT captured_work_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT "card_commandPK" PRIMARY KEY (operation_id);
-
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT case_expectation_pkey PRIMARY KEY (id);
 
@@ -10101,12 +10054,6 @@ CREATE INDEX idx_captured_version_account ON public.captured_version USING btree
 CREATE INDEX idx_captured_version_expiry ON public.captured_version USING btree (expires_at);
 
 CREATE INDEX idx_captured_version_work ON public.captured_version USING btree (work_id, workspace_id);
-
-CREATE INDEX idx_card_command_copy_feedback ON public.card_command USING btree (copy_feedback_id, workspace_id);
-
-CREATE INDEX idx_card_command_feedback ON public.card_command USING btree (feedback_id, workspace_id);
-
-CREATE INDEX idx_card_command_workspace ON public.card_command USING btree (workspace_id);
 
 CREATE INDEX idx_case_expectation_about ON public.case_expectation USING btree (about_account_id);
 
@@ -11706,15 +11653,6 @@ ALTER TABLE ONLY public.captured_version
 ALTER TABLE ONLY public.captured_work
     ADD CONSTRAINT sfk_captured_work_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_copy_feedback FOREIGN KEY (copy_feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_about FOREIGN KEY (about_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -12468,10 +12406,6 @@ ALTER TABLE public.captured_work ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
-ALTER TABLE public.card_command ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY card_command_owner ON public.card_command TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
-
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
@@ -12893,10 +12827,6 @@ REVOKE ALL ON FUNCTION public.calibration_owners() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.calibration_reviews(captures uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) FROM PUBLIC;
-
-REVOKE ALL ON FUNCTION public.card_command_export(command_keys jsonb) FROM PUBLIC;
-
-REVOKE ALL ON FUNCTION public.card_command_keys(feedback_ids uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) FROM PUBLIC;
 

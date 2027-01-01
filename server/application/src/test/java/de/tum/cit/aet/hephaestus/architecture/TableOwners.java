@@ -50,8 +50,7 @@ final class TableOwners {
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
             Map.entry("personal_message_delivery", "mentoring"),
-            Map.entry("personal_message_place", "mentoring"),
-            Map.entry("card_command", "mentoring"));
+            Map.entry("personal_message_place", "mentoring"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

@@ -21,7 +21,6 @@ REVIEWS evidence_author
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule
-MENTORING card_command
 MENTORING feedback_decision
 MENTORING review_feedback
 MENTORING review_item
