@@ -539,6 +539,8 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 persistUser("usage-instance-admin-owner"));
         seedEvent(workspace, "CONVERSATION_TURN", "1.25", CURRENT, 1);
+        // The route of an emergency access reads the role from the account, not from the token.
+        jdbc.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", instanceAdmin);
         OrganizationJobs.workspace(workspace.getId()).run(() -> jdbc.update("""
                 INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
                 VALUES (?,?,'Check the spend',now(),now()+interval '1 hour')
