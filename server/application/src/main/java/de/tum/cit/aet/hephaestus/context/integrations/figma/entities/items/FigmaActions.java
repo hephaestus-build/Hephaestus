@@ -110,7 +110,9 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
                                 && client.principal().account().equals(text(reaction.path("user"), "id")))
                             return Failure.REFUSED;
                     }
-                    client.sendAtTransport(FigmaApi.REACT, permit -> new Reaction(new Message(key, target.place(), permit), target.body()));
+                    client.sendAtTransport(
+                            FigmaApi.REACT,
+                            permit -> new Reaction(new Message(key, target.place(), permit), target.body()));
                     return new Performed(List.of(new Location(target.place(), target.body())));
                 }
             }
@@ -122,7 +124,8 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
         }
         var frame = operation == Operation.COMMENT ? Optional.of(target.place()) : Optional.<String>empty();
         try {
-            var sent = client.sendAtTransport(operation == Operation.COMMENT ? FigmaApi.COMMENT : FigmaApi.REPLY,
+            var sent = client.sendAtTransport(
+                    operation == Operation.COMMENT ? FigmaApi.COMMENT : FigmaApi.REPLY,
                     permit -> new Comment(key, frame, target.thread(), target.body(), permit));
             if (!key.equals(text(sent, "file_key"))
                     || !client.principal().account().equals(text(sent.path("user"), "id"))
@@ -163,8 +166,12 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
         String key = file.orElseThrow();
         try {
             if (operation == Operation.REACT)
-                action.client().sendAtTransport(FigmaApi.UNREACT, permit -> new Reaction(new Message(key, location.object(), permit), location.place()));
-            else action.client().sendAtTransport(FigmaApi.DELETE, permit -> new Message(key, location.object(), permit));
+                action.client()
+                        .sendAtTransport(
+                                FigmaApi.UNREACT,
+                                permit -> new Reaction(new Message(key, location.object(), permit), location.place()));
+            else
+                action.client().sendAtTransport(FigmaApi.DELETE, permit -> new Message(key, location.object(), permit));
             return UndoResult.UNDONE;
         } catch (FigmaApi.Failure failed) {
             return failed.reason() == FigmaApi.Reason.REFUSED ? UndoResult.REFUSED : UndoResult.UNKNOWN;

@@ -168,12 +168,14 @@ public class FigmaTransport implements ProviderTransport {
                             client.post()
                                     .uri("/v1/files/{key}/comments", comment.file())
                                     .bodyValue(body),
-                            limit, () -> comment.permit().admit(operation)));
+                            limit,
+                            () -> comment.permit().admit(operation)));
                 }
                 if (operation == FigmaApi.DELETE && request instanceof Message message) {
                     send(
                             client.delete().uri("/v1/files/{key}/comments/{id}", message.file(), message.comment()),
-                            limit, () -> message.permit().admit(operation));
+                            limit,
+                            () -> message.permit().admit(operation));
                 } else if (request instanceof Reaction reaction && operation == FigmaApi.REACT) {
                     send(
                             client.post()
@@ -182,7 +184,8 @@ public class FigmaTransport implements ProviderTransport {
                                             reaction.message().file(),
                                             reaction.message().comment())
                                     .bodyValue(Map.of("emoji", reaction.emoji())),
-                            limit, () -> reaction.message().permit().admit(operation));
+                            limit,
+                            () -> reaction.message().permit().admit(operation));
                 } else if (request instanceof Reaction reaction && operation == FigmaApi.UNREACT) {
                     send(
                             client.delete()
@@ -191,7 +194,8 @@ public class FigmaTransport implements ProviderTransport {
                                             reaction.message().file(),
                                             reaction.message().comment(),
                                             reaction.emoji()),
-                            limit, () -> reaction.message().permit().admit(operation));
+                            limit,
+                            () -> reaction.message().permit().admit(operation));
                 } else throw new IllegalArgumentException();
                 return (R) Boolean.TRUE;
             }

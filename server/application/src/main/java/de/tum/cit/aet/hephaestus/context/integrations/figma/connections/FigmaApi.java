@@ -73,7 +73,8 @@ public final class FigmaApi {
         }
     }
 
-    public record Comment(String file, Optional<String> frame, Optional<String> parent, String message, WritePermit permit) {
+    public record Comment(
+            String file, Optional<String> frame, Optional<String> parent, String message, WritePermit permit) {
         public Comment {
             key(file);
             frame.ifPresent(FigmaApi::nodeId);

@@ -426,11 +426,16 @@ class FigmaCourseTest implements ListingContract {
         var client = new ConnectionClient(new Receiver(1, 2), transport, FigmaApi.READS);
         var dispatcher = new ActionDispatcher(
                 FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
-        var post = action(dispatcher, client, "comment", new ActionInput.Comment(
-                new ActionInput.Address("9", Optional.empty()), Optional.of("6:7"), "Check this frame."));
+        var post = action(
+                dispatcher,
+                client,
+                "comment",
+                new ActionInput.Comment(
+                        new ActionInput.Address("9", Optional.empty()), Optional.of("6:7"), "Check this frame."));
         var writes = new ArrayList<String>();
         assertThatThrownBy(() -> dispatcher.perform(post, client, writes::add))
-                .isInstanceOf(SecurityException.class).hasMessage("Grant changed");
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Grant changed");
         assertThat(writes).isEmpty();
     }
 
@@ -533,7 +538,8 @@ class FigmaCourseTest implements ListingContract {
         String scope = "folder:987";
         var file = new FigmaCatalog.File(scope, "moved", "Old", "figma", "41", Instant.EPOCH);
         when(rows.selected(client.receiver())).thenReturn(Map.of(selection, scope));
-        when(rows.stored(client.receiver())).thenReturn(List.of(new FigmaSelectionRepository.Row(selection.toString(), 1, file)));
+        when(rows.stored(client.receiver()))
+                .thenReturn(List.of(new FigmaSelectionRepository.Row(selection.toString(), 1, file)));
         var removed = new HashSet<String>();
         when(rows.removal(any(), eq(selection), any())).thenAnswer(call -> {
             removed.add(call.getArgument(2, SyncRun.ConfirmedRemoval.class).id());
@@ -546,8 +552,13 @@ class FigmaCourseTest implements ListingContract {
                 return change.get();
             }
         };
-        var run = new SyncRun<FigmaCatalog.File, List<FigmaCatalog.File>>(client, new ConnectionVersion(1, 1),
-                transactions, SyncRun.Pass.FULL, mock(), kind -> sync.coverage(client.receiver(), kind));
+        var run = new SyncRun<FigmaCatalog.File, List<FigmaCatalog.File>>(
+                client,
+                new ConnectionVersion(1, 1),
+                transactions,
+                SyncRun.Pass.FULL,
+                mock(),
+                kind -> sync.coverage(client.receiver(), kind));
         String folder = """
                 {"name":"Checkout","files":[{"key":"abc123"}]}
                 """;
@@ -559,13 +570,17 @@ class FigmaCourseTest implements ListingContract {
         switch (response) {
             case COMPLETE -> answer(folder);
             case INCOMPLETE -> answer("{\"name\":\"Checkout\"}");
-            case SLOW -> replies.add(ClientResponse.create(HttpStatus.GATEWAY_TIMEOUT).build());
-            case LIMITED -> replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
-                    .header("Retry-After", "90").build());
+            case SLOW ->
+                replies.add(ClientResponse.create(HttpStatus.GATEWAY_TIMEOUT).build());
+            case LIMITED ->
+                replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                        .header("Retry-After", "90")
+                        .build());
         }
         switch (response) {
             case COMPLETE -> sync.sync(run);
-            case LIMITED -> assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(ProviderReply.ThrottleException.class);
+            case LIMITED ->
+                assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(ProviderReply.ThrottleException.class);
             case INCOMPLETE, SLOW -> assertThatThrownBy(() -> sync.sync(run)).isInstanceOf(FigmaApi.Failure.class);
         }
         assertThat(replies).isEmpty();

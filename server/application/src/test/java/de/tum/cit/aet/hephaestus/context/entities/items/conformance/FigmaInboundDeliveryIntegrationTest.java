@@ -83,10 +83,19 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         return fixtureSql.first().bind().call(() -> {
-            var app = apps.create(workspace.getId(), new RegisterAppDTO(
-                    "FIGMA", FigmaApi.ORIGIN.toASCIIString(), "client", UUID.randomUUID().toString(), null, null, null));
+            var app = apps.create(
+                    workspace.getId(),
+                    new RegisterAppDTO(
+                            "FIGMA",
+                            FigmaApi.ORIGIN.toASCIIString(),
+                            "client",
+                            UUID.randomUUID().toString(),
+                            null,
+                            null,
+                            null));
             var row = connection(workspace, new FigmaConfig(app.id(), "writer", false, null));
-            row.setCredentials(new OAuthToken(app.id(), "access", "refresh", Instant.now().plusSeconds(3600)), credentials);
+            row.setCredentials(
+                    new OAuthToken(app.id(), "access", "refresh", Instant.now().plusSeconds(3600)), credentials);
             lifecycle.bindApp(row);
             return row;
         });
@@ -133,7 +142,8 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    @Nullable String signatureHeader() {
+    @Nullable
+    String signatureHeader() {
         return null;
     }
 
@@ -149,7 +159,9 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 .put("event_type", event)
                 .put("webhook_id", "22")
                 .put("file_key", "abc123")
-                .put("timestamp", START.plusNanos(Integer.toUnsignedLong(id.hashCode())).toString())
+                .put(
+                        "timestamp",
+                        START.plusNanos(Integer.toUnsignedLong(id.hashCode())).toString())
                 .put("file_name", "Private name")
                 .put("passcode", routingMac(key, path))
                 .toString();
@@ -198,8 +210,12 @@ class FigmaInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public void undo() {
-                assertThat(jdbc.update("DELETE FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=?",
-                        workspace, owner, selection)).isOne();
+                assertThat(jdbc.update(
+                                "DELETE FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=?",
+                                workspace,
+                                owner,
+                                selection))
+                        .isOne();
             }
         };
     }

@@ -51,15 +51,19 @@ class FigmaManifestContractTest extends ReadOnlyManifestContractTest implements 
     @Override
     Read readableItem(Connection connection) {
         var file = new FigmaReadFixture();
-        return new Read(file.reader(connection, 17L), FigmaFileDescriptor.FILE, denial -> {
-            switch (denial) {
-                case ITEM_WITHDRAWN -> file.withdraw();
-                case FOREIGN_INSTANCE -> file.changeServer();
-                case DISCONNECTED, OTHER_WORKSPACE -> {
-                    // The connection or workspace changed in the contract.
-                }
-            }
-        }, file::assertNoWrite);
+        return new Read(
+                file.reader(connection, 17L),
+                FigmaFileDescriptor.FILE,
+                denial -> {
+                    switch (denial) {
+                        case ITEM_WITHDRAWN -> file.withdraw();
+                        case FOREIGN_INSTANCE -> file.changeServer();
+                        case DISCONNECTED, OTHER_WORKSPACE -> {
+                            // The connection or workspace changed in the contract.
+                        }
+                    }
+                },
+                file::assertNoWrite);
     }
 
     @Test

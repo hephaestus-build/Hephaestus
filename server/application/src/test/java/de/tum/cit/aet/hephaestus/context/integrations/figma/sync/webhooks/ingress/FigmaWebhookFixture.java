@@ -12,6 +12,8 @@ public final class FigmaWebhookFixture {
 
     public static SubjectParser parser() {
         return new FigmaDeliveries(
-                new WebhookRoutingProperties(UUID.randomUUID().toString(), null), JsonMapper.builder().build(), mock());
+                new WebhookRoutingProperties(UUID.randomUUID().toString(), null),
+                JsonMapper.builder().build(),
+                mock());
     }
 }

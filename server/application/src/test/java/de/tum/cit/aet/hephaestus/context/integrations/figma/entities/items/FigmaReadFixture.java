@@ -29,9 +29,10 @@ public final class FigmaReadFixture {
                 Long.toString(item), "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
         var version = new FigmaFileSource.Version(file, server, "writer", "author", 1, 1);
         when(files.versions(workspace, new Long[] {item}, Set.of(ref)))
-                .thenAnswer(ignored -> listed && connection.getState() == ConnectionState.ACTIVE && server == version.server()
-                        ? Map.of(item, version)
-                        : Map.of());
+                .thenAnswer(ignored ->
+                        listed && connection.getState() == ConnectionState.ACTIVE && server == version.server()
+                                ? Map.of(item, version)
+                                : Map.of());
         return new FigmaFileSource(files);
     }
 
