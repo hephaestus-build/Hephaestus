@@ -133,8 +133,10 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 && !channelId.equals(previous.path("channel").asString("")))) {
                     return;
                 }
-                conversationService.handleDelete(
-                        receiver, teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
+                if (!conversationService.handleDelete(
+                        receiver, teamId, channelId, previous.path("user").asString(""), deletedTs, attempt)) return;
+                if (!event.has("deleted_ts") && event instanceof ObjectNode object)
+                    event = object.deepCopy().put("deleted_ts", deletedTs);
                 questions.direct(delivery, teamId, event, attempt);
             }
             default -> {

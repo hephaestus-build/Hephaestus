@@ -57,6 +57,27 @@ public class PersonalMessagePlaces {
         var receiver = source.cause().receiver();
         var fact = source.event();
         owners.keepWorkspaceJob(receiver.workspaceId());
+        if (fact.kind() == Kind.MESSAGE_EDITED) {
+            var revision = fact.version().orElseThrow();
+            return jdbc.sql("""
+                    UPDATE personal_message_place SET revision=?
+                    WHERE organization_id=current_organization() AND workspace_id=? AND connection_id=?
+                      AND account_id=? AND channel=? AND sender=? AND native_id=?
+                      AND thread IS NOT DISTINCT FROM ? AND NOT removed AND revision<=?
+                    RETURNING *
+                    """)
+                    .param(revision)
+                    .param(receiver.workspaceId())
+                    .param(receiver.connectionId())
+                    .param(input.accountId())
+                    .param(fact.thread().orElseThrow())
+                    .param(fact.subject().orElseThrow())
+                    .param(fact.message().orElseThrow())
+                    .param(fact.parent().orElse(null))
+                    .param(revision)
+                    .query(PersonalMessagePlaces::place)
+                    .optional();
+        }
         return jdbc.sql("""
                 INSERT INTO personal_message_place AS stored
                   (id,workspace_id,account_id,connection_id,channel,sender,native_id,thread,revision,removed)

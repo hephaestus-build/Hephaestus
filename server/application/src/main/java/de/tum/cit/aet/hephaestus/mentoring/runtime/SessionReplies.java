@@ -88,6 +88,10 @@ class SessionReplies {
                 return switch (attempt.state()) {
                     case "confirmed" -> confirmed(Objects.requireNonNull(attempt.nativeId()));
                     case "sending" -> uncertain();
+                    case "removed" ->
+                        text.isEmpty()
+                                ? confirmed(Objects.requireNonNullElse(attempt.nativeId(), message.toString()))
+                                : refused();
                     default -> refused();
                 };
             var delivery = new Delivery(key, place, Optional.ofNullable(attempt.nativeId()), text);

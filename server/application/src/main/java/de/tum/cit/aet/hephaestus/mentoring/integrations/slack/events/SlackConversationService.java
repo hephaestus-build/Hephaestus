@@ -270,16 +270,18 @@ public class SlackConversationService {
     }
 
     /** The person deleted a message: what waits of it ends, and Hephaestus forgets it. */
-    public void handleDelete(
+    public boolean handleDelete(
             Receiver receiver,
             String teamId,
             String channelId,
             String slackUserId,
             String deletedTs,
             EventSteps attempt) {
-        if (channelId.isBlank() || deletedTs.isBlank()) return;
-        writes.storedWorkspace(receiver, teamId)
-                .ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
+        if (channelId.isBlank() || deletedTs.isBlank()) return false;
+        var workspace = writes.storedWorkspace(receiver, teamId);
+        if (workspace.isEmpty()) return false;
+        writes.endWaiting(workspace.get(), channelId, deletedTs, attempt);
+        return true;
     }
 
     private boolean checkMembership(

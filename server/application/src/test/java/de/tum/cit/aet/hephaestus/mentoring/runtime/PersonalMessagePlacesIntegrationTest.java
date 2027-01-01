@@ -58,6 +58,8 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var receiver = new Receiver(
                 workspace.getId(), connections.saveAndFlush(connection).getId());
+        assertThat(places.remember(input(receiver, owner, "D1", "U1", "2", Kind.MESSAGE_EDITED)))
+                .isEmpty();
         var first = input(receiver, owner, "D1", "U1", "1", Kind.MESSAGE_ADDED);
         var original = places.remember(first).orElseThrow();
         assertThat(places.remember(first)).contains(original);
@@ -177,7 +179,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
         body.put("key", "remove").remove("text");
         assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
-        replies.reply(ws, owner, body);
+        assertThat(replies.reply(ws, owner, body).path("state").asString()).isEqualTo("confirmed");
         assertThat(writes)
                 .containsExactly("chat.postMessage/", "chat.update/1790000002.000002", "chat.delete/1790000002.000002");
     }
