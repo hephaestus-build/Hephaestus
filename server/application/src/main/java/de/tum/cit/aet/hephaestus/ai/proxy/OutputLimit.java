@@ -3,16 +3,10 @@ package de.tum.cit.aet.hephaestus.ai.proxy;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmApiProtocol;
 import java.io.Serial;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * The output limit of a generative model call (OWASP LLM10:2025, Unbounded Consumption). Every chat call that the proxy
- * forwards carries one in the fields of its own protocol: each field that the request names is clamped to the call's
- * limit {@code L}, and a request that names none gets {@code L} in the protocol's default field. Fields of another
- * protocol do not count. The effective limit and the request bytes bound what the call can cost.
- */
+/** Limits the output tokens of a model capability probe before the server reserves its cost. */
 final class OutputLimit {
     private OutputLimit() {}
 
@@ -24,43 +18,6 @@ final class OutputLimit {
         Refused(String message) {
             super(message);
         }
-
-        Refused(String message, Throwable cause) {
-            super(message, cause);
-        }
-    }
-
-    /**
-     * The output tokens that bound a call's cost: the effective limit of a generative request ({@link #clamp}), the
-     * frozen limit of a decision call, and none for an embedding or reranking call.
-     *
-     * @param limit the call's limit {@code L}; {@code null} when its model froze none
-     * @return {@code null} when nothing bounds the call's output
-     * @throws Refused when a generative call has no limit, or its request names a limit that is not a positive whole
-     *     number
-     */
-    static @Nullable Long bound(LlmApiProtocol protocol, @Nullable Long limit, JsonNode request) {
-        return switch (protocol) {
-            case ANTHROPIC_MESSAGES, OPENAI_COMPLETIONS, OPENAI_RESPONSES -> {
-                if (limit == null)
-                    throw new Refused("This model has no output limit. In AI providers, an admin sets its Max output"
-                            + " tokens or Context window, or tests its connection so Hephaestus reads them from the"
-                            + " provider.");
-                // The same rule as the forwarded body, on a copy: the bound is the limit that the provider receives.
-                long effective =
-                        request instanceof ObjectNode object ? clamp(object.deepCopy(), protocol, limit) : limit;
-                if (protocol != LlmApiProtocol.OPENAI_COMPLETIONS) yield effective;
-                JsonNode count = request.get("n");
-                if (count == null || count.isNull()) yield effective;
-                if (!count.isIntegralNumber() || !count.canConvertToLong() || count.asLong() <= 0)
-                    throw new Refused("The completion count n of a model call must be a positive whole number");
-                try {
-                    yield Math.multiplyExact(effective, count.asLong());
-                } catch (ArithmeticException overflow) {
-                    throw new Refused("The total output limit of a model call is too large", overflow);
-                }
-            }
-        };
     }
 
     /**

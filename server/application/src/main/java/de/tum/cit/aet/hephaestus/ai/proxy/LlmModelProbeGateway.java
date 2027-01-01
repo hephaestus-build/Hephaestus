@@ -31,7 +31,6 @@ import java.util.UUID;
 import javax.net.ssl.SSLHandshakeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -162,7 +161,7 @@ public class LlmModelProbeGateway {
             var answer = Objects.requireNonNull(client.post()
                     .uri(URI.create(credential.baseUrl().strip().replaceAll("/+$", "") + protocol.upstreamPath()))
                     .attribute(ModelEgressConfig.PROXY_CALL, ModelEgressConfig.PROXY_MARK)
-                    .headers(headers -> headers.putAll(UpstreamHeaders.of(new HttpHeaders(), credential)))
+                    .headers(headers -> headers.putAll(UpstreamHeaders.of(credential)))
                     .bodyValue(bytes)
                     .exchangeToMono(response -> response.bodyToMono(byte[].class)
                             .defaultIfEmpty(new byte[0])

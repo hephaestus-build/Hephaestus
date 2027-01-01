@@ -8,9 +8,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -140,66 +137,17 @@ class OutputLimitTest extends BaseUnitTest {
                 "ANTHROPIC_MESSAGES | {\"max_tokens\":-100000000000000000000}"
             })
     void shouldRefuseAProtocolFieldThatIsNotAPositiveWholeNumber(LlmApiProtocol protocol, String request) {
-        assertThatThrownBy(() -> OutputLimit.bound(protocol, 4096L, json(request)))
+        assertThatThrownBy(() -> OutputLimit.clamp(object(request), protocol, 4096L))
                 .isInstanceOf(OutputLimit.Refused.class);
     }
 
     @Test
     void shouldIgnoreAForeignFieldThatIsNotAPositiveWholeNumber() {
-        assertThat(OutputLimit.bound(LlmApiProtocol.ANTHROPIC_MESSAGES, 4096L, json("{\"max_output_tokens\":-1}")))
+        assertThat(OutputLimit.clamp(object("{\"max_output_tokens\":-1}"), LlmApiProtocol.ANTHROPIC_MESSAGES, 4096L))
                 .isEqualTo(4096);
-    }
-
-    @Test
-    void shouldBoundTheEffectiveLimitWithoutChangingTheRequest() {
-        JsonNode request = json("{\"max_tokens\":16384}");
-
-        assertThat(OutputLimit.bound(LlmApiProtocol.OPENAI_COMPLETIONS, 4096L, request))
-                .isEqualTo(4096);
-        assertThat(OutputLimit.bound(LlmApiProtocol.OPENAI_COMPLETIONS, 4096L, json("{\"max_tokens\":10}")))
-                .isEqualTo(10);
-        assertThat(request.toString()).isEqualTo("{\"max_tokens\":16384}");
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = LlmApiProtocol.class,
-            names = {"ANTHROPIC_MESSAGES", "OPENAI_COMPLETIONS", "OPENAI_RESPONSES"})
-    void shouldRefuseAGenerativeCallWhenItsModelHasNoLimit(LlmApiProtocol protocol) {
-        assertThatThrownBy(() -> OutputLimit.bound(protocol, null, json("{\"max_tokens\":10}")))
-                .isInstanceOf(OutputLimit.Refused.class)
-                .hasMessageContaining("no output limit");
-    }
-
-    @Test
-    void shouldBoundEveryRequestedCompletionWhenTheRequestNamesMoreThanOne() {
-        JsonNode request = json("{\"max_tokens\":16384,\"n\":128}");
-        assertThat(OutputLimit.bound(LlmApiProtocol.OPENAI_COMPLETIONS, 4096L, request))
-                .isEqualTo(524288L);
-        assertThat(request.path("max_tokens").asLong()).isEqualTo(16384L);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "1.5", "\"2\""})
-    void shouldRefuseAnInvalidCompletionCount(String count) {
-        assertThatThrownBy(() ->
-                        OutputLimit.bound(LlmApiProtocol.OPENAI_COMPLETIONS, 4096L, json("{\"n\":" + count + "}")))
-                .isInstanceOf(OutputLimit.Refused.class);
-    }
-
-    @Test
-    void shouldPreserveTheCauseWhenTheTotalOutputLimitOverflows() {
-        assertThatThrownBy(() -> OutputLimit.bound(
-                        LlmApiProtocol.OPENAI_COMPLETIONS, 4096L, json("{\"n\":9223372036854775807}")))
-                .isInstanceOf(OutputLimit.Refused.class)
-                .hasCauseInstanceOf(ArithmeticException.class);
-    }
-
-    private static JsonNode json(String body) {
-        return MAPPER.readTree(body);
     }
 
     private static ObjectNode object(String body) {
-        return (ObjectNode) json(body);
+        return (ObjectNode) MAPPER.readTree(body);
     }
 }
