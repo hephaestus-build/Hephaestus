@@ -2,4 +2,4 @@
 ---
 
 The release note about Checks and Findings covers this change.
-The shared session now decides whether to comment on the work.
+Hephaestus now decides in the shared conversation of the work whether to comment there.

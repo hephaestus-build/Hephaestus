@@ -2,9 +2,10 @@
 "hephaestus": minor
 ---
 
-Open **Work** to see the work of all your tools together.
-Open an item to see its source, its revision when available, and related work you can read.
-On a pull request or merge request, you can read review discussions with the changes they refer to.
-On a GitLab merge request, you can open the pipeline and see the jobs, stages and test results that GitLab shared.
-Only you can see your board submissions in this list.
-For an Outline document, you can read comments and compare two revisions when Outline confirms your access. Hephaestus does not store the comparison.
+Open **Work** to see the work of all your tools together, or choose one tool to see only its work. It replaces **Your activity** and **Workspace activity**.
+
+**Yours** starts with **Needs your attention**: the reviews that someone asks of you, your own work with requested changes or failed checks, and your own approved work. A review request stays there while GitHub or GitLab still asks you. **Workspace** shows the work of everyone.
+
+Both views then show the counts of each tool for a period, and a table of the work by type. Open a type to see its latest items, or select **Show all** to list all of it. The item with the latest activity comes first. Each row shows the tool, the state and the details of its type, such as the reviewers of a merge request or the milestone of an issue.
+
+To request a review, open your pull request, merge request or issue, and go to **Review history and requests**.

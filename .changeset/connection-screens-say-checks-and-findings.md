@@ -1,5 +1,5 @@
 ---
-"hephaestus": patch
+"hephaestus": minor
 ---
 
-The disconnect dialogs of the integrations, the setup summary of a workspace, the research page and the audit log now say "Checks", "Findings" or "what it found" where they said "results". The user and admin guides of these screens use the same words.
+Hephaestus now says **Check** for what a review examined for one practice, with its outcome, and **Finding** for one thing that the Check found. The app, the guides and the API use these words where they said "observation" or "result". The **Observations** and **Problems** tabs of **Reviews** are now **Checks** and **Findings**.
