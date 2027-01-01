@@ -28,11 +28,11 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
             String slackTs,
             @Nullable Long authorAccountId) {
         var item = jdbc.sql("""
-                SELECT c.id,c.lifecycle_generation,c.credentials_generation
-                FROM slack.channel ch JOIN connection c
-                    ON (c.workspace_id,c.id)=(ch.workspace_id,ch.connection_id)
+                SELECT c.connection_id,c.lifecycle_generation,c.credentials_generation
+                FROM slack.channel ch JOIN active_connection c
+                    ON (c.workspace_id,c.connection_id,c.provider_team_id)=(ch.workspace_id,ch.connection_id,ch.slack_team_id)
                 WHERE ch.workspace_id=? AND ch.slack_team_id=? AND ch.slack_channel_id=?
-                  AND c.state='ACTIVE' AND c.kind='SLACK' FOR SHARE OF c
+                  AND c.kind='SLACK'
                 """)
                 .params(workspaceId, teamId, slackChannelId)
                 .query((row, index) -> imports.supply(
