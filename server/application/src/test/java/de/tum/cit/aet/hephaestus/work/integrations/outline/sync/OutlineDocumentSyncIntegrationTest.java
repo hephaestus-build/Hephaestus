@@ -689,7 +689,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         saveBody(other, COLLECTION_ID, "keep this body");
         long edit = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
         long editAtOther = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
-        eventJdbc.update("UPDATE provider_event SET connection_id = ? WHERE id = ?", other, editAtOther);
+        eventJdbc.update(
+                "UPDATE provider_event SET connection_id = ? WHERE workspace_id = ? AND id = ?",
+                other,
+                workspaceId,
+                editAtOther);
         String before = stateAndSize(editAtOther);
 
         handle(received("documents.delete", DOC_ONE, COLLECTION_ID, T2));
@@ -801,19 +805,23 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 new ProviderEvent.Details(
                         null, new ProviderEvent.Subscription("key/route"), verified.about(), Map.of(), connectionId),
                 content)));
-        return Objects.requireNonNull(
-                eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                workspaceId,
+                key));
     }
 
     /** Claims the event, handles it and ends it, if it still waits. */
     private void handle(long event) {
         int claimed = eventJdbc.update(
                 "UPDATE provider_event SET state = 'LEASED', lease_epoch = 1,"
-                        + " leased_until = clock_timestamp() + interval '5 minutes' WHERE id = ? AND state = 'QUEUED'",
+                        + " leased_until = clock_timestamp() + interval '5 minutes' WHERE workspace_id = ? AND id = ? AND state = 'QUEUED'",
+                workspaceId,
                 event);
         if (claimed == 0) return;
         var stored = eventJdbc.queryForObject(
-                "SELECT subject, payload FROM provider_event WHERE id = ?",
+                "SELECT subject, payload FROM provider_event WHERE workspace_id = ? AND id = ?",
                 (row, line) -> OutlineDeliveryFixture.claimed(
                         event,
                         workspaceId,
@@ -821,17 +829,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                         row.getString("subject"),
                         row.getBytes("payload"),
                         RECEIVED_AT),
+                workspaceId,
                 event);
         dispatchWebhook(Objects.requireNonNull(stored), applicationHandler);
         eventJdbc.update(
-                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id"
-                        + " = ?",
+                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
+                workspaceId,
                 event);
     }
 
     private String stateAndSize(long event) {
         return Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT state || ' ' || octet_length(payload) FROM provider_event WHERE id = ?", String.class, event));
+                "SELECT state || ' ' || octet_length(payload) FROM provider_event WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspaceId,
+                event));
     }
 
     @ParameterizedTest
@@ -1341,7 +1353,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         StoredEventHandling.dispatch(inbox, first, 1, RECEIVED_AT, refresh);
         // One scope holds one leased event at a time, so end the first as the consumer does.
         eventJdbc.update(
-                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
+                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE workspace_id=? AND id=?",
+                workspaceId,
                 first);
         OutlineDocument updated = documentById(DOC_ONE);
         assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(updated))).isTrue();

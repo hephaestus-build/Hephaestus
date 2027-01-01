@@ -199,7 +199,9 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         disconnect();
 
         assertThat(fixtureRows.queryForMap(
-                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", failed))
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        workspaceId,
+                        failed))
                 .containsEntry("state", "DONE")
                 .containsEntry("bytes", 0);
         assertThat(rows("outline.document")).isZero();
