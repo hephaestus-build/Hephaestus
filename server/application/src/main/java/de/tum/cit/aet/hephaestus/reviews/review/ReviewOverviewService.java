@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.learning.practice.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewBucketDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;

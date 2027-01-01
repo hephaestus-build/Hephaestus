@@ -8,8 +8,8 @@ import {
 	listWorkspacesQueryKey,
 	setConnectionReviewsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ConnectionReviews } from "@/areas/connections/admin/integrations/ConnectionReviews";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { ConnectionReviews } from "@/areas/context/connections/admin/integrations/ConnectionReviews";
+import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

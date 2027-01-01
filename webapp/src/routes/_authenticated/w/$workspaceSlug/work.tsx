@@ -3,13 +3,13 @@ import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
 import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkItemsData } from "@/api/types.gen";
-import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
-} from "@/areas/work/activity/activity-search";
+} from "@/areas/context/queries/activity/activity-search";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";

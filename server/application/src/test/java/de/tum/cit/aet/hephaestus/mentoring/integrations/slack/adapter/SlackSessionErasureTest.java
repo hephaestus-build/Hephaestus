@@ -8,13 +8,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessagePlaces;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;

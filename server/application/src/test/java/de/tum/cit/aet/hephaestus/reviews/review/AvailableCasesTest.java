@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

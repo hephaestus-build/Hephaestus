@@ -1,0 +1,21 @@
+package de.tum.cit.aet.hephaestus.learning.practice;
+
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.learning.contract.Practices;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+
+/** The JPA slices load the Reviews repository fragments without component scanning. */
+@TestConfiguration(proxyBeanMethods = false)
+@Import(ReviewPracticeFilters.class)
+public class ReviewPracticeFilterConfiguration {
+
+    /** Only the filters of the review and result lists ask Practices, and no slice reads those lists. */
+    @Bean
+    Practices practiceVersions() {
+        return mock(Practices.class);
+    }
+}

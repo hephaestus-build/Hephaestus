@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
+import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import java.util.Objects;

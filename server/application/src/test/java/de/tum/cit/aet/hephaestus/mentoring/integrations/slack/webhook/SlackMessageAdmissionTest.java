@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;

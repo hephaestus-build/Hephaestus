@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntryViewDTO;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilterParams;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorRefDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntryViewDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditFilter;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditFilterParams;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import java.util.HashSet;

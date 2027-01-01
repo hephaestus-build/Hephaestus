@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import java.util.Set;
 
 /** Credentials and permissions that an integration asks the administrator to register. */

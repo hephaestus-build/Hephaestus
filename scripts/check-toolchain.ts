@@ -591,7 +591,7 @@ const isHistorical = (file: string): boolean =>
 const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
 // A bundled practice names the lockfiles of the projects that it reviews, not of this repository.
 const isBundledPractice = (file: string): boolean =>
-	file === "runtime/src/catalog/workflows/changes-dependencies-deliberately.ts";
+	file === "runtime/src/reviews/workflows/catalog/workflows/changes-dependencies-deliberately.ts";
 // The GitLab schema lists the package managers that GitLab can report for a project.
 const gitLabSchema =
 	"server/generated-clients/src/main/resources/graphql/gitlab/schema.gitlab.graphql";

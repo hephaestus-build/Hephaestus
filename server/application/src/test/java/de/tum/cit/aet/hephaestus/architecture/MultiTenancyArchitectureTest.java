@@ -20,34 +20,34 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationOrInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
-import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationController;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationClaimController;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationController;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.context.connections.connection.WorkspaceCreationController;
+import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthCallbackController;
+import de.tum.cit.aet.hephaestus.context.evidence.host.HostCaptureDeletionController;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationClaimController;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabTokenValidationController;
+import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesController;
+import de.tum.cit.aet.hephaestus.operations.installation.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
-import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
+import de.tum.cit.aet.hephaestus.organizations.membership.onboarding.AccountAiChoiceController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceJoinController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRegistryController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostPairingController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostWorkspaceController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.host.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
-import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspaces.host.HostPairingController;
-import de.tum.cit.aet.hephaestus.workspaces.host.HostWorkspaceController;
-import de.tum.cit.aet.hephaestus.workspaces.host.UserHostPairingController;
-import de.tum.cit.aet.hephaestus.workspaces.onboarding.AccountAiChoiceController;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -171,7 +171,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
 
                         String repoName = method.getOwner().getSimpleName();
 
-                        // work.scm is the inherently workspace-agnostic ETL layer
+                        // context.entities.items.scm is the inherently workspace-agnostic ETL layer
                         if (isInWorkspaceAgnosticPackage(method.getOwner())) {
                             return;
                         }
@@ -363,7 +363,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String repoName = javaClass.getSimpleName();
 
-                            // work.scm is the inherently workspace-agnostic ETL layer
+                            // context.entities.items.scm is the inherently workspace-agnostic ETL layer
                             if (isInWorkspaceAgnosticPackage(javaClass)) {
                                 return;
                             }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.runtime;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallLimit;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallLimit;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.node.ObjectNode;

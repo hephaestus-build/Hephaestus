@@ -10,9 +10,9 @@ import {
 	type Place,
 	type Because,
 	type Placed,
-} from "#src/together/protocol.ts";
+} from "#src/mentoring/sessions/together/protocol.ts";
 
-export * from "#src/together/protocol.ts";
+export * from "#src/mentoring/sessions/together/protocol.ts";
 // One item's feedback plan and the check at the door. Every exported function is one
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.

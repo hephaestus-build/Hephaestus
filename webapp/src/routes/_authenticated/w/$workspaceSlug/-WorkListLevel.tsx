@@ -1,11 +1,11 @@
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
 
-import { type ActivityPeriod, periodLabel } from "@/areas/work/activity/activity-period";
-import { chartDays, chartLevelOf } from "@/areas/work/chart-level";
-import { useWorkList } from "@/areas/work/hooks/use-work-list";
-import { chartTitle } from "@/areas/work/overview/overview-order";
-import { workQuestion } from "@/areas/work/work-question";
+import { type ActivityPeriod, periodLabel } from "@/areas/context/queries/activity/activity-period";
+import { chartDays, chartLevelOf } from "@/areas/context/queries/chart-level";
+import { useWorkList } from "@/areas/context/queries/hooks/use-work-list";
+import { chartTitle } from "@/areas/context/queries/overview/overview-order";
+import { workQuestion } from "@/areas/context/queries/work-question";
 import { WorkIcon } from "@/components/icons/concept-icons";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";

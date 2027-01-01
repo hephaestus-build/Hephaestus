@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { listPeopleInfiniteOptions, listPeopleOptions } from "@/api/@tanstack/react-query.gen";
-import type { PeopleException } from "@/areas/workspaces/people/people-address";
+import type { PeopleException } from "@/areas/organizations/membership/people/people-address";
 import { peopleReads } from "@/integrations/people/reads";
 import { answeringPages, parseStructureKey } from "@/integrations/people/structure";
 import { adapters } from "@/integrations/registry";

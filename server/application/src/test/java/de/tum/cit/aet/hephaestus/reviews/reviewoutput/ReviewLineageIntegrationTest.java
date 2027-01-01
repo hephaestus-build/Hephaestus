@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import org.jspecify.annotations.Nullable;
 
 /**

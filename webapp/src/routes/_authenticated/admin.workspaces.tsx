@@ -14,9 +14,9 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
-import type { OwnerCandidate } from "@/areas/workspaces/admin/workspaces/AppointOwnerDialog";
-import { EmergencyAccessHistory } from "@/areas/workspaces/admin/workspaces/EmergencyAccessHistory";
+import { AdminWorkspacesTable } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
+import type { OwnerCandidate } from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
+import { EmergencyAccessHistory } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessHistory";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -39,7 +39,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 const AppointOwnerDialog = lazy(async () => {
 	const { AppointOwnerDialog: Dialog } =
-		await import("@/areas/workspaces/admin/workspaces/AppointOwnerDialog");
+		await import("@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog");
 	return { default: Dialog };
 });
 

@@ -5,9 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderDependents;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

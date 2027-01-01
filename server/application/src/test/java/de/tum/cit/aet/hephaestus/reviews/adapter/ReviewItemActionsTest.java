@@ -5,11 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import org.junit.jupiter.api.Test;
 
 class ReviewItemActionsTest extends BaseUnitTest {

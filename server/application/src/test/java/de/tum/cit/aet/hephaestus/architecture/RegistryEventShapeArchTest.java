@@ -48,7 +48,7 @@ import tools.jackson.databind.JsonNode;
  * one. Every listener of a mentoring module also has a test on the idempotent listener harness for each event type
  * that it handles.
  *
- * <p>Main's source-control domain events still carry provider text from {@code work.scm} to other modules in
+ * <p>Main's source-control domain events still carry provider text from {@code context.entities.items.scm} to other modules in
  * memory. The registry does not store them, and no mentoring module takes part in them.
  */
 class RegistryEventShapeArchTest extends HephaestusArchitectureTest {

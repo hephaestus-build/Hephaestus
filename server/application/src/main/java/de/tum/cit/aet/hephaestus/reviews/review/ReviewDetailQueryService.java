@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
+import de.tum.cit.aet.hephaestus.reviews.runs.RunSummaries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import java.util.List;

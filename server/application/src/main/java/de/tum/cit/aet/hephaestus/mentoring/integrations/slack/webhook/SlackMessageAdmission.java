@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.ID;
 import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.text;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;

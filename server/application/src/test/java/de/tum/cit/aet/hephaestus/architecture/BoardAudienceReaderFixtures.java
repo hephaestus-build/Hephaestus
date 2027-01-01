@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackAudience;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import jakarta.persistence.criteria.CriteriaQuery;

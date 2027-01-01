@@ -1,0 +1,324 @@
+package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.time.Instant;
+import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
+
+    private static final Long TEST_ORG_ID = 215361191L;
+    private static final Long TEST_REPO_ID = 998279771L;
+    private static final String TEST_ORG_LOGIN = "HephaestusTest";
+    private static final String TEST_REPO_FULL_NAME = "HephaestusTest/TestRepository";
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private GitHubLabelProcessor processor;
+
+    @Autowired
+    private LabelRepository labelRepository;
+
+    @Autowired
+    private RepositoryRepository repositoryRepository;
+
+    @Autowired
+    private OrganizationRepository organizationRepository;
+
+    @Autowired
+    private IdentityProviderRepository gitProviderRepository;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    private Repository testRepository;
+    private Workspace testWorkspace;
+    private IdentityProvider gitProvider;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        setupTestData();
+    }
+
+    private void setupTestData() {
+        // Create GitHub provider
+        gitProvider = gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+
+        // Create organization
+        Organization org = new Organization();
+        org.setNativeId(TEST_ORG_ID);
+        org.setLogin(TEST_ORG_LOGIN);
+        org.setCreatedAt(Instant.now());
+        org.setUpdatedAt(Instant.now());
+        org.setName("Hephaestus Test");
+        org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + TEST_ORG_ID);
+        org.setHtmlUrl("https://github.com/" + TEST_ORG_LOGIN);
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
+        org = organizationRepository.save(org);
+
+        // Create repository
+        testRepository = new Repository();
+        testRepository.setNativeId(TEST_REPO_ID);
+        testRepository.setName("TestRepository");
+        testRepository.setNameWithOwner(TEST_REPO_FULL_NAME);
+        testRepository.setHtmlUrl("https://github.com/" + TEST_REPO_FULL_NAME);
+        testRepository.setVisibility(Repository.Visibility.PUBLIC);
+        testRepository.setDefaultBranch("main");
+        testRepository.setCreatedAt(Instant.now());
+        testRepository.setUpdatedAt(Instant.now());
+        testRepository.setOrganization(org);
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository = repositoryRepository.save(testRepository);
+
+        // Create workspace
+        testWorkspace = new Workspace();
+        testWorkspace.setWorkspaceSlug("hephaestus-test");
+        testWorkspace.setDisplayName("Hephaestus Test");
+        testWorkspace.resume();
+        testWorkspace.setAccountLogin(TEST_ORG_LOGIN);
+        testWorkspace.setAccountType(AccountType.ORG);
+        testWorkspace = workspaceRepository.save(testWorkspace);
+        WorkspaceTestFixtures.linkOrganization(testWorkspace, org.getId());
+    }
+
+    private ProcessingContext createContext() {
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
+    }
+
+    @Test
+    void shouldCommitTheLabelWithItsOwnProviderReferenceWhenTheOuterWriterRollsBack() {
+        var dto = new GitHubLabelDTO(123L, "LA_123", "triage", "Needs triage", "00ff00", null, null);
+        transactions.executeWithoutResult(status -> {
+            var outer = repositoryRepository.findById(testRepository.getId()).orElseThrow();
+            var context = ProcessingContext.forSync(testWorkspace.getId(), outer, IdentityProviderType.GITHUB);
+
+            Label created = processor.process(dto, outer, context);
+
+            assertNotNull(created);
+            assertThat(created.getServerId()).isEqualTo(gitServerId());
+            status.setRollbackOnly();
+        });
+
+        var stored =
+                labelRepository.findByNativeIdAndServerId(123L, gitServerId()).orElseThrow();
+        assertThat(stored.getRepository().getId()).isEqualTo(testRepository.getId());
+        assertThat(stored.getDescription()).isEqualTo("Needs triage");
+    }
+
+    // Process (Create/Update) Tests
+
+    @Nested
+    class ProcessMethod {
+
+        @Test
+        void shouldCreateNewLabel() {
+            Long labelId = 111222333L;
+            GitHubLabelDTO dto = new GitHubLabelDTO(
+                    labelId, "LA_node123", "new-feature", "A new feature label", "00ff00", null, null);
+
+            Label result = processor.process(dto, testRepository, createContext());
+
+            assertNotNull(result);
+            assertThat(result.getNativeId()).isEqualTo(labelId);
+            assertThat(result.getName()).isEqualTo("new-feature");
+            assertThat(result.getColor()).isEqualTo("00ff00");
+            assertThat(result.getDescription()).isEqualTo("A new feature label");
+            assertThat(result.getRepository().getId()).isEqualTo(testRepository.getId());
+
+            // Verify persisted
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
+                    .isPresent();
+        }
+
+        @Test
+        void shouldUpdateExistingLabel() {
+            Long labelId = 444555666L;
+            Label existing = new Label();
+            existing.setNativeId(labelId);
+            existing.setServerId(Objects.requireNonNull(gitProvider.getId()));
+            existing.setName("old-name");
+            existing.setColor("ffffff");
+            existing.setDescription("Old description");
+            existing.setRepository(testRepository);
+            labelRepository.save(existing);
+
+            GitHubLabelDTO dto = new GitHubLabelDTO(
+                    labelId, "LA_node456", "updated-name", "Updated description", "ff0000", null, null);
+
+            Label result = processor.process(dto, testRepository, createContext());
+            assertNotNull(result);
+
+            assertThat(result.getName()).isEqualTo("updated-name");
+            assertThat(result.getColor()).isEqualTo("ff0000");
+            assertThat(result.getDescription()).isEqualTo("Updated description");
+        }
+
+        @Test
+        void shouldReturnNullForNullDto() {
+            Label result = processor.process(null, testRepository, createContext());
+
+            assertThat(result).isNull();
+        }
+
+        @Test
+        void shouldCreateLabelWithoutAnIdWhenDtoHasNullId() {
+            // A GraphQL sync DTO carries no ID.
+            GitHubLabelDTO dto = new GitHubLabelDTO(
+                    null, // null ID - simulates GraphQL response
+                    "LA_node",
+                    "graphql-synced-label",
+                    "desc",
+                    "000000",
+                    null,
+                    null);
+
+            Label result = processor.process(dto, testRepository, createContext());
+
+            assertNotNull(result);
+            assertThat(result.getNativeId()).isNull();
+            assertThat(result.getName()).isEqualTo("graphql-synced-label");
+        }
+
+        @Test
+        void shouldUpdateExistingLabelByNameWhenDtoHasNullId() {
+            Long existingId = 999888777L;
+            Label existingLabel = new Label();
+            existingLabel.setNativeId(existingId);
+            existingLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
+            existingLabel.setName("existing-label");
+            existingLabel.setColor("111111");
+            existingLabel.setDescription("old description");
+            existingLabel.setRepository(testRepository);
+            labelRepository.save(existingLabel);
+
+            // DTO without ID (like GraphQL sync) but matching name
+            GitHubLabelDTO dto = new GitHubLabelDTO(
+                    null, // null ID
+                    "LA_node",
+                    "existing-label", // same name
+                    "new description",
+                    "222222",
+                    null,
+                    null);
+
+            Label result = processor.process(dto, testRepository, createContext());
+
+            assertNotNull(result);
+            assertThat(result.getNativeId()).isEqualTo(existingId); // keeps original native ID
+            assertThat(result.getDescription()).isEqualTo("new description");
+            assertThat(result.getColor()).isEqualTo("222222");
+            assertThat(labelRepository.count()).isEqualTo(1);
+        }
+
+        @Test
+        void shouldHandleLabelWithNullDescription() {
+            Long labelId = 777888999L;
+            GitHubLabelDTO dto = new GitHubLabelDTO(
+                    labelId,
+                    "LA_node789",
+                    "no-desc-label",
+                    null, // null description
+                    "abcdef",
+                    null,
+                    null);
+
+            Label result = processor.process(dto, testRepository, createContext());
+            assertNotNull(result);
+
+            assertThat(result.getDescription()).isNull();
+            assertThat(labelRepository
+                            .findByNativeIdAndServerId(labelId, gitServerId())
+                            .get()
+                            .getDescription())
+                    .isNull();
+        }
+
+        @Test
+        @DisplayName("Should be idempotent - processing same DTO twice")
+        void shouldBeIdempotent() {
+            Long labelId = 123123123L;
+            GitHubLabelDTO dto =
+                    new GitHubLabelDTO(labelId, "LA_idem", "idempotent-label", "Same every time", "112233", null, null);
+
+            processor.process(dto, testRepository, createContext());
+            processor.process(dto, testRepository, createContext());
+
+            assertThat(labelRepository.count()).isEqualTo(1);
+        }
+    }
+
+    // Delete Tests
+
+    @Nested
+    class DeleteMethod {
+
+        @Test
+        void shouldDeleteLabel() {
+            Long labelId = 555666777L;
+            Label label = new Label();
+            label.setNativeId(labelId);
+            label.setServerId(Objects.requireNonNull(gitProvider.getId()));
+            label.setName("to-delete");
+            label.setColor("ff0000");
+            label.setRepository(testRepository);
+            label = labelRepository.save(label);
+
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
+                    .isPresent();
+            Long savedLabelId = label.getId();
+
+            processor.delete(savedLabelId);
+
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldHandleDeletionOfNonExistentLabel() {
+            Long nonExistentId = 999999999L;
+            assertThat(labelRepository.findByNativeIdAndServerId(nonExistentId, gitServerId()))
+                    .isEmpty();
+
+            assertThatCode(() -> processor.delete(nonExistentId)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void shouldHandleNullLabelId() {
+            assertThatCode(() -> processor.delete(null)).doesNotThrowAnyException();
+        }
+    }
+
+    private Long gitServerId() {
+        Long id = gitProvider.getId();
+        assertNotNull(id);
+        return id;
+    }
+}

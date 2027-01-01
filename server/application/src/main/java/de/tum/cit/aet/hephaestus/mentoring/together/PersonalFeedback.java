@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;

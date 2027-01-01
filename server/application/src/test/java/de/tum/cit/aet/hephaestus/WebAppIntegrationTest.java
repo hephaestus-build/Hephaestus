@@ -13,10 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import jakarta.servlet.Filter;
 import java.net.URI;
 import java.util.HashSet;

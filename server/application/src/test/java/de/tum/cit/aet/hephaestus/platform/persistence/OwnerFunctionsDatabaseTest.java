@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
-import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;

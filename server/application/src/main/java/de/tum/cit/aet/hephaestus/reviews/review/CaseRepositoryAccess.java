@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;

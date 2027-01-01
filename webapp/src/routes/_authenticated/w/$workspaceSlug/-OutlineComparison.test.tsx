@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { it, expect } from "vitest";
 import { getOutlineComparisonQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { OutlineDocumentPage } from "@/api/types.gen";
-import { WorkHistory } from "@/areas/work/activity/WorkHistory";
+import { WorkHistory } from "@/areas/context/queries/activity/WorkHistory";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { server } from "@/mocks/server";

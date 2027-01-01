@@ -7,7 +7,7 @@ import {
 	PeopleTable,
 	type DirectoryView,
 	type DirectoryData,
-} from "@/areas/workspaces/people/PeopleDirectory";
+} from "@/areas/organizations/membership/people/PeopleDirectory";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { allStructures } from "@/integrations/people/structure";

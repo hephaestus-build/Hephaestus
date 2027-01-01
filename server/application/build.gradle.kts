@@ -139,7 +139,7 @@ val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
 val compileWorkflowTypes by
     tasks.registering(Exec::class) {
         val runtime = rootProject.file("../runtime")
-        inputs.files(fileTree(runtime.resolve("src/contract")) { include("*.ts") })
+        inputs.files(fileTree(runtime.resolve("src/reviews/workflows/contract")) { include("*.ts") })
         inputs.files(runtime.resolve("package.json"), rootProject.file("../pnpm-lock.yaml"))
         outputs.dir(workflowTypes)
         workingDir(runtime)
@@ -158,7 +158,7 @@ val compileWorkflowTypes by
             "--emitDeclarationOnly",
             "--outDir",
             workflowTypes.get().asFile.absolutePath,
-            "src/contract/kit.ts",
+            "src/reviews/workflows/contract/kit.ts",
         )
     }
 
@@ -170,12 +170,12 @@ val compileShippedWorkflows by
             fileTree(runtime) {
                 include(
                     "package.json",
-                    "src/catalog/server-release.ts",
-                    "src/catalog/release.ts",
-                    "src/catalog/packages.ts",
-                    "src/catalog/workflows/*.ts",
-                    "src/graph/**/*.ts",
-                    "src/contract/**/*.ts",
+                    "src/reviews/workflows/catalog/server-release.ts",
+                    "src/reviews/workflows/catalog/release.ts",
+                    "src/reviews/workflows/catalog/packages.ts",
+                    "src/reviews/workflows/catalog/workflows/*.ts",
+                    "src/reviews/workflows/graph/**/*.ts",
+                    "src/reviews/workflows/contract/**/*.ts",
                 )
             }
         )
@@ -183,7 +183,7 @@ val compileShippedWorkflows by
         outputs.file(workflowRelease)
         commandLine(
             "node",
-            runtime.resolve("src/catalog/server-release.ts").absolutePath,
+            runtime.resolve("src/reviews/workflows/catalog/server-release.ts").absolutePath,
             workflowRelease.get().asFile.absolutePath,
         )
     }
@@ -873,28 +873,28 @@ val joinedFloors =
             "outlineConnectionCoverage",
             "0.70",
             listOf(
-                "connections/integrations/outline/*",
-                "connections/integrations/outline/client/*",
-                "connections/integrations/outline/connection/*",
-                "connections/integrations/outline/credential/*",
-                "connections/integrations/outline/webhook/*",
+                "context/integrations/outline/connections/*",
+                "context/integrations/outline/connections/client/*",
+                "context/integrations/outline/connections/connection/*",
+                "context/integrations/outline/connections/credential/*",
+                "context/integrations/outline/sync/webhooks/ingress/*",
             ),
         ),
         joinedCoverage(
             "gitLabConnectionCoverage",
             "0.70",
             listOf(
-                "connections/integrations/gitlab/*",
-                "connections/integrations/gitlab/client/*",
-                "connections/integrations/gitlab/connection/*",
-                "connections/integrations/gitlab/credential/*",
-                "connections/integrations/gitlab/webhook/*",
+                "context/integrations/gitlab/connections/*",
+                "context/integrations/gitlab/connections/client/*",
+                "context/integrations/gitlab/connections/connection/*",
+                "context/integrations/gitlab/connections/credential/*",
+                "context/integrations/gitlab/sync/webhooks/ingress/*",
             ),
         ),
         joinedCoverage(
             "webhookReceiverCoverage",
             "0.70",
-            listOf("connections/webhook/*", "connections/inbox/ProviderEventReceiver*"),
+            listOf("context/sync/webhook/*", "context/sync/inbox/ProviderEventReceiver*"),
         ),
     )
 
@@ -905,11 +905,11 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.work.integrations.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook",
+                    "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks",
+                    "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress",
                     "de.tum.cit.aet.hephaestus.mentoring.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
-                    "de.tum.cit.aet.hephaestus.work.context",
+                    "de.tum.cit.aet.hephaestus.context.entities.items.context",
                     "de.tum.cit.aet.hephaestus.mentoring.context.providers",
                 )
             limit {
@@ -924,11 +924,11 @@ tasks.jacocoTestCoverageVerification {
             element = "CLASS"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubject*",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubWebhook*",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSignatureVerifier*",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken*",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubject*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSignatureVerifier*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretToken*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -941,8 +941,8 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.work.evidence",
+                    "de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress",
+                    "de.tum.cit.aet.hephaestus.context.evidence",
                 )
             limit {
                 counter = "BRANCH"
@@ -952,7 +952,7 @@ tasks.jacocoTestCoverageVerification {
         }
         mapOf(
                 "reviews.review.admission" to "0.81",
-                "actions.text" to "0.85",
+                "context.commands.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -998,13 +998,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateService",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.oauth.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AdminBootstrapPolicy",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.ReturnToValidator",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.CookieOAuth2AuthorizationRequestRepository",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretToken",
         )
     )
     targetTests.set(
@@ -1012,13 +1012,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateServiceTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretTokenTest",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.oauth.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AdminBootstrapPolicyTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.ReturnToValidatorTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookieTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretTokenTest",
         )
     )
 }

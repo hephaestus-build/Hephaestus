@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { acceptCatalogPracticeRelease, acknowledgeCatalogPractice } from "@/api/sdk.gen";
-import { pendingCatalogWrite } from "@/areas/practices/admin/catalog/catalog-entry-state";
+import { pendingCatalogWrite } from "@/areas/learning/catalog/admin/catalog-entry-state";
 import { combineReadFailures, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
@@ -17,11 +17,11 @@ import {
 	updateCatalogPracticeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
-import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
-import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
-import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
-import type { ReleaseDecision } from "@/areas/practices/admin/practices/PracticeReleaseReview";
-import { PracticeReleaseSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
+import { CatalogFormLevel } from "@/areas/learning/catalog/admin/CatalogFormLevel";
+import { CatalogPracticeForm } from "@/areas/learning/catalog/admin/CatalogPracticeForm";
+import { UnsavedPracticeDraft } from "@/areas/learning/material/admin/unsaved-practice-draft";
+import type { ReleaseDecision } from "@/areas/learning/adoption/admin/PracticeReleaseReview";
+import { PracticeReleaseSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -32,7 +32,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 const PracticeReleaseReview = lazy(async () => {
 	const { PracticeReleaseReview: Review } =
-		await import("@/areas/practices/admin/practices/PracticeReleaseReview");
+		await import("@/areas/learning/adoption/admin/PracticeReleaseReview");
 	return { default: Review };
 });
 

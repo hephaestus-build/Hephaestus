@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.ai.config;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmAdmissionService;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import java.util.Objects;
 import java.util.Optional;
 import tools.jackson.databind.JsonNode;

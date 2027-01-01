@@ -4,8 +4,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import org.junit.jupiter.api.Test;
 
 /**

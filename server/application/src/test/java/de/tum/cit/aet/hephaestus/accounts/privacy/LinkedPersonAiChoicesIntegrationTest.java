@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -9,15 +9,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

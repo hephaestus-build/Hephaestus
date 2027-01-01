@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
-import { LandingPage } from "@/areas/site/landing/LandingPage";
+import { LandingPage } from "@/areas/operations/installation/site/landing/LandingPage";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { defaultWorkspace } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";

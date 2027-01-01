@@ -35,7 +35,7 @@ flowchart LR
     S[Report service] -. implements .-> R
     S -. implements .-> C
     S --> DB[(Product feedback state)]
-    S --> P[actions.spi.ProductFeedbackIssues]
+    S --> P[context.commands.spi.ProductFeedbackIssues]
     G[GitHub adapter on server] -. implements .-> P
     G --> GH[GitHub]
 ```
@@ -59,8 +59,8 @@ It uses `ProductFeedbackDrafts` to move the report.
 
 Each write checks the generation before it changes the row.
 
-The GitHub adapter (`actions.integrations.github.productfeedback`) implements `actions.spi.ProductFeedbackIssues` for repository lookup, snapshots, filing and reconciliation.
-It implements `actions.spi.ProductFeedbackIssueUpdates` for transfers, edits, comments, permissions and follow-up.
+The GitHub adapter (`context.integrations.github.commands.productfeedback`) implements `context.commands.spi.ProductFeedbackIssues` for repository lookup, snapshots, filing and reconciliation.
+It implements `context.commands.spi.ProductFeedbackIssueUpdates` for transfers, edits, comments, permissions and follow-up.
 It files as the instance's GitHub App. Its transport is an `@OutboundEgressGateway`, so it asks `OutboundEgressGuard` before each write.
 
 A write that Silent Mode holds throws `ProductFeedbackIssues.Held`, and its action waits without spending an attempt.

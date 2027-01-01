@@ -8,7 +8,7 @@ import {
 	checkDetail,
 	reviewDetail,
 	reviews,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { deferred } from "@/test/async";

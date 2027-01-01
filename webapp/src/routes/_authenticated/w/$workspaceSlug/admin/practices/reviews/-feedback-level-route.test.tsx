@@ -6,7 +6,7 @@ import { assert, beforeAll, describe, expect, it } from "vitest";
 import {
 	awaitingApprovalFeedbackDetail,
 	feedbackDetail,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { server } from "@/mocks/server";
 import {

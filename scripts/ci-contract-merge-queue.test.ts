@@ -2596,7 +2596,7 @@ void test("the release history drill runs nightly and in each cluster run of a r
 		["deploy/chart/hephaestus/templates/server.yaml", true],
 		["scripts/release-history-drill.ts", true],
 		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/release/kubernetes/KubernetesRolloutReader.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/releases/kubernetes/KubernetesRolloutReader.java",
 			true,
 		],
 		["deploy/chart/hephaestus/templates/networkpolicy.yaml", false],

@@ -205,11 +205,11 @@ export const Review = meta.story({
 		const member = within(canvas.getByRole("list", { name: "A member" }));
 		await expect(member.getByRole("link", { name: "Work Page" })).toHaveAttribute(
 			"href",
-			"./?path=/story/product-work-workpage--workspace",
+			"./?path=/story/product-context-queries-workpage--workspace",
 		);
 		await expect(member.getByRole("link", { name: "GitLab: Work Page" })).toHaveAttribute(
 			"href",
-			"./?path=/story/product-work-gitlab-workpage--default",
+			"./?path=/story/product-context-queries-gitlab-workpage--default",
 		);
 		await expect(canvas.getByRole("link", { name: "Empty State" })).toHaveAttribute(
 			"href",
@@ -224,11 +224,11 @@ export const Review = meta.story({
 });
 
 const NEW_PAGE = {
-	file: "areas/work/NewPage",
-	title: "product/work/NewPage",
+	file: "areas/context/queries/NewPage",
+	title: "product/context/queries/NewPage",
 	name: "New Page",
-	docs: "product-work-newpage--docs",
-	open: "product-work-newpage--default",
+	docs: "product-context-queries-newpage--docs",
+	open: "product-context-queries-newpage--default",
 	stories: 3,
 };
 
@@ -239,11 +239,11 @@ export const PageWithoutAPlace = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Not placed yet" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "New Page" })).toHaveAttribute(
 			"href",
-			"./?path=/story/product-work-newpage--default",
+			"./?path=/story/product-context-queries-newpage--default",
 		);
 		await expect(canvas.getByRole("link", { name: "3 examples of New Page" })).toHaveAttribute(
 			"href",
-			"./?path=/docs/product-work-newpage--docs",
+			"./?path=/docs/product-context-queries-newpage--docs",
 		);
 	},
 });

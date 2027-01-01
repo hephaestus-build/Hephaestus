@@ -22,13 +22,13 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
-import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
+import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -101,8 +101,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         }
         assertThat(found)
                 .as(
-                        "A published type of Connections uses published types of its own folder, of connections.integrations"
-                                + " and of connections.contract. Outside connections.integrations it shows no credential")
+                        "A published type of Connections uses published types of its own folder, of context.connections.integrations"
+                                + " and of context.connections.contract. Outside context.connections.integrations it shows no credential")
                 .isEmpty();
     }
 
@@ -210,7 +210,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                     .forEach(call -> found.add(type.getName() + " calls " + call.getName()));
         }
         assertThat(found)
-                .as("Only connections.connection reads the rows and changes a connection. Ask a service of that folder")
+                .as("Only context.connections.connection reads the rows and changes a connection. Ask a service of that folder")
                 .isEmpty();
     }
 
@@ -224,7 +224,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         assertThat(adapters.stream()
                         .filter(type -> used(type).stream().anyMatch(used -> used.isEquivalentTo(Connection.class)))
                         .map(JavaClass::getName))
-                .as("An adapter asks its provider and reports the answer. Only connections.connection reads and changes"
+                .as("An adapter asks its provider and reports the answer. Only context.connections.connection reads and changes"
                         + " the stored connection. Ask a service of that folder")
                 .isEmpty();
     }
@@ -232,15 +232,15 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldSeeTheOwnerOfAConstantInEachForm() throws IOException {
         var source = JavaSources.parse("""
-                import static de.tum.cit.aet.hephaestus.connections.connection.Names.FIRST;
-                import de.tum.cit.aet.hephaestus.connections.inbox.Event.Header;
-                import de.tum.cit.aet.hephaestus.connections.inbox.OnlyInAComment;
+                import static de.tum.cit.aet.hephaestus.context.connections.connection.Names.FIRST;
+                import de.tum.cit.aet.hephaestus.context.sync.inbox.Event.Header;
+                import de.tum.cit.aet.hephaestus.context.sync.inbox.OnlyInAComment;
                 /** See {@link OnlyInAComment}. */
                 class Sample {
                     String first = FIRST;
                     String header = Header.NAME;
-                    String full = de.tum.cit.aet.hephaestus.connections.webhook.Limits.LONGEST;
-                    String other = de.tum.cit.aet.hephaestus.work.Limits.LONGEST;
+                    String full = de.tum.cit.aet.hephaestus.context.sync.webhook.Limits.LONGEST;
+                    String other = de.tum.cit.aet.hephaestus.context.entities.items.Limits.LONGEST;
                 }
                 """);
         assertThat(named(source))

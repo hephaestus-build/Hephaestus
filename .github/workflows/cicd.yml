@@ -485,7 +485,7 @@ jobs:
               # the theme token check compares the email colors with the light theme.
               - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/templates/email/html/**'
               - 'package.json'
@@ -1159,7 +1159,7 @@ jobs:
               - '.github/actions/setup-helm/**'
             build-config:
               - 'runtime/package.json'
-              - 'runtime/src/{contract,catalog,graph}/**'
+              - 'runtime/src/reviews/workflows/{contract,catalog,graph}/**'
               - '.github/workflows/cicd.yml'
               - '.java-version'
               - '.github/workflows/ci-build.yml'
@@ -1284,7 +1284,7 @@ jobs:
               - 'scripts/check-gradle-verification-metadata.ts'
             # The deterministic corpus checks and the feedback workflow contract.
             feedback-eval:
-              - 'runtime/src/contract/**'
+              - 'runtime/src/reviews/workflows/contract/**'
               - 'runtime/test/review.test.ts'
               - 'server/application/src/main/resources/agent/feedback-style.md'
               - 'server/application/src/main/resources/agent/review-feedback-*.md'

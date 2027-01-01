@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryLockManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GuardedGitTransport;
+import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GuardedGitTransport;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;

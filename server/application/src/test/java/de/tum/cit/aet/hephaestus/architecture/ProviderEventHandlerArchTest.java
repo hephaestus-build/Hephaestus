@@ -9,8 +9,8 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventDispatch;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

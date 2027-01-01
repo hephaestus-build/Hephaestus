@@ -11,17 +11,17 @@ import {
 	selectFigmaFilesMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry, SelectFigmaFiles } from "@/api/types.gen";
-import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
+import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
 import {
 	FIGMA_HEADING_ID,
 	type WorkspaceFigmaAccessProps,
-} from "@/areas/connections/admin/integrations/WorkspaceFigmaAccess";
+} from "@/areas/context/connections/admin/integrations/WorkspaceFigmaAccess";
 import {
 	FIGMA_INCLUDE_ID,
 	WorkspaceFigmaConnection,
-} from "@/areas/connections/admin/integrations/WorkspaceFigmaConnection";
-import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
-import { selectedConnection } from "@/areas/connections/lib/live-connection";
+} from "@/areas/context/connections/admin/integrations/WorkspaceFigmaConnection";
+import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
+import { selectedConnection } from "@/areas/context/connections/lib/live-connection";
 import type { SelectionCheck } from "@/integrations/figma/components/FileSelection";
 import { toolSource } from "@/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";

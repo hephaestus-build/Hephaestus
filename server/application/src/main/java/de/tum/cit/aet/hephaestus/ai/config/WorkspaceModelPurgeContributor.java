@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelWorkspaceGrantRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelWorkspaceGrantRepository;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.WorkspaceBudgets;
-import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

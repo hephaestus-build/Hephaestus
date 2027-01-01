@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackSubmittedEvent;
+import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackFilter;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 
 import { mockPracticeDefinitionOptions } from "./practice";
 

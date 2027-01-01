@@ -8,16 +8,16 @@ import {
 	getStepOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { RunEvent } from "@/api/types.gen";
-import { resultHistory } from "@/areas/reviews/admin/practice-reviews/CheckLevel";
-import { SheetHistory } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
-import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { readCoverage } from "@/areas/reviews/admin/workflows/run-evidence";
-import { RunEvidence } from "@/areas/reviews/admin/workflows/RunEvidence";
-import { RunStep, useStepRecords } from "@/areas/reviews/admin/workflows/RunStep";
-import { findStep, stepName, workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
+import { resultHistory } from "@/areas/reviews/runs/admin/CheckLevel";
+import { SheetHistory } from "@/areas/reviews/runs/admin/RecordSheet";
+import { feedbackLevel } from "@/areas/reviews/runs/admin/review-levels";
+import { readCoverage } from "@/areas/reviews/workflows/admin/run-evidence";
+import { RunEvidence } from "@/areas/reviews/workflows/admin/RunEvidence";
+import { RunStep, useStepRecords } from "@/areas/reviews/workflows/admin/RunStep";
+import { findStep, stepName, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
 import type { LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
-import type { Check, Selection } from "@/areas/reviews/live-review/live-review";
-import type { RunFeed } from "@/areas/reviews/live-review/live-review-data";
+import type { Check, Selection } from "@/areas/reviews/runs/live-review/live-review";
+import type { RunFeed } from "@/areas/reviews/runs/live-review/live-review-data";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";

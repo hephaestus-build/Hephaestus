@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;

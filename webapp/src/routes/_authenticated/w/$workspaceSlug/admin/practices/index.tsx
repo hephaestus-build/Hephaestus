@@ -38,48 +38,48 @@ import type {
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
-import { generateSlug } from "@/areas/practices/admin/practice-editor/constants";
+import { generateSlug } from "@/areas/learning/material/admin/constants";
 import {
 	type GroupAdoptionPreview,
 	parseAdoptablePractices,
 	parseGroupAdoptionPreview,
 	parsePracticeAdoptionPreview,
 	type PracticeAdoptionPreview,
-} from "@/areas/practices/admin/practices/catalog-adoption";
+} from "@/areas/learning/adoption/admin/catalog-adoption";
 import {
 	GUARDED_LEVEL_KINDS,
 	PRACTICE_SEARCH_PARAMS,
 	PRACTICE_SETUP_LEVEL_LABELS,
 	practiceSetupSearchSchema,
-} from "@/areas/practices/admin/practices/practice-search";
-import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
-import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { WorkspaceCatalogUpdatesLink } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesLink";
-import { WorkspaceDeletePracticeDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeDialog";
-import { WorkspaceDeletePracticeGroupDialog } from "@/areas/practices/admin/practices/WorkspaceDeletePracticeGroupDialog";
+} from "@/areas/learning/adoption/admin/practice-search";
+import { PracticeDeletionChangedDialog } from "@/areas/learning/adoption/admin/PracticeDeletionChangedDialog";
+import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
+import { WorkspaceCatalogUpdatesLink } from "@/areas/learning/adoption/admin/WorkspaceCatalogUpdatesLink";
+import { WorkspaceDeletePracticeDialog } from "@/areas/learning/adoption/admin/WorkspaceDeletePracticeDialog";
+import { WorkspaceDeletePracticeGroupDialog } from "@/areas/learning/adoption/admin/WorkspaceDeletePracticeGroupDialog";
 import {
 	WorkspaceGroupAdoptionPanel,
 	type GroupAdoptionState,
-} from "@/areas/practices/admin/practices/WorkspaceGroupAdoptionPanel";
+} from "@/areas/learning/adoption/admin/WorkspaceGroupAdoptionPanel";
 import {
 	WorkspacePracticeAdoptionPanel,
 	type PracticeAdoptionState,
-} from "@/areas/practices/admin/practices/WorkspacePracticeAdoptionPanel";
+} from "@/areas/learning/adoption/admin/WorkspacePracticeAdoptionPanel";
 import {
 	type FocusFilter,
 	type LibraryState,
 	WorkspacePracticeCatalog,
-} from "@/areas/practices/admin/practices/WorkspacePracticeCatalog";
-import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
-import { WorkspacePracticeFormLevel } from "@/areas/practices/admin/practices/WorkspacePracticeFormLevel";
-import type { WorkspacePracticeState } from "@/areas/practices/admin/practices/WorkspacePracticePanel";
-import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
-import { WorkspaceStopPracticeDialog } from "@/areas/practices/admin/practices/WorkspaceStopPracticeDialog";
-import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
-import { usePracticeCatalogMutations } from "@/areas/practices/hooks/use-practice-catalog-mutations";
-import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-catalog-reset";
-import { usePracticeEditor } from "@/areas/practices/hooks/use-practice-editor";
+} from "@/areas/learning/adoption/admin/WorkspacePracticeCatalog";
+import { WorkspacePracticeForm } from "@/areas/learning/adoption/admin/WorkspacePracticeForm";
+import { WorkspacePracticeFormLevel } from "@/areas/learning/adoption/admin/WorkspacePracticeFormLevel";
+import type { WorkspacePracticeState } from "@/areas/learning/adoption/admin/WorkspacePracticePanel";
+import { WorkspaceResetToCatalogDialog } from "@/areas/learning/adoption/admin/WorkspaceResetToCatalogDialog";
+import { WorkspaceStopPracticeDialog } from "@/areas/learning/adoption/admin/WorkspaceStopPracticeDialog";
+import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
+import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidance-cache";
+import { usePracticeCatalogMutations } from "@/areas/learning/hooks/use-practice-catalog-mutations";
+import { usePracticeCatalogReset } from "@/areas/learning/hooks/use-practice-catalog-reset";
+import { usePracticeEditor } from "@/areas/learning/hooks/use-practice-editor";
 import {
 	type DetailStackEntry,
 	detailStackKey,

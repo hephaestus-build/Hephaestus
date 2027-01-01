@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.ai.runtime;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallLimit;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolProperties;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver.InstanceModel;
-import de.tum.cit.aet.hephaestus.ai.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.ai.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallLimit;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolProperties;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver.InstanceModel;
+import de.tum.cit.aet.hephaestus.ai.models.ModelLimits;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;

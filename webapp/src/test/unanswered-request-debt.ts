@@ -3,9 +3,9 @@
 // full without such a request fails until its entry is removed. Answer each request in the test that
 // depends on it, with the fixture its assertion reads.
 export const unansweredRequestDebt: ReadonlySet<string> = new Set([
-	"src/areas/connections/admin/integrations/OutlineIntegration.test.tsx",
+	"src/areas/context/connections/admin/integrations/OutlineIntegration.test.tsx",
 	"src/areas/mentoring/hooks/conversation-cache.test.ts",
-	"src/areas/practices/hooks/use-practice-catalog-mutations.test.tsx",
+	"src/areas/learning/hooks/use-practice-catalog-mutations.test.tsx",
 	"src/routes/-chrome-route.test.tsx",
 	"src/routes/-consent-route.test.tsx",
 	"src/routes/-conversation-panel-availability-route.test.tsx",

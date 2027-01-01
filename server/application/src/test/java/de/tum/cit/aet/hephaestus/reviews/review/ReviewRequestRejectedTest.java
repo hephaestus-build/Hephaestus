@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

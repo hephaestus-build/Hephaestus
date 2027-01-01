@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

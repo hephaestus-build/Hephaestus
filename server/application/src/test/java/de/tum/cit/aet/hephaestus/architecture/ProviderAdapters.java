@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.regex.Pattern;

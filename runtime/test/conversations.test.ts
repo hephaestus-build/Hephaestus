@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import type { Envelope, Note, Surface } from "#src/contract/session.ts";
+import type { Envelope, Note, Surface } from "#src/reviews/workflows/contract/session.ts";
 import {
 	failures,
 	Conversations,
@@ -11,11 +11,11 @@ import {
 	replyId,
 	type End,
 	type Turn,
-} from "#src/session/conversations.ts";
-import { Memory } from "#src/session/memory.ts";
-import { opens } from "#src/session/readers.ts";
-import { unsaidNow, type Desk } from "#src/session/tools.ts";
-import type { Readers } from "#src/together/forms.ts";
+} from "#src/mentoring/sessions/session/conversations.ts";
+import { Memory } from "#src/mentoring/sessions/session/memory.ts";
+import { opens } from "#src/mentoring/sessions/session/readers.ts";
+import { unsaidNow, type Desk } from "#src/mentoring/sessions/session/tools.ts";
+import type { Readers } from "#src/mentoring/sessions/together/forms.ts";
 
 // The store of a session, in memory. It keeps copies and lists in the order of the keys.
 function store() {

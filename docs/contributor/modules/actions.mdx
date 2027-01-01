@@ -41,10 +41,10 @@ The two border interfaces of the Tool Writer are at the right, where a message l
 | --- | --- | --- |
 | **Sending Guard** | `actions.guard` | If anything may leave this installation now. A comment, an email and a webhook get the same answer. |
 | **Outbox** | `actions.outbox` | Which message goes next at one place, when it is tried again, and if it arrived. It never knows what a message means. |
-| **Notices** | `actions.notices` | Who must hear that something needs them, if they also get an email, and when it is over. |
+| **Notices** | `context.connections.notices` | Who must hear that something needs them, if they also get an email, and when it is over. |
 | **Tool Writer** | `actions.tool` | How a message is written, found and removed at one tool. It has one folder each for GitHub, GitLab, Slack and email, and no table. |
 
-The package `actions.notices` lists [connection notices](/user/integrations#connection-notices) for workspace admins and owners.
+The package `context.connections.notices` lists [connection notices](/user/integrations#connection-notices) for workspace admins and owners.
 The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work only reads at a tool. Actions only writes there and looks for its own messages.
 
 ## Why each interface exists

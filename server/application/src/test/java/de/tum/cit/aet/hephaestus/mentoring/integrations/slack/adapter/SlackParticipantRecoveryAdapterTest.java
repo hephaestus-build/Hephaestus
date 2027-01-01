@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;

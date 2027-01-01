@@ -72,26 +72,26 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " FilingLifecycle lets a draft end from each of those states. The walk sees the"
                                     + " refusal of any other state, which no report can reach here")),
             Map.entry(
-                    "connections.connection.ActivationChecks.on(connections.connection.ConnectionLifecycleEvent$Activated)",
+                    "context.connections.connection.ActivationChecks.on(context.connections.connection.ConnectionLifecycleEvent$Activated)",
                     new Escape(
                             Set.of(
-                                    "connections.integrations.github.InstallationNotFoundException",
+                                    "context.integrations.github.connections.InstallationNotFoundException",
                                     "platform.errors.EntityNotFoundException"),
                             "The walk sees only catches in this class. GitHubInstallationRecheck settles an"
                                     + " installation that GitHub no longer knows: it ends the connection. A connection"
                                     + " or workspace deleted between two reads is absent in the next attempt, which"
                                     + " then has nothing to check")),
             Map.entry(
-                    "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
+                    "context.connections.connection.ConnectionProviderResourceCleanup.on(context.connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.connection.CredentialUnreadableException",
+                                    "context.connections.connection.CredentialUnreadableException",
                                     "platform.security.EncryptionException"),
                             "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
-                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
+                    "context.connections.cleanup.ProviderResourceCleanupDispatcher.on(context.connections.cleanup.ProviderResourceCleanupRequested)",
                     new Escape(
-                            Set.of("connections.connection.CredentialUnreadableException"),
+                            Set.of("context.connections.connection.CredentialUnreadableException"),
                             "The walk sees only catches in this class. ConnectionResources.retainedCredential turns"
                                     + " a token that nobody can read into an absent one, and the claim then records"
                                     + " that a person has to revoke it")),
@@ -99,8 +99,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "work.scm.domain.workdir.RepositoryFetchException",
+                                    "context.integrations.git.workdir.GitRepositoryManager$GitOperationException",
+                                    "context.integrations.git.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The"
                                     + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"
@@ -114,7 +114,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                             Set.of(
                                     "accounts.privacy.spi.PersonDataCopyUnresolved",
                                     "platform.errors.InvalidInputException",
-                                    "work.spi.ItemCaptureException"),
+                                    "context.entities.items.spi.ItemCaptureException"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
                                     + " write or an answer that nothing settled yet. The erasure must not delete the"
                                     + " feedback past it, and a later attempt finds the copy settled. The other two"
@@ -125,11 +125,11 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "mentoring.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentoring.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
-                                    "mentoring.conversation.turn.exception.ConversationRefusedException",
+                                    "mentoring.conversations.turn.exception.ConversationRefusedException",
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
-                                    "actions.egress.OutboundEgressSuppressedException",
-                                    "actions.spi.FeedbackDeliveryException"),
+                                    "context.commands.egress.OutboundEgressSuppressedException",
+                                    "context.commands.spi.FeedbackDeliveryException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"
                                     + " withdrawal is not stored yet, and the person gets the confirmation only after"
                                     + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"

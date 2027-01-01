@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

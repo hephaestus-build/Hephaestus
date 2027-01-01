@@ -1,20 +1,20 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.DataHandlingFacts;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnection;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmDataOperator;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.ai.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.ai.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.ai.models.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
+import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.ModelVisibility;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.math.BigDecimal;
 
 /**

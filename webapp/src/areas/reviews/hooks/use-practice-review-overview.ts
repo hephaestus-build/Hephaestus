@@ -9,25 +9,25 @@ import {
 	getReviewTimingOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReasonCount, ReviewOverview } from "@/api/types.gen";
-import { DELIVERED_STATES } from "@/areas/reviews/admin/practice-reviews/delivery-breakdown";
+import { DELIVERED_STATES } from "@/areas/reviews/runs/admin/delivery-breakdown";
 import type {
 	DeliveredByLocationState,
 	WithheldByReasonState,
-} from "@/areas/reviews/admin/practice-reviews/DeliveryBreakdownCard";
-import type { OutcomeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/admin/practice-reviews/review-queue";
+} from "@/areas/reviews/runs/admin/DeliveryBreakdownCard";
+import type { OutcomeScope } from "@/areas/reviews/runs/admin/review-outcomes";
+import { QUEUE_POLL_MS, queueActive } from "@/areas/reviews/runs/admin/review-queue";
 import {
 	REVIEW_RANGE_DEFS,
 	type ReviewRange,
 	UTC_DAY_MS,
-} from "@/areas/reviews/admin/practice-reviews/review-range";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/review-range";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import type {
 	PreviousReviewPeriodState,
 	ReviewOverviewState,
-} from "@/areas/reviews/admin/practice-reviews/review-states";
-import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
-import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
+} from "@/areas/reviews/runs/admin/review-states";
+import type { ReviewQueueState } from "@/areas/reviews/runs/admin/ReviewQueueNow";
+import type { ReviewTimingState } from "@/areas/reviews/runs/admin/ReviewTimeCard";
 import { utcDayWindow } from "@/lib/date-range-search";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";

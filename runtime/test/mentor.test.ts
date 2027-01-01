@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holds } from "#src/personal/kind.ts";
+import { holds } from "#src/mentoring/sessions/personal/kind.ts";
 
 await test("a personal session that took entries reads which of them it must not tell", () => {
 	const answer = holds(

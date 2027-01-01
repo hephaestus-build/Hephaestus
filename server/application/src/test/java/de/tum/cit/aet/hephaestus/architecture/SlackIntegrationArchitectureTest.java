@@ -106,7 +106,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
-                                "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
+                                "de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController");
                         if (!workspaceScoped) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass,

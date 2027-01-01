@@ -38,23 +38,23 @@ The table names the other end of each interface on the frame.
 
 | Part | Where to look | Responsibility |
 | --- | --- | --- |
-| Sending Guard | `actions.egress`, `actions.silentmode`, `actions.emergencystop` | Check whether a write can start. An instance admin can turn silent mode and the emergency stop on and off. |
-| Outbox | `actions.action`, `actions.contract`, `actions.restore` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
-| Notices | `actions.notices`, `actions.notification` | List connection problems for workspace admins. Choose the recipients and prepare email. People can change their email preferences. |
-| Tool Writer | `actions.scm`, `actions.integrations`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
+| Sending Guard | `context.commands.egress`, `context.commands.silentmode`, `context.commands.emergencystop` | Check whether a write can start. An instance admin can turn silent mode and the emergency stop on and off. |
+| Outbox | `context.commands.action`, `context.commands.contract`, `operations.recovery` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
+| Notices | `context.connections.notices`, `notifications` | List connection problems for workspace admins. Choose the recipients and prepare email. People can change their email preferences. |
+| Tool Writer | `context.commands.scm`, `context.commands.integrations`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
 
-The Tool Writer uses the interfaces and receipts in `actions.spi`.
-The adapters in `actions.adapter` send replies to review commands and handle data export and erasure.
-The Mentor owns the responses in `mentoring.feedback.dto` that tell the browser extension which feedback reached the work.
+The Tool Writer uses the interfaces and receipts in `context.commands.spi`.
+The adapters in `context.commands.adapter` send replies to review commands and handle data export and erasure.
+The Mentor owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
 
-Operations publishes the report events. Actions declares their types in `actions.notification.reports`.
+Operations publishes the report events. Actions declares their types in `notifications.reports`.
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
 
 ## Who uses Actions
 
-The contract in `actions.contract` has three types. A caller uses `Messages` to request a change.
+The contract in `context.commands.contract` has three types. A caller uses `Messages` to request a change.
 `Message` describes a message. The owner implements `MessageOwner` so Actions can ask about the destination and report the result.
 
 Other modules also use these packages outside the contract.
@@ -62,15 +62,15 @@ The [module map](./modules/index.mdx) explains how the build assigns a type to a
 
 | Package outside the contract | Module | What it uses |
 | --- | --- | --- |
-| `actions.action` | Operations | File a report as an issue and check that issue after a restore. |
-| `actions.action` | Mentoring | Queue feedback and Slack replies and record the result of a send. |
-| `actions.action` | Work | Join Slack channels and send requests for consent. |
-| `actions.declared` | Mentoring | Propose an action that a connected tool declares and read what became of it. |
-| `actions.egress` | Mentoring | Check whether a send can start and handle a refusal. |
-| `actions.notification.reports` | Operations | Announce a report or a change to it and supply its details for email. |
-| `actions.spi` | Operations | Create or update an issue for a report. |
-| `actions.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
-| `actions.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |
+| `context.commands.action` | Operations | File a report as an issue and check that issue after a restore. |
+| `context.commands.action` | Mentoring | Queue feedback and Slack replies and record the result of a send. |
+| `context.commands.action` | Work | Join Slack channels and send requests for consent. |
+| `context.commands.declared` | Mentoring | Propose an action that a connected tool declares and read what became of it. |
+| `context.commands.egress` | Mentoring | Check whether a send can start and handle a refusal. |
+| `notifications.reports` | Operations | Announce a report or a change to it and supply its details for email. |
+| `context.commands.spi` | Operations | Create or update an issue for a report. |
+| `context.commands.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
+| `context.commands.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |
 
 [The target for Actions](./modules/actions.mdx) shows which interfaces still have to change.
 

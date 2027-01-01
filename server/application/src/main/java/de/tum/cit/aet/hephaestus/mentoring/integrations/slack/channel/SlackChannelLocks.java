@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

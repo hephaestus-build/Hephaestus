@@ -12,7 +12,7 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(process.execPath, ["build.ts"], { cwd, stdio: "inherit" });
 
 const server = path.resolve(cwd, "../server");
-const suite = "de.tum.cit.aet.hephaestus.reviews.runtime.ReviewRuntimeIntegrationTest";
+const suite = "de.tum.cit.aet.hephaestus.reviews.runs.ReviewRuntimeIntegrationTest";
 const report = path.join(
 	server,
 	"application/build/test-results/integrationTest",

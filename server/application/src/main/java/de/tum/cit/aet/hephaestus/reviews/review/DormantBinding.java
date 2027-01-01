@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;

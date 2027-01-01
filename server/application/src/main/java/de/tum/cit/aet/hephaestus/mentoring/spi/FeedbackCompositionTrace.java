@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

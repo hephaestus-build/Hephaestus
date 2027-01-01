@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.context.queries.people.PersonDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.work.people.PersonDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

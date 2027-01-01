@@ -7,10 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

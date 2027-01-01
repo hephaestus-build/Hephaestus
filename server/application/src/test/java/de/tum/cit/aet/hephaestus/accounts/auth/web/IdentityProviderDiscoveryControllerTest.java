@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dev.DevLoginService;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.IdentityProviderDiscoveryController.IdentityProviderViewDTO;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

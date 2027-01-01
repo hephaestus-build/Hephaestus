@@ -7,13 +7,13 @@ import {
 	getReviewCheckOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { calibrationWorkflow } from "@/api/sdk.gen";
-import { runGraph, workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
+import { runGraph, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
 import {
 	liveReview,
 	type RecordedResult,
 	type RunFeed,
-} from "@/areas/reviews/live-review/live-review-data";
-import type { LiveReviewState } from "@/areas/reviews/live-review/LiveReview";
+} from "@/areas/reviews/runs/live-review/live-review-data";
+import type { LiveReviewState } from "@/areas/reviews/runs/live-review/LiveReview";
 import { problemKeepsLastRead } from "@/lib/problem-detail";
 import { useRunJournals } from "./use-run-journal";
 

@@ -6,7 +6,7 @@ import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-pu
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
-} from "@/areas/operations/public-usage/PublicUsagePage";
+} from "@/areas/operations/installation/public-usage/PublicUsagePage";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";

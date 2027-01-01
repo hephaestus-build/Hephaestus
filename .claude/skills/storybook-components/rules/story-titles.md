@@ -8,7 +8,7 @@ See [Find a story](../../../../webapp/DESIGN.md#find-a-story) for the four secti
   For a shared pattern, register the file stem under one task in `src/stories/story-groups.ts`.
   Storybook checks the shared names at startup.
 - Product titles follow the path below `src/areas/`.
-  For example, `src/areas/accounts/settings/SettingsDialog.stories.tsx` gets `product/accounts/settings/SettingsDialog`.
+  For example, `src/areas/accounts/account/settings/SettingsDialog.stories.tsx` gets `product/accounts/settings/SettingsDialog`.
   Tag the main view of a route with `page` and each detail level with `drawer-level`.
 - Check links when a title changes. Storybook uses the title and the named export to make the ID.
   For example, `SettingsDialog` has the ID `product-accounts-settings-settingsdialog--account` for its Account story.

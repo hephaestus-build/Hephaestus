@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
-import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.actions.action.Wanted;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.action.Wanted;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;

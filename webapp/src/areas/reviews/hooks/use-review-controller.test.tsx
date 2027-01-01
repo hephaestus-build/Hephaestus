@@ -15,12 +15,12 @@ import {
 	reviewDetailCompleted,
 	reviewFeedback,
 	withheldReview,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import {
 	callJournal,
 	reviewCall,
-} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/review-call-fixtures";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { server } from "@/mocks/server";
 
 import { type ReviewController, useReviewController } from "./use-review-controller";

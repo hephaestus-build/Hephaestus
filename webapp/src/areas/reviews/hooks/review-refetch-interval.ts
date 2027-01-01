@@ -1,6 +1,6 @@
 import type { Query } from "@tanstack/react-query";
 
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 

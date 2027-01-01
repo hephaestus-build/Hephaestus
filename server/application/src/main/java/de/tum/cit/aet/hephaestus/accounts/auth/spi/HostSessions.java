@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;

@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { EMPTY_REVIEW_FEED, type ReviewFeedState } from "@/areas/reviews/profile/reviews";
+import { EMPTY_REVIEW_FEED, type ReviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import { server } from "@/mocks/server";
 import { practiceStandingOf } from "@/stories/practice-profile-story-mock-data";
 

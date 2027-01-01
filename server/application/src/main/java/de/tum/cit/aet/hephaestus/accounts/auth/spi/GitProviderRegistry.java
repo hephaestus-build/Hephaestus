@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

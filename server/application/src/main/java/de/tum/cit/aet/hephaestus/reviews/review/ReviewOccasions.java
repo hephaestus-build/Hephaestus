@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventView;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;

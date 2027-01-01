@@ -49,15 +49,15 @@ Each part has its own package in the server:
 
 | Part | Its responsibility | Package |
 | --- | --- | --- |
-| Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `connections.connection` |
-| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.integrations` and the memory of limits in `connections.integrations.calls`. | `connections.integrations.<name>` |
-| Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `connections.cleanup` |
-| Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
-| Event Inbox | Stores a delivery once for each connection that receives it. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
+| Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `context.connections.connection` |
+| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `context.connections.integrations` and the memory of limits in `context.connections.integrations.calls`. | `context.connections.integrations.<name>` |
+| Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `context.connections.cleanup` |
+| Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `context.sync.webhook` |
+| Event Inbox | Stores a delivery once for each connection that receives it. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `context.sync.inbox` |
 
-The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
+The package `context.connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
-The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
+The package `context.connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
 It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
 
 Some interfaces need more than their name:

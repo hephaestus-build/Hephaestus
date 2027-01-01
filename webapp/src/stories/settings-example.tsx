@@ -2,31 +2,31 @@ import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { fn } from "storybook/test";
 
-import { AccountProfile } from "@/areas/accounts/settings/AccountProfile";
-import { AiChoiceSection } from "@/areas/accounts/settings/AiChoiceSection";
-import { DeleteAccountSetting } from "@/areas/accounts/settings/DeleteAccountSetting";
-import { EmailPreferencesSection } from "@/areas/accounts/settings/EmailPreferencesSection";
-import { ExportDataSetting } from "@/areas/accounts/settings/ExportDataSetting";
-import { LeaveWorkspaceSection } from "@/areas/accounts/settings/LeaveWorkspaceSection";
-import { LinkedAccountsSection } from "@/areas/accounts/settings/LinkedAccountsSection";
-import { OperatorStatementSection } from "@/areas/accounts/settings/OperatorStatementSection";
-import { PasskeySection } from "@/areas/accounts/settings/PasskeySection";
-import { PracticeFeedbackSetting } from "@/areas/accounts/settings/PracticeFeedbackSetting";
+import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
+import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
+import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
+import { EmailPreferencesSection } from "@/areas/accounts/account/settings/EmailPreferencesSection";
+import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
+import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
+import { LinkedAccountsSection } from "@/areas/accounts/account/settings/LinkedAccountsSection";
+import { OperatorStatementSection } from "@/areas/accounts/account/settings/OperatorStatementSection";
+import { PasskeySection } from "@/areas/accounts/account/settings/PasskeySection";
+import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
 import {
 	ProductFeedbackSharingSetting,
 	type ProductFeedbackSharingSettingProps,
-} from "@/areas/accounts/settings/ProductFeedbackSharingSetting";
-import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
-import { SessionsSection } from "@/areas/accounts/settings/SessionsSection";
-import { SettingsDialog, type SettingsDialogProps } from "@/areas/accounts/settings/SettingsDialog";
+} from "@/areas/accounts/account/settings/ProductFeedbackSharingSetting";
+import { ResearchSetting } from "@/areas/accounts/account/settings/ResearchSetting";
+import { SessionsSection } from "@/areas/accounts/account/settings/SessionsSection";
+import { SettingsDialog, type SettingsDialogProps } from "@/areas/accounts/account/settings/SettingsDialog";
 import {
 	SettingsGroup,
 	SettingsRows,
 	SettingsTargetContext,
-} from "@/areas/accounts/settings/SettingsGroup";
-import { SlackPreferencesSection } from "@/areas/accounts/settings/SlackPreferencesSection";
-import { ThemeSetting } from "@/areas/accounts/settings/ThemeSetting";
-import { TimeZoneSetting } from "@/areas/accounts/settings/TimeZoneSetting";
+} from "@/areas/accounts/account/settings/SettingsGroup";
+import { SlackPreferencesSection } from "@/areas/accounts/account/settings/SlackPreferencesSection";
+import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
+import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
 import {
 	FIRST_SETTINGS_SECTION,

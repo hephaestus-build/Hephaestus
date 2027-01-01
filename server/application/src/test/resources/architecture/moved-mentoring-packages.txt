@@ -6,10 +6,10 @@ mentoring.adapter.DefaultConversationReadinessQuery | The module got its new nam
 mentoring.adapter.FeedbackExportAdapter | The module got its new name; the line is as old as the name before it.
 mentoring.adapter.MemberAiReadinessAdapter | The module got its new name; the line is as old as the name before it.
 mentoring.context.providers | The module got its new name; the line is as old as the name before it.
-mentoring.conversation | The module got its new name; the line is as old as the name before it.
-mentoring.feedback | The module got its new name; the line is as old as the name before it.
+mentoring.conversations | The module got its new name; the line is as old as the name before it.
+mentoring.conversations.feedback | The module got its new name; the line is as old as the name before it.
 mentoring.handler | The module got its new name; the line is as old as the name before it.
-mentoring.provenance | The module got its new name; the line is as old as the name before it.
+mentoring.conversations.provenance | The module got its new name; the line is as old as the name before it.
 mentoring.review.DeliveredWorkFeedbackController | The module got its new name; the line is as old as the name before it.
 mentoring.review.DeliveredWorkFeedbackService | The module got its new name; the line is as old as the name before it.
 mentoring.scm | The module got its new name; the line is as old as the name before it.

@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /** Work reads document text. Only the adapter may know the generated models or the client that used the key. */
 class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
-    private static final String PROVIDER = "..connections.integrations.outline..";
-    private static final String MODELS = "..connections.integrations.outline.client.model..";
+    private static final String PROVIDER = "..context.integrations.outline.connections..";
+    private static final String MODELS = "..context.integrations.outline.connections.client.model..";
 
     @Test
     void outlineClientStaysInConnections() {
@@ -29,7 +29,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
         // The shared import excludes the generated clients JAR.
         var adapter = new ClassFileImporter()
                 .withImportOption(new ImportOption.DoNotIncludeTests())
-                .importPackages("de.tum.cit.aet.hephaestus.connections.integrations.outline");
+                .importPackages("de.tum.cit.aet.hephaestus.context.integrations.outline.connections");
         noClasses()
                 .that()
                 .resideOutsideOfPackage(MODELS)

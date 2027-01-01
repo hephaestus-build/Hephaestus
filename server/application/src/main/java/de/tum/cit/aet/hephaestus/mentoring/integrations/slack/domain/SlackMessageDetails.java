@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;

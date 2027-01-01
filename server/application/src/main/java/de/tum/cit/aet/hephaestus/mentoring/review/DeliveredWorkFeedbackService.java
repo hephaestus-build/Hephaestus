@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredFeedbackPracticeDTO;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackDTO;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
+import de.tum.cit.aet.hephaestus.learning.contract.Practices;
+import de.tum.cit.aet.hephaestus.learning.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;

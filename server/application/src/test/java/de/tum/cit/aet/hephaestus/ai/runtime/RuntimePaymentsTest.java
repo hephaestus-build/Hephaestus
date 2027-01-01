@@ -11,11 +11,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolProperties;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPoolRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolProperties;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmAdmissionService;

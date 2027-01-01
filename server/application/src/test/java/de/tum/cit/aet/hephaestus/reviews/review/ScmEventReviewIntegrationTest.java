@@ -20,64 +20,148 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventLedgerProperties;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventMaintenance;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmOccasionEvidence;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRetainedOccasionEvidence;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemActions;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.GitHubIssueCommentEventHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.dto.GitHubIssueCommentEventDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.HeadCheckRunsRecorder;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.ScriptedGitLabNotes;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabServers;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabDeliveries;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.GitLabNoteEventHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.GitLabNoteProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.NotePosition;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion.dto.GitLabNoteEventDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.events.GitLabPayloads;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabHeadPipeline;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestProcessor;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestReadiness;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestReadinessReader;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.dto.GitLabMergeRequestEventDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabRouteTestFixtures;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventView.Stop;
+import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.ChecksNow;
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.ChecksNow;
+import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewModelBindingsAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobCancellationReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewModelBindingsAdapter;
+import de.tum.cit.aet.hephaestus.reviews.runs.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -100,7 +184,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.reviews.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -118,89 +201,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.work.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NotePosition;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.dto.GitLabNoteEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventMaintenance;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmOccasionEvidence;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRetainedOccasionEvidence;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -4587,7 +4587,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         pull.getNumber(),
                         facts,
                         Instant.now(),
-                        de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
                                 workspaceId, project(repository))));
 
         var resolved = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
@@ -5609,7 +5609,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                     null,
                                     null,
                                     null),
-                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
                                             prepared.item().workspaceId(), change.getProject())
                                     .event(),
                             read);
@@ -5758,7 +5758,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         pull.getNumber(),
                         facts,
                         Instant.now(),
-                        de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forWebhook(
+                        de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
                                 workspace, project(repository), "update")));
     }
 
@@ -6262,15 +6262,15 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     /** The context of GitHub's processors, which take the stored repository of GitHub. No action means a sync. */
-    private de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext gitHubContext(
+    private de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext gitHubContext(
             long workspaceId, long repositoryId, @Nullable String action) {
         var repository = context.getBean(RepositoryRepository.class)
                 .findById(repositoryId)
                 .orElseThrow();
         return action == null
-                ? de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext.forSync(
+                ? de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forSync(
                         workspaceId, repository, IdentityProviderType.GITHUB)
-                : de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext.forWebhook(
+                : de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext.forWebhook(
                         workspaceId, repository, action, IdentityProviderType.GITHUB);
     }
 
@@ -7665,7 +7665,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             write(known, () -> {
                 var author = authorOf(known);
                 var repository = repositoryOf(known);
-                var context = de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forWebhook(
+                var context = de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forWebhook(
                         known.item().workspaceId(), project(repository), action);
                 var event = new JsonMapper()
                         .readValue(
@@ -7907,7 +7907,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 else
                     mergeRequestProcessor.processFromSync(
                             gitLabPage(authorOf(known), found),
-                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
                                     workspaceId, project(repository)));
             });
         }
@@ -7965,7 +7965,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                     null,
                                     null,
                                     null),
-                            de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
+                            de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext.forSync(
                                     workspaceId, project(repository)));
                 }
             });

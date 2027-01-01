@@ -224,7 +224,7 @@ audit trails say so.
 
 `WorkspaceContextFilter` makes this decision once per request.
 A route that refuses elevation answers first, as [Workspace context](./workspace-context.mdx#authorization) describes, and records nothing.
-For a non-member, it records the workspace in `workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
+For a non-member, it records the workspace in `organizations.workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
 The same `finally` clears it and the workspace context.
 It is deliberately not inheritable, so a background executor task starts unelevated.
 

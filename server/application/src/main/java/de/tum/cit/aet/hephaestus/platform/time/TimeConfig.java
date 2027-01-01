@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.time;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.NoneNestedConditions;
 import org.springframework.context.annotation.Bean;

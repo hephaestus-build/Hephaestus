@@ -21,20 +21,20 @@ import {
 	ReviewStopReasonSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import { AUTHORS } from "@/areas/mentoring/conversation/timeline-rows";
+import { AUTHORS } from "@/areas/mentoring/conversations/timeline-rows";
 import {
 	CONFIGURATION_REQUIREMENT_DEFS,
 	CONFIGURATION_STATUS_DEFS,
-} from "@/areas/operations/admin/instance/configuration-status-defs";
+} from "@/areas/operations/installation/admin/configuration-status-defs";
 import {
 	RELEASE_CHECK_FAILURE_LABELS,
 	RELEASE_CHECK_STATUS_DEFS,
-} from "@/areas/operations/admin/instance/release-check-status-defs";
-import { REMOVAL_REASON_LABELS } from "@/areas/operations/admin/research/research-labels";
-import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage-story";
-import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
-import { WORKSPACE_STATUS_DEFS } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
+} from "@/areas/operations/releases/admin/release-check-status-defs";
+import { REMOVAL_REASON_LABELS } from "@/areas/evaluation/studies/admin/research-labels";
+import { ASSESSED_NOTHING } from "@/areas/reviews/runs/admin/lineage-story";
+import { REVIEW_COUNT } from "@/areas/reviews/runs/admin/review-outcomes";
+import { READY_FOR } from "@/areas/reviews/runs/admin/trace-verdict";
+import { WORKSPACE_STATUS_DEFS } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import {

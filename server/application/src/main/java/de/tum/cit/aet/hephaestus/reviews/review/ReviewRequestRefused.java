@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 
 /**
  * An item review request that the workspace or {@link ReviewRequestPolicy} refuses. The request answers with the reason, not

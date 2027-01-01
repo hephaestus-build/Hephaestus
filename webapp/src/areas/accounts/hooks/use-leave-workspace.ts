@@ -8,7 +8,7 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
-import type { LeaveWorkspaceSectionProps } from "@/areas/accounts/settings/LeaveWorkspaceSection";
+import type { LeaveWorkspaceSectionProps } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

@@ -35,7 +35,7 @@ import {
 import { hasText } from "@/lib/text";
 import { withSessionLock } from "@/runtime/auth/session-lock";
 
-import type { PasskeyAction, PasskeySectionProps } from "@/areas/accounts/settings/PasskeySection";
+import type { PasskeyAction, PasskeySectionProps } from "@/areas/accounts/account/settings/PasskeySection";
 
 // The browser reports a closed, timed-out or declined prompt alike, so the copy blames none of them.
 const PROMPT_CANCELED = "The passkey check did not finish. Try again when you’re ready.";

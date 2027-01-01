@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.learning.contract.Practices;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;

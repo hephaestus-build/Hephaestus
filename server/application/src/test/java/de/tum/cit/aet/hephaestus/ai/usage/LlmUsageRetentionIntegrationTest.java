@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;

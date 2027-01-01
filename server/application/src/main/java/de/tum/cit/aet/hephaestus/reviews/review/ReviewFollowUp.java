@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

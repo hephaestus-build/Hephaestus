@@ -2,14 +2,14 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { listReviewProblemsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { ProblemsListPage } from "@/areas/reviews/admin/practice-reviews/ProblemsListPage";
-import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ProblemsListPage } from "@/areas/reviews/runs/admin/ProblemsListPage";
+import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import {
 	type ProblemsSearch,
 	problemsQuery,
 	problemsSearchSchema,
 	REVIEW_PAGE_SIZE,
-} from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/review-search";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { PAGE_LABELS } from "@/lib/navigation-labels";

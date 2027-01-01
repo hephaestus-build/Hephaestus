@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.DecisionRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.ResponseRow;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;

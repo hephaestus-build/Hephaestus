@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.check.SealedFeedbackMode;
+import de.tum.cit.aet.hephaestus.reviews.checks.SealedFeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -27,7 +27,7 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
     List<ReviewPractice> findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(
             long workspaceId, Collection<UUID> reviewIds);
 
-    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.check.SealedFeedbackMode(p.reviewId, p.practiceId,"
+    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.checks.SealedFeedbackMode(p.reviewId, p.practiceId,"
             + " p.sealedFeedbackMode) FROM ReviewPractice p WHERE p.workspaceId = :workspaceId AND p.reviewId IN"
             + " :reviewIds AND p.sealedFeedbackMode IS NOT NULL")
     List<SealedFeedbackMode> findSealedFeedbackModes(

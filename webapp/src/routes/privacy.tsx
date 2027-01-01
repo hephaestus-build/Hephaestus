@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { useLegalContent } from "@/areas/site/hooks/use-legal-content";
-import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
-import { PrivacyPage } from "@/areas/site/PrivacyPage";
+import { useLegalContent } from "@/areas/operations/installation/site/hooks/use-legal-content";
+import { useSiteReader } from "@/areas/operations/installation/site/hooks/use-site-reader";
+import { PrivacyPage } from "@/areas/operations/installation/site/PrivacyPage";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import org.junit.jupiter.api.AfterEach;

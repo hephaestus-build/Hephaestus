@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;

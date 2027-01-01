@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
-import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
+import de.tum.cit.aet.hephaestus.learning.practice.Practice;
+import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;

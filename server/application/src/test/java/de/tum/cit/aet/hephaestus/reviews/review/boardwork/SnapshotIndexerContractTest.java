@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review.boardwork;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Stream;

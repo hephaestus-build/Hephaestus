@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
+import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyRequiredException;
 
 /** Requires assurance after workspace role authorization, before an admin capability is used. */
 public interface AdminPasskeyAccess {

@@ -93,8 +93,8 @@ function filterOutputs(files: readonly string[]): Record<string, string> {
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
 // extension change, an install script and a release note. None of them reaches the chart, the runtime or the drills.
 const CHANGE = filterOutputs([
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeService.java",
-	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeServiceTest.java",
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/practice/PracticeService.java",
+	"server/application/src/test/java/de/tum/cit/aet/hephaestus/learning/practice/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",

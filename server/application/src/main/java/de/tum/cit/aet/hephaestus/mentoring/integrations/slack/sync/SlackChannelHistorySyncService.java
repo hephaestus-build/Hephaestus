@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackRefusal;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackChannelMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;

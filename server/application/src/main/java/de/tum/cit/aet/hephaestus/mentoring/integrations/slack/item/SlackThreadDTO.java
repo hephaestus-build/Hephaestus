@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

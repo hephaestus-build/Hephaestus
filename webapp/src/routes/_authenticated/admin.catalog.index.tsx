@@ -22,7 +22,7 @@ import type { Catalog, CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import {
 	placeCatalogPractice,
 	reorderCatalogGroups,
-} from "@/areas/practices/admin/catalog/catalog-cache";
+} from "@/areas/learning/catalog/admin/catalog-cache";
 import {
 	CATALOG_LEVEL_KINDS,
 	CATALOG_LEVEL_LABELS,
@@ -32,9 +32,9 @@ import {
 	catalogPracticeLevel,
 	catalogSearchSchema,
 	GUARDED_CATALOG_LEVEL_KINDS,
-} from "@/areas/practices/admin/catalog/catalog-search";
-import { CatalogPage } from "@/areas/practices/admin/catalog/CatalogPage";
-import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
+} from "@/areas/learning/catalog/admin/catalog-search";
+import { CatalogPage } from "@/areas/learning/catalog/admin/CatalogPage";
+import { PracticeTreeSkeleton } from "@/areas/learning/adoption/admin/PracticeSkeletons";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";

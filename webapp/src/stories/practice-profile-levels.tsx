@@ -1,12 +1,12 @@
-import { composeGroupOverview, composeOverview } from "@/areas/mentoring/feedback/compose-overview";
-import type { PracticePattern } from "@/areas/mentoring/feedback/practice-pattern";
-import type { GroupLevel } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
-import { PracticePatternLine } from "@/areas/mentoring/feedback/PracticePatternLine";
+import { composeGroupOverview, composeOverview } from "@/areas/mentoring/conversations/feedback/compose-overview";
+import type { PracticePattern } from "@/areas/mentoring/conversations/feedback/practice-pattern";
+import type { GroupLevel } from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
+import { PracticePatternLine } from "@/areas/mentoring/conversations/feedback/PracticePatternLine";
 import {
 	AllPracticeGroupsTable,
 	type AllPracticeGroupsTableProps,
-} from "@/areas/reviews/standing/AllPracticeGroupsTable";
-import { PracticeGroupDetailLevel } from "@/areas/reviews/standing/PracticeGroupDetailLevel";
+} from "@/areas/reviews/checks/summary/AllPracticeGroupsTable";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/checks/summary/PracticeGroupDetailLevel";
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	sortPracticeGroups,

@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;

@@ -268,7 +268,7 @@ export const LongLines = meta.story({
 		citations: [
 			{
 				...citation,
-				path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/check/PracticeCheckRepository.java",
+				path: "server/src/main/java/de/tum/cit/aet/hephaestus/learning/check/PracticeCheckRepository.java",
 				quote:
 					"SELECT r.review_id AS reviewId, MAX(r.recorded_at) AS reviewedAt FROM check r JOIN practice p ON p.id = r.practice_id JOIN practice_group g ON g.id = p.practice_group_id",
 			},

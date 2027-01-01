@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

@@ -83,7 +83,7 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `actions.spi`, in `connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `context.entities.items.spi` and `context.commands.spi`, in `context.connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `context.connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: seven parts wired by their interfaces, with the ports /api, /webhooks and /internal/runtime.">
 
@@ -101,13 +101,13 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentoring.conversation.web` |
-| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentoring.conversations.web` |
+| Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `context.sync.webhook`, `context.sync.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `actions`, `mentoring`, `reviews` and `workspaces` |
-| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentoring.feedback` |
-| Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.runtime`, `mentoring.conversation.web`, `mentoring.memory` |
-| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `ai.runtime`, `reviews.runtime` |
-| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `actions.action`, `actions.notification.email` |
+| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentoring.conversations.feedback` |
+| Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.conversations.web`, `profile` |
+| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `ai.runtime`, `reviews.runs` |
+| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `context.commands.action`, `notifications.delivery.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
 
@@ -236,7 +236,7 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, Mentoring.
 The `mentoring` module owns the conversation, the feedback, the profile of the person and the rules for contact.
-It owns the door to the Personal sessions on the workflow runtime (`mentoring.runtime`).
+It owns the door to the Personal sessions on the workflow runtime (`mentoring.sessions`).
 
 Only Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
@@ -305,7 +305,7 @@ Every event that crosses the boundary of a mentoring module does too.
 A free-form component, such as a `String` or JSON, needs `@ContentFree`: an ID, a key, a fixed code, a public URL or a configuration snapshot.
 `RegistryEventShapeArchTest` finds each listener through merged annotations and checks these events.
 A listener of an interface or a superclass receives each concrete application class that implements it. The test checks each of these classes too, and a payload must be a record.
-Main's source-control domain events still carry provider text from `work.scm` to other modules in memory. The registry does not store them.
+Main's source-control domain events still carry provider text from `context.entities.items.scm` to other modules in memory. The registry does not store them.
 
 Each pair of a mentoring listener and an event that it handles needs a test that implements `IdempotentListenerIntegrationTest`.
 The harness delivers each event twice, and both events in swapped order. The listener must reach the same state in each case.

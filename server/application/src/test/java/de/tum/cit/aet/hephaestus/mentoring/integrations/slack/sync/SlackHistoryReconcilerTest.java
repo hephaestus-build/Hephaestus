@@ -17,11 +17,13 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -36,8 +38,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -9,7 +9,7 @@ import {
 	listToolsOptions,
 	listWorkspaceGitLabProjectsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { toolKey } from "@/areas/work/work-address";
+import { toolKey } from "@/areas/context/queries/work-address";
 import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {

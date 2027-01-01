@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
-import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

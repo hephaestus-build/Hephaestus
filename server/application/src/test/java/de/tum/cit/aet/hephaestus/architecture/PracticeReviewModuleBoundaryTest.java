@@ -14,7 +14,7 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalRoute;
-import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +23,7 @@ class PracticeReviewModuleBoundaryTest {
     /** The runtime, its models and the code that prepares and handles its jobs, without the values that it publishes. */
     private static final DescribedPredicate<JavaClass> AGENT_INTERNALS = resideInAnyPackage(AGENT_CODE)
             .or(resideInAnyPackage(BASE_PACKAGE + ".reviews.[composer|context|handler|job|practice|proxy|runtime].."))
-            .and(not(resideInAnyPackage(BASE_PACKAGE + ".ai.spi..", BASE_PACKAGE + ".mentoring.conversation.spi..")));
+            .and(not(resideInAnyPackage(BASE_PACKAGE + ".ai.spi..", BASE_PACKAGE + ".mentoring.conversations.spi..")));
 
     @Test
     void shouldKeepDomainAndProviderTypesOutOfCoreProducts() {
@@ -32,7 +32,7 @@ class PracticeReviewModuleBoundaryTest {
                 .that(resideInAPackage(BASE_PACKAGE + "..")
                         .and(not(resideInAnyPackage(PROVIDER_CODE)))
                         .and(not(resideInAnyPackage(
-                                BASE_PACKAGE + ".work.activity..", BASE_PACKAGE + ".operations.productfeedback.."))))
+                                BASE_PACKAGE + ".context.queries.activity..", BASE_PACKAGE + ".operations.productfeedback.."))))
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE))
                 .because("domain adapters resolve provider identity and evidence through neutral ports")
@@ -62,7 +62,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepAdmissionAndFeedbackTextIndependentOfAgentJobs() {
         noClasses()
                 .that()
-                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".actions.text..")
+                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".context.commands.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

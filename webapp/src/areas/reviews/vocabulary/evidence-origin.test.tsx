@@ -5,7 +5,7 @@ import {
 	gitlabMergeRequest,
 	reviewItem,
 	slackConversation,
-} from "@/areas/reviews/practice-trace/fixtures";
+} from "@/areas/reviews/runs/trace/fixtures";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { loadArtwork } from "@/integrations/artwork";
 import type { ProviderReference } from "@/lib/item-reference";

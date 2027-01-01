@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const workers = await build({
 	metafile: true,
-	entryPoints: ["src/engine.ts", "src/loader.ts", "src/author.ts"],
+	entryPoints: ["src/platform/runtime/engine.ts", "src/reviews/workflows/loader.ts", "src/reviews/workflows/author.ts"],
 	outdir: "dist",
 	bundle: true,
 	format: "esm",
@@ -18,7 +18,7 @@ const workers = await build({
 // Compile in the isolated executor. The engine never parses an author's TypeScript.
 const compiler = await build({
 	metafile: true,
-	entryPoints: ["src/graph/publish.ts"],
+	entryPoints: ["src/reviews/workflows/graph/publish.ts"],
 	outfile: "dist/publish.js",
 	bundle: true,
 	platform: "browser",

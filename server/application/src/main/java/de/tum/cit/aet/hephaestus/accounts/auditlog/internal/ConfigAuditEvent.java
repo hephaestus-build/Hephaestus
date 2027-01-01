@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

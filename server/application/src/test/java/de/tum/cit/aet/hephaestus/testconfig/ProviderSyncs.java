@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderMembers;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;

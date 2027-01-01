@@ -10,12 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;

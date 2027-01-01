@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stripImage, withImages, type ImageInput } from "#src/images.ts";
-import { imageBudget } from "#src/models.ts";
+import { stripImage, withImages, type ImageInput } from "#src/platform/runtime/images.ts";
+import { imageBudget } from "#src/platform/runtime/models.ts";
 import { png } from "./png.ts";
 
 const ref = { mimeType: png.mimeType, sha256: png.sha256 };

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getReviewTabCountsOptions } from "@/api/@tanstack/react-query.gen";
-import type { ReviewScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
-import { reviewTabCountsQuery } from "@/areas/reviews/admin/practice-reviews/review-search";
+import type { ReviewScope } from "@/areas/reviews/runs/admin/review-scope";
+import { reviewTabCountsQuery } from "@/areas/reviews/runs/admin/review-search";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

@@ -8,8 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.OptionalInt;

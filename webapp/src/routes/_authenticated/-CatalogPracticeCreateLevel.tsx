@@ -9,8 +9,8 @@ import {
 	getInstanceCatalogQueryKey,
 	getInstanceDefinitionOptionsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
-import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
+import { CatalogFormLevel } from "@/areas/learning/catalog/admin/CatalogFormLevel";
+import { CatalogPracticeForm } from "@/areas/learning/catalog/admin/CatalogPracticeForm";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";

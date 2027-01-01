@@ -1,4 +1,4 @@
-import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
+import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 
 /** "No workspace" with the step the creation policy lets this person take. */

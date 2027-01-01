@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadCandidate;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidate;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadCandidateSource;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 
 /** The audience of a review whose request names none (ADR 0167 decision 3). */
 public final class DefaultAudience {

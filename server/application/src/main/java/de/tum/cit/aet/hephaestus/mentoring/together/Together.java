@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The operations of {@code runtime/src/together/contract.ts} as a session calls them. The caller has checked that the
+ * The operations of {@code runtime/src/mentoring/sessions/together/contract.ts} as a session calls them. The caller has checked that the
  * session is the one that asks. This class refuses a request that names another session as its author.
  */
 @Service

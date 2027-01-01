@@ -19,7 +19,7 @@ import {
 import { releaseResearchDataset } from "@/api/sdk.gen";
 import type { AdminWorkspaceView, ResearchDays } from "@/api/types.gen";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
-import type { InstanceResearchDisclosureListState } from "@/areas/operations/admin/research/InstanceResearchDisclosureList";
+import type { InstanceResearchDisclosureListState } from "@/areas/evaluation/studies/admin/InstanceResearchDisclosureList";
 import {
 	InstanceResearchPage,
 	type ResearchPasskeyState,
@@ -27,15 +27,15 @@ import {
 	type ResearchReleaseDraft,
 	type ResearchReleaseOutcome,
 	type ResearchWorkspacesState,
-} from "@/areas/operations/admin/research/InstanceResearchPage";
-import type { InstanceResearchReservedDaysState } from "@/areas/operations/admin/research/InstanceResearchReservedDays";
+} from "@/areas/evaluation/studies/admin/InstanceResearchPage";
+import type { InstanceResearchReservedDaysState } from "@/areas/evaluation/studies/admin/InstanceResearchReservedDays";
 import {
 	readReleaseReceipt,
 	releaseFilename,
 	serializeCalendarDays,
 	startOfDayAfter,
 	utcDay,
-} from "@/areas/operations/lib/research-release";
+} from "@/areas/evaluation/studies/lib/research-release";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

@@ -8,10 +8,10 @@ import {
 	listFigmaFilesInfiniteOptions,
 	listFigJamBoardsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
-import type { WorkSearch } from "@/areas/work/activity/activity-search";
-import { BoardNumbers } from "@/areas/work/figma/BoardNumbers";
-import { BoardTable } from "@/areas/work/figma/BoardTable";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
+import { BoardNumbers } from "@/areas/context/queries/figma/BoardNumbers";
+import { BoardTable } from "@/areas/context/queries/figma/BoardTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel } from "@/integrations/levels/level-kinds";

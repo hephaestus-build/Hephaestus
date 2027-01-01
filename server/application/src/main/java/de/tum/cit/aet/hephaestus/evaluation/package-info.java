@@ -1,0 +1,34 @@
+/** Evaluation. */
+@org.springframework.modulith.ApplicationModule(
+        displayName = "Evaluation",
+        allowedDependencies = {
+            "accounts::access",
+            "accounts::audited",
+            "accounts::auth-spi",
+            "accounts::identity",
+            "accounts::mcp-spi",
+            "accounts::person-data",
+            "ai::run-model",
+            "ai::runtime",
+            "context::evidence",
+            "context::registry",
+            "context::spi",
+            "learning::contract",
+            "learning::practice",
+            "learning::spi",
+            "learning::version",
+            "organizations::authorization",
+            "organizations::context",
+            "organizations::spi",
+            "platform::errors",
+            "platform::evaluation",
+            "platform::runtime",
+            "platform::security",
+            "platform::tenancy",
+            "platform::time",
+            "platform::web",
+            "reviews::review",
+            "reviews::spi",
+        })
+@org.jspecify.annotations.NullMarked
+package de.tum.cit.aet.hephaestus.evaluation;

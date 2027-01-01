@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

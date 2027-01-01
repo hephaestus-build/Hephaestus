@@ -214,12 +214,12 @@ class TableUsesTest {
     @Test
     void shouldFindAUseOfAToolsTableOutsideTheTool() {
         var refused = Set.of(
-                new Borders.Use(name("work.item.ItemService"), "gitlab.issue"),
-                new Borders.Use(name("work.integrations.github.IssueSync"), "gitlab.issue"),
+                new Borders.Use(name("context.entities.items.item.ItemService"), "gitlab.issue"),
+                new Borders.Use(name("context.integrations.github.entities.items.IssueSync"), "gitlab.issue"),
                 new Borders.Use("item", "gitlab.issue"),
                 new Borders.Use("github.issue", "gitlab.issue"));
         var uses = new HashSet<>(refused);
-        uses.add(new Borders.Use(name("work.integrations.gitlab.IssueSync"), "gitlab.issue"));
+        uses.add(new Borders.Use(name("context.integrations.gitlab.entities.items.IssueSync"), "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.note", "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.issue", "account"));
 

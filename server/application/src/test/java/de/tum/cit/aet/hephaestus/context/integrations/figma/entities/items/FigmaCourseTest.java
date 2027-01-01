@@ -1,0 +1,522 @@
+package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.ProviderLimits;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Node;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaCatalog;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client.FigmaTransport;
+import java.net.URI;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class FigmaCourseTest {
+    static final String NODE = """
+            {"version":"41","nodes":{"6:7":{"document":{"id":"6:7","type":"FRAME","name":"Pay",
+            "children":[{"id":"6:8","type":"TEXT","characters":"Save card"},
+            {"id":"6:9","type":"INSTANCE","componentId":"8:1","name":"Continue"}]},
+            "components":{"8:1":{"name":"Button"}}}}}
+            """;
+    static final String IMAGE = """
+            {"images":{"6:7":"https://figma-alpha-api.s3.us-west-2.amazonaws.com/images/render"}}
+            """;
+    static final String PNG =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    private static final Node FRAME = new Node("abc123", "6:7", "41");
+    private final List<ClientRequest> calls = new ArrayList<>();
+    private final ArrayDeque<ClientResponse> replies = new ArrayDeque<>();
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    private void answer(String body) {
+        replies.add(ClientResponse.create(HttpStatus.OK).body(body).build());
+    }
+
+    private ConnectionClient connected() {
+        answer("{\"id\":\"writer\"}");
+        return connected(Instant.MAX);
+    }
+
+    private ConnectionClient connected(Instant expires) {
+        var clock = Clock.systemUTC();
+        var builder = WebClient.builder().exchangeFunction(request -> {
+            calls.add(request);
+            return Mono.just(replies.removeFirst());
+        });
+        var receiver = new Receiver(1, 2);
+        var api = new FigmaTransport(builder, new ProviderLimits(clock), clock, json);
+        var transport = api.bind(
+                receiver,
+                3,
+                FigmaApi.ORIGIN,
+                "writer",
+                new ConnectionVersion(1, 1),
+                Set.of(),
+                Optional.of(new OAuthToken(UUID.randomUUID(), "test", "renew", expires)));
+        return new ConnectionClient(receiver, transport, FigmaApi.READS);
+    }
+
+    /** Figma can answer a token that it does not accept with 403. Then only the address tells what it refused. */
+    @Test
+    void tellsARefusedTokenFromARefusedFile() {
+        var client = connected();
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertRefused(() -> client.send(FigmaApi.META, "abc123"), false);
+        replies.add(ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
+        assertRefused(() -> client.send(FigmaApi.META, "abc123"), true);
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertRefused(() -> connected(Instant.MAX), true);
+        assertRefused(() -> connected(Instant.EPOCH), true);
+    }
+
+    private static void assertRefused(ThrowingCallable call, boolean credential) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(FigmaApi.Failure.class, failure -> {
+            assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED);
+            assertThat(failure.ofCredential()).isEqualTo(credential);
+        });
+    }
+
+    @Test
+    void shouldReadTheLinkedFrameAndRenewOnlyTheExpiredImage() {
+        var client = connected();
+        var link = FigmaFileLink.parse(URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7"))
+                .orElseThrow();
+        assertThat(link.node()).contains("6:7");
+        answer(NODE);
+        answer(NODE);
+        answer(IMAGE);
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        answer(IMAGE);
+        replies.add(ClientResponse.create(HttpStatus.OK)
+                .body(Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(
+                        Base64.getDecoder().decode(PNG))))
+                .build());
+        var opened = FigmaFileContent.frame(
+                client, "9", new Node(link.key(), link.node().orElseThrow(), "41"), false);
+        assertThat(opened.gap()).isEmpty();
+        assertThat(opened.value().parts()).extracting(part -> part.place()).containsExactly("6:7", "6:8", "6:9");
+        assertThat(opened.value().parts().get(2).content()).contains("Button");
+        var picture = FigmaFileContent.frame(client, "9", FRAME, true);
+        assertThat(picture.value().parts()).singleElement().satisfies(part -> {
+            assertThat(part.kind()).isEqualTo(Kind.IMAGE);
+            assertThat(part.place()).isEqualTo("6:7");
+            assertThat(part.content()).isEqualTo("FRAME Pay");
+            assertThat(part.links()).isEmpty();
+        });
+        assertThat(client.send(FigmaApi.IMAGE, FRAME))
+                .containsExactly(Base64.getDecoder().decode(PNG));
+        assertThat(calls).hasSize(7);
+        for (var call : calls) {
+            assertThat(call.method().name()).isEqualTo("GET");
+            assertThat(call.headers().containsHeader(HttpHeaders.AUTHORIZATION))
+                    .isEqualTo("api.figma.com".equals(call.url().getHost()));
+            if (call.url().getQuery() != null) assertThat(call.url().getQuery()).contains("version=41");
+        }
+    }
+
+    @Test
+    void refusesForeignRenderHostsAndRedirects() {
+        var client = connected();
+        answer(IMAGE.replace("figma-alpha-api.s3.us-west-2.amazonaws.com", "figma.com.example"));
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        assertThat(calls).hasSize(2);
+        answer(IMAGE);
+        replies.add(ClientResponse.create(HttpStatus.FOUND)
+                .header("Location", "https://other.example/image")
+                .build());
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        assertThat(calls).hasSize(4);
+    }
+
+    @Test
+    void shouldNeverSubstituteAnotherFrameOrVersion() {
+        var client = connected();
+        for (String response : List.of(
+                NODE.replace("41", "42"),
+                NODE.replace("6:7", "9:9"),
+                "{\"version\":\"41\",\"nodes\":{\"6:7\":null}}")) {
+            answer(response);
+            assertThatThrownBy(() -> FigmaFileContent.frame(client, "9", FRAME, true))
+                    .isInstanceOf(FigmaApi.Failure.class);
+        }
+        assertThat(calls).hasSize(4);
+    }
+
+    @Test
+    void shouldNotInferAbsenceFromAnOversizedPictureOrALimit() {
+        var client = connected();
+        replies.add(ClientResponse.create(HttpStatus.valueOf(413)).build());
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME))
+                .isInstanceOfSatisfying(
+                        FigmaApi.Failure.class,
+                        failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
+        replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", "90")
+                .build());
+        for (int i = 0; i < 2; i++)
+            assertThatThrownBy(() -> client.send(FigmaApi.FILE, "abc123"))
+                    .isInstanceOf(ProviderReply.ThrottleException.class);
+        assertThat(calls)
+                .extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me", "/v1/images/abc123", "/v1/files/abc123");
+    }
+
+    @Test
+    void shouldKeepFigJamNotesAndConnectorEndpointsInOrder() {
+        var file = json.readTree("""
+                {"version":"7","document":{"type":"DOCUMENT","id":"0:0","children":[
+                {"type":"CANVAS","id":"1:2","children":[{"type":"SECTION","id":"2:3","children":[
+                {"type":"STICKY","id":"3:4","characters":"Wait for delivery"},
+                {"type":"CONNECTOR","id":"4:5","connectorStart":{"endpointNodeId":"3:4"},
+                "connectorEnd":{"endpointNodeId":"5:6"},"characters":"Then"},
+                {"type":"STICKY","id":"5:6","characters":"Confirm receipt"}]}]}]}}
+                """);
+        var parts = FigmaFileContent.pages("11", file).parts();
+        var content = FigmaFileContent.content("11", file);
+        assertThat(content.parts()).extracting(part -> part.place()).containsExactly("2:3", "3:4", "4:5", "5:6");
+        assertThat(content.parts().getFirst().kind()).isEqualTo(Kind.FRAME);
+        assertThat(parts)
+                .extracting(part -> part.content().strip())
+                .containsSubsequence("STICKY Wait for delivery", "CONNECTOR 3:4 → 5:6 Then", "STICKY Confirm receipt");
+    }
+
+    @Test
+    void shouldRejectAmbiguousLinks() {
+        for (String url : List.of(
+                "https://www.figma.com.evil.example/design/abc123/Pay",
+                "https://www.figma.com/design/abc123/Pay?node-id=6-7&node-id=9-9",
+                "https://www.figma.com/design/abc123/Pay?node-id=../oops",
+                "https://www.figma.com/design/abc123/Pay?node-id="))
+            assertThat(FigmaFileLink.parse(URI.create(url))).isEmpty();
+    }
+
+    static final String ROOT = """
+            {"file_key":"abc123","id":"100","user":{"id":"writer","handle":"Reviewer"},
+            "created_at":"2026-03-05T13:00:00Z","message":"The button hides the saved card.",
+            "client_meta":{"node_id":"6:7","node_offset":{"x":0,"y":0}}}
+            """;
+    static final String QUESTION = """
+            {"file_key":"abc123","id":"101","parent_id":"100","user":{"id":"author","handle":"Sam"},
+            "created_at":"2026-03-05T13:02:00Z","message":"Which button?"}
+            """;
+
+    @Test
+    void describesTheCanvasRegionAndNeverUsesAnIdForAMissingHandle() {
+        var note = json.readTree(ROOT.replace("\"handle\":\"Reviewer\"", "\"handle\":null")
+                .replace(
+                        "\"node_id\":\"6:7\",\"node_offset\":{\"x\":0,\"y\":0}",
+                        "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
+        var content = new FigmaFileComments(1, List.of(note)).content("9");
+        var part = content.value().parts().getFirst();
+        assertThat(part.content())
+                .contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right")
+                .doesNotContain("writer", "2026-03-05");
+        assertThat(FigmaFileController.FigmaPartDTO.from(part).content())
+                .startsWith("2026-03-05T13:00:00Z")
+                .doesNotContain("writer");
+        assertThat(part.byline())
+                .isNotNull()
+                .satisfies(author -> assertThat(author.name()).isNull());
+        assertThat(content.writers()).extracting(writer -> writer.subject()).containsExactly("writer");
+    }
+
+    @Test
+    void shouldKeepVersionAuthorsInTheBylineAndNeverDisplayTheirId() {
+        var client = connected();
+        var file = new FigmaFileRepository.Selected(
+                "9", "abc123", "Checkout", "figma", "41", UUID.randomUUID(), true, "file:abc123");
+        answer("""
+                {"versions":[
+                {"id":"41","user":{"id":"writer","handle":"Sam"},"created_at":"2026-03-05T13:00:00Z","label":"Checkout","description":"Saved cards"},
+                {"id":"40","user":{"id":"other"},"created_at":"2026-03-04T13:00:00Z"}]}
+                """);
+        var history = FigmaRead.versions(client, file, Optional.empty());
+        var parts = history.value().parts();
+        assertThat(parts).extracting(part -> part.content()).containsExactly("Checkout Saved cards", "Version 40");
+        assertThat(history.writers())
+                .extracting(writer -> writer.subject())
+                .containsExactlyInAnyOrder("writer", "other");
+        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getFirst()).content())
+                .isEqualTo("Sam · 2026-03-05T13:00:00Z Checkout Saved cards");
+        assertThat(FigmaFileController.FigmaPartDTO.from(parts.getLast()).content())
+                .isEqualTo("2026-03-04T13:00:00Z Version 40");
+    }
+
+    private JsonNode body(ClientRequest request) {
+        var http = new MockClientHttpRequest(request.method(), request.url());
+        request.writeTo(http, ExchangeStrategies.withDefaults()).block();
+        return json.readTree(http.getBodyAsString().blockOptional().orElseThrow());
+    }
+
+    private UnconfirmedAction<?> action(
+            ActionDispatcher dispatcher, ConnectionClient client, String name, ActionInput input) {
+        var state = new Integration.State(new ProviderVersion("41"), "workspace", "", "");
+        return new UnconfirmedAction<>(
+                client.principal(),
+                name,
+                "delivery",
+                "marker",
+                dispatcher.declaration(name).target(input, state));
+    }
+
+    @Test
+    void shouldPinFeedbackAndAnswerTheAuthorOnTheSameFrame() {
+        var client = connected();
+        var actions = FigmaActions.declarations((owner, item) ->
+                Optional.of("abc123").filter(key -> owner.equals(client.principal()) && item.equals("9")));
+        var dispatcher = new ActionDispatcher(actions, key -> Optional.empty());
+        var writes = new ArrayList<String>();
+        var post = action(
+                dispatcher,
+                client,
+                "comment",
+                new ActionInput.Comment(
+                        new ActionInput.Address("9", Optional.empty()),
+                        Optional.of("6:7"),
+                        "The button hides the saved card."));
+        answer(NODE);
+        answer(ROOT);
+        assertThat(dispatcher.perform(post, client, writes::add))
+                .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("100", "6:7"))));
+        var pin = body(calls.getLast());
+        assertThat(pin.at("/client_meta/node_id").asString()).isEqualTo("6:7");
+        assertThat(pin.at("/client_meta/node_offset/x").asInt()).isZero();
+        assertThat(pin.has("comment_id")).isFalse();
+        String conversation = "{\"comments\":[" + QUESTION + "," + ROOT + "]}";
+        answer(conversation);
+        var comments = FigmaFileComments.read(client, "abc123");
+        var thread = comments.thread("100").content("9");
+        var objection = comments.discussion("9", "101");
+        var unrelated = new FigmaFileComments(
+                1,
+                List.of(
+                        comments.get("100").orElseThrow(),
+                        comments.get("101").orElseThrow(),
+                        json.readTree(ROOT.replace("100", "200"))));
+        assertThat(unrelated.discussion("9", "101").value().version())
+                .isEqualTo(objection.value().version());
+        assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
+        assertThat(comments.messages("9").messages())
+                .extracting(ItemParts.Posted::thread, ItemParts.Posted::id, ItemParts.Posted::text)
+                .containsExactlyInAnyOrder(
+                        tuple("100", "101", "Which button?"), tuple("100", "100", "The button hides the saved card."));
+        var resolved =
+                json.readTree(ROOT.replace("\"message\"", "\"resolved_at\":\"2026-03-05T14:00:00Z\",\"message\""));
+        assertThat(new FigmaFileComments(1, List.of(resolved, json.readTree(QUESTION)))
+                        .messages("9")
+                        .messages())
+                .hasSize(2)
+                .allMatch(ItemParts.Posted::resolved);
+        assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
+        assertThat(objection.writers()).hasSize(1);
+        assertThat(thread.writers()).hasSize(2);
+        assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
+        var question = thread.value().parts().getLast();
+        assertThat(question.content())
+                .contains("Frame 6:7 at (0, 0)", "Which button?")
+                .doesNotContain("node_offset", "Sam", "author", "2026-03-05");
+        assertThat(FigmaFileController.FigmaPartDTO.from(question).content())
+                .startsWith("Sam · 2026-03-05T13:02:00Z ")
+                .containsOnlyOnce("Sam");
+        assertThat(question.byline()).isNotNull().satisfies(author -> {
+            assertThat(author.writer().subject()).isEqualTo("author");
+            assertThat(author.name()).isEqualTo("Sam");
+            assertThat(author.time()).isEqualTo(Instant.parse("2026-03-05T13:02:00Z"));
+            assertThat(author.version()).isNotBlank();
+        });
+        var reply = action(
+                dispatcher,
+                client,
+                "reply",
+                new ActionInput.Reply(new ActionInput.Address("9", Optional.of("100")), "Continue."));
+        answer(conversation);
+        answer(QUESTION.replace("101", "102").replace("author", "writer").replace("Which button?", "Continue."));
+        assertThat(dispatcher.perform(reply, client, writes::add))
+                .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("102", "100"))));
+        var response = body(calls.getLast());
+        assertThat(response.path("comment_id").asString()).isEqualTo("100");
+        assertThat(response.path("message").asString()).isEqualTo("Continue.");
+        assertThat(response.has("client_meta")).isFalse();
+        assertThat(writes).containsExactly("figma.comment", "figma.reply");
+        assertThat(dispatcher.find(reply, client)).isEqualTo(UnconfirmedAction.Resolution.Unresolved.UNKNOWN);
+        assertThat(calls).hasSize(6);
+    }
+
+    @Test
+    void shouldRefuseWithdrawalOrADeletedFrameBeforeTheWriteFence() {
+        var client = connected();
+        var dispatcher = new ActionDispatcher(
+                FigmaActions.declarations((owner, item) -> Optional.of("abc123").filter(key -> item.equals("9"))),
+                key -> Optional.empty());
+        var writes = new ArrayList<String>();
+        answer("{\"nodes\":{\"6:7\":null}}");
+        for (String id : List.of("8", "9")) {
+            var post = action(
+                    dispatcher,
+                    client,
+                    "comment",
+                    new ActionInput.Comment(
+                            new ActionInput.Address(id, Optional.empty()), Optional.of("6:7"), "Check this frame."));
+            assertThat(dispatcher.perform(post, client, writes::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        }
+        assertThat(writes).isEmpty();
+        assertThat(calls).hasSize(2);
+    }
+
+    @Test
+    void shouldPreserveTheQuestionWhileOnlyOurAcknowledgementChanges() {
+        var client = connected();
+        String conversation = "{\"comments\":[" + ROOT + ","
+                + QUESTION.replace("\"message\":", "\"reactions\":[],\"message\":") + "]}";
+        String reaction = """
+                [{"user":{"id":"writer"},"emoji":":eyes:"}]
+                """;
+        answer(conversation);
+        var original = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        answer(conversation.replace("[]", reaction));
+        var acknowledged = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        assertThat(acknowledged).isEqualTo(original);
+        answer(conversation.replace("[]", reaction.replace("writer", "other")));
+        var other = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        assertThat(other.value().version()).isNotEqualTo(original.value().version());
+        assertThat(other.value().parts().getFirst().content()).contains(":eyes:");
+        assertThat(other.writers()).extracting(writer -> writer.subject()).contains("other");
+
+        var dispatcher = new ActionDispatcher(
+                FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
+        var address = new ActionInput.Address("9", Optional.of("100"));
+        var react = action(
+                dispatcher,
+                client,
+                "react",
+                new ActionInput.React(address, new ActionHandler.Location("101", "100"), "eyes"));
+        answer(conversation.replace("[]", reaction));
+        var writes = new ArrayList<String>();
+        assertThat(dispatcher.perform(react, client, writes::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(writes).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"eyes,:eyes:", ":+1::skin-tone-2:,:+1::skin-tone-2:"})
+    void shouldWithdrawOnlyTheRecordedReactionOnTheOriginalMessage(String emoji, String expected) {
+        var client = connected();
+        var actions =
+                FigmaActions.declarations((owner, item) -> Optional.of("abc123").filter(key -> item.equals("9")));
+        var receipt = new AtomicReference<ActionDispatcher.Recorded>();
+        var dispatcher = new ActionDispatcher(actions, key -> Optional.ofNullable(receipt.get()));
+        var address = new ActionInput.Address("9", Optional.of("100"));
+        var react = action(
+                dispatcher,
+                client,
+                "react",
+                new ActionInput.React(address, new ActionHandler.Location("101", "100"), emoji));
+        var writes = new ArrayList<String>();
+        answer("{\"comments\":[" + ROOT + "," + QUESTION + "]}");
+        answer("{}");
+        var result = dispatcher.perform(react, client, writes::add);
+        assertThat(result).isInstanceOf(ActionHandler.Performed.class);
+        assertThat(calls.getLast().url().getPath()).isEqualTo("/v1/files/abc123/comments/101/reactions");
+        assertThat(body(calls.getLast()).path("emoji").asString()).isEqualTo(expected);
+        receipt.set(new ActionDispatcher.Recorded(
+                client.principal(), react.kind(), react.deliveryId(), "9", address.thread(), (ActionHandler.Performed)
+                        result));
+        var remove = action(dispatcher, client, "react", new ActionInput.Remove(address, react.deliveryId()));
+        answer("{}");
+        assertThat(dispatcher.undo(remove, client, writes::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
+        var deletion = calls.getLast();
+        assertThat(deletion.method().name()).isEqualTo("DELETE");
+        assertThat(deletion.url().getPath()).isEqualTo("/v1/files/abc123/comments/101/reactions");
+        if (expected.contains("+")) assertThat(deletion.url().getRawQuery()).contains("%2B");
+        assertThat(deletion.url().getQuery()).isEqualTo("emoji=" + expected);
+        assertThat(writes).containsExactly("figma.react", "figma.remove_reaction");
+    }
+
+    @Test
+    void shouldStopOnForeignCommentsAndPreserveAnOversizedFileAsAGap() {
+        var client = connected();
+        answer("{\"comments\":[" + ROOT.replace("abc123", "wrong") + "]}");
+        assertThatThrownBy(() -> FigmaFileComments.read(client, "abc123")).isInstanceOf(FigmaApi.Failure.class);
+        replies.add(ClientResponse.create(HttpStatus.valueOf(413)).build());
+        assertThatThrownBy(() -> client.send(FigmaApi.FILE, "abc123"))
+                .isInstanceOfSatisfying(
+                        FigmaApi.Failure.class,
+                        failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
+        assertThat(calls).hasSize(3);
+    }
+
+    @Test
+    void shouldRecheckTheFolderBeforeFollowingAFileAfterAMissedMove() {
+        var client = connected();
+        answer("""
+                {"name":"Checkout","files":[{"key":"abc123"}]}
+                """);
+        var metadata = """
+                {"file":{"name":"Pay","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
+                """;
+        answer(metadata);
+        var page = client.send(
+                FigmaApi.LIST,
+                new SyncRun.FullPageRequest(
+                        "figma.file",
+                        new SyncRun.ListKey(UUID.randomUUID().toString(), "folder:987"),
+                        Optional.empty()));
+        assertThat(page.ids()).containsExactly("folder:987/abc123");
+        assertThat(page.content()).extracting(FigmaCatalog.File::version).containsExactly("41");
+        answer("""
+                {"name":"Checkout","files":[]}
+                """);
+        assertThat(client.send(FigmaApi.RECHECK, page.ids().getFirst()))
+                .isEqualTo(new SyncRun.Gone<FigmaCatalog.File>("folder:987/abc123"));
+        assertThat(calls)
+                .extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me", "/v2/folders/987/files", "/v1/files/abc123/meta", "/v2/folders/987/files");
+        replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertThatThrownBy(() -> client.send(FigmaApi.RECHECK, page.ids().getFirst()))
+                .isInstanceOfSatisfying(
+                        FigmaApi.Failure.class,
+                        failure -> assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED));
+    }
+}

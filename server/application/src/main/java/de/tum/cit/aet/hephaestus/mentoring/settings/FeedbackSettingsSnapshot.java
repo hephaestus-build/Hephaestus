@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 
 /**

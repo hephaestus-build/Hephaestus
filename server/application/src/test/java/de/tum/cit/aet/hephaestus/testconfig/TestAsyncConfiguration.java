@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityConfiguration;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialReadabilityConfiguration;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;

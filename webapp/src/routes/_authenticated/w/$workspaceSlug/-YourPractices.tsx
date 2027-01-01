@@ -5,28 +5,28 @@ import { OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, CheckDetail } from "@/api/types.gen";
-import { composeGroupOverview, composeOverview } from "@/areas/mentoring/feedback/compose-overview";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentoring/feedback/CopyOnTheWork";
-import type { FeedbackTab, PracticeTab } from "@/areas/mentoring/feedback/feedback-search";
+import { composeGroupOverview, composeOverview } from "@/areas/mentoring/conversations/feedback/compose-overview";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentoring/conversations/feedback/CopyOnTheWork";
+import type { FeedbackTab, PracticeTab } from "@/areas/mentoring/conversations/feedback/feedback-search";
 import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
-} from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
+} from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
-} from "@/areas/mentoring/feedback/PracticeProfilePage";
+} from "@/areas/mentoring/conversations/feedback/PracticeProfilePage";
 import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
 	YOUR_FEEDBACK,
-} from "@/areas/mentoring/feedback/PracticeProfilePageHeader";
+} from "@/areas/mentoring/conversations/feedback/PracticeProfilePageHeader";
 import {
 	AiChoiceStopsReviews,
 	firstRunApplies,
 	ProfileFirstRun,
-} from "@/areas/mentoring/feedback/ProfileFirstRun";
+} from "@/areas/mentoring/conversations/feedback/ProfileFirstRun";
 import { useOwnCopyOnTheWork } from "@/areas/mentoring/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
@@ -37,38 +37,38 @@ import { usePracticeProfileOverview } from "@/areas/mentoring/hooks/use-practice
 import {
 	offersGuide,
 	PracticeGuidance,
-} from "@/areas/practices/practice-guidance/PracticeGuidance";
-import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
+} from "@/areas/learning/material/guidance/PracticeGuidance";
+import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import {
 	REVIEW_PAGE_SIZE,
 	usePracticeReviewHistory,
 } from "@/areas/reviews/hooks/use-practice-review-history";
 import { usePracticeStandings } from "@/areas/reviews/hooks/use-practice-standings";
-import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
-import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
-import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
-import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { AllPracticeGroupsTable } from "@/areas/reviews/standing/AllPracticeGroupsTable";
+import { isFocusSwitchStep } from "@/areas/reviews/checks/focus/practice-focus";
+import { ProfileFocusFooter } from "@/areas/reviews/checks/focus/profile-focus-footer";
+import { usePracticeFocusSwitch } from "@/areas/reviews/checks/focus/use-practice-focus-switch";
+import { ReviewRequestedNotice } from "@/areas/reviews/runs/trace/ReviewRequestedNotice";
+import { AllPracticeGroupsTable } from "@/areas/reviews/checks/summary/AllPracticeGroupsTable";
 import {
 	type CheckFilter,
 	listedResultOf,
 	type SelectedCheckState,
-} from "@/areas/reviews/standing/check-filter";
-import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
+} from "@/areas/reviews/checks/summary/check-filter";
+import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/checks/summary/practice-folds";
 import {
 	practiceChecksTab,
 	practiceTimeframe,
-} from "@/areas/reviews/standing/practice-level-slots";
+} from "@/areas/reviews/checks/summary/practice-level-slots";
 import {
 	REVIEW_SELECTION_CLEARED,
 	reviewRangeStart,
-} from "@/areas/reviews/standing/practice-profile-search";
-import { PracticeGroupDetailLevel } from "@/areas/reviews/standing/PracticeGroupDetailLevel";
-import { PracticeStandingChips } from "@/areas/reviews/standing/PracticeStandingChips";
-import { PracticeStandingSummary } from "@/areas/reviews/standing/PracticeStandingSummary";
-import { ProfileReviewLevel } from "@/areas/reviews/standing/ProfileReviewLevel";
-import { ProfileReviewsLevel } from "@/areas/reviews/standing/ProfileReviewsLevel";
+} from "@/areas/reviews/checks/summary/practice-profile-search";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/checks/summary/PracticeGroupDetailLevel";
+import { PracticeStandingChips } from "@/areas/reviews/checks/summary/PracticeStandingChips";
+import { PracticeStandingSummary } from "@/areas/reviews/checks/summary/PracticeStandingSummary";
+import { ProfileReviewLevel } from "@/areas/reviews/checks/summary/ProfileReviewLevel";
+import { ProfileReviewsLevel } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";

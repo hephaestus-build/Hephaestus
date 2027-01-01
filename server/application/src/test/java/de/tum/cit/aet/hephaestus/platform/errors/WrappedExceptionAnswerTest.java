@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.platform.errors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationAdvices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;

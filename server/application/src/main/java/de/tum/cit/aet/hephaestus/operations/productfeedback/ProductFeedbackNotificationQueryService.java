@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.IssueRemovals;
-import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackNotificationQuery;
+import de.tum.cit.aet.hephaestus.context.commands.action.IssueRemovals;
+import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackNotificationQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Comparator;

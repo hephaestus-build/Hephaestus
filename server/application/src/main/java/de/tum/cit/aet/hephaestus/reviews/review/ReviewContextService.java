@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeLabels;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContextDTO;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;

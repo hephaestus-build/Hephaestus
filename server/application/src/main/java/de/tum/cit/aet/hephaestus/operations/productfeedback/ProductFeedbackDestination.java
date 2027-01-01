@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

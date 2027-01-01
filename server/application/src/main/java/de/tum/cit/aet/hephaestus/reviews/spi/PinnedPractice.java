@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

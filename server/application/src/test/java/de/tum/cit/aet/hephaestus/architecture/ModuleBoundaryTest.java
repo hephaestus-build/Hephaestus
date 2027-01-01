@@ -11,8 +11,8 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class SpiPatternTests {
 
         /**
-         * Adapters in workspaces.adapter and work.workspace.adapter should implement SPI interfaces.
+         * Adapters in organizations.workspaces.adapter and context.queries.workspace.adapter should implement SPI interfaces.
          *
          * <p>The workspace module bridges workspace-specific data (tokens, targets)
          * to the source-control sync engine via adapter implementations.
@@ -34,8 +34,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
             ArchRule rule = classes()
                     .that()
                     .resideInAnyPackage(
-                            "de.tum.cit.aet.hephaestus.work.workspace.adapter..",
-                            "de.tum.cit.aet.hephaestus.workspaces.adapter..")
+                            "de.tum.cit.aet.hephaestus.context.queries.workspace.adapter..",
+                            "de.tum.cit.aet.hephaestus.organizations.workspaces.adapter..")
                     .and()
                     .areNotInterfaces()
                     .and()
@@ -47,7 +47,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .and()
                     .haveSimpleNameNotEndingWith("Test")
                     .should()
-                    .implement(JavaClass.Predicates.resideInAnyPackage("..spi..", "..workspaces.contract.."))
+                    .implement(JavaClass.Predicates.resideInAnyPackage("..spi..", "..organizations.workspaces.contract.."))
                     .because("Workspace adapters bridge workspace context to source control via SPIs");
             rule.check(classes);
         }
@@ -96,8 +96,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .resideInAPackage("..scm.domain..")
                     .should()
                     .dependOnClassesThat(
-                            resideInAnyPackage(BASE_PACKAGE + ".work.workspace..", BASE_PACKAGE + ".workspaces..")
-                                    .and(not(resideInAPackage(BASE_PACKAGE + ".workspaces.event")))
+                            resideInAnyPackage(BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".workspaces..")
+                                    .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
                                     .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
                     .because(
                             "Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
@@ -123,15 +123,15 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAnyPackage("..scm..", "..work.integrations.gitlab.monitoring..")
+                    .resideInAnyPackage("..scm..", "..context.integrations.gitlab.entities.items.monitoring..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
                             "..activity..",
                             "..conversation..",
-                            "..actions.notification..",
+                            "..notifications..",
                             "de.tum.cit.aet.hephaestus.accounts",
-                            "..mentoring.memory..",
+                            "..profile..",
                             "..operations.contributors..",
                             "..operations.integrations.github.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
@@ -150,10 +150,10 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityDoesNotDependOnScmSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage(BASE_PACKAGE + ".work.activity..")
+                    .resideInAPackage(BASE_PACKAGE + ".context.queries.activity..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..work.scm.sync..")
+                    .resideInAPackage("..context.entities.items.scm.sync..")
                     .because(
                             "Activity counts what the tables of a tool hold; it does not drive or read the sync engine");
             rule.check(classes);
@@ -163,7 +163,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityOverviewDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..work.activity.overview..")
+                    .resideInAPackage("..context.queries.activity.overview..")
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Activity counts what people did; it never reads practice feedback or results");

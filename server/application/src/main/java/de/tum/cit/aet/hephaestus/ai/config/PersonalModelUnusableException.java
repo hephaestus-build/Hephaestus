@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 

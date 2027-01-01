@@ -18,7 +18,7 @@ import {
 	catalogPractice,
 	catalogPracticeDefinition,
 	handOffWorkflow,
-} from "@/areas/practices/admin/catalog/fixtures";
+} from "@/areas/learning/catalog/admin/fixtures";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

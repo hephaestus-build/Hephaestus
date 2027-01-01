@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.WorkInWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.WorkInWorkspaceDTO.WorkspaceRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.reviews.runs.trace.OwnItemTraceQueryService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;

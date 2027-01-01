@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 
 /**

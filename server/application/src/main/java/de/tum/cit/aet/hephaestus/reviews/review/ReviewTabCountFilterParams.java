@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewProblemFilterParams;
 import io.swagger.v3.oas.annotations.media.Schema;

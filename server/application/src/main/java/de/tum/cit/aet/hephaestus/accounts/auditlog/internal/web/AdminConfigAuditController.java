@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntryViewDTO;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilterParams;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntryViewDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditFilterParams;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TotalCountDTO;

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { releaseProposal } from "@/areas/practices/admin/practices/fixtures";
+import { releaseProposal } from "@/areas/learning/adoption/admin/fixtures";
 import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { currentDefinition } from "@/lib/practice-definition";
 

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
-import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
+import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";

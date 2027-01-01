@@ -10,13 +10,13 @@ import { repeatMyCheck, stopMyReview } from "@/api/sdk.gen";
 import { useLiveReview, type LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useWorkComments } from "@/areas/reviews/hooks/use-work-comments";
-import type { Check, Selection } from "@/areas/reviews/live-review/live-review";
+import type { Check, Selection } from "@/areas/reviews/runs/live-review/live-review";
 import {
 	selectedEvents,
 	selectionAddress,
 	selectionAt,
-} from "@/areas/reviews/live-review/live-review-data";
-import { LiveReview } from "@/areas/reviews/live-review/LiveReview";
+} from "@/areas/reviews/runs/live-review/live-review-data";
+import { LiveReview } from "@/areas/reviews/runs/live-review/LiveReview";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";

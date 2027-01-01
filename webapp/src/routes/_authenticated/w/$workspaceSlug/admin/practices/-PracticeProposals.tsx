@@ -8,8 +8,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { deletePracticeDraft, dismissPracticeProposal } from "@/api/sdk.gen";
 import type { PracticeDefinitionOptions, PracticeProposal } from "@/api/types.gen";
-import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
-import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
+import { PracticeDeletionChangedDialog } from "@/areas/learning/adoption/admin/PracticeDeletionChangedDialog";
+import { WorkspacePracticeProposals } from "@/areas/learning/adoption/admin/WorkspacePracticeProposals";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

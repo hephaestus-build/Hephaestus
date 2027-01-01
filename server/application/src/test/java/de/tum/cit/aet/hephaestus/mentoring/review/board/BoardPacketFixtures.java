@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.review.board;
 
+import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

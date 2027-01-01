@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
-import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelMemberService;

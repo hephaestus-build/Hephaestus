@@ -14,8 +14,8 @@ import {
 	adminGetEmergencyStopOptions,
 	adminGetSilentModeOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/areas/actions/admin/instance/SilentModeBanner";
-import { StoppedBanner } from "@/areas/actions/admin/instance/StoppedBanner";
+import { SilentModeBanner } from "@/areas/context/commands/admin/SilentModeBanner";
+import { StoppedBanner } from "@/areas/context/commands/admin/StoppedBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";

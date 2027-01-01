@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;

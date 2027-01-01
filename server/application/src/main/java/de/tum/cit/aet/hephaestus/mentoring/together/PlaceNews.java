@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Posted;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Posted;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

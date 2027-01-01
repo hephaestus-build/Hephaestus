@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-workspace-mcp-client-grants";
-import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
+import { useWorkspaceMcpClientGrants } from "@/areas/organizations/workspaces/hooks/use-workspace-mcp-client-grants";
+import { useWorkspacePasskeySettings } from "@/areas/organizations/workspaces/hooks/use-workspace-passkey-settings";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
@@ -10,23 +10,23 @@ import {
 	listWorkspaceNoticesOptions,
 	updateStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceNotices } from "@/areas/actions/notices/WorkspaceNotices";
-import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
-import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
-import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
-import { WorkspacePasskeyPolicySection } from "@/areas/workspaces/admin/settings/WorkspacePasskeyPolicySection";
+import { WorkspaceNotices } from "@/areas/context/connections/notices/WorkspaceNotices";
+import { SuspendedWorkspaceCard } from "@/areas/organizations/workspaces/admin/settings/SuspendedWorkspaceCard";
+import { WorkspaceDangerZoneSettings } from "@/areas/organizations/workspaces/admin/settings/WorkspaceDangerZoneSettings";
+import { WorkspaceMcpClientGrantsSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
+import { WorkspacePasskeyPolicySection } from "@/areas/organizations/workspaces/admin/settings/WorkspacePasskeyPolicySection";
 import {
 	WorkspaceSettingsPage,
 	WorkspaceSettingsHeader,
-} from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
-import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
-import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
-import { useAutomationAccounts } from "@/areas/workspaces/hooks/use-automation-accounts";
-import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
-import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
-import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
-import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
-import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
+} from "@/areas/organizations/workspaces/admin/settings/WorkspaceSettingsPage";
+import { WorkspaceSetupSummary } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSetupSummary";
+import { WorkspaceSupportResourcesSection } from "@/areas/organizations/workspaces/admin/settings/WorkspaceSupportResourcesSection";
+import { useAutomationAccounts } from "@/areas/organizations/workspaces/hooks/use-automation-accounts";
+import { useClosedWorkspaceErasure } from "@/areas/organizations/workspaces/hooks/use-closed-workspace-erasure";
+import { useHiddenContributors } from "@/areas/organizations/workspaces/hooks/use-hidden-contributors";
+import { useWorkspaceDangerZone } from "@/areas/organizations/workspaces/hooks/use-workspace-danger-zone";
+import { useWorkspaceSetup } from "@/areas/organizations/workspaces/hooks/use-workspace-setup";
+import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 

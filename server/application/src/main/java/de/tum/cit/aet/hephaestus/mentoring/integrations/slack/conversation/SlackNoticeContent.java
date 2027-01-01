@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

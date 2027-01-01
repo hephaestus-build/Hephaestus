@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;

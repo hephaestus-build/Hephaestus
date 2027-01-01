@@ -10,7 +10,7 @@ import {
 	updateSlackUserPreferencesMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { SlackUserPreferences, WorkspaceSlackPreferences } from "@/api/types.gen";
-import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
+import type { SlackPreferencesSectionProps } from "@/areas/accounts/account/settings/SlackPreferencesSection";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { panelState, readInFlight } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";

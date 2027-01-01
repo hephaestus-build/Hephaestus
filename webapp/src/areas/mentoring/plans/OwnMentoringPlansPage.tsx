@@ -2,7 +2,7 @@ import { type ReactNode, type Ref, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
-import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentoring/admin/plans/plan-words";
+import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentoring/plans/admin/plan-words";
 import { MentoringIcon } from "@/components/icons/concept-icons";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";

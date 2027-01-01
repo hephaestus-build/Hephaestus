@@ -17,7 +17,7 @@ class PrivacyJournalStorageArchitectureTest extends HephaestusArchitectureTest {
             .or()
             .areNotAssignableTo(PrivacyJournalObjectStore.class)
             .and()
-            .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.evidence.pin.S3EvidenceObjects")
+            .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.evidence.pin.S3EvidenceObjects")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("software.amazon.awssdk..")

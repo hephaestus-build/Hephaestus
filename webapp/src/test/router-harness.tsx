@@ -12,7 +12,7 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
 
-import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
+import { loadFeedbackMarkdown } from "@/areas/reviews/runs/admin/FeedbackBody";
 import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging;
 
-import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.context.commands.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.metrics.SlackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 

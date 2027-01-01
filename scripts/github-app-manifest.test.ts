@@ -11,7 +11,7 @@ import { asRecord, asString, asStringArray, parseJson } from "./lib/json.ts";
 
 const PAGE = "docs/admin/github-app-permissions.mdx";
 const EVENT_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/GitHubEventType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/GitHubEventType.java";
 
 /**
  * GitHub delivers these to every App whether the registration asks for them or not, and offers them

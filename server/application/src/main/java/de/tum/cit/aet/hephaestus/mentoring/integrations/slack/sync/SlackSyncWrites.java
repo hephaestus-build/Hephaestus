@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync;
 
+import de.tum.cit.aet.hephaestus.context.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import java.io.Serial;
 import java.time.Instant;
 import java.util.Objects;

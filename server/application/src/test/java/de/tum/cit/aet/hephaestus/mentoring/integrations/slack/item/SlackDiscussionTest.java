@@ -1,18 +1,24 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -21,12 +27,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

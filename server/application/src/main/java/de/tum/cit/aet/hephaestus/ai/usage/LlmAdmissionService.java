@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelUnavailableException;
-import de.tum.cit.aet.hephaestus.ai.catalog.ModelBindingSource;
-import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModel;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
+import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import java.math.BigDecimal;
 import java.util.Optional;

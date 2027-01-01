@@ -9,11 +9,11 @@ import {
 	UNACKNOWLEDGED_REMOVAL,
 	unknownWriteOnWork,
 	withdrawnFromWork,
-} from "@/areas/reviews/admin/practice-reviews/feedback-delivery-fixtures";
+} from "@/areas/reviews/runs/admin/feedback-delivery-fixtures";
 import {
 	deliveredFeedbackDetail,
 	uncertainWriteFeedbackDetail,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 
 import {
 	anotherAccountLine,

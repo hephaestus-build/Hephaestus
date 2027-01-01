@@ -1,11 +1,11 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { chartLevelId, chartLevelOf } from "@/areas/work/chart-level";
-import { useChartDetail } from "@/areas/work/hooks/use-chart-detail";
-import type { ChartPeriod } from "@/areas/work/overview/chart-detail";
-import { ChartDetail } from "@/areas/work/overview/ChartDetail";
-import { narrow } from "@/areas/work/work-address";
-import { WorkList } from "@/areas/work/WorkList";
+import { chartLevelId, chartLevelOf } from "@/areas/context/queries/chart-level";
+import { useChartDetail } from "@/areas/context/queries/hooks/use-chart-detail";
+import type { ChartPeriod } from "@/areas/context/queries/overview/chart-detail";
+import { ChartDetail } from "@/areas/context/queries/overview/ChartDetail";
+import { narrow } from "@/areas/context/queries/work-address";
+import { WorkList } from "@/areas/context/queries/WorkList";
 import { detailStackKey, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { itemLevel, listLevel } from "@/integrations/levels/level-kinds";
 import { LevelBlock } from "@/integrations/levels/LevelBody";

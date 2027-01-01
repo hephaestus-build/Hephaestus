@@ -5,7 +5,7 @@
  * <p>Each type that another module uses names its interface, without the types of its signatures: annotate a type with
  * {@code propagate = false} (ADR 0188).
  */
-@ApplicationModule(
+@org.springframework.modulith.ApplicationModule(
         displayName = "AI",
         allowedDependencies = {
             "accounts::access",
@@ -15,25 +15,27 @@
             "accounts::auth-types",
             "accounts::authority",
             "accounts::person-data",
+            "context::evidence",
+            "organizations::authority-spi",
+            "organizations::authorization",
+            "organizations::context",
+            "organizations::contract",
+            "organizations::spi",
+            "organizations::workspaces",
+            "platform::auditlog",
             "platform::egress",
             "platform::errors",
             "platform::evaluation",
             "platform::http",
             "platform::image",
             "platform::logging",
+            "platform::metrics",
             "platform::persistence",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",
             "platform::time",
             "platform::web",
-            "work::evidence",
-            "workspaces",
-            "workspaces::authority-spi",
-            "workspaces::authorization",
-            "workspaces::context",
-            "workspaces::contract",
-            "workspaces::spi",
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.ai;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.contract.ReferencedEvents;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;

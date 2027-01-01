@@ -10,9 +10,9 @@ import {
 	type ReadInput,
 	type ReadName,
 	type ReadResult,
-} from "#src/contract/work.ts";
-import { readText } from "#src/reads.ts";
-import { workTools } from "#src/session/reads.ts";
+} from "#src/reviews/workflows/contract/work.ts";
+import { readText } from "#src/context/queries/reads.ts";
+import { workTools } from "#src/mentoring/sessions/session/reads.ts";
 
 void test("the server and all callers use the same generated input schemas", () => {
 	const file = new URL(

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus;
 
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;

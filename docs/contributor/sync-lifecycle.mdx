@@ -14,8 +14,8 @@ only transport policy — retries, rate-limit accounting, pagination bounds, ten
 
 | Integration | Contract | Generated from |
 | --- | --- | --- |
-| GitHub | GraphQL schema | GraphQL Codegen Gradle plugin → `…work.integrations.github.graphql` |
-| GitLab | GraphQL schema | GraphQL Codegen Gradle plugin → `…work.integrations.gitlab.graphql` |
+| GitHub | GraphQL schema | GraphQL Codegen Gradle plugin → `…context.integrations.github.entities.items.graphql` |
+| GitLab | GraphQL schema | GraphQL Codegen Gradle plugin → `…context.integrations.gitlab.entities.items.graphql` |
 | Slack | Official SDK | `com.slack.api:slack-api-client` |
 | Outline | OpenAPI spec | OpenAPI Generator Gradle plugin → `spec3.yml` + `outline-supplement.yaml` |
 
@@ -1126,12 +1126,12 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 
 | Concern | Class |
 | --- | --- |
-| Job types and what each implies | `work.sync.SyncJobType` |
-| Start and continuation of jobs | `work.sync.SyncRuns`, `SyncRunRepository`, `SyncRunFence` |
+| Job types and what each implies | `context.sync.SyncJobType` |
+| Start and continuation of jobs | `context.sync.SyncRuns`, `SyncRunRepository`, `SyncRunFence` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
-| SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
+| SCM erasure | `context.entities.items.scm.workspace.ScmWorkspaceContentEraser`, `context.entities.items.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `DocumentLooksErasure`, `SlackSessionErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
 | Monitor identity healing | `SyncTargetProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
-| Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |
+| Subject grammar | The `*SubjectKeyDeriver` of each provider, `context.sync.inbox.ProviderEvent` |

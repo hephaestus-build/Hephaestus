@@ -9,13 +9,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.context.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
+import de.tum.cit.aet.hephaestus.reviews.runs.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

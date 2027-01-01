@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 
 /** Exact source registration, including providers that have never authenticated an account. */
 public record PersonSourceNamespace(String providerType, String serverUrl) {

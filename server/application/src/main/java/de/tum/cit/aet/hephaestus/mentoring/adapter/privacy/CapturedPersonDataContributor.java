@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
+import de.tum.cit.aet.hephaestus.reviews.findings.ProblemHistory;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;

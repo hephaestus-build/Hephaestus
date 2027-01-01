@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;

@@ -1,0 +1,937 @@
+package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit;
+
+import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.rethrowIfStopped;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.Commit;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributor;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.ErasedCommitActors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.ClientResponseField;
+import org.springframework.stereotype.Service;
+
+/**
+ * Enriches commits with multi-author contributor data and associated pull request links.
+ * <p>
+ * <b>Contributors (R1):</b> Fetches all authors from GitHub's {@code Commit.authors(first:10)}
+ * GraphQL field, which automatically parses Co-authored-by trailers from squash merge commit
+ * messages. Stores each author as a {@link CommitContributor} row with role AUTHOR (ordinal 0
+ * for primary) or CO_AUTHOR (ordinal 1+ for co-authors).
+ * <p>
+ * <b>PR Links (R2):</b> Fetches associated pull requests from GitHub's
+ * {@code Commit.associatedPullRequests(first:10)} GraphQL field and stores them in the
+ * {@code github.pull_request_commit}.
+ * <p>
+ * A sync retries incomplete reads from the first page. Contributor and pull request writes are idempotent.
+ * GitHub is asked outside transactions, including when either connection has more pages.
+ * <p>
+ * <b>Why buildBatchQuery assembles a string:</b> the aliases
+ * ({@code commit0: object(oid:"..."), commit1: object(oid:"...")}) are syntax, not values — no GraphQL
+ * variable can stand in for an alias name, and the count varies per batch — so the envelope cannot be a
+ * static document. Only the envelope is assembled: the per-commit selection set lives in
+ * {@code graphql/github/fragments/CommitEnrichmentFields.graphql} and is appended verbatim, which is
+ * what keeps every field name under the schema validation a checked-in document gets. SHA values are
+ * validated against {@link GitHubCommitQuery#readable} before interpolation to prevent injection.
+ */
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CommitMetadataEnrichmentService {
+
+    /** Timeout for batch GraphQL queries (multiple commits per request). */
+    private static final Duration GRAPHQL_BATCH_TIMEOUT = Duration.ofSeconds(60);
+
+    /** Timeout for single-commit follow-up GraphQL queries. */
+    private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(30);
+
+    /** Maximum retry attempts for GraphQL error classification. */
+    private static final int MAX_RETRY_ATTEMPTS = 3;
+
+    /** Follow-up queries use the same page sizes as CommitEnrichmentFields.graphql. */
+    static final int AUTHORS_PAGE_SIZE = 10;
+
+    static final int ASSOCIATED_PRS_PAGE_SIZE = 10;
+
+    private static final String COMMIT_ENRICHMENT_FRAGMENT = loadCommitEnrichmentFragment();
+
+    /** Maximum pages to fetch in follow-up pagination to prevent runaway loops. */
+    private static final int MAX_FOLLOW_UP_PAGES = 10;
+
+    /** Type reference for deserializing GraphQL fields as {@code Map<String, Object>} without unchecked casts. */
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE_REF =
+            new ParameterizedTypeReference<>() {};
+
+    private final CommitRepository commitRepository;
+    private final PullRequestRepository pullRequests;
+    private final CommitContributorRepository contributorRepository;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
+    private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
+    private final GitHubExceptionClassifier exceptionClassifier;
+    private final SourceWrites sourceWrites;
+    private final ErasedCommitActors erasedActors;
+
+    /** A missing page or cursor cannot prove that the connection ended. */
+    private record Page(List<?> nodes, @Nullable String next, boolean valid) {
+        private static Page read(
+                @Nullable Object value, int offset, ClientGraphQlResponse response, String alias, String field) {
+            if (!(value instanceof Map<?, ?> connection) || !(connection.get("nodes") instanceof List<?> nodes)) {
+                return new Page(List.of(), null, false);
+            }
+            boolean answered = !hasError(response, "repository", alias, field);
+            if (!answered && field.equals("authors")) {
+                // Keep the position of each unreadable author so later authors keep their role and ordinal.
+                var available = new ArrayList<@Nullable Object>(nodes);
+                for (int i = 0; i < nodes.size(); i++) {
+                    if (hasError(response, "repository", alias, field, "nodes", i)) available.set(i, null);
+                }
+                nodes = available;
+            }
+            if (!(connection.get("pageInfo") instanceof Map<?, ?> info)) return new Page(nodes, null, false);
+            if (Boolean.FALSE.equals(info.get("hasNextPage"))) {
+                Integer total = extractInteger(connection.get("totalCount"));
+                return new Page(nodes, null, answered && (total == null || offset + nodes.size() == total));
+            }
+            if (Boolean.TRUE.equals(info.get("hasNextPage"))
+                    && !nodes.isEmpty()
+                    && info.get("endCursor") instanceof String cursor
+                    && !cursor.isBlank()) {
+                return new Page(nodes, cursor, answered);
+            }
+            return new Page(nodes, null, false);
+        }
+    }
+
+    /**
+     * What enrichment learned about a commit's actors (#6189): whether its text must stay as stored, because an actor
+     * is erased or the actor list cannot rule one out, which actors are erased and under which emails, and the account
+     * ids of the other actors.
+     */
+    private static final class Actors {
+        private boolean keepStoredText;
+        private boolean authorErased;
+        private boolean coAuthorErased;
+        private boolean committerErased;
+        private final Set<String> erasedEmails = new HashSet<>();
+        private final Set<Long> subjects = new HashSet<>();
+
+        private void addErasedAuthor(int ordinal, @Nullable String email) {
+            if (ordinal == 0) authorErased = true;
+            else coAuthorErased = true;
+            addErased(email);
+        }
+
+        private void addErasedCommitter(@Nullable String email) {
+            committerErased = true;
+            addErased(email);
+        }
+
+        private void addErased(@Nullable String email) {
+            keepStoredText = true;
+            if (email != null) erasedEmails.add(email);
+        }
+
+        private boolean namesErased() {
+            return authorErased || coAuthorErased || committerErased;
+        }
+
+        private void add(@Nullable Long subject) {
+            if (subject != null) {
+                subjects.add(subject);
+            }
+        }
+    }
+
+    /** The headline and body of a commit, which can name an erased person (#6189). */
+    private record AuthoredText(
+            @Nullable String headline, @Nullable String body) {
+
+        private static AuthoredText from(Map<String, Object> commitData) {
+            // R1: Use dedicated messageBody field from GraphQL instead of extracting from full message
+            return new AuthoredText(
+                    normalizeString(commitData.get("messageHeadline")), normalizeString(commitData.get("messageBody")));
+        }
+    }
+
+    private record StoredCommit(
+            Long commitId,
+            String sha,
+            Actors actors,
+            @Nullable AuthoredText pendingText,
+            Page authors,
+            Page pullRequests,
+            boolean valid) {
+        boolean needsFollowUp() {
+            return authors.next() != null || pullRequests.next() != null || !actors.erasedEmails.isEmpty();
+        }
+
+        Commit.MetadataState result(Commit.MetadataState authorResult, Commit.MetadataState prResult) {
+            if (!valid || authorResult == Commit.MetadataState.FAILED || prResult == Commit.MetadataState.FAILED) {
+                return Commit.MetadataState.FAILED;
+            }
+            if (authorResult == Commit.MetadataState.PAGE_LIMIT || prResult == Commit.MetadataState.PAGE_LIMIT) {
+                return Commit.MetadataState.PAGE_LIMIT;
+            }
+            return Commit.MetadataState.COMPLETED;
+        }
+    }
+
+    /** Returns the number of commits whose first page was stored. */
+    public int enrichCommitMetadata(Long repositoryId, String nameWithOwner, @Nullable Long scopeId) {
+        if (scopeId == null) {
+            log.debug("Skipping commit metadata enrichment: reason=noScopeId, repoId={}", repositoryId);
+            return 0;
+        }
+
+        List<String> unenrichedShas = commitRepository.findShasForMetadata(repositoryId);
+
+        if (unenrichedShas.isEmpty()) {
+            log.debug("No commits need metadata enrichment: repoId={}", repositoryId);
+            return 0;
+        }
+
+        // Validate SHAs
+        List<String> validShas = GitHubCommitQuery.readable(unenrichedShas);
+
+        if (validShas.isEmpty()) {
+            return 0;
+        }
+
+        log.debug(
+                "Enriching {} commits with metadata: repoId={}, repo={}",
+                validShas.size(),
+                repositoryId,
+                nameWithOwner);
+
+        String[] parts = nameWithOwner.split("/", 2);
+        if (parts.length != 2) {
+            log.warn("Invalid nameWithOwner format: {}", nameWithOwner);
+            return 0;
+        }
+        String owner = parts[0];
+        String repoName = parts[1];
+
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        int enriched = 0;
+        // One removal per email and run: it reads every commit of the provider.
+        Set<String> removedEmails = new HashSet<>();
+
+        for (int batchStart = 0; batchStart < validShas.size(); batchStart += GitHubCommitQuery.BATCH_SIZE) {
+            int batchEnd = Math.min(batchStart + GitHubCommitQuery.BATCH_SIZE, validShas.size());
+            List<String> batch = validShas.subList(batchStart, batchEnd);
+
+            // Check rate limit before each batch
+            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
+                if (!graphQlSyncCoordinator.waitForRateLimitIfNeeded(
+                        scopeId, "commit metadata enrichment", "repo", nameWithOwner, log)) {
+                    log.warn(
+                            "Aborting commit metadata enrichment due to rate limit: repo={}, processed={}/{}",
+                            nameWithOwner,
+                            batchStart,
+                            validShas.size());
+                    break;
+                }
+            }
+
+            SourceGrant batchGrant = sourceWrites.renewed(grant);
+            ClientGraphQlResponse response = fetchBatch(owner, repoName, scopeId, batch, nameWithOwner);
+            if (response == null) {
+                recordResult(batchGrant, repositoryId, batch, Commit.MetadataState.FAILED);
+                continue;
+            }
+
+            // Finish the writes authorized by the batch before a follow-up can wait for a new credential.
+            var remaining = new ArrayList<StoredCommit>();
+            for (int i = 0; i < batch.size(); i++) {
+                String sha = batch.get(i);
+                try {
+                    ClientResponseField field = response.field("repository.commit" + i);
+                    Map<String, Object> data = field.getValue() == null ? null : field.toEntity(MAP_TYPE_REF);
+                    if (data == null) {
+                        recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
+                        continue;
+                    }
+                    String alias = "commit" + i;
+                    Page authorsPage = Page.read(data.get("authors"), 0, response, alias, "authors");
+                    Page prsPage =
+                            Page.read(data.get("associatedPullRequests"), 0, response, alias, "associatedPullRequests");
+                    boolean committerAnswered = !hasError(response, "repository", alias, "committer");
+                    StoredCommit stored = sourceWrites.write(
+                            batchGrant,
+                            () -> storeCommit(data, sha, repositoryId, committerAnswered, authorsPage, prsPage));
+                    if (stored == null) continue;
+                    enriched++;
+                    if (stored.needsFollowUp()) remaining.add(stored);
+                } catch (ConnectionEndedException | SyncRunLostException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "Failed to store metadata for commit, retrying next run: sha={}, error={}",
+                            sha,
+                            e.getClass().getSimpleName());
+                    recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
+                }
+            }
+            for (StoredCommit stored : remaining) {
+                Commit.MetadataState state;
+                try {
+                    for (String email : stored.actors().erasedEmails) {
+                        if (!removedEmails.contains(email)) {
+                            erasedActors.removeEmail(stored.commitId(), email);
+                            removedEmails.add(email);
+                        }
+                    }
+                    var authors = fetchRemainingAuthors(batchGrant, owner, repoName, scopeId, stored, nameWithOwner);
+                    var prs = fetchRemainingPullRequests(
+                            batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
+                    state = stored.result(authors, prs);
+                } catch (RuntimeException e) {
+                    rethrowIfStopped(e);
+                    log.warn(
+                            "Failed to store a commit page, retrying next run: sha={}, error={}",
+                            stored.sha(),
+                            e.getClass().getSimpleName());
+                    state = Commit.MetadataState.FAILED;
+                }
+                // Each page has its own grant. Only a read under one credential proves both lists complete.
+                if (batchGrant.equals(sourceWrites.renewed(grant))) {
+                    recordResult(batchGrant, repositoryId, List.of(stored.sha()), state);
+                }
+            }
+        }
+
+        log.info("Stored commit metadata: repoId={}, processed={}/{}", repositoryId, enriched, validShas.size());
+        return enriched;
+    }
+
+    /** An error on the field, its parent or a child makes the field incomplete. A pathless error affects all fields. */
+    private static boolean hasError(ClientGraphQlResponse response, Object... field) {
+        List<Object> expected = List.of(field);
+        for (var error : response.getErrors()) {
+            List<Object> path = error.getParsedPath();
+            int length = Math.min(expected.size(), path.size());
+            if (expected.subList(0, length).equals(path.subList(0, length))) return true;
+        }
+        return false;
+    }
+
+    private void recordResult(SourceGrant grant, Long repositoryId, List<String> shas, Commit.MetadataState state) {
+        sourceWrites.write(grant, () -> {
+            commitRepository.recordMetadataState(repositoryId, shas, state);
+            return null;
+        });
+    }
+
+    private @Nullable ClientGraphQlResponse fetchBatch(
+            String owner, String repoName, Long scopeId, List<String> batch, String nameWithOwner) {
+        String queryString = buildBatchQuery(owner, repoName, batch);
+        int retryAttempt = 0;
+        while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
+            try {
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_BATCH_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
+
+                if (response == null || !response.isValid()) {
+                    ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
+                    if (classification != null) {
+                        if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                                classification,
+                                retryAttempt,
+                                MAX_RETRY_ATTEMPTS,
+                                "commit metadata enrichment",
+                                "repo",
+                                nameWithOwner,
+                                log))) {
+                            retryAttempt++;
+                            continue;
+                        }
+                        break;
+                    }
+                    log.warn(
+                            "Invalid GraphQL response for commit metadata enrichment: repo={}, errors={}",
+                            nameWithOwner,
+                            response != null ? response.getErrors() : "null");
+                    break;
+                }
+
+                return response;
+            } catch (Exception e) {
+                rethrowIfStopped(e);
+                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+                if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                        classification,
+                        retryAttempt,
+                        MAX_RETRY_ATTEMPTS,
+                        "commit metadata enrichment",
+                        "repo",
+                        nameWithOwner,
+                        log))) {
+                    retryAttempt++;
+                    continue;
+                }
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Builds the batched GraphQL query: one {@code commitN} alias per SHA, each spreading the checked-in
+     * {@code CommitEnrichmentFields} fragment, with the fragment text appended once at the end.
+     *
+     * <p>Static and package-private so the assembled string can be parsed and validated against the
+     * vendor schema in a unit test — the one part of this request that no {@code .graphql} document can
+     * cover, because the alias count is a runtime value.
+     */
+    static String buildBatchQuery(String owner, String repoName, List<String> shas) {
+        return GitHubCommitQuery.of(owner, repoName, shas, "..." + GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_NAME)
+                + commitEnrichmentFragment();
+    }
+
+    /**
+     * The fragment document, read once. A failure here means the resource is missing from the packaged
+     * jar, which would otherwise surface as a GraphQL validation error from GitHub on every batch.
+     */
+    private static String loadCommitEnrichmentFragment() {
+        ClassPathResource resource = new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE);
+        try (InputStream in = resource.getInputStream()) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Missing GraphQL fragment " + GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE, e);
+        }
+    }
+
+    static String commitEnrichmentFragment() {
+        return COMMIT_ENRICHMENT_FRAGMENT;
+    }
+
+    /** Store the first page and its result together. An interrupted follow-up leaves the commit selectable. */
+    private @Nullable StoredCommit storeCommit(
+            Map<String, Object> commitData,
+            String sha,
+            Long repositoryId,
+            boolean committerAnswered,
+            Page authors,
+            Page prs) {
+        var commitOpt = commitRepository.findByShaAndRepositoryId(sha, repositoryId);
+        if (commitOpt.isEmpty()) return null;
+        Long commitId = commitOpt.get().getId();
+        var actors = new Actors();
+        boolean validAuthors = processAuthors(authors.nodes(), 0, commitId, actors) && authors.valid();
+        if (committerAnswered) processCommitter(commitData, commitId, actors);
+        boolean validPrs = linkPullRequests(prs.nodes(), commitId, repositoryId) && prs.valid();
+        boolean valid = validAuthors && committerAnswered && validPrs;
+        AuthoredText text =
+                actors.keepStoredText || !validAuthors || !committerAnswered ? null : AuthoredText.from(commitData);
+        AuthoredText pending = null;
+        if (authors.next() != null) {
+            pending = text;
+            text = null;
+        } else if (text != null && !erasedActors.holdNoneErased(commitId, actors.subjects)) {
+            throw new IllegalStateException("An actor of the commit was erased while its data was stored");
+        }
+        updateEnrichmentMetadata(commitData, commitId, text);
+        if (actors.namesErased()) {
+            erasedActors.remove(commitId, actors.authorErased, actors.coAuthorErased, actors.committerErased);
+        }
+        var stored = new StoredCommit(commitId, sha, actors, pending, authors, prs, valid);
+        // The first contributor can make an older commit ineligible for the initial read. Keep its next page due.
+        var state = valid ? Commit.MetadataState.COMPLETED : Commit.MetadataState.FAILED;
+        commitRepository.recordMetadataState(
+                repositoryId, List.of(sha), stored.needsFollowUp() ? Commit.MetadataState.PENDING : state);
+        return stored;
+    }
+
+    /**
+     * Stores the authors of one page, the first of which has the ordinal {@code offset}. Call it in the transaction of
+     * the write: an erasure that starts after the check then waits for the stored rows and finds them.
+     */
+    private boolean processAuthors(List<?> nodes, int offset, Long commitId, Actors actors) {
+        boolean valid = true;
+        for (int i = 0; i < nodes.size(); i++) {
+            int ordinal = offset + i;
+            Object nodeObj = nodes.get(i);
+            if (!(nodeObj instanceof Map<?, ?> authorNode)) {
+                // An author GitHub could not return can be an erased person.
+                valid = false;
+                continue;
+            }
+
+            String email = normalizeString(authorNode.get("email"));
+            String name = normalizeString(authorNode.get("name"));
+            // Resolve user ID if available; an erased account counts even without an email
+            Long nativeUserId = extractNativeUserId(authorNode);
+            if (erasedActors.erased(commitId, nativeUserId, email, authorNode.get("user") == null)) {
+                actors.addErasedAuthor(ordinal, email);
+                continue;
+            }
+            actors.add(erasedActors.subject(nativeUserId, email));
+            if (email == null) {
+                continue;
+            }
+
+            String role = ordinal == 0 ? CommitContributor.Role.AUTHOR.name() : CommitContributor.Role.CO_AUTHOR.name();
+
+            contributorRepository.upsertContributorByNativeUserId(commitId, nativeUserId, role, name, email, ordinal);
+        }
+
+        return valid;
+    }
+
+    /**
+     * Extracts the committer from the GraphQL response and upserts as a COMMITTER contributor.
+     */
+    private void processCommitter(Map<String, Object> commitData, Long commitId, Actors actors) {
+        Object committerObj = commitData.get("committer");
+        if (!(committerObj instanceof Map<?, ?> committerMap)) {
+            // A committer GitHub could not return can be an erased person.
+            actors.keepStoredText = true;
+            return;
+        }
+
+        String email = normalizeString(committerMap.get("email"));
+        String name = normalizeString(committerMap.get("name"));
+        Long nativeUserId = extractNativeUserId(committerMap);
+        if (erasedActors.erased(commitId, nativeUserId, email, committerMap.get("user") == null)) {
+            actors.addErasedCommitter(email);
+            return;
+        }
+        actors.add(erasedActors.subject(nativeUserId, email));
+        if (email == null) {
+            return;
+        }
+
+        contributorRepository.upsertContributorByNativeUserId(
+                commitId, nativeUserId, CommitContributor.Role.COMMITTER.name(), name, email, 0);
+    }
+
+    private boolean linkPullRequests(List<?> nodes, Long commitId, Long repositoryId) {
+        List<Integer> prNumbers = new ArrayList<>();
+        for (Object nodeObj : nodes) {
+            if (!(nodeObj instanceof Map<?, ?> prNode)) {
+                continue;
+            }
+            Object numberObj = prNode.get("number");
+            if (numberObj instanceof Number num) {
+                prNumbers.add(num.intValue());
+            }
+        }
+
+        if (!prNumbers.isEmpty()) {
+            pullRequests.linkCommit(commitId, repositoryId, prNumbers);
+        }
+
+        return prNumbers.size() == nodes.size();
+    }
+
+    private Commit.MetadataState fetchRemainingAuthors(
+            SourceGrant grant,
+            String owner,
+            String repoName,
+            Long scopeId,
+            StoredCommit overflow,
+            String nameWithOwner) {
+        String cursor = overflow.authors().next();
+        int totalFetched = overflow.authors().nodes().size();
+        int page = 0;
+        boolean keepStoredText = false;
+        boolean valid = true;
+
+        while (cursor != null && page < MAX_FOLLOW_UP_PAGES) {
+            page++;
+
+            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
+                if (!graphQlSyncCoordinator.waitForRateLimitIfNeeded(
+                        scopeId, "commit author follow-up", "commit", overflow.sha(), log)) {
+                    log.warn(
+                            "Aborting author follow-up pagination due to rate limit: sha={}, fetched={}",
+                            overflow.sha(),
+                            totalFetched);
+                    return Commit.MetadataState.FAILED;
+                }
+            }
+
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
+            String query = buildSingleCommitAuthorsQuery(owner, repoName, overflow.sha(), cursor);
+            Page authors = executeSingleCommitFollowUp(
+                    query,
+                    totalFetched,
+                    "authors",
+                    scopeId,
+                    nameWithOwner,
+                    "author follow-up for " + overflow.sha().substring(0, 7));
+
+            if (authors.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            int offset = totalFetched;
+            var actors = new Actors();
+            boolean validAuthors = sourceWrites.write(pageGrant, () -> {
+                boolean stored = processAuthors(authors.nodes(), offset, overflow.commitId(), actors);
+                if (actors.namesErased()) erasedActors.remove(overflow.commitId(), false, true, false);
+                return stored;
+            });
+            for (String email : actors.erasedEmails) erasedActors.removeEmail(overflow.commitId(), email);
+            valid &= validAuthors && authors.valid();
+            keepStoredText |= actors.keepStoredText;
+            overflow.actors().subjects.addAll(actors.subjects);
+
+            totalFetched += authors.nodes().size();
+
+            cursor = authors.next();
+        }
+        if (!valid) return Commit.MetadataState.FAILED;
+        if (cursor != null) {
+            log.warn("Hit max follow-up pages for commit authors: sha={}, pages={}", overflow.sha(), page);
+            return Commit.MetadataState.PAGE_LIMIT;
+        }
+        // Only a complete author list shows that the withheld text names no erased person.
+        AuthoredText text = overflow.pendingText();
+        if (!keepStoredText
+                && text != null
+                && grant.equals(sourceWrites.renewed(grant))
+                && !writeAuthoredText(grant, overflow, text)) {
+            return Commit.MetadataState.FAILED;
+        }
+        return Commit.MetadataState.COMPLETED;
+    }
+
+    /**
+     * Fetches remaining associated pull requests for a single commit whose connection overflowed.
+     * Issues cursor-based paginated queries until all PRs are fetched.
+     */
+    private Commit.MetadataState fetchRemainingPullRequests(
+            SourceGrant grant,
+            String owner,
+            String repoName,
+            Long scopeId,
+            StoredCommit overflow,
+            Long repositoryId,
+            String nameWithOwner) {
+        String cursor = overflow.pullRequests().next();
+        int totalFetched = overflow.pullRequests().nodes().size();
+        int page = 0;
+
+        while (cursor != null && page < MAX_FOLLOW_UP_PAGES) {
+            page++;
+
+            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
+                if (!graphQlSyncCoordinator.waitForRateLimitIfNeeded(
+                        scopeId, "commit PR follow-up", "commit", overflow.sha(), log)) {
+                    log.warn(
+                            "Aborting PR follow-up pagination due to rate limit: sha={}, fetched={}",
+                            overflow.sha(),
+                            totalFetched);
+                    return Commit.MetadataState.FAILED;
+                }
+            }
+
+            SourceGrant pageGrant = sourceWrites.renewed(grant);
+            String query = buildSingleCommitPrsQuery(owner, repoName, overflow.sha(), cursor);
+            Page prs = executeSingleCommitFollowUp(
+                    query,
+                    totalFetched,
+                    "associatedPullRequests",
+                    scopeId,
+                    nameWithOwner,
+                    "PR follow-up for " + overflow.sha().substring(0, 7));
+
+            if (prs.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            if (!sourceWrites.write(
+                    pageGrant, () -> linkPullRequests(prs.nodes(), overflow.commitId(), repositoryId))) {
+                return Commit.MetadataState.FAILED;
+            }
+            if (!prs.valid()) return Commit.MetadataState.FAILED;
+            totalFetched += prs.nodes().size();
+            cursor = prs.next();
+        }
+        if (cursor != null) {
+            log.warn("Hit max follow-up pages for commit PRs: sha={}, pages={}", overflow.sha(), page);
+            return Commit.MetadataState.PAGE_LIMIT;
+        }
+        return Commit.MetadataState.COMPLETED;
+    }
+
+    /**
+     * Builds a GraphQL query to fetch a single commit's remaining authors after a cursor.
+     */
+    private static String buildSingleCommitAuthorsQuery(String owner, String repoName, String sha, String cursor) {
+        return ("query {\n" + "  rateLimit { cost limit remaining resetAt }\n"
+                + "  repository(owner: \""
+                + owner
+                + "\", name: \""
+                + repoName
+                + "\") {\n"
+                + "    object(oid: \""
+                + sha
+                + "\") {\n"
+                + "      ... on Commit {\n"
+                + "        authors(first: "
+                + AUTHORS_PAGE_SIZE
+                + ", after: \""
+                + cursor
+                + "\") {\n"
+                + "          totalCount\n"
+                + "          pageInfo { hasNextPage endCursor }\n"
+                + "          nodes {\n"
+                + "            name\n"
+                + "            email\n"
+                + "            user { login databaseId }\n"
+                + "          }\n"
+                + "        }\n"
+                + "      }\n"
+                + "    }\n"
+                + "  }\n"
+                + "}\n");
+    }
+
+    /**
+     * Builds a GraphQL query to fetch a single commit's remaining associated pull requests after a cursor.
+     */
+    private static String buildSingleCommitPrsQuery(String owner, String repoName, String sha, String cursor) {
+        return ("query {\n" + "  rateLimit { cost limit remaining resetAt }\n"
+                + "  repository(owner: \""
+                + owner
+                + "\", name: \""
+                + repoName
+                + "\") {\n"
+                + "    object(oid: \""
+                + sha
+                + "\") {\n"
+                + "      ... on Commit {\n"
+                + "        associatedPullRequests(first: "
+                + ASSOCIATED_PRS_PAGE_SIZE
+                + ", after: \""
+                + cursor
+                + "\") {\n"
+                + "          totalCount\n"
+                + "          pageInfo { hasNextPage endCursor }\n"
+                + "          nodes {\n"
+                + "            number\n"
+                + "          }\n"
+                + "        }\n"
+                + "      }\n"
+                + "    }\n"
+                + "  }\n"
+                + "}\n");
+    }
+
+    private Page executeSingleCommitFollowUp(
+            String queryString, int offset, String connection, Long scopeId, String nameWithOwner, String description) {
+        int retryAttempt = 0;
+        while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
+            try {
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
+
+                if (response == null || !response.isValid()) {
+                    ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
+                    if (classification != null) {
+                        if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                                classification,
+                                retryAttempt,
+                                MAX_RETRY_ATTEMPTS,
+                                description,
+                                "repo",
+                                nameWithOwner,
+                                log))) {
+                            retryAttempt++;
+                            continue;
+                        }
+                        break;
+                    }
+                    log.warn(
+                            "Invalid GraphQL response for {}: repo={}, errors={}",
+                            description,
+                            nameWithOwner,
+                            response != null ? response.getErrors() : "null");
+                    break;
+                }
+
+                ClientResponseField field = response.field("repository.object." + connection);
+                if (field.getValue() == null) break;
+                return Page.read(field.toEntity(MAP_TYPE_REF), offset, response, "object", connection);
+            } catch (Exception e) {
+                rethrowIfStopped(e);
+                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+                if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                        classification, retryAttempt, MAX_RETRY_ATTEMPTS, description, "repo", nameWithOwner, log))) {
+                    retryAttempt++;
+                    continue;
+                }
+                break;
+            }
+        }
+
+        return new Page(List.of(), null, false);
+    }
+
+    // Enrichment metadata
+
+    /**
+     * Extracts enrichment metadata from the GraphQL response and updates the commit.
+     * <p>
+     * Uses COALESCE in the repository query so null values don't overwrite existing data.
+     * This is important for backfilling webhook-delivered commits where some fields
+     * (e.g. additions, deletions) may have been 0 from the webhook but have real values
+     * from GraphQL.
+     */
+    private void updateEnrichmentMetadata(Map<String, Object> commitData, Long commitId, @Nullable AuthoredText text) {
+        // Additions, deletions, changedFiles
+        Integer additions = extractInteger(commitData.get("additions"));
+        Integer deletions = extractInteger(commitData.get("deletions"));
+        Integer changedFiles = extractInteger(commitData.get("changedFilesIfAvailable"));
+
+        // Timestamps
+        Instant authoredAt = parseInstant(commitData.get("authoredDate"));
+        Instant committedAt = parseInstant(commitData.get("committedDate"));
+
+        // URL
+        String url = normalizeString(commitData.get("url"));
+
+        // R3: Parent count and parent SHAs
+        Integer parentCount = null;
+        String parentShas = null;
+        Object parentsObj = commitData.get("parents");
+        if (parentsObj instanceof Map<?, ?> parentsMap) {
+            parentCount = extractInteger(parentsMap.get("totalCount"));
+            Object nodesObj = parentsMap.get("nodes");
+            if (nodesObj instanceof List<?> nodes && !nodes.isEmpty()) {
+                List<String> oids = new ArrayList<>();
+                for (Object nodeObj : nodes) {
+                    if (nodeObj instanceof Map<?, ?> nodeMap) {
+                        String oid = normalizeString(nodeMap.get("oid"));
+                        if (oid != null) {
+                            oids.add(oid);
+                        }
+                    }
+                }
+                if (!oids.isEmpty()) {
+                    parentShas = String.join(",", oids);
+                }
+            }
+        }
+
+        // Without text, the update keeps the stored values: the text stays as the erasure left it.
+        commitRepository.updateEnrichmentMetadata(
+                commitId,
+                additions,
+                deletions,
+                changedFiles,
+                authoredAt,
+                committedAt,
+                text == null ? null : text.headline(),
+                text == null ? null : text.body(),
+                url,
+                parentCount,
+                parentShas);
+    }
+
+    /**
+     * Writes the text that waited for a commit's remaining author pages; every other column keeps its value. The hold
+     * refuses an actor that an erasure restricted while the pages were fetched. A failure keeps the stored text and
+     * lets the other commits' follow-ups run.
+     */
+    private boolean writeAuthoredText(SourceGrant grant, StoredCommit overflow, AuthoredText text) {
+        try {
+            sourceWrites.write(grant, () -> {
+                if (erasedActors.holdNoneErased(overflow.commitId(), overflow.actors().subjects)) {
+                    commitRepository.updateEnrichmentMetadata(
+                            overflow.commitId(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            text.headline(),
+                            text.body(),
+                            null,
+                            null,
+                            null);
+                }
+                return null;
+            });
+            return true;
+        } catch (ConnectionEndedException | SyncRunLostException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Failed to store commit text after author follow-up, keeping the stored text: sha={}, error={}",
+                    overflow.sha(),
+                    e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // Utility methods
+
+    /**
+     * Extracts the user's database ID from a GitActor node.
+     */
+    @Nullable
+    private Long extractNativeUserId(Map<?, ?> actorMap) {
+        Object userObj = actorMap.get("user");
+        if (!(userObj instanceof Map<?, ?> userMap)) {
+            return null;
+        }
+        Object databaseIdObj = userMap.get("databaseId");
+        if (databaseIdObj instanceof Number num) {
+            return num.longValue();
+        }
+        return null;
+    }
+
+    private static @Nullable String normalizeString(@Nullable Object value) {
+        return CommitUtils.normalizeString(value);
+    }
+
+    @Nullable
+    private static Integer extractInteger(@Nullable Object value) {
+        if (value instanceof Number num) {
+            return num.intValue();
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Instant parseInstant(@Nullable Object value) {
+        if (!(value instanceof String s) || s.isEmpty()) {
+            return null;
+        }
+        try {
+            return Instant.parse(s);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+}

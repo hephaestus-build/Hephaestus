@@ -13,17 +13,17 @@ import {
 	adminListAuthEventsOptions,
 	adminListWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/actions/admin/instance/SilentModeStatusCard";
+import { SilentModeStatusCard } from "@/areas/context/commands/admin/SilentModeStatusCard";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
-} from "@/areas/operations/admin/instance/InstanceConfigurationReadinessCard";
+} from "@/areas/operations/installation/admin/InstanceConfigurationReadinessCard";
 import {
 	InstanceReleaseCard,
 	type InstanceReleaseCardState,
-} from "@/areas/operations/admin/instance/InstanceReleaseCard";
-import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
-import { WorkspaceTotals } from "@/areas/operations/admin/instance/WorkspaceTotals";
+} from "@/areas/operations/releases/admin/InstanceReleaseCard";
+import { RecentAuthActivityCard } from "@/areas/platform/audit/admin/RecentAuthActivityCard";
+import { WorkspaceTotals } from "@/areas/operations/installation/admin/WorkspaceTotals";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";

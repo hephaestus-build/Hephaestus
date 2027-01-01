@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
-import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
-import de.tum.cit.aet.hephaestus.actions.action.IssueActions.IssueAction;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions;
+import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import java.util.Collection;
 import java.util.List;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
-import de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanExportAdapter;
+import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.List;

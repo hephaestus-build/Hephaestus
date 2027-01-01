@@ -25,7 +25,7 @@ const FETCHING_MODULES = [
 	"@/api/client",
 	"@/api/client.gen",
 	"@/runtime/auth/auth-client",
-	"@/areas/site/lib/resolve-legal-content",
+	"@/areas/operations/installation/site/lib/resolve-legal-content",
 	"~/api",
 	"~/background",
 	"~/views",

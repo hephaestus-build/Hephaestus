@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import de.tum.cit.aet.hephaestus.platform.errors.ThrownTypeFirstExceptionResolver.Handlers;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;

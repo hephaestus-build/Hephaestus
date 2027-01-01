@@ -120,8 +120,8 @@ gradle.projectsEvaluated {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
     private static org.slf4j.spi.LoggingEventBuilder event() { return logger.atWarn(); }
     public void log(String accountLogin, String workspaceSlug,
-            de.tum.cit.aet.hephaestus.workspaces.Workspace workspace,
-            de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession session) {
+            de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace workspace,
+            de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncSession session) {
         logger.info("Scope {}", workspace.getAccountLogin());
         logger.info("Scope {}", session.accountLogin());
         logger.info("Scope {}", session.slug());
@@ -138,9 +138,9 @@ gradle.projectsEvaluated {
 				name: "private context, optional login, and misleading organization names",
 				source: `public class Canary {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
-    public void log(de.tum.cit.aet.hephaestus.work.scm.domain.user.User orgMember,
+    public void log(de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User orgMember,
             String organizationMemberLogin, String safeSlug,
-            de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext context) {
+            de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext context) {
         logger.info("Member {}", orgMember.getLogin());
         logger.info("Member {}", organizationMemberLogin);
         logger.info("Scope {}", context.slug());
@@ -173,10 +173,10 @@ public class ContributorService {
 			},
 			{
 				name: "an organization login",
-				source: `package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
+				source: `package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization;
 public class GitHubOrganizationProcessor {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
-    public void created(de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization saved) {
+    public void created(de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization saved) {
         log.debug("Created organization: orgId={}, orgLogin={}", saved.getNativeId(), saved.getLogin());
     }
 }`,

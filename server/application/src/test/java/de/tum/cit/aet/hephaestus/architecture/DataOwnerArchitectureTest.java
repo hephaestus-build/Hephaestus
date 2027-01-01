@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;

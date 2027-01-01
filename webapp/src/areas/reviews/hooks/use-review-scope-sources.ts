@@ -5,8 +5,8 @@ import {
 	groupFacetOptions,
 	type PracticeFacetOption,
 	practiceFacetOptions,
-} from "@/areas/reviews/admin/practice-reviews/CheckFilters";
-import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
+} from "@/areas/reviews/runs/admin/CheckFilters";
+import type { FacetSource } from "@/areas/reviews/runs/admin/facet-source";
 
 export interface ReviewScopeSources {
 	groups: FacetSource;

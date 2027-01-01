@@ -5,7 +5,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { refText } from "@/integrations/items/ladder";
 
 import type { ReviewCheck, ReviewSummary } from "@/api/types.gen";
-import { resultSummary } from "@/areas/reviews/admin/practice-reviews/check-words";
+import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
 import {
 	checkDetail,
 	reviewDetailCompleted,
@@ -13,9 +13,9 @@ import {
 	reviewProblems,
 	reviewChecks,
 	reviews,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/fixtures";
+import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 import { ownMembership } from "@/mocks/fixtures/workspaces";

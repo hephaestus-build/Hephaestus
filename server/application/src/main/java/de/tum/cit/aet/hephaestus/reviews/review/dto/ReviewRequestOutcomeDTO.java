@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeLabels;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

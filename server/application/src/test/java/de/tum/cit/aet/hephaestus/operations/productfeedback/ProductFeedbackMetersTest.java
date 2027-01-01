@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
+import de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;

@@ -7,7 +7,7 @@ import {
 	listMentoringPlansOptions,
 	listMentoringPlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { MentoringPlansPage } from "@/areas/mentoring/admin/plans/MentoringPlansPage";
+import { MentoringPlansPage } from "@/areas/mentoring/plans/admin/MentoringPlansPage";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";

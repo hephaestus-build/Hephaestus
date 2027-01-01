@@ -6,10 +6,10 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 
 import { getWorkspaceOptions, listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
-import { workspaceMemberRows } from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceMembersPage } from "@/areas/workspaces/admin/members/WorkspaceMembersPage";
-import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
-import { useWorkspaceInvitation } from "@/areas/workspaces/hooks/use-workspace-invitation";
+import { workspaceMemberRows } from "@/areas/organizations/membership/admin/members/workspace-members";
+import { WorkspaceMembersPage } from "@/areas/organizations/membership/admin/members/WorkspaceMembersPage";
+import type { WorkspaceMembersTableView } from "@/areas/organizations/membership/admin/members/WorkspaceMembersTable";
+import { useWorkspaceInvitation } from "@/areas/organizations/membership/hooks/use-workspace-invitation";
 import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { pageParam, useSearchState } from "@/lib/search-params";

@@ -63,7 +63,7 @@ void test("each release-only check is selected by the change that broke it", () 
 		"runtime/Dockerfile.dockerignore",
 		"runtime/engine.capnp",
 		"runtime/loader.capnp",
-		"runtime/src/engine.ts",
+		"runtime/src/platform/runtime/engine.ts",
 		"runtime/supervisor.ts",
 		"runtime/build.ts",
 		"runtime/package.json",

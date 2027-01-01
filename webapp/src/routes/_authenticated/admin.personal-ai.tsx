@@ -12,7 +12,7 @@ import {
 import {
 	PersonalAiSettingsCard,
 	type PersonalAiSettingsState,
-} from "@/areas/ai/admin/instance-llm/PersonalAiSettingsCard";
+} from "@/areas/ai/models/admin/instance-llm/PersonalAiSettingsCard";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { organizationAdminHead } from "@/lib/page-title";

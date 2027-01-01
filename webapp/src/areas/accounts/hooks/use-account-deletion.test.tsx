@@ -16,7 +16,7 @@ import {
 } from "@/runtime/auth/account-deleted-notice";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 
-import { DeleteAccountSetting } from "@/areas/accounts/settings/DeleteAccountSetting";
+import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { ToastHost } from "@/components/ui/ToastHost";
 
 import { useAccountDeletion } from "./use-account-deletion";

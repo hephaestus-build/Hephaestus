@@ -46,11 +46,11 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 
 /**
- * Only the client in {@code connections.integrations.<tool>.client} calls a provider. It knows the token, the limits and
+ * Only the client in {@code context.connections.integrations.<tool>.client} calls a provider. It knows the token, the limits and
  * the refusals of a connection, so a call beside it would go out without them. No other class builds or holds a client
  * of an HTTP library or of an SDK, or names a header that carries a token. The rule also holds inside Connections, for
  * the removal of a webhook, the check of a new token and the sign-in of an app. Work runs Git, and only {@code
- * connections.integrations.calls} signs it in. No class of ours reads the token back from that sign-in: only JGit does.
+ * context.connections.integrations.calls} signs it in. No class of ours reads the token back from that sign-in: only JGit does.
  *
  * <p>The rule names no tool, so it holds for a new tool from its first class. The typed clients that a client hands
  * out, {@link HttpGraphQlClient} and {@link MethodsClient}, already have the token. A caller may use them.
@@ -60,16 +60,16 @@ import reactor.core.publisher.Mono;
 class ProviderClientsArchTest extends HephaestusArchitectureTest {
 
     private static final Pattern CLIENT_FOLDER = Pattern.compile(
-            Pattern.quote(BASE_PACKAGE + ".connections.integrations.") + "[a-z0-9]+\\.client(?:\\..*)?");
+            Pattern.quote(BASE_PACKAGE + ".context.connections.integrations.") + "[a-z0-9]+\\.client(?:\\..*)?");
 
-    private static final String GIT_SIGN_IN = "connections.integrations.calls";
+    private static final String GIT_SIGN_IN = "context.connections.integrations.calls";
 
     /** The other calls of this server, by package and with the reason. None uses the connection of a workspace. */
     private static final Map<String, String> BESIDE = Map.of(
             "ai", "calls AI models with the key of the model, and reads the exchange rates of their prices",
             "accounts.auth", "signs a person in with the person's own token",
-            "operations.release", "asks for the newest release without a token",
-            "platform.evaluation", "sends to the collector of an evaluation",
+            "operations.releases", "asks for the newest release without a token",
+            "platform.testmode", "sends to the collector of an evaluation",
             "platform.http", "builds transports, and knows no provider and no token",
             "platform.security", "builds a transport that stays off the internal network, and knows no token");
 
@@ -107,7 +107,7 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
         }
         assertThat(found)
                 .as(
-                        "each call to a provider goes through its client in connections.integrations.<tool>.client, which knows"
+                        "each call to a provider goes through its client in context.connections.integrations.<tool>.client, which knows"
                                 + " the token and the limits of the connection")
                 .isEmpty();
     }

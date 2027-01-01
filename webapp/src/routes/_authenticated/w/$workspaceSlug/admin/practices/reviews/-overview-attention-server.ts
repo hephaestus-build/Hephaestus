@@ -6,8 +6,8 @@ import {
 	idleReviewQueue,
 	practiceReviewOverview,
 	practiceReviewTiming,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+} from "@/areas/reviews/runs/admin/fixtures";
+import { reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 

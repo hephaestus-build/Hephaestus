@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updatePersonAccountMutation, updatePersonMutation } from "@/api/@tanstack/react-query.gen";
-import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
-import type { DirectoryEntry } from "@/areas/workspaces/people/PeopleDirectory";
-import { PersonAccounts } from "@/areas/workspaces/people/PersonAccounts";
+import { ActivityVisibility } from "@/areas/organizations/membership/people/ActivityVisibility";
+import type { DirectoryEntry } from "@/areas/organizations/membership/people/PeopleDirectory";
+import { PersonAccounts } from "@/areas/organizations/membership/people/PersonAccounts";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";

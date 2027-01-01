@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.mentoring.conversations.turn;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.exception.ConversationRefusedException;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
+import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
+import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Service;
+
+/**
+ * Hephaestus admission, the same for the app and Slack: the person's erasure fence, a runtime, the member's AI
+ * choice, a model within it, and the budget that model is paid from.
+ */
+@Service
+@RequiredArgsConstructor
+@NamedInterface(name = "conversation-turn")
+public class ConversationAdmission {
+
+    private final PersonalSessionRuntime runtime;
+    private final RunModelRoutes routes;
+    private final MemberAiPreferences memberAiPreferences;
+    private final Removals removals;
+    private final RunModelStarts models;
+    private final RunModelBudgets budgets;
+    private final MeterRegistry meters;
+    private final EmergencyStop stop;
+
+    /** Why Hephaestus declines the account, for a caller that must answer before it stores anything. */
+    public Optional<ConversationRefusal> refusal(long workspaceId, long accountId) {
+        try {
+            route(workspaceId, accountId);
+            return Optional.empty();
+        } catch (ConversationRefusedException refused) {
+            return Optional.of(refused.reason());
+        }
+    }
+
+    /**
+     * The model and rates a turn of the account runs with.
+     *
+     * @throws ConversationRefusedException when Hephaestus declines the account
+     * @throws LlmBudgetExhaustedException when the model's budget is used up
+     * @throws LlmUnpricedUsageBlockedException when the budget policy blocks an unpriced model
+     * @throws LlmBudgetNotChosenException when nobody chose the budget that pays for a paid model
+     */
+    public ConversationLlmConfig admit(long workspaceId, long accountId) {
+        ModelRoute route = route(workspaceId, accountId);
+        AdmittedRunModel admitted = models.admit(route);
+        ConversationLlmConfig config = ConversationLlmConfig.fromAdmission(admitted);
+        UsageFundingSource funding =
+                Objects.requireNonNull(config.connectionScope(), "Conversation model must have a funding source");
+        LlmBudgetBlockReason blocked = budgets.verdict(workspaceId, route.admittedAs(admitted));
+        if (blocked == LlmBudgetBlockReason.EXHAUSTED) {
+            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                    .increment();
+            throw new LlmBudgetExhaustedException(funding);
+        }
+        if (blocked == LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED) {
+            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                    .increment();
+            throw new LlmUnpricedUsageBlockedException(funding);
+        }
+        if (blocked == LlmBudgetBlockReason.NOT_CHOSEN) {
+            meters.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "conversation")
+                    .increment();
+            throw new LlmBudgetNotChosenException(funding);
+        }
+        return config;
+    }
+
+    private ModelRoute route(long workspaceId, long accountId) {
+        if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
+            throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
+        }
+        if (stop.isOn()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
+        if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
+        return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
+                .orElseThrow(() -> new ConversationRefusedException(refusalWithoutModel(workspaceId, accountId)));
+    }
+
+    private ConversationRefusal refusalWithoutModel(long workspaceId, long accountId) {
+        AiChoice choice = memberAiPreferences.forDeveloper(accountId).choice();
+        if (choice == AiChoice.NO_AI) return ConversationRefusal.NO_AI;
+        // Asking for a choice helps only where a conversation model is ready.
+        if (choice == null
+                && routes.choiceExcludesEveryReadyModel(
+                        workspaceId, RunModelUse.CONVERSATION, List.<@Nullable Long>of(accountId)))
+            return ConversationRefusal.CHOICE_REQUIRED;
+        return ConversationRefusal.UNAVAILABLE;
+    }
+}

@@ -5,8 +5,8 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewCadence;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
@@ -32,24 +32,24 @@ public final class ArchitectureTestConstants {
     static final String[] PROVIDER_CODE = concat(
             PROVIDER_ADAPTERS,
             BASE_PACKAGE + "..scm..",
-            BASE_PACKAGE + ".work.chat..",
-            BASE_PACKAGE + ".work.docs..",
+            BASE_PACKAGE + ".context.entities.items.chat..",
+            BASE_PACKAGE + ".context.entities.items.docs..",
             BASE_PACKAGE + "..submission..");
 
     /** The provider code, and the neutral code that connects, reads and syncs for every provider. */
     static final String[] INTEGRATION_CODE = concat(
             PROVIDER_CODE,
-            BASE_PACKAGE + ".accounts.identity..",
+            BASE_PACKAGE + ".accounts.identities..",
             BASE_PACKAGE + ".connections..",
             BASE_PACKAGE + ".reviews.events..",
-            BASE_PACKAGE + ".work.api..",
-            BASE_PACKAGE + ".work.fabric..",
-            BASE_PACKAGE + ".work.item..",
-            BASE_PACKAGE + ".work.itemevent..",
-            BASE_PACKAGE + ".work.registry..",
-            BASE_PACKAGE + ".work.spi..",
-            BASE_PACKAGE + ".work.sync..",
-            BASE_PACKAGE + ".workspaces.resource..");
+            BASE_PACKAGE + ".context.queries..",
+            BASE_PACKAGE + ".context.evidence.fabric..",
+            BASE_PACKAGE + ".context.entities.items.item..",
+            BASE_PACKAGE + ".context.entities.events..",
+            BASE_PACKAGE + ".context.entities.items.registry..",
+            BASE_PACKAGE + ".context.entities.items.spi..",
+            BASE_PACKAGE + ".context.sync..",
+            BASE_PACKAGE + ".organizations.workspaces.resource..");
 
     /**
      * The code that runs a job for a model, outside Reviews: the runtime, the models, and what the Mentor and Work
@@ -59,7 +59,7 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".ai..",
         BASE_PACKAGE + ".mentoring.adapter..",
         BASE_PACKAGE + ".mentoring.context..",
-        BASE_PACKAGE + ".mentoring.conversation..",
+        BASE_PACKAGE + ".mentoring.conversations..",
         BASE_PACKAGE + ".mentoring.handler..",
         BASE_PACKAGE + ".mentoring.usage.."
     };
@@ -67,13 +67,13 @@ public final class ArchitectureTestConstants {
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
                     BASE_PACKAGE + ".ai.spi..",
-                    BASE_PACKAGE + ".actions.spi..",
+                    BASE_PACKAGE + ".context.commands.spi..",
                     BASE_PACKAGE + ".mentoring..",
                     BASE_PACKAGE + ".operations.research..",
-                    BASE_PACKAGE + ".operations.usage..",
-                    BASE_PACKAGE + ".practices..",
+                    BASE_PACKAGE + ".operations.installation.usage..",
+                    BASE_PACKAGE + ".learning..",
                     BASE_PACKAGE + ".reviews..",
-                    BASE_PACKAGE + ".workspaces.mcp..")
+                    BASE_PACKAGE + ".organizations.workspaces.mcp..")
             .or(belongToAnyOf(ReviewAudience.class, ReviewCadence.class));
 
     /** Where production Java lies: the production modules. */

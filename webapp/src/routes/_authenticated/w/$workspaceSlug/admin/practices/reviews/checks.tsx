@@ -5,16 +5,16 @@ import {
 	getReviewOverviewOptions,
 	listReviewChecksInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { ChecksListPage } from "@/areas/reviews/admin/practice-reviews/ChecksListPage";
-import { PracticeChecksSummary } from "@/areas/reviews/admin/practice-reviews/PracticeChecksSummary";
-import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ChecksListPage } from "@/areas/reviews/runs/admin/ChecksListPage";
+import { PracticeChecksSummary } from "@/areas/reviews/runs/admin/PracticeChecksSummary";
+import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import {
 	type ChecksSearch,
 	checksQuery,
 	checksSearchSchema,
 	onePracticeQuery,
 	REVIEW_PAGE_SIZE,
-} from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/review-search";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.UUID;

@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceActivity;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceTransitions;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

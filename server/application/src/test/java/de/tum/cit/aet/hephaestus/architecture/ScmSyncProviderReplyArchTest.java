@@ -31,13 +31,13 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     void callersUseProviderReply() throws IOException {
         var violations = new ArrayList<String>();
         for (String folder : Set.of(
-                "work/integrations/github",
-                "work/integrations/gitlab",
+                "context/integrations/github/entities/items",
+                "context/integrations/gitlab/entities/items",
                 "operations/contributors",
                 "operations/integrations/github",
-                "actions/scm",
-                "actions/integrations/github",
-                "actions/integrations/gitlab")) {
+                "context/commands/scm",
+                "context/integrations/github/commands",
+                "context/integrations/gitlab/commands")) {
             Path root = MAIN.resolve(folder);
             try (var files = Files.walk(root)) {
                 for (Path file :

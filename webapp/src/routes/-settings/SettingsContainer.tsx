@@ -1,8 +1,8 @@
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { SettingsDialog } from "@/areas/accounts/settings/SettingsDialog";
-import { SettingsTargetContext } from "@/areas/accounts/settings/SettingsGroup";
+import { SettingsDialog } from "@/areas/accounts/account/settings/SettingsDialog";
+import { SettingsTargetContext } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {

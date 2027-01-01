@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { compile } from "@earendil-works/pi-schema";
-import { itemId } from "#src/session/tools.ts";
-import { parameters } from "#src/shared/kind.ts";
+import { itemId } from "#src/mentoring/sessions/session/tools.ts";
+import { parameters } from "#src/platform/runtime/shared/kind.ts";
 
 const comment = {
 	name: "comment",

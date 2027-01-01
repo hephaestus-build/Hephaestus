@@ -1,0 +1,297 @@
+package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.learning.practice.Practice;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroup;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupRepository;
+import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
+import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
+    private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
+    private static final FeedbackQueryFilter ALL =
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private FeedbackReadService feedback;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private SqlRequestTrace requests;
+
+    @Autowired
+    private WebTestClient http;
+
+    private final List<ReviewIntegrationData.Scenario> reviewed = new ArrayList<>();
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private PracticeGroupRepository groups;
+
+    private ReviewIntegrationData.Scenario scenario;
+    private final List<UUID> ids = new ArrayList<>();
+    private UUID foreignId;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+        var account = Objects.requireNonNull(scenario.account().getId());
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                account.toString(), new String[0], "feedback-read-cost-token"));
+        ids.add(recordedFeedback(scenario, 0));
+        ids.add(recordedFeedback(scenario, 1));
+        foreignId = recordedFeedback(data.scenario(), 99);
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
+        long workspaceId = scenario.workspace().getId();
+        assertThat(reviewed).hasSize(2);
+        for (var item : reviewed) {
+            assertThat(WorkFixtures.withdraw(
+                            workspaceId,
+                            Objects.requireNonNull(item.item().getActingConnectionId()),
+                            item.item().getId()))
+                    .isTrue();
+        }
+        var filter = new FeedbackQueryFilter(
+                null,
+                null,
+                "github.pull_request",
+                null,
+                null,
+                null,
+                null,
+                FeedbackLocation.GITHUB,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
+        assertThat(first.getTotalElements()).isEqualTo(2);
+        assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(ids.getLast());
+        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1)).getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactly(ids.getFirst());
+    }
+
+    @Test
+    void shouldKeepOperatorFeedbackListReadsBoundedAsThePageGrows() {
+        var small = reads.measure(() -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        assertThat(small.value().getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactlyInAnyOrderElementsOf(ids);
+        growPage();
+
+        var larger = reads.measure(() -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+
+        assertThat(larger.value().getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactlyInAnyOrderElementsOf(ids)
+                .doesNotContain(foreignId);
+        assertThat(larger.value().getContent())
+                .containsAll(small.value().getContent())
+                .allSatisfy(row -> {
+                    assertThat(row.checkCount()).isEqualTo(1);
+                    assertThat(row.bodyPreview()).isNull();
+                    assertThat(row.textHidden()).isTrue();
+                    assertThat(row.withdrawn()).isFalse();
+                });
+        assertThat(larger.cost().statements())
+                .as("small=%s, larger=%s", small.cost(), larger.cost())
+                .isEqualTo(small.cost().statements());
+        assertThat(plans.fullScans(small.sql())).isEmpty();
+        assertThat(plans.fullScans(larger.sql())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepOperatorFeedbackRequestCostBoundedAsThePageGrows() {
+        var path = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/practices/reviews/feedback?size=32";
+        var small = requests.measure(
+                http,
+                client -> client.get()
+                        .uri(path)
+                        .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.content.length()")
+                        .isEqualTo(2));
+        growPage();
+
+        var larger = requests.measure(
+                http,
+                client -> client.get()
+                        .uri(path)
+                        .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.content.length()")
+                        .isEqualTo(8)
+                        .jsonPath("$.content[?(@.id=='" + foreignId + "')]")
+                        .isEmpty());
+
+        assertThat(larger.statements())
+                .as("small=%s, larger=%s", small.statements(), larger.statements())
+                .isEqualTo(small.statements());
+        assertThat(plans.fullScans(small.sql())).isEmpty();
+        assertThat(plans.fullScans(larger.sql())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheRowsAndPagesOfAPracticeFilterWhenTheTitleChanges() {
+        long workspaceId = scenario.workspace().getId();
+        var practice = groupedPractice();
+        var onPractice =
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
+        var oldest = recordedFeedback(onPractice, 10);
+        var middle = recordedFeedback(onPractice, 11);
+        recordedFeedback(scenario, 12);
+        var newest = recordedFeedback(onPractice, 13);
+        versions.append(practice, DefinitionTestFixtures.definition("Another title", "Other criteria."), null);
+
+        for (var filter : List.of(
+                filter("filtered", null, ReviewFeedbackSort.NEWEST),
+                filter(null, "filtered-group", ReviewFeedbackSort.NEWEST),
+                filter("filtered", "filtered-group", ReviewFeedbackSort.NEWEST))) {
+            var first = feedback.list(workspaceId, filter, PageRequest.of(0, 2));
+            assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(newest, middle);
+            assertThat(first.getTotalElements()).isEqualTo(3);
+            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2)).getContent())
+                    .extracting(ReviewFeedbackDTO::id)
+                    .containsExactly(oldest);
+            assertThat(feedback.count(workspaceId, filter)).isEqualTo(3);
+            assertThat(feedback.locations(workspaceId, filter))
+                    .extracting(ReasonCountDTO::count)
+                    .containsExactly(3);
+        }
+        assertThat(feedback.list(workspaceId, filter("filtered", null, ReviewFeedbackSort.OLDEST), PageRequest.of(0, 2))
+                        .getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactly(oldest, middle);
+        for (var none : List.of(
+                filter("unknown", null, ReviewFeedbackSort.NEWEST),
+                filter(scenario.practice().getSlug(), "filtered-group", ReviewFeedbackSort.NEWEST))) {
+            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2)).getTotalElements())
+                    .isZero();
+            assertThat(feedback.locations(workspaceId, none)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldReadAFilteredPageOfFiftyWithTheStatementsOfAPageOfOne() {
+        long workspaceId = scenario.workspace().getId();
+        var onPractice = new ReviewIntegrationData.Scenario(
+                scenario.workspace(), scenario.account(), groupedPractice(), scenario.item());
+        var filter = filter("filtered", null, ReviewFeedbackSort.NEWEST);
+        recordedFeedback(onPractice, 10);
+        var one = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
+        for (int index = 11; index < 60; index++) recordedFeedback(onPractice, index);
+
+        var fifty = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
+
+        assertThat(one.value().getContent()).hasSize(1);
+        assertThat(fifty.value().getContent()).hasSize(50);
+        assertThat(fifty.cost().statements())
+                .as("one=%s, fifty=%s", one.cost(), fifty.cost())
+                .isEqualTo(one.cost().statements());
+        assertThat(plans.fullScans(fifty.sql())).isEmpty();
+    }
+
+    private Practice groupedPractice() {
+        var group = new PracticeGroup();
+        group.setWorkspaceId(scenario.workspace().getId());
+        group.setSlug("filtered-group");
+        group.setName("Filtered group");
+        return versions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "filtered",
+                PracticeKind.of(scenario.item().getKind()),
+                DefinitionTestFixtures.definition(),
+                groups.saveAndFlush(group).getId(),
+                0,
+                null));
+    }
+
+    private static FeedbackQueryFilter filter(
+            @Nullable String practice, @Nullable String group, ReviewFeedbackSort sort) {
+        return new FeedbackQueryFilter(
+                null, null, null, practice, group, null, null, null, null, null, null, sort, null, null);
+    }
+
+    private void growPage() {
+        for (int index = 2; index < 8; index++) ids.add(recordedFeedback(scenario, index));
+    }
+
+    @Test
+    void shouldKeepTotalsOnAnEmptyPage() {
+        var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(99, 2));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getNumber()).isEqualTo(99);
+    }
+
+    @Autowired
+    private FindingRepository findings;
+
+    private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
+        var at = AT.plusSeconds(index);
+        var work = data.onOtherWork(owner);
+        if (owner.workspace().getId().equals(scenario.workspace().getId())) reviewed.add(work);
+        var check = data.operationalCheck(work, CheckOutcome.NOT_MET, at);
+        data.commentAt(check, at);
+        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst()
+                .getId();
+    }
+}

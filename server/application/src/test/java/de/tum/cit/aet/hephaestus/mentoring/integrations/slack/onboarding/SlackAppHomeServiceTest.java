@@ -16,11 +16,11 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -28,8 +28,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

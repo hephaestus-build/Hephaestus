@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { listInstallationAppsOptions, createQueryKey } from "@/api/@tanstack/react-query.gen";
 import { allowInstallationApp, withdrawInstallationApp } from "@/api/sdk.gen";
-import { InstallationAppsCard } from "@/areas/connections/admin/integrations/InstallationAppsCard";
+import { InstallationAppsCard } from "@/areas/context/connections/admin/integrations/InstallationAppsCard";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { metered, readReceipt, waitForGrant } from "#src/session-model.ts";
-import { sha, type Env } from "#src/transport.ts";
+import { metered, readReceipt, waitForGrant } from "#src/mentoring/sessions/session-model.ts";
+import { sha, type Env } from "#src/platform/runtime/transport.ts";
 
 const part = 'data: {"choices":[{"finish_reason":"tool_calls"}]}\n\n';
 const cost =

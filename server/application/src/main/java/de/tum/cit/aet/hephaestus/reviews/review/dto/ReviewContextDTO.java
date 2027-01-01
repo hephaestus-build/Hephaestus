@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
+import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 

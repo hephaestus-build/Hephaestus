@@ -24,12 +24,13 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
 import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.HistoryRowsFixture;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -46,7 +47,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import jakarta.persistence.Entity;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -74,7 +74,7 @@ import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> STORAGE =
-            resideInAnyPackage("..reviews.check..", "..reviews.reviewoutput..");
+            resideInAnyPackage("..reviews.checks..", "..reviews.reviewoutput..");
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
             "marked as raw check access", type -> type.isAnnotatedWith(RawCheckAccess.class));
     static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
@@ -91,7 +91,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
     // person. Its one caller gives them to the shared session of the board and stores what the session writes.
     private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
-            named(".mentoring.runtime.BoardFeedbackDesk");
+            named(".mentoring.sessions.BoardFeedbackDesk");
     private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentoring.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardCheck.class))
@@ -149,10 +149,10 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .dependOnClassesThat(resideInAnyPackage(
                     BASE_PACKAGE + ".accounts..",
                     BASE_PACKAGE + ".work..",
-                    BASE_PACKAGE + ".mentoring.conversation..",
-                    BASE_PACKAGE + ".mentoring.memory..",
-                    BASE_PACKAGE + ".mentoring.plan..",
-                    BASE_PACKAGE + ".mentoring.relationship..",
+                    BASE_PACKAGE + ".mentoring.conversations..",
+                    BASE_PACKAGE + ".profile..",
+                    BASE_PACKAGE + ".mentoring.plans..",
+                    BASE_PACKAGE + ".mentoring.sessions.relationship..",
                     BASE_PACKAGE + ".mentoring.integrations.slack.."));
 
     @Test

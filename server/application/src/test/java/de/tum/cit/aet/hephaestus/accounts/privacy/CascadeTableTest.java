@@ -79,9 +79,9 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
 
-    private static final String EXPORTS = "mentoring.runtime.ExportsOfAWorkspaceIntegrationTest#";
+    private static final String EXPORTS = "mentoring.sessions.ExportsOfAWorkspaceIntegrationTest#";
 
-    private static final String MENTOR_SLACK = "mentoring.runtime.PersonalMessagePlacesIntegrationTest#";
+    private static final String MENTOR_SLACK = "mentoring.sessions.PersonalMessagePlacesIntegrationTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
@@ -146,8 +146,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.PersonalSessionOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentoring.runtime.PersonalMessagePlacesIntegrationTest"
+                            "mentoring.sessions.PersonalSessionOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentoring.sessions.PersonalMessagePlacesIntegrationTest"
                                     + "#shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -156,8 +156,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
-                            "mentoring.runtime.ToolDisconnectsTest"
+                            "mentoring.sessions.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
+                            "mentoring.sessions.ToolDisconnectsTest"
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
                             + " it wrote after a look at that time. The notes of a shared session stay after its"
@@ -167,9 +167,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.ConversationHistoryTest"
+                            "mentoring.sessions.ConversationHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
-                            "mentoring.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
+                            "mentoring.sessions.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"
                             + " until the runtime confirms."),
             new Cell(
@@ -208,7 +208,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.EXPORT,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.PersonalSessionOperationsTest"
+                            "mentoring.sessions.PersonalSessionOperationsTest"
                                     + "#shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter",
                             EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted"),
                     "The ready exports of the person end. If nobody knows who wrote the message, the ready exports of"
@@ -219,13 +219,13 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.DELETE,
                     List.of(
                             EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenSlackIsDisconnected",
-                            "mentoring.runtime.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
+                            "mentoring.sessions.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
                     WITHDRAWN + " A removed repository ends an export only when a result goes with it: a gap."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.EXPORT,
                     Action.DELETE,
-                    List.of("mentoring.runtime.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
+                    List.of("mentoring.sessions.ToolDisconnectsTest#shouldWithdrawTheReadyExportsWithoutTheRuntime"),
                     WITHDRAWN + " The erased person's own exports go with the account."),
             new Cell(
                     CascadeCause.NARROWING,

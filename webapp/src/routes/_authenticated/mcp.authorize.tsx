@@ -12,7 +12,7 @@ import {
 	McpConsentPage,
 	type McpConsentPasskey,
 	type McpConsentState,
-} from "@/areas/accounts/auth/McpConsentPage";
+} from "@/areas/accounts/signin/McpConsentPage";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import environment from "@/environment";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";

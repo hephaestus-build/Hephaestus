@@ -407,7 +407,7 @@ export default defineConfig({
 			]),
 			"gate:agent-tests": group(["test:agents"]),
 			"test:agents": run(
-				`node --test ${nodeTestFiles} runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/catalog/*.test.ts`,
+				`node --test ${nodeTestFiles} runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/reviews/workflows/catalog/*.test.ts`,
 			),
 			// The chart suites alone, for a chart change. test:tooling already runs both in the normal
 			// graph; the render suite needs the Helm CLI that .github/actions/setup-helm pins.

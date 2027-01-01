@@ -5,10 +5,10 @@ import static de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets.systemSecre
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;

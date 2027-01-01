@@ -1,4 +1,0 @@
-@NullMarked
-package de.tum.cit.aet.hephaestus.reviews.check;
-
-import org.jspecify.annotations.NullMarked;

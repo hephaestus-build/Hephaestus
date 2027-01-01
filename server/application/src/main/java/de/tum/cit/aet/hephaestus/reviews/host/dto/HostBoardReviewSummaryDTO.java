@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.host.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.BoardReviewReads.BoardReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads.Written;
 import io.swagger.v3.oas.annotations.media.Schema;

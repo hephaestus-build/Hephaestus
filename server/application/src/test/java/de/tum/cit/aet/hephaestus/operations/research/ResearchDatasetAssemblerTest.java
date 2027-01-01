@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch;
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch.ResearchPractice;
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch.ResearchVersion;
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.DecisionRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
@@ -12,10 +16,6 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.Re
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;

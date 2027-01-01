@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
-import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
 import java.util.Collection;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

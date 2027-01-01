@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.LastChangeReviewDTO.ChangeReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;

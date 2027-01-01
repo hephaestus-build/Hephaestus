@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.wi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

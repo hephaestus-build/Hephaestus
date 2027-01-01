@@ -14,7 +14,7 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAPackage(BASE_PACKAGE + ".workspaces..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".practices..")
+                .resideInAPackage(BASE_PACKAGE + ".learning..")
                 .check(classes);
     }
 
@@ -27,7 +27,7 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                         BASE_PACKAGE + ".actions..", BASE_PACKAGE + ".operations..", BASE_PACKAGE + ".workspaces..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..work.item..", "..work.itemevent..")
+                .resideInAnyPackage("..context.entities.items.item..", "..context.entities.events..")
                 .check(classes);
     }
 }

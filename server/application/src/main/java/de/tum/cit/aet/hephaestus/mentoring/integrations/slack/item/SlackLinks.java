@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import org.jspecify.annotations.Nullable;
 
 final class SlackLinks {

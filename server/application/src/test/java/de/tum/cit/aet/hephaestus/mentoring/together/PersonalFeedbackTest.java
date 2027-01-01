@@ -6,11 +6,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

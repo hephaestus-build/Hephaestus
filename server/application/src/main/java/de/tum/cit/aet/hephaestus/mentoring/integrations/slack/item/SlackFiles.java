@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import com.slack.api.model.File;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts.View;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;

@@ -4,16 +4,16 @@ import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { ReviewSetup } from "./-ReviewSetup";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
-import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
-import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
-import { WorkspaceGitHubConnection } from "@/areas/connections/admin/integrations/WorkspaceGitHubConnection";
-import { WorkspaceGitLabConnection } from "@/areas/connections/admin/integrations/WorkspaceGitLabConnection";
-import { SYNC_HISTORY_ID } from "@/areas/connections/admin/integrations/WorkspaceRepositoryConnection";
+import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
+import { isActiveSyncJob } from "@/areas/context/connections/admin/integrations/sync-format";
+import { WorkspaceGitHubConnection } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubConnection";
+import { WorkspaceGitLabConnection } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabConnection";
+import { SYNC_HISTORY_ID } from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryConnection";
 import {
 	SCM_CONNECTION_HEADING_ID,
 	WorkspaceRepositoryTokenSettings,
-} from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import { useRepositoryConnection } from "@/areas/connections/hooks/use-repository-connection";
+} from "@/areas/context/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
+import { useRepositoryConnection } from "@/areas/context/connections/hooks/use-repository-connection";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/integrations/tools";
 import { problemIsRetryable } from "@/lib/problem-detail";

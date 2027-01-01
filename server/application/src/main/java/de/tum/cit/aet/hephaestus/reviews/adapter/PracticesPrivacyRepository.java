@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.findings.ProblemHistory;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.List;

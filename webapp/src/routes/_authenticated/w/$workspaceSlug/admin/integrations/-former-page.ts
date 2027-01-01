@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
-import { scmSettings } from "@/areas/connections/lib/settings";
+import { scmSettings } from "@/areas/context/connections/lib/settings";
 
 /**
  * Emails sent before the connections had one list link to these pages (compatibility policy §

@@ -20,7 +20,7 @@ import type {
 	WorkspaceMembership,
 	WorkspaceReviewScope,
 } from "@/api/types.gen";
-import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
+import { buildFeedbackModeFixture } from "@/areas/learning/adoption/admin/practice-feedback-mode/fixtures";
 import {
 	adaAccount,
 	feedbackSettings,
@@ -28,7 +28,7 @@ import {
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
-} from "@/areas/practices/admin/practices/review/fixtures";
+} from "@/areas/learning/adoption/admin/review/fixtures";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

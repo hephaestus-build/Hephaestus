@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.preferences;
 
-import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.BindingGenerations;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

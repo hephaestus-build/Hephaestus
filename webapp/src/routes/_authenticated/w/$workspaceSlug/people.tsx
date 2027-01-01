@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { chosenIn, peopleSearch } from "@/areas/workspaces/people/people-address";
+import { chosenIn, peopleSearch } from "@/areas/organizations/membership/people/people-address";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 

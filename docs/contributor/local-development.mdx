@@ -501,7 +501,7 @@ The k3d job also serves the release through the same Gateway, and sends the same
 
 ### Webhook receiver
 
-The webhook receiver lives in the Java server (`connections.webhook` package).
+The webhook receiver lives in the Java server (`context.sync.webhook` package).
 `vp run dev:server` exposes the unified `/webhooks/{kind}` endpoint (kinds: `github` and
 `slack`) alongside the rest of the API. GitLab and Outline post to their connection routes.
 
@@ -575,7 +575,7 @@ See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
 ### Conversation components
 
-Add new web app conversation components under `webapp/src/areas/mentoring/conversation/live`.
+Add new web app conversation components under `webapp/src/areas/mentoring/conversations/live`.
 In the extension, use a `conversation` subdirectory of `extension/src/components`.
 Put their display text in that client's message catalog.
 Use the formatting module for ICU MessageFormat and check-in times.

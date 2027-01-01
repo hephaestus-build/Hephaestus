@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.ai.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionInUseException;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionSlugConflictException;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelInUseException;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelSlugConflictException;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelUpstreamIdConflictException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionInUseException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionSlugConflictException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelInUseException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelSlugConflictException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelUpstreamIdConflictException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;

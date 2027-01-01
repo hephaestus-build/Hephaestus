@@ -23,7 +23,7 @@ class ComparedRoutesIntegrationTest extends BaseIntegrationTest {
                 .filter(route -> route.getValue()
                         .getBeanType()
                         .getPackageName()
-                        .startsWith("de.tum.cit.aet.hephaestus.connections"))
+                        .startsWith("de.tum.cit.aet.hephaestus.context.connections"))
                 .flatMap(route -> route.getKey().getPatternValues().stream())
                 .map(ApiPath::relative)
                 .filter(Objects::nonNull)

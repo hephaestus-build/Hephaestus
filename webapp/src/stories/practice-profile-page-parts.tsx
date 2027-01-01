@@ -3,13 +3,13 @@ import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
 	PracticeProfilePageHeader,
-} from "@/areas/mentoring/feedback/PracticeProfilePageHeader";
+} from "@/areas/mentoring/conversations/feedback/PracticeProfilePageHeader";
 import {
 	AiChoiceStopsReviews,
 	firstRunApplies,
 	ProfileFirstRun,
-} from "@/areas/mentoring/feedback/ProfileFirstRun";
-import { PracticeStandingSummary } from "@/areas/reviews/standing/PracticeStandingSummary";
+} from "@/areas/mentoring/conversations/feedback/ProfileFirstRun";
+import { PracticeStandingSummary } from "@/areas/reviews/checks/summary/PracticeStandingSummary";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import type { FirstReviewInput } from "@/integrations/items/first-review";

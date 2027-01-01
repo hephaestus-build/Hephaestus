@@ -4,116 +4,116 @@
 # HELD: the caller holds a row of the workspace, or a result of its own scope, that names the key.
 # CHECKED: the method checks the row against the workspace before it uses it.
 # NO_REQUEST: a provider event, a provider's answer, a sync, a job, an erasure or an instance admin names the key. No request of a workspace does.
-work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
-work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
-work.integrations.github.GitHubWorkHistory#history -> GitHubWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkHistory#replies -> GitHubWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#commitAuthors -> GitHubWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#labels -> GitHubWorkRowsRepository#changeLabels | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#labels -> GitHubWorkRowsRepository#issueLabels | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#people -> GitHubWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#requestedTeams -> GitHubWorkRowsRepository#requestedTeams | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#reviewers -> GitHubWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#work -> GitHubWorkRowsRepository#isShown | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
-work.integrations.github.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
-work.integrations.github.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
-work.integrations.github.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
-work.integrations.gitlab.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
-work.integrations.gitlab.GitLabChanges#read -> StoredWorkReader#change | HELD the origin query over the workspace returned the merge request
-work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#discussion | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#lineComments | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#messages | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#reviewsOf | HELD the admitted change names the pull request
-work.integrations.scm.ChangeEvidence#discussion -> StoredWorkReader#discussion | HELD the evidence query over the workspace and its connection returned the change
-work.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the adapter admitted the issue
-work.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the adapter admitted the issue
-work.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
-work.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
-work.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
-work.scm.domain.capture.PullRequestContentSource#commentsForRead -> StoredWorkReader#lineComments | HELD ChangeEvidence uses the change returned for the item in this workspace and connection
-work.scm.domain.capture.ReviewRepositoryPreparer#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
-work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-work.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
-work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
-work.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
-work.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
-work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#review | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discussion | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
-work.integrations.gitlab.GitLabChanges#life -> StoredWorkReader#change | HELD the caller admitted the merge request or the issue
-work.integrations.gitlab.GitLabChanges#life -> StoredWorkReader#issue | HELD the caller admitted the merge request or the issue
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#resolve -> StoredWorkReader#repository | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#lineComments | CHECKED the method reads only after it found the item of the workspace for the pull request
-work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#messages | CHECKED the method reads only after it found the item of the workspace for the pull request
-work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#reviewsOf | CHECKED the method reads only after it found the item of the workspace for the pull request
-work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
-work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
-work.scm.domain.item.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
-work.scm.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
-work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
-work.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
-work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> StoredWorkReader#repository | NO_REQUEST the recovery after a restore names a recorded removal
-work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.CommitEmailErasure#inBatches -> CommitErasureRepository#findCommitsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#stillRemovable | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#deleteUnlinkedContributorsWithEmail | NO_REQUEST an erasure removes its person
-work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#markUnlinkedPlacesOfEmail | NO_REQUEST an erasure removes its person
-work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes its person
-work.scm.domain.commit.CommitErasure#markActors -> CommitRepository#markErased | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.CommitPersonAddresses#isNobodyElses -> CommitErasureRepository#heldBySomeoneNotErased | NO_REQUEST an erasure asks who holds an address
-work.scm.domain.commit.CommitPersonAddresses#onlyOf -> CommitErasureRepository#addressesOf | NO_REQUEST an erasure reads the addresses of its person
-work.scm.domain.commit.ErasedCommitActors#erased -> CommitRepository#serverIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.ErasedCommitActors#erased -> CommitRepository#nativeUserErased | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.ErasedCommitActors#holdNoneErased -> CommitRepository#serverIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.commit.ErasedCommitActors#removeEmail -> CommitRepository#serverIdOfCommit | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#defer -> CommitIdentityResolutionRepository#defer | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#pendingEmails -> CommitIdentityResolutionRepository#findPendingEmails | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#queueUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#visit -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#findCommitId | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockCommitsWithEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
-work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
-work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
-work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.integrations.gitlab.GitLabWorkHistory#history -> GitLabWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkHistory#replies -> GitLabWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#commitAuthors -> GitLabWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#labels -> GitLabWorkRowsRepository#labels | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#people -> GitLabWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#reviewers -> GitLabWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findChange | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
-work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByServerIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
-work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
-work.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item
+context.integrations.github.entities.items.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
+context.integrations.github.entities.items.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
+context.integrations.github.entities.items.GitHubWorkHistory#history -> GitHubWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkHistory#replies -> GitHubWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#commitAuthors -> GitHubWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#labels -> GitHubWorkRowsRepository#changeLabels | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#labels -> GitHubWorkRowsRepository#issueLabels | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#people -> GitHubWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#requestedTeams -> GitHubWorkRowsRepository#requestedTeams | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#reviewers -> GitHubWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#work -> GitHubWorkRowsRepository#isShown | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.github.entities.items.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
+context.integrations.github.entities.items.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
+context.integrations.github.entities.items.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
+context.integrations.github.entities.items.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
+context.integrations.gitlab.entities.items.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
+context.integrations.gitlab.entities.items.GitLabChanges#read -> StoredWorkReader#change | HELD the origin query over the workspace returned the merge request
+context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#discussion | HELD the admitted change names the pull request
+context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#lineComments | HELD the admitted change names the pull request
+context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#messages | HELD the admitted change names the pull request
+context.entities.items.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#reviewsOf | HELD the admitted change names the pull request
+context.entities.items.integrations.scm.ChangeEvidence#discussion -> StoredWorkReader#discussion | HELD the evidence query over the workspace and its connection returned the change
+context.entities.items.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the adapter admitted the issue
+context.entities.items.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the adapter admitted the issue
+context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+context.entities.items.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
+context.entities.items.scm.domain.capture.PullRequestContentSource#commentsForRead -> StoredWorkReader#lineComments | HELD ChangeEvidence uses the change returned for the item in this workspace and connection
+context.entities.items.scm.domain.capture.ReviewRepositoryPreparer#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
+context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.entities.items.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
+context.entities.items.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
+context.entities.items.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
+context.entities.items.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
+context.entities.items.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
+context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#review | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discussion | HELD the source id comes from an item of the workspace
+context.entities.items.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
+context.integrations.gitlab.entities.items.GitLabChanges#life -> StoredWorkReader#change | HELD the caller admitted the merge request or the issue
+context.integrations.gitlab.entities.items.GitLabChanges#life -> StoredWorkReader#issue | HELD the caller admitted the merge request or the issue
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#resolve -> StoredWorkReader#repository | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#lineComments | CHECKED the method reads only after it found the item of the workspace for the pull request
+context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#messages | CHECKED the method reads only after it found the item of the workspace for the pull request
+context.entities.items.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#reviewsOf | CHECKED the method reads only after it found the item of the workspace for the pull request
+context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
+context.entities.items.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
+context.entities.items.scm.domain.item.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
+context.entities.items.scm.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
+context.entities.items.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
+context.entities.items.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
+context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> StoredWorkReader#repository | NO_REQUEST the recovery after a restore names a recorded removal
+context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.CommitEmailErasure#inBatches -> CommitErasureRepository#findCommitsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#stillRemovable | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#deleteUnlinkedContributorsWithEmail | NO_REQUEST an erasure removes its person
+context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#markUnlinkedPlacesOfEmail | NO_REQUEST an erasure removes its person
+context.integrations.git.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes its person
+context.integrations.git.commit.CommitErasure#markActors -> CommitRepository#markErased | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.CommitPersonAddresses#isNobodyElses -> CommitErasureRepository#heldBySomeoneNotErased | NO_REQUEST an erasure asks who holds an address
+context.integrations.git.commit.CommitPersonAddresses#onlyOf -> CommitErasureRepository#addressesOf | NO_REQUEST an erasure reads the addresses of its person
+context.integrations.git.commit.ErasedCommitActors#erased -> CommitRepository#serverIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.ErasedCommitActors#erased -> CommitRepository#nativeUserErased | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.ErasedCommitActors#holdNoneErased -> CommitRepository#serverIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+context.integrations.git.commit.ErasedCommitActors#removeEmail -> CommitRepository#serverIdOfCommit | NO_REQUEST an erasure removes the person whom the provider named
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#defer -> CommitIdentityResolutionRepository#defer | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#pendingEmails -> CommitIdentityResolutionRepository#findPendingEmails | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#queueUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionJob#visit -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#findCommitId | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockCommitsWithEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.integrations.git.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
+context.entities.items.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
+context.entities.items.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
+context.entities.items.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
+context.integrations.gitlab.entities.items.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
+context.integrations.gitlab.entities.items.GitLabWorkHistory#history -> GitLabWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkHistory#replies -> GitLabWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#commitAuthors -> GitLabWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#labels -> GitLabWorkRowsRepository#labels | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#people -> GitLabWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#reviewers -> GitLabWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRowsRepository#findChange | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
+context.integrations.gitlab.entities.items.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByServerIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+context.entities.items.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

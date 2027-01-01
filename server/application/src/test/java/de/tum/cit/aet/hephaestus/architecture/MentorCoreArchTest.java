@@ -27,7 +27,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma).*");
 
     private static final String MENTOR = BASE_PACKAGE + ".mentoring";
-    private static final String CONVERSATION = BASE_PACKAGE + ".mentoring.conversation";
+    private static final String CONVERSATION = BASE_PACKAGE + ".mentoring.conversations";
 
     @Test
     void shouldNameNoProviderInTheMentorOrTheConversation() {
@@ -103,7 +103,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                 .that(subjects)
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".actions.action..")
+                .resideInAPackage(BASE_PACKAGE + ".context.commands.action..")
                 .orShould()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("org.springframework.web.reactive.function.client.WebClient")

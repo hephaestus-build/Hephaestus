@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
-import de.tum.cit.aet.hephaestus.actions.action.IssueActions.IssueAction;
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions.IssueAction;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.EditProductFeedbackDraftDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.MyProductFeedbackDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackSharingDTO;

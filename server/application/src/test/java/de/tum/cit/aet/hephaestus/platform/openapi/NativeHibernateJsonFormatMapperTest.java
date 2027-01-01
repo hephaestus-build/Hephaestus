@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.persistence.HibernateJacksonFormatMapperConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;

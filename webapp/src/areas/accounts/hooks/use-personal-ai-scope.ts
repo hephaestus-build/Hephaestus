@@ -9,7 +9,7 @@ import {
 	withdrawPersonalAiScopeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { AccountAiChoice, PersonalAiReadiness } from "@/api/types.gen";
-import type { PersonalUseControlProps } from "@/areas/accounts/settings/PersonalUseControl";
+import type { PersonalUseControlProps } from "@/areas/accounts/account/settings/PersonalUseControl";
 import {
 	problemDetailOf,
 	problemStatusOf,

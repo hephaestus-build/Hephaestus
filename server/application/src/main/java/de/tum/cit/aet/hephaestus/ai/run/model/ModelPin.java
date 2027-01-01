@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.run.model;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.ai.models.ReasoningEffort;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;

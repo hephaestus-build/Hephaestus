@@ -7,9 +7,9 @@ import {
 	settleFeedbackSendMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackPlan } from "@/api/types.gen";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import type { LiveReviewData } from "@/areas/reviews/live-review/live-review";
-import { workComments } from "@/areas/reviews/live-review/live-review-data";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
+import type { LiveReviewData } from "@/areas/reviews/runs/live-review/live-review";
+import { workComments } from "@/areas/reviews/runs/live-review/live-review-data";
 import { readRetry } from "@/lib/panel-state";
 import {
 	problemDetailOf,

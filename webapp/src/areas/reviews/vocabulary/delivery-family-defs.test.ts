@@ -4,7 +4,7 @@ import {
 	feedbackSlots,
 	type ReviewListTarget,
 	slotsTotal,
-} from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+} from "@/areas/reviews/runs/admin/review-outcomes";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 
 import { DELIVERY_FAMILY_DEFS, DELIVERY_FAMILY_STATES } from "./delivery-family-defs";

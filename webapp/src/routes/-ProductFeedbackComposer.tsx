@@ -11,8 +11,8 @@ import {
 	PAGE_PATH_MAX_LENGTH,
 	type ProductFeedbackComposerView,
 	ProductFeedbackDialog,
-} from "@/areas/operations/product-feedback/ProductFeedbackDialog";
-import { receiptLine } from "@/areas/operations/product-feedback/sharing-copy";
+} from "@/areas/operations/productfeedback/ProductFeedbackDialog";
+import { receiptLine } from "@/areas/operations/productfeedback/sharing-copy";
 import { InlineLink } from "@/components/ui/inline-link";
 import { toast } from "@/lib/toast";
 

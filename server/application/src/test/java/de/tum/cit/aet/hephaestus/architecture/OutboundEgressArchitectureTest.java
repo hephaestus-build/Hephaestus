@@ -18,24 +18,24 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.actions.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubUserTokens;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.commands.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.GraphQlWrite;
+import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.context.commands.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubUserTokens;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import jakarta.mail.Transport;
 import java.net.HttpURLConnection;
@@ -58,11 +58,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
     /** Package-private, so named here by its fully qualified name. */
     private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.GitLabNotesApi";
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.GitLabNotesApi";
 
     /** Package-private, like the notes API. */
     private static final String PRODUCT_FEEDBACK_API =
-            "de.tum.cit.aet.hephaestus.actions.integrations.github.productfeedback.GitHubProductFeedbackApi";
+            "de.tum.cit.aet.hephaestus.context.integrations.github.commands.productfeedback.GitHubProductFeedbackApi";
 
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
@@ -79,8 +79,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
      * could send a mutation over a GraphQL client of its own unasked. Both are package-private.
      */
     private static final Set<String> GRAPHQL_CLIENTS = Set.of(
-            "de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubGraphQlClients",
-            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabGraphQl");
+            "de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubGraphQlClients",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabGraphQl");
 
     private static final DescribedPredicate<JavaClass> BUILDS_GRAPHQL_CLIENTS = DescribedPredicate.describe(
             "be a GraphQL client of a provider that asks the writer's guard",
@@ -148,11 +148,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 // The calls of the declared actions in each tool. Package-private, so named by their full names.
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.github.GitHubReviewThreadCalls")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.github.commands.GitHubReviewThreadCalls")
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.gitlab.GitLabThreadCalls")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.GitLabThreadCalls")
                 .orShould()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.outline.OutlineCommentCalls")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.context.integrations.outline.commands.OutlineCommentCalls")
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
@@ -210,7 +210,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideOutsideOfPackage("..actions.notification.email..")
+                .resideOutsideOfPackage("..notifications.delivery.email..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.mail..", "jakarta.mail..")
@@ -226,10 +226,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.integrations.github.credential..",
-                        "..connections.integrations.github.webhook..",
-                        "..work.integrations.github.app..",
-                        "..connections.integrations.slack..")
+                        "..context.integrations.github.connections.credential..",
+                        "..context.integrations.github.sync.webhooks.ingress..",
+                        "..context.integrations.github.entities.items.app..",
+                        "..context.integrations.slack.connections..")
                 .orShould()
                 .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()

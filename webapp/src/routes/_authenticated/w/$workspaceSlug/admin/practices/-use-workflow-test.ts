@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { getPracticeTrialOptions } from "@/api/@tanstack/react-query.gen";
 import { startPracticeTrial } from "@/api/sdk.gen";
 import type { Trial } from "@/api/types.gen";
-import type { WorkspaceWorkflowTestProps } from "@/areas/practices/admin/practices/WorkspaceWorkflowTest";
+import type { WorkspaceWorkflowTestProps } from "@/areas/learning/adoption/admin/WorkspaceWorkflowTest";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable } from "@/lib/problem-detail";

@@ -1,0 +1,267 @@
+package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppConnections;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppRepository.Registered;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional
+public class IntegrationAppService implements AppRegistrations {
+    private final EntityManager entities;
+    private final IntegrationAppRepository store;
+    private final AppConnections connections;
+    private final List<AppRegistration> providers;
+    private final SystemSecrets secrets;
+    private final AuthEventLogger audit;
+    private final Clock clock;
+
+    public enum Administration {
+        ORGANIZATION,
+        INSTANCE
+    }
+
+    private record Scope(
+            @Nullable Long organization, @Nullable Long workspace) {
+        static Scope of(Administration administration) {
+            var current = OrganizationContext.current().orElseThrow();
+            if (administration == Administration.ORGANIZATION) return new Scope(current.id(), null);
+            if (!current.first())
+                throw new AccessDeniedException("Open the first organization to manage the instance.");
+            return new Scope(null, null);
+        }
+
+        static Scope workspace(long id) {
+            return new Scope(OrganizationContext.current().orElseThrow().id(), id);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AppRegistrationsDTO list(long workspaceId) {
+        return list(Scope.workspace(workspaceId));
+    }
+
+    @Override
+    public IntegrationAppDTO create(long workspaceId, RegisterAppDTO request) {
+        return create(Scope.workspace(workspaceId), request);
+    }
+
+    @Override
+    public IntegrationAppDTO update(long workspaceId, UUID id, UpdateAppDTO request) {
+        return update(Scope.workspace(workspaceId), id, request);
+    }
+
+    @Override
+    public void eraseWorkspace(long workspaceId) {
+        entities.flush();
+        // The database removed the app from the connections, and a connection read before would write it back.
+        if (store.eraseWorkspace(workspaceId) > 0) entities.clear();
+    }
+
+    @Transactional(readOnly = true)
+    public AppRegistrationsDTO list(Administration scope) {
+        return list(Scope.of(scope));
+    }
+
+    public IntegrationAppDTO create(Administration scope, RegisterAppDTO request) {
+        return create(Scope.of(scope), request);
+    }
+
+    public IntegrationAppDTO update(Administration scope, UUID id, UpdateAppDTO request) {
+        return update(Scope.of(scope), id, request);
+    }
+
+    private AppRegistrationsDTO list(Scope scope) {
+        var declarations = providers.stream()
+                .map(p -> new AppProviderDTO(
+                        p.kind().name(),
+                        sorted(p.serverUrls()),
+                        sorted(p.scopes()),
+                        sorted(p.optionalScopes()),
+                        p.signingSecret()))
+                .sorted(Comparator.comparing(AppProviderDTO::kind))
+                .toList();
+        return new AppRegistrationsDTO(
+                declarations,
+                store.registered(scope.organization(), scope.workspace()).stream()
+                        .filter(r ->
+                                providers.stream().anyMatch(p -> p.kind().name().equals(r.kind())))
+                        .map(row -> view(scope, row, load(row.id())))
+                        .toList());
+    }
+
+    private static List<String> sorted(Set<String> values) {
+        return values.stream().sorted().toList();
+    }
+
+    private IntegrationApp load(UUID id) {
+        return Objects.requireNonNull(entities.find(IntegrationApp.class, id));
+    }
+
+    private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
+        List<AppConnectionDTO> affected =
+                scope.organization() == null ? List.of() : connections.activeForApp(row.id(), scope.workspace());
+        long count = scope.organization() == null ? connections.instanceAppCount(row.id()) : affected.size();
+        return new IntegrationAppDTO(
+                app.getId(),
+                row.kind(),
+                row.serverUrl(),
+                app.getClientId(),
+                app.getNativeAppId(),
+                app.getClientSecretSetAt(),
+                app.getSigningSecretSetAt(),
+                app.getDisabledAt() == null,
+                app.getVersion(),
+                count,
+                affected,
+                Arrays.stream(app.getScopes().split("[,\\s]+"))
+                        .filter(s -> !s.isBlank())
+                        .sorted()
+                        .toList());
+    }
+
+    private AppRegistration provider(String kind) {
+        return providers.stream()
+                .filter(p -> p.kind().name().equals(kind))
+                .findFirst()
+                .orElseThrow(() -> new InvalidInputException("Choose a supported integration."));
+    }
+
+    private List<Registered> beforeChange(Scope scope) {
+        store.lockOrganization();
+        // A purge deletes the apps of its workspace, so none may appear after it.
+        if (scope.workspace() != null && !store.holdActive(scope.workspace()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return store.registered(scope.organization(), scope.workspace());
+    }
+
+    private static void requireAvailable(List<Registered> rows, String kind, String url) {
+        if (rows.stream()
+                .anyMatch(r ->
+                        r.enabled() && r.kind().equals(kind) && r.serverUrl().equals(url)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable the existing app for this server first.");
+    }
+
+    private static String scopes(AppRegistration provider, @Nullable Set<String> selected) {
+        var granted = new TreeSet<>(provider.scopes());
+        if (selected != null) {
+            if (!provider.optionalScopes().containsAll(selected))
+                throw new InvalidInputException("Choose only the permissions that this app offers.");
+            granted.addAll(selected);
+        }
+        return String.join(" ", granted);
+    }
+
+    private static String credential(@Nullable String value) {
+        if (value == null
+                || value.isBlank()
+                || !value.equals(value.strip())
+                || value.chars().anyMatch(Character::isISOControl))
+            throw new InvalidInputException("Enter the credential without surrounding spaces or line breaks.");
+        return value;
+    }
+
+    private IntegrationAppDTO create(Scope scope, RegisterAppDTO request) {
+        var declaration = provider(request.kind());
+        if (!declaration.serverUrls().contains(request.serverUrl()))
+            throw new InvalidInputException("Choose a server that this instance allows.");
+        var rows = beforeChange(scope);
+        requireAvailable(rows, request.kind(), request.serverUrl());
+        var organization = scope.organization();
+        var app = organization == null
+                ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), request.serverUrl())
+                : IntegrationApp.onServer(
+                        organization,
+                        scope.workspace(),
+                        store.server(scope.workspace(), request.kind(), request.serverUrl()));
+        app.setClientId(credential(request.clientId()));
+        app.replaceClientSecret(credential(request.clientSecret()), secrets);
+        if (declaration.signingSecret()) {
+            app.configureSigning(credential(request.nativeAppId()), credential(request.signingSecret()), secrets);
+        } else if (request.nativeAppId() != null || request.signingSecret() != null) {
+            throw new InvalidInputException("This app does not use a signing secret or an app ID.");
+        }
+        app.setScopes(scopes(declaration, request.optionalScopes()));
+        entities.persist(app);
+        entities.flush();
+        var registered = new Registered(app.getId(), request.kind(), request.serverUrl(), true);
+        return changed(scope, registered, app, "created");
+    }
+
+    private IntegrationAppDTO update(Scope scope, UUID id, UpdateAppDTO request) {
+        var rows = beforeChange(scope);
+        var row = rows.stream()
+                .filter(r -> r.id().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var declaration = provider(row.kind());
+        var app = load(id);
+        if (request.version() != app.getVersion())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The app changed. Reload the page and try again.");
+        if (request.enabled() == null
+                && request.clientSecret() == null
+                && request.signingSecret() == null
+                && request.optionalScopes() == null) throw new InvalidInputException("Choose what to change.");
+        if (request.clientSecret() != null) app.replaceClientSecret(credential(request.clientSecret()), secrets);
+        if (request.signingSecret() != null) {
+            if (!declaration.signingSecret())
+                throw new InvalidInputException("This app does not use a signing secret.");
+            app.configureSigning(credential(app.getNativeAppId()), credential(request.signingSecret()), secrets);
+        }
+        if (request.optionalScopes() != null) app.setScopes(scopes(declaration, request.optionalScopes()));
+        if (request.enabled() != null) {
+            if (request.enabled() && !row.enabled()) {
+                if (!declaration.serverUrls().contains(row.serverUrl()))
+                    throw new InvalidInputException("This server is no longer available.");
+                requireAvailable(rows, row.kind(), row.serverUrl());
+            }
+            app.enable(request.enabled(), clock.instant());
+        }
+        entities.flush();
+        return changed(
+                scope,
+                row,
+                app,
+                request.enabled() == null
+                        ? "updated"
+                        : Boolean.TRUE.equals(request.enabled()) ? "enabled" : "disabled");
+    }
+
+    private IntegrationAppDTO changed(Scope scope, Registered row, IntegrationApp app, String operation) {
+        if (!audit.event(AuthEvent.EventType.INTEGRATION_APP_CHANGED, AuthEvent.Result.SUCCESS)
+                .actingAccount(CurrentAccount.requireId())
+                .workspace(scope.workspace())
+                .details("{\"appId\":\"" + row.id() + "\",\"operation\":\"" + operation + "\"}")
+                .recordNowInCurrentTransaction())
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "We could not record the app change. Try again.");
+        return view(scope, row, app);
+    }
+}

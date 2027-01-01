@@ -9,7 +9,7 @@ import type { UpdateNotificationPreferences } from "@/api/types.gen";
 import {
 	EmailPreferencesSection,
 	type EmailPreferencesSectionProps,
-} from "@/areas/accounts/settings/EmailPreferencesSection";
+} from "@/areas/accounts/account/settings/EmailPreferencesSection";
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

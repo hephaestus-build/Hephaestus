@@ -4,9 +4,9 @@ import { reviewModelServes } from "@/components/practice-vocabulary/review-readi
 
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
-import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
-import { WorkspaceSlackConnection } from "@/areas/connections/admin/integrations/WorkspaceSlackConnection";
-import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
+import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
+import { WorkspaceSlackConnection } from "@/areas/context/connections/admin/integrations/WorkspaceSlackConnection";
+import { useSlackIntegration } from "@/areas/context/connections/hooks/use-slack-integration";
 import { toolSource } from "@/integrations/tools";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 

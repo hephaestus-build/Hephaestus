@@ -17,7 +17,7 @@ import {
 	NEW_PLAN,
 	PUBLISHED_PLAN,
 	TIMELINES,
-} from "@/areas/mentoring/admin/plans/fixtures";
+} from "@/areas/mentoring/plans/admin/fixtures";
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

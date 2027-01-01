@@ -5,12 +5,12 @@ import { AccountRef } from "@/integrations/items/AccountRef";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { Workspace, WorkspaceListItem } from "@/api/types.gen";
-import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
-import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
-import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
-import { LandingPage } from "@/areas/site/landing/LandingPage";
-import { WorkCharts } from "@/areas/work/overview/WorkCharts";
-import { WorkPage } from "@/areas/work/WorkPage";
+import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
+import { AdminFeedbackList } from "@/areas/operations/productfeedback/admin/AdminFeedbackList";
+import { openFeedback } from "@/areas/operations/productfeedback/admin/fixtures";
+import { LandingPage } from "@/areas/operations/installation/site/landing/LandingPage";
+import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
+import { WorkPage } from "@/areas/context/queries/WorkPage";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppShell } from "@/components/patterns/navigation/shell/AppShell";

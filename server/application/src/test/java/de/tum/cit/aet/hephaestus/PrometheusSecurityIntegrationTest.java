@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import io.micrometer.core.instrument.Gauge;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;

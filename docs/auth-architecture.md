@@ -110,7 +110,7 @@ A passkey policy or personal protection can still require separate confirmation.
   `findByEmail`.
 - **Login providers are instance-scoped.**
   A sign-in option — GitHub, GitLab.com, or a self-hosted GitLab — is a row in the instance
-  `login_provider` table (`accounts.auth.provider`), **one per SCM instance** (`UNIQUE(type, base_url)`),
+  `login_provider` table (`accounts.signin.provider`), **one per SCM instance** (`UNIQUE(type, base_url)`),
   env-seeded on first boot and managed at runtime by an instance admin. The client secret is sealed
   by `SystemSecrets` (AES-256-GCM, bound to its row, ADR 0104). This is **authentication** only; a workspace's SCM
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
@@ -128,7 +128,7 @@ A passkey policy or personal protection can still require separate confirmation.
 
 An *installed client* — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
 so it signs in to a session of its own. [ADR 0048](decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)
-records the decision and the options it rejected; `accounts.auth.clientsession` implements it.
+records the decision and the options it rejected; `accounts.sessions.clientsession` implements it.
 
 ```mermaid
 sequenceDiagram
@@ -221,7 +221,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 
 An *MCP client*, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
 workspace admin. [ADR 0110](decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
-records the decision; `accounts.auth.mcp` implements the authorization server, and `accounts.mcp` the endpoint.
+records the decision; `accounts.clients.authorization` implements the authorization server, and `accounts.clients.mcp` the endpoint.
 
 - **One revocation store.** An approved client gets a `client_session` of the kind `MCP_CLIENT`. Its code is a
   `client_sign_in_handoff` row, and its tokens are `issued_jwt` rows, so every revocation path above ends it.
@@ -367,7 +367,7 @@ revocation. Spring Security owns the OAuth and resource-server protocols. The br
 generated API client rather than a second authentication transport.
 
 Login client registrations are built from the instance-scoped `login_provider` store. Integration
-adapters must not reach into `accounts.auth.provider`: they resolve the associated provider record
+adapters must not reach into `accounts.signin.provider`: they resolve the associated provider record
 through `GitProviderRegistry`, an auth SPI. A login provider grants authentication; it does not
 supply a workspace's integration credentials.
 

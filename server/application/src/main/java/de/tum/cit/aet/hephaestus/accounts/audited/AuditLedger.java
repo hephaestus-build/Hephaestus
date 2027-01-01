@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.audited;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;

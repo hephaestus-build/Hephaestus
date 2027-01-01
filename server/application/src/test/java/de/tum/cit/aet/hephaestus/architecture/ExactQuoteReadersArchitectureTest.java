@@ -36,12 +36,12 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
 
         assertThat(readers)
                 .containsExactlyInAnyOrder(
-                        BASE + "reviews.check.OpenEvidence",
+                        BASE + "reviews.checks.OpenEvidence",
                         // Writes the row of each quote, and makes the citation of a stored check again.
-                        BASE + "reviews.check.CheckProofMapper",
+                        BASE + "reviews.checks.CheckProofMapper",
                         BASE + "reviews.review.report.ProblemComparison",
                         // Looks for the quote of an earlier problem in the newer version of the work.
-                        BASE + "reviews.runtime.PinnedTextProbe");
+                        BASE + "reviews.runs.PinnedTextProbe");
     }
 
     private static final Pattern EVIDENCE_ROWS = Pattern.compile("(?i)\\b(?:from|join)\\s+(?:public\\.)?evidence\\b");
@@ -73,11 +73,11 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                     .containsExactlyInAnyOrder(
                             base + "reviews/review/admission/CitationVerification.java",
                             // The runtime names the quote of a judgment, and Hephaestus checks it against the source.
-                            base + "reviews/runtime/RuntimeProtocol.java",
-                            base + "reviews/runtime/RunJudgment.java",
-                            base + "work/evidence/pin/EvidenceCoverage.java",
+                            base + "reviews/runs/RuntimeProtocol.java",
+                            base + "reviews/runs/RunJudgment.java",
+                            base + "context/evidence/pin/EvidenceCoverage.java",
                             // A run learns the quotes of the problems that the item already has.
-                            base + "reviews/runtime/KnownWork.java",
+                            base + "reviews/runs/KnownWork.java",
                             // The column, and the erasure and the export of what it holds.
                             base + "reviews/model/Evidence.java",
                             base + "mentoring/adapter/privacy/PracticesPersonDataCatalog.java");

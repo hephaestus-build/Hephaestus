@@ -1,8 +1,8 @@
 import type { CursorPageDtoWorkItemRow, VisibleReference, WorkCountGroup } from "@/api/types.gen";
-import { itemOfLatest } from "@/areas/work/work-rows";
-import { groupsOfCounts } from "@/areas/work/work-table";
-import { WorkAttention } from "@/areas/work/WorkAttention";
-import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
+import { itemOfLatest } from "@/areas/context/queries/work-rows";
+import { groupsOfCounts } from "@/areas/context/queries/work-table";
+import { WorkAttention } from "@/areas/context/queries/WorkAttention";
+import { WorkTable, type WorkTableProps } from "@/areas/context/queries/WorkTable";
 import { apiPull, openPull } from "@/integrations/items/token-fixtures";
 import { workType } from "@/integrations/registry";
 

@@ -4,9 +4,9 @@ import { useId } from "react";
 import { z } from "zod";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceInvitation } from "@/areas/workspaces/admin/members/WorkspaceInvitation";
-import { CREATION_STEPS } from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
-import { useWorkspaceInvitation } from "@/areas/workspaces/hooks/use-workspace-invitation";
+import { WorkspaceInvitation } from "@/areas/organizations/membership/admin/members/WorkspaceInvitation";
+import { CREATION_STEPS } from "@/areas/organizations/workspaces/create-workspace/CreateWorkspacePage";
+import { useWorkspaceInvitation } from "@/areas/organizations/membership/hooks/use-workspace-invitation";
 import { StepIndicator } from "@/components/patterns/forms/StepIndicator";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
+import type { SignInButtonsProps } from "@/areas/accounts/signin/SignInButtons";
 import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { problemStatusOf } from "@/lib/problem-detail";
 

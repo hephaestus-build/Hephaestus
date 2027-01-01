@@ -1,5 +1,5 @@
 import type { EvidenceCitation } from "@/api/types.gen";
-import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
+import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
 import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { PersonAvatar } from "@/components/ui/avatar";

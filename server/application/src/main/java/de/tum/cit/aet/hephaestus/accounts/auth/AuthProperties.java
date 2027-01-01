@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationCredentials;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiSettings;
 import java.net.URI;

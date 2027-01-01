@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemMergeTimeQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
-import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

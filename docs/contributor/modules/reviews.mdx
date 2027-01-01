@@ -45,7 +45,7 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Part | Package | What it decides |
 | --- | --- | --- |
 | **Review** | `reviews.review` | When a review starts, waits and ends, of which work, and with which practices. Schedules and trials are folders in it, because each is a way to start a review. |
-| **Check** | `reviews.check` | If an answer of the model is accepted: a practice that was asked, an outcome that is allowed, a quote that is in the version. |
+| **Check** | `reviews.checks` | If an answer of the model is accepted: a practice that was asked, an outcome that is allowed, a quote that is in the version. |
 | **Result** | `reviews.result` | What is true now, and if not, why not. A result lives longer than its review. |
 | **Standing** | `reviews.standing` | What many results say about one practice, for a person, for a group and over time. It only reads. |
 
@@ -66,7 +66,7 @@ These values belong to the identity of the item. The lists can filter and sort b
 | Connection Events | An admin disconnects GitHub. Reviews of its work stop. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)) |
 | Practice Versions | Review leaves out a practice that an admin stopped. Result asks if the question has changed. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
 | Item Erasure | An admin removes an Outline collection. The reviews of its documents stop, and their results go. | **Yes** |
-| Draft Erasure | An admin deletes a draft of a practice that was tried. Review deletes its trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `reviews.calibration` answers it today |
+| Draft Erasure | An admin deletes a draft of a practice that was tried. Review deletes its trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `evaluation.calibration` answers it today |
 | Data Erasure | An admin removes GitLab. The results go first, then the work. | **Yes** |
 | Results | The Mentor wants to post a text about three results. It asks if they still stand, and holds them until its row is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
 | Standings | Somebody asks Hephaestus how they are doing with tests. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |

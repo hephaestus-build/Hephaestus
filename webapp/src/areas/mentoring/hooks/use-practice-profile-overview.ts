@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getOwnPracticeProfileOverviewOptions } from "@/api/@tanstack/react-query.gen";
-import { EMPTY_OVERVIEW } from "@/areas/mentoring/feedback/compose-overview";
+import { EMPTY_OVERVIEW } from "@/areas/mentoring/conversations/feedback/compose-overview";
 import { queryLoadState } from "@/lib/panel-state";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 

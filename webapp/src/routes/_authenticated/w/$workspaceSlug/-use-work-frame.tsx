@@ -1,12 +1,12 @@
 import { getRouteApi } from "@tanstack/react-router";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
-import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
-import type { WorkSearch } from "@/areas/work/activity/activity-search";
-import { useImportRefresh } from "@/areas/work/hooks/use-import-refresh";
-import { toolKey } from "@/areas/work/work-address";
-import { toolFilters, toolSearch } from "@/areas/work/work-pages";
-import { WorkPage, type WorkPageProps } from "@/areas/work/WorkPage";
+import { periodFromSearch, periodSearch } from "@/areas/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
+import { useImportRefresh } from "@/areas/context/queries/hooks/use-import-refresh";
+import { toolKey } from "@/areas/context/queries/work-address";
+import { toolFilters, toolSearch } from "@/areas/context/queries/work-pages";
+import { WorkPage, type WorkPageProps } from "@/areas/context/queries/WorkPage";
 import type { WorkFilter } from "@/integrations/define-integration";
 import { useSearchState } from "@/lib/search-params";
 import { useWorkspaceTools } from "@/lib/workspace-tools";

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;

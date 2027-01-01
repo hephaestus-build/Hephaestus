@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
-import type { SignInOptions } from "@/areas/accounts/auth/SignInButtons";
+import type { SignInOptions } from "@/areas/accounts/signin/SignInButtons";
 import { queryLoadState } from "@/lib/panel-state";
 
 /** Discovery changes only when an operator reconfigures sign-in. */

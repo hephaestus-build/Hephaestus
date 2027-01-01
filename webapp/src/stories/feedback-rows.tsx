@@ -1,9 +1,9 @@
 import type { OwnFeedbackRef } from "@/api/types.gen";
-import { type CheckFeedbackLinks, CheckFeedback } from "@/areas/mentoring/feedback/CheckFeedback";
-import { NO_ITEM_FEEDBACK } from "@/areas/mentoring/feedback/ItemFeedback";
-import { OwnFeedbackList } from "@/areas/mentoring/feedback/OwnFeedbackList";
-import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
-import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
+import { type CheckFeedbackLinks, CheckFeedback } from "@/areas/mentoring/conversations/feedback/CheckFeedback";
+import { NO_ITEM_FEEDBACK } from "@/areas/mentoring/conversations/feedback/ItemFeedback";
+import { OwnFeedbackList } from "@/areas/mentoring/conversations/feedback/OwnFeedbackList";
+import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
+import type { ReviewFeedState } from "@/areas/reviews/checks/history/reviews";
 import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";
 
 import { useStoryFeedbackResponses } from "./feedback-ratings";

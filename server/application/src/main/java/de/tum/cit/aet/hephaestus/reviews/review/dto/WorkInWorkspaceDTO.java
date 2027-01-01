@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.trace.dto.OwnItemTraceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;

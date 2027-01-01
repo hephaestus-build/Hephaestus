@@ -2,20 +2,20 @@ import { Link } from "@tanstack/react-router";
 import type { InputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 
-import { ConversationComposer } from "@/areas/mentoring/conversation/ConversationComposer";
+import { ConversationComposer } from "@/areas/mentoring/conversations/ConversationComposer";
 import {
 	ConversationMessage,
 	type MessageAuthor,
-} from "@/areas/mentoring/conversation/ConversationMessage";
+} from "@/areas/mentoring/conversations/ConversationMessage";
 import {
 	ConversationTimeline,
 	type ConversationTimelineState,
 	type ThreadActions,
-} from "@/areas/mentoring/conversation/ConversationTimeline";
-import { ConversationTimelineSkeleton } from "@/areas/mentoring/conversation/ConversationTimelineSkeleton";
-import { Greeting } from "@/areas/mentoring/conversation/Greeting";
-import { ThreadGone } from "@/areas/mentoring/conversation/ThreadPanel";
-import { liveTurnOf } from "@/areas/mentoring/conversation/timeline-rows";
+} from "@/areas/mentoring/conversations/ConversationTimeline";
+import { ConversationTimelineSkeleton } from "@/areas/mentoring/conversations/ConversationTimelineSkeleton";
+import { Greeting } from "@/areas/mentoring/conversations/Greeting";
+import { ThreadGone } from "@/areas/mentoring/conversations/ThreadPanel";
+import { liveTurnOf } from "@/areas/mentoring/conversations/timeline-rows";
 import {
 	type ConversationActions,
 	useConversationActions,

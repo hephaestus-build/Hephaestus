@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { conversation, cx, sessionModels } from "#src/session/index.ts";
-import { address, envelope } from "#src/session/wire.ts";
+import { conversation, cx, sessionModels } from "#src/mentoring/sessions/session/index.ts";
+import { address, envelope } from "#src/mentoring/sessions/session/wire.ts";
 
 await test("an address identifies one item or one account in its workspace", () => {
 	for (const value of ["shared:42", "personal:17/7"]) {

@@ -60,9 +60,9 @@ it("links each workflow step to an exported story and each example to its docs",
 it("connects a page to a shared pattern and the pattern to its primitive", () => {
 	const { graph } = componentIndex(sharedStories().titles);
 	const settings = "patterns/Page structure/SettingsSections";
-	expect(graph["product/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(settings);
+	expect(graph["product/organizations/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(settings);
 	expect(graph[settings]).toContain("ui/Navigation/section-index");
-	expect(graph["product/workspaces/admin/settings/WorkspaceSettingsPage"]).not.toContain(
+	expect(graph["product/organizations/workspaces/admin/settings/WorkspaceSettingsPage"]).not.toContain(
 		"ui/Navigation/section-index",
 	);
 });
@@ -82,13 +82,13 @@ it("writes each title of the import graph once and loses no import", () => {
 it("files the item pages under Work and keeps the tool components in Integrations", () => {
 	const { titles } = sharedStories();
 	expect(titles.get("integrations/github/components/WorkPage")).toBe(
-		"product/work/github/WorkPage",
+		"product/context/queries/github/WorkPage",
 	);
 	expect(titles.get("integrations/github/components/Reference")).toBe(
 		"integrations/GitHub/Components/Reference",
 	);
 	expect(titles.get("integrations/slack/items/thread/ThreadPage")).toBe(
-		"product/work/slack/ThreadPage",
+		"product/context/queries/slack/ThreadPage",
 	);
 });
 

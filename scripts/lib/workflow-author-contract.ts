@@ -3,7 +3,7 @@ import path from "node:path";
 import { createVirtualFileSystem } from "typescript/unstable/fs";
 import { API, SignatureKind, SymbolFlags, type Type } from "typescript/unstable/sync";
 
-const TOOLKIT = "runtime/src/contract/";
+const TOOLKIT = "runtime/src/reviews/workflows/contract/";
 export const WORKFLOW_ENTRY = `${TOOLKIT}kit.ts`;
 const ROOT = path.resolve(import.meta.dirname, "../..");
 

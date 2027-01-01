@@ -39,20 +39,20 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
-import { currentMonthUtc } from "@/areas/ai/admin/usage/usage-utils";
+import { currentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
 	type BindingWrite,
 	bindingTargetKey,
-} from "@/areas/ai/admin/workspace-llm/ModelAssignmentsPage";
-import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
-import { WorkspaceLlmModelFormDialog } from "@/areas/ai/admin/workspace-llm/WorkspaceLlmModelFormDialog";
+} from "@/areas/ai/models/admin/workspace-llm/ModelAssignmentsPage";
+import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
+import { WorkspaceLlmModelFormDialog } from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmModelFormDialog";
 import {
 	type ProviderPanelState,
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
-} from "@/areas/ai/admin/workspace-llm/WorkspaceLlmProviderPanel";
+} from "@/areas/ai/models/admin/workspace-llm/WorkspaceLlmProviderPanel";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,

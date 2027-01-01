@@ -3,8 +3,8 @@ import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	memberKey,
 	type MemberAccessRow,
-} from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMemberAccess";
+} from "@/areas/organizations/membership/admin/members/workspace-members";
+import { WorkspaceMemberAccess } from "@/areas/organizations/membership/admin/members/WorkspaceMemberAccess";
 import { accountName } from "@/lib/account-name";
 import { queryLoadState } from "@/lib/panel-state";
 import type { WorkspaceRole } from "@/lib/workspace-roles";

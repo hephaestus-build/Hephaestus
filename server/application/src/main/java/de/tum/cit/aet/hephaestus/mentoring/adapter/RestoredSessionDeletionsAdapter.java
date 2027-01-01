@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

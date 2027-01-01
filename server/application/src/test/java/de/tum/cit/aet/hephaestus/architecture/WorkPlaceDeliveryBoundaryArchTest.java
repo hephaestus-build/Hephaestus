@@ -11,33 +11,33 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.actions.contract.Messages;
-import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkComments;
-import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.contract.Messages;
+import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.context.commands.integrations.scm.WorkComments;
+import de.tum.cit.aet.hephaestus.context.commands.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackSendQueue;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
@@ -70,12 +70,12 @@ import org.junit.jupiter.api.Test;
 class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String MENTOR = BASE_PACKAGE + ".mentoring.";
 
-    private static final String CORE_ACTION = BASE_PACKAGE + ".actions.action.";
-    private static final String DELIVERY = BASE_PACKAGE + ".mentoring.feedback.";
-    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".actions.adapter.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".context.commands.action.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
+    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".context.commands.adapter.";
 
     private static final String SLACK = BASE_PACKAGE + ".mentoring.integrations.slack.";
-    private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
+    private static final String WORK_ITEMS = BASE_PACKAGE + ".context.entities.items.scm.domain.item.";
 
     /**
      * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
@@ -121,7 +121,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".actions.integrations.";
+    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".context.commands.integrations.";
 
     /**
      * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the

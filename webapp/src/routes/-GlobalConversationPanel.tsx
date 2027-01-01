@@ -2,8 +2,8 @@ import { CatchBoundary, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
-import { ConversationPanel } from "@/areas/mentoring/conversation/ConversationPanel";
-import type { ThreadFocus } from "@/areas/mentoring/conversation/ConversationTimeline";
+import { ConversationPanel } from "@/areas/mentoring/conversations/ConversationPanel";
+import type { ThreadFocus } from "@/areas/mentoring/conversations/ConversationTimeline";
 import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
 import { type AskedSubject, useAskedSubject } from "@/areas/mentoring/lib/question-subject";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";

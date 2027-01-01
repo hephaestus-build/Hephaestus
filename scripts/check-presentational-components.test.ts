@@ -45,7 +45,7 @@ await test("component boundaries reject extension IPC, aliased queries and netwo
 		const webappComponent = path.join(root, "webapp/src/components/Example.tsx");
 		for (const source of [
 			'import { authClient } from "@/runtime/auth/auth-client";\n',
-			'import { resolveLegalContent } from "@/areas/site/lib/resolve-legal-content";\n',
+			'import { resolveLegalContent } from "@/areas/operations/installation/site/lib/resolve-legal-content";\n',
 		]) {
 			await writeFile(webappComponent, source);
 			const result = run();

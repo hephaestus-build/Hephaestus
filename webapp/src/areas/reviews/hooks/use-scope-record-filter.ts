@@ -1,5 +1,5 @@
-import { parseSelectionSearch } from "@/areas/reviews/admin/practice-reviews/review-selection";
-import type { ScopeRecordFilter } from "@/areas/reviews/admin/practice-reviews/ReviewScopeFilters";
+import { parseSelectionSearch } from "@/areas/reviews/runs/admin/review-selection";
+import type { ScopeRecordFilter } from "@/areas/reviews/runs/admin/ReviewScopeFilters";
 
 import { useReviewSelection } from "./use-review-selection";
 

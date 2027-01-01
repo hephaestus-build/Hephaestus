@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WorkflowError } from "#src/channel.ts";
-import type { Read, Target } from "#src/contract/review.ts";
-import { conversation, investigate } from "#src/investigate.ts";
-import { answer, assess, read } from "#src/schema.ts";
+import { WorkflowError } from "#src/platform/runtime/channel.ts";
+import type { Read, Target } from "#src/reviews/workflows/contract/review.ts";
+import { conversation, investigate } from "#src/reviews/runs/investigate.ts";
+import { answer, assess, read } from "#src/platform/runtime/schema.ts";
 
 const pin = {
 	work: "work",
@@ -596,7 +596,7 @@ void test("a model gives no reason that states what the platform did", async () 
 	assert.deepEqual(result.value, open);
 });
 void test("only the chosen host pages are visible to a model", async () => {
-	const { selectPages } = await import("#src/investigate.ts");
+	const { selectPages } = await import("#src/reviews/runs/investigate.ts");
 	const full = { ...original, pages: [page, { ...page, id: "b", text: "different" }] };
 	assert.deepEqual(selectPages([full], { receipt: "r", pages: [page] }), original);
 	const selected = selectPages([full], { receipt: "r", pages: [{ id: page.id, from: 2, to: 2 }] });

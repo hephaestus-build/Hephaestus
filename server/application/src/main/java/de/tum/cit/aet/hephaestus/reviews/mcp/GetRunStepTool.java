@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistoryController;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.reviews.runs.RunHistory;
+import de.tum.cit.aet.hephaestus.reviews.runs.RunHistoryController;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReviewedMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;

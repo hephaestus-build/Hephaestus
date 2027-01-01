@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { resultSummary } from "@/areas/reviews/admin/practice-reviews/check-words";
+import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
 
 import {
 	feedbackDetail,
@@ -13,14 +13,14 @@ import {
 	reviewFeedback,
 	reviewChecks,
 	reviews,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import {
 	LINEAGE_RESULT,
 	LINEAGE_REVIEW_ID,
 	wholeReview,
-} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
-import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
-import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
+} from "@/areas/reviews/runs/admin/lineage-fixtures";
+import { forgetTraceDisplay } from "@/areas/reviews/runs/admin/trace-display";
+import { reviewItem } from "@/areas/reviews/runs/trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";

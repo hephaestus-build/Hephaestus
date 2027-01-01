@@ -1,24 +1,24 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
-import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece.UNAVAILABLE;
+import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader.plain;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
-import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
-import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;

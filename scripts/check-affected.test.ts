@@ -142,7 +142,7 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 	}
 	for (const file of [
 		"webapp/src/components/ui/button.tsx",
-		"webapp/src/areas/reviews/practice-trace/PracticeTraceTable.tsx",
+		"webapp/src/areas/reviews/runs/trace/PracticeTraceTable.tsx",
 		"webapp/src/lib/utils.ts",
 	]) {
 		assert.deepEqual(scopesFor([file]), ["webapp"], file);
@@ -171,7 +171,7 @@ await test("generated files select the trees that read them, not every scope", (
 	// A schema change: an entity, its migration and the regenerated diagram.
 	assert.deepEqual(
 		scopesFor([
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/Practice.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/practice/Practice.java",
 			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
 			"docs/contributor/erd/practices.mmd",
 		]),
@@ -370,8 +370,8 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 
 await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
 	for (const file of [
-		"runtime/src/catalog/workflows/default.ts",
-		"runtime/src/graph/publish.ts",
+		"runtime/src/reviews/workflows/catalog/workflows/default.ts",
+		"runtime/src/reviews/workflows/graph/publish.ts",
 		"runtime/package.json",
 	]) {
 		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
@@ -383,7 +383,7 @@ await test("a change to a shipped workflow or its compiler rebuilds the server p
 		}
 	}
 	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents"]);
-	for (const file of ["runtime/src/engine.ts", "runtime/test/state.ts", "runtime/loader.capnp"]) {
+	for (const file of ["runtime/src/platform/runtime/engine.ts", "runtime/test/state.ts", "runtime/loader.capnp"]) {
 		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
 		assert.ok(matchesAny(file, await filterGlobs("server")));
 	}

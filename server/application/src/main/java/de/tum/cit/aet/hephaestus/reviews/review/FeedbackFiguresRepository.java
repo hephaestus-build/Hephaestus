@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import static de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository.SHARED;
+import static de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository.SHARED;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import java.time.Instant;

@@ -6,8 +6,8 @@ import {
 	createWorkspaceMutation,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { CreateWorkspacePage } from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
-import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
+import { CreateWorkspacePage } from "@/areas/organizations/workspaces/create-workspace/CreateWorkspacePage";
+import { workspaceCreationOf } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";

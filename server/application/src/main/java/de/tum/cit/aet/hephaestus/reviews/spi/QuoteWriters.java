@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import java.util.List;
 
 /**

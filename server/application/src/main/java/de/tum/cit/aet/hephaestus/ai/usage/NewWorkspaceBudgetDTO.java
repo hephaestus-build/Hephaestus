@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettings;
+import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettings;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import org.jspecify.annotations.NonNull;

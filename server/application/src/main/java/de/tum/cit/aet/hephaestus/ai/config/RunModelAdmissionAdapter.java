@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelUnavailableException;
-import de.tum.cit.aet.hephaestus.ai.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.ai.models.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.ai.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.ai.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;

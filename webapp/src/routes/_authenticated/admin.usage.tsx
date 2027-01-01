@@ -17,10 +17,10 @@ import {
 	getLlmUsageReportQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
-import { AdminInstanceLlmUsageTable } from "@/areas/ai/admin/usage/AdminInstanceLlmUsageTable";
-import { AdminSetBudgetDialog } from "@/areas/ai/admin/usage/AdminSetBudgetDialog";
-import { InstallationBudget } from "@/areas/ai/admin/usage/InstallationBudget";
-import { MonthNavigator } from "@/areas/ai/admin/usage/MonthNavigator";
+import { AdminInstanceLlmUsageTable } from "@/areas/ai/usage/admin/AdminInstanceLlmUsageTable";
+import { AdminSetBudgetDialog } from "@/areas/ai/usage/admin/AdminSetBudgetDialog";
+import { InstallationBudget } from "@/areas/ai/usage/admin/InstallationBudget";
+import { MonthNavigator } from "@/areas/ai/usage/admin/MonthNavigator";
 import {
 	type AdminInstanceUsageView,
 	INSTANCE_USAGE_SEARCH_MAX_LENGTH,
@@ -28,8 +28,8 @@ import {
 	monthOf,
 	USAGE_SEARCH_PARAMS,
 	usageSearchSchema,
-} from "@/areas/ai/admin/usage/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/admin/usage/usage-utils";
+} from "@/areas/ai/usage/admin/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/usage/admin/usage-utils";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useNow } from "@/hooks/use-now";

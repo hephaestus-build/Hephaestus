@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceCount;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
+import de.tum.cit.aet.hephaestus.context.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository.ChannelMessages;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -11,11 +16,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackSyncProperties;
-import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
-import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
-import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
-import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

@@ -1,0 +1,155 @@
+package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label;
+
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Processor for GitHub labels.
+ * <p>
+ * This service handles the conversion of GitHubLabelDTO to Label entities,
+ * persists them, and publishes appropriate domain events.
+ * <p>
+ * <b>Design Principles:</b>
+ * <ul>
+ * <li>Single processing path for all data sources (sync and webhooks)</li>
+ * <li>Idempotent operations via upsert pattern</li>
+ * <li>Domain events published for reactive feature development</li>
+ * <li>Works exclusively with DTOs for complete field coverage</li>
+ * </ul>
+ * <p>
+ * <b>Note on Label IDs:</b>
+ * GitHub's GraphQL API does not expose databaseId for labels, only node_id.
+ * This processor supports both ID-based lookup (for webhook events which provide databaseId)
+ * and name-based lookup (for GraphQL sync where only name is reliably available).
+ */
+@Service
+public class GitHubLabelProcessor {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubLabelProcessor.class);
+
+    private final LabelRepository labelRepository;
+
+    public GitHubLabelProcessor(LabelRepository labelRepository) {
+        this.labelRepository = labelRepository;
+    }
+
+    /**
+     * Process a GitHub label DTO and persist it as a Label entity.
+     * Uses ID-based lookup when id is available (webhooks), otherwise falls back to name-based lookup.
+     * Publishes appropriate domain events based on what changed.
+     * <p>
+     * A new label from GraphQL is stored without GitHub's ID, because GraphQL does not give it.
+     *
+     * @param dto the GitHub label DTO
+     * @param repository the repository this label belongs to
+     * @param context processing context with scope information
+     * @return the persisted Label entity
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public @Nullable Label process(@Nullable GitHubLabelDTO dto, Repository repository, ProcessingContext context) {
+        if (dto == null || dto.name() == null) {
+            log.warn(
+                    "Skipped label processing: reason=nullOrMissingName, repoId={}",
+                    repository != null ? repository.getId() : null);
+            return null;
+        }
+
+        // Always check by unique key (repository_id + name) FIRST - this is the constraint we
+        // enforce.
+        // This handles the case where GraphQL sync created a label without a nativeId,
+        // then provider inbox replay sends a webhook with the actual GitHub databaseId.
+        Optional<Label> existingOpt = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
+
+        // Fall back to nativeId lookup if name lookup didn't find it (handles label renames)
+        if (existingOpt.isEmpty() && dto.id() != null) {
+            existingOpt =
+                    labelRepository.findByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()));
+        }
+        // The insert names the provider and the repository by ID. The caller's repository belongs to the suspended
+        // session.
+        boolean isNew = false;
+        if (existingOpt.isEmpty()) {
+            isNew = labelRepository.insertIfAbsent(
+                            dto.id(),
+                            Objects.requireNonNull(context.serverId()),
+                            dto.name(),
+                            dto.color(),
+                            repository.getId())
+                    == 1;
+            existingOpt = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
+        }
+        Label label = existingOpt.orElseThrow();
+        label.setName(dto.name()); // name is always required
+        if (dto.color() != null) {
+            label.setColor(dto.color());
+        }
+        label.setDescription(dto.description()); // labels allow clearing description to null
+        if (!repository.equals(label.getRepository())) {
+            label.setRepository(repository);
+        }
+
+        // Set GitHub timestamps (nullable - only available from GraphQL, not webhooks)
+        if (dto.createdAt() != null) {
+            label.setCreatedAt(dto.createdAt());
+        }
+        if (dto.updatedAt() != null) {
+            label.setUpdatedAt(dto.updatedAt());
+        }
+
+        // Mark sync timestamp
+        label.setLastSyncAt(Instant.now());
+
+        Label saved = labelRepository.save(label);
+
+        if (isNew) {
+            log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
+        } else {
+            log.debug("Updated label: labelId={}, labelName={}", saved.getId(), saved.getName());
+        }
+
+        return saved;
+    }
+
+    /**
+     * Deletes the label with this row ID and takes it off the work that has it.
+     */
+    @Transactional
+    public void delete(@Nullable Long labelId) {
+        if (labelId == null) {
+            return;
+        }
+
+        labelRepository.findById(labelId).ifPresent(label -> deleteLabel(label));
+    }
+
+    /**
+     * Deletes the label that a webhook names. GitHub's lists give no database id for a label, so a stored label can be
+     * without one: the name in its repository finds it.
+     */
+    @Transactional
+    public void delete(Repository repository, GitHubLabelDTO dto, ProcessingContext context) {
+        var byName = dto.name() == null
+                ? Optional.<Label>empty()
+                : labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
+        if (byName.isEmpty() && dto.id() != null) {
+            byName = labelRepository.findByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()));
+        }
+        byName.ifPresent(label -> deleteLabel(label));
+    }
+
+    private void deleteLabel(Label label) {
+        labelRepository.takeOffWork(label.getId());
+        labelRepository.deleteById(label.getId());
+        log.info("Deleted label: labelId={}, labelName={}", label.getId(), label.getName());
+    }
+}

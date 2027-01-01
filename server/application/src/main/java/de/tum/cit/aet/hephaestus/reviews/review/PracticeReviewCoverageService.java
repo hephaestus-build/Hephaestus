@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

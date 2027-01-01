@@ -2,8 +2,8 @@
 // sources, and runs the item protocol. It also plays what Java does without a session:
 // tool events, reviews, the sender of saved intents, and wakes.
 
-import type { Inbox, PersonPicture, Picture, Together } from "#src/together/contract.ts";
-import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
+import type { Inbox, PersonPicture, Picture, Together } from "#src/mentoring/sessions/together/contract.ts";
+import type { Address, Id, Readers, Ref, Source } from "#src/mentoring/sessions/together/forms.ts";
 import * as protocol from "./protocol.ts";
 
 /** The tool's truth of an invented workspace: who may open what, and who is on which work. */

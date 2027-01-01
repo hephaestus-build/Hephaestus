@@ -12,7 +12,7 @@ import { currentUser, exportReady } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 
-import { ExportDataSetting } from "@/areas/accounts/settings/ExportDataSetting";
+import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
 import { ToastHost } from "@/components/ui/ToastHost";
 
 import { useDataExport } from "./use-data-export";

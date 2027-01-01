@@ -10,7 +10,7 @@ class ReviewContextReactionFirewallTest extends HephaestusArchitectureTest {
 
     private static final String CONTEXT_PROVIDERS = "..context.providers..";
     private static final String CONVERSATION_PROVIDERS = "..mentoring.context.providers.conversation..";
-    private static final String REACTION_PACKAGE = "..reviews.check.reaction..";
+    private static final String REACTION_PACKAGE = "..reviews.checks.reaction..";
 
     @Test
     void shouldKeepReactionsOutOfReviewContextProviders() {

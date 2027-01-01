@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.learning.contract.Practices;
+import de.tum.cit.aet.hephaestus.learning.contract.VersionFacts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Map;

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.operations.contributors.ContributorDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows.Held;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection.RowKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

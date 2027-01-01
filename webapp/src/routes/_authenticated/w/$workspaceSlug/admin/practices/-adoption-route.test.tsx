@@ -8,14 +8,14 @@ import {
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
-import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
+import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import type {
 	AdoptablePractice,
 	PracticeAdoptionPreview,
-} from "@/areas/practices/admin/practices/catalog-adoption";
+} from "@/areas/learning/adoption/admin/catalog-adoption";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { commandList } from "@/lib/commands/command-list";
 import type { Wire } from "@/lib/dates";

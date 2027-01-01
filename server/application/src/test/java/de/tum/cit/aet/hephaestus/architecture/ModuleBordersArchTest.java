@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
-import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReadRule;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -113,7 +113,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("practices.A", "practices.old.Told"),
                         use("practices.A", "mentoring.contract.Figures"),
                         use("practices.A", "mentoring.Audited"),
-                        use("accounts.A", "practices.contract.PracticeVersions")))
+                        use("accounts.A", "learning.contract.PracticeVersions")))
                 .as("also of its contract and its annotations")
                 .isEqualTo(Map.of(
                         "Practices", Set.of("Mentoring Told", "Mentoring Figures", "Mentoring Audited"),
@@ -128,7 +128,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("mentoring.A", "practices.rules.contract.Inner")))
                 .isEqualTo(Map.of("Mentoring", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
         assertThat(refused(
-                        use("mentoring.A", "practices.contract.PracticeVersions"),
+                        use("mentoring.A", "learning.contract.PracticeVersions"),
                         use("mentoring.A", "practices.Client"),
                         use("mentoring.A", "practices.Audited"),
                         use("mentoring.A", "accounts.Account"),

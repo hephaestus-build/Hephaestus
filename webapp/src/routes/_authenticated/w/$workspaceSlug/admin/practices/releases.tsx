@@ -12,9 +12,9 @@ import type {
 	PracticeReleaseProposal,
 	PreviewPracticeReleaseRequest,
 } from "@/api/types.gen";
-import { WorkspaceCatalogUpdatesPage } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
-import type { WorkspaceReleaseActions } from "@/areas/practices/admin/practices/WorkspaceReleaseDecision";
-import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
+import { WorkspaceCatalogUpdatesPage } from "@/areas/learning/adoption/admin/WorkspaceCatalogUpdatesPage";
+import type { WorkspaceReleaseActions } from "@/areas/learning/adoption/admin/WorkspaceReleaseDecision";
+import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";

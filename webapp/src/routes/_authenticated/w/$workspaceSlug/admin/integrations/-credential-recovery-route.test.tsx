@@ -32,7 +32,7 @@ import type {
 	ConnectionChannel,
 } from "@/api/types.gen";
 import { zUpdateConnectionProjectsRequest } from "@/api/zod.gen";
-import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
+import { DISCONNECT_EFFECTS } from "@/areas/context/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

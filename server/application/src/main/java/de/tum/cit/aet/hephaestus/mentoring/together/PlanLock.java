@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

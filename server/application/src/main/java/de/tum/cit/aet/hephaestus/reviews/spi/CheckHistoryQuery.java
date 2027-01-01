@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

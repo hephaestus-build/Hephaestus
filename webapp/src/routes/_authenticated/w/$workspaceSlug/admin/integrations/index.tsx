@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { z } from "zod";
 
-import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
-import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
+import { WorkspaceFailedEventsNotice } from "@/areas/context/connections/admin/integrations/WorkspaceFailedEventsNotice";
+import { useFailedEventsCheck } from "@/areas/context/connections/hooks/use-failed-events-check";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";

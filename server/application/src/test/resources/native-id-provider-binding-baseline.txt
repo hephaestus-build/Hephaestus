@@ -2,16 +2,16 @@
 # Each entry identifies one occurrence. Remove the entry when its comparison is bound or removed.
 # Locations point to the query method, SQL literal, or changelog predicate.
 
-# src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
-src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
+# src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
+src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
 
 # src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:159 i.subject=
 # The channel of the message has the same server as the identity.
 src/main/java/de/tum/cit/aet/hephaestus/mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 4cc0dc4d3098c9ef1673099b2139d7fc4b9fcb446934bb435569c59215c48c8d
 
-# src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
+# src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
-src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
+src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
 # src/main/resources/db/changelog/1.0.0/baseline.sql:1789 h.native_id = p_native_id
 # The target names one tool. Only Outline uses SUBSCRIPTION.

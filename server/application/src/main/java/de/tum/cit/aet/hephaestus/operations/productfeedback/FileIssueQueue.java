@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
-import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
-import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionState;
+import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Duration;
 import java.time.Instant;

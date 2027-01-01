@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;

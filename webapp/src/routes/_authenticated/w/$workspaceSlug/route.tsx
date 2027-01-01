@@ -4,8 +4,8 @@ import { differenceInMilliseconds } from "date-fns";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import type { Workspace, EmergencyVisit, WorkspaceListItem } from "@/api/types.gen";
-import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
-import { EmergencyAccessBar } from "@/areas/workspaces/admin/workspaces/EmergencyAccessBar";
+import { WORK_ITEM_ID } from "@/areas/context/queries/items/work-item-id";
+import { EmergencyAccessBar } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessBar";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
@@ -38,7 +38,7 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 
-import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
+import { noticeCannotOpenWorkspace } from "@/areas/organizations/workspaces/workspace/cannot-open-workspace";
 import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { adapters } from "@/integrations/registry";

@@ -10,9 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.io.IOException;
 import java.net.URI;

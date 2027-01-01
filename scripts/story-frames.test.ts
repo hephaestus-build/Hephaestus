@@ -477,7 +477,7 @@ const fakeBrowser = (scripts: Record<string, Script>) => {
 				describe: async (ids) =>
 					ids.map((id) => ({
 						viewport: scripts[id]?.viewport ?? NO_VIEWPORT,
-						file: scripts[id]?.file ?? "./src/areas/work/Work.stories.tsx",
+						file: scripts[id]?.file ?? "./src/areas/context/queries/Work.stories.tsx",
 						...(scripts[id]?.unread === undefined ? {} : { error: scripts[id].unread }),
 					})),
 				leave: async () => ({
@@ -561,7 +561,7 @@ const visit = (id: string, file: string, trace: Partial<Trace>, width = DEFAULT_
 });
 
 await test("a cold page opens one story for each late script, each overlay of a shared component, and the narrowest of each other file", () => {
-	const area = "./src/areas/work/Work.stories.tsx";
+	const area = "./src/areas/context/queries/Work.stories.tsx";
 	const chosen = coldStories([
 		visit("b", area, { late: ["/assets/sheet-1.js"] }),
 		visit("a", area, { late: ["/assets/sheet-1.js", "/assets/chart-2.js"] }),
@@ -570,7 +570,7 @@ await test("a cold page opens one story for each late script, each overlay of a 
 		visit("e", area, { overlay: true }),
 		visit("f", area, { overlay: true }, 320),
 		visit("g", area, {}, 200),
-		visit("h", "./src/areas/work/Late.stories.tsx", { overlay: true, late: ["/assets/tip-3.js"] }),
+		visit("h", "./src/areas/context/queries/Late.stories.tsx", { overlay: true, late: ["/assets/tip-3.js"] }),
 	]);
 	assert.deepEqual(
 		[...chosen].map(({ id }) => id),

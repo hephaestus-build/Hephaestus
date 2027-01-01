@@ -26,17 +26,17 @@ import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
 	type FeedbackStatusFilter,
-} from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
+} from "@/areas/operations/productfeedback/admin/AdminFeedbackList";
 import {
 	AdminProductFeedbackDestinationsCard,
 	type AdminProductFeedbackDestinationsState,
-} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackDestinationsCard";
-import { AdminProductFeedbackMoveReports } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackMoveReports";
+} from "@/areas/operations/productfeedback/admin/AdminProductFeedbackDestinationsCard";
+import { AdminProductFeedbackMoveReports } from "@/areas/operations/productfeedback/admin/AdminProductFeedbackMoveReports";
 import {
 	AdminProductFeedbackNeedsActionList,
 	type AdminProductFeedbackNeedsActionState,
-} from "@/areas/operations/admin/product-feedback/AdminProductFeedbackNeedsActionList";
-import { isSettling } from "@/areas/operations/product-feedback/sharing-copy";
+} from "@/areas/operations/productfeedback/admin/AdminProductFeedbackNeedsActionList";
+import { isSettling } from "@/areas/operations/productfeedback/sharing-copy";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

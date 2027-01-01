@@ -6,9 +6,9 @@ import {
 	periodLabel,
 	periodUtcDays,
 	previousPeriodLabel,
-} from "@/areas/work/activity/activity-period";
-import { workStack } from "@/areas/work/activity/activity-search";
-import { chartLevelId } from "@/areas/work/chart-level";
+} from "@/areas/context/queries/activity/activity-period";
+import { workStack } from "@/areas/context/queries/activity/activity-search";
+import { chartLevelId } from "@/areas/context/queries/chart-level";
 import {
 	allCharts,
 	countedTypes,
@@ -16,12 +16,12 @@ import {
 	useMergedRequests,
 	usePeriodCounts,
 	useYears,
-} from "@/areas/work/hooks/use-overview-counts";
-import { openWorkOfTypes } from "@/areas/work/overview/open-work";
-import type { OverviewBlock } from "@/areas/work/overview/overview-order";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
-import { WorkCharts } from "@/areas/work/overview/WorkCharts";
-import { narrowsTool, queryOf } from "@/areas/work/work-pages";
+} from "@/areas/context/queries/hooks/use-overview-counts";
+import { openWorkOfTypes } from "@/areas/context/queries/overview/open-work";
+import type { OverviewBlock } from "@/areas/context/queries/overview/overview-order";
+import { overviewFromReads } from "@/areas/context/queries/overview/overview-reads";
+import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
+import { narrowsTool, queryOf } from "@/areas/context/queries/work-pages";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useNow } from "@/hooks/use-now";
 import { listLevel } from "@/integrations/levels/level-kinds";

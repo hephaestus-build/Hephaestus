@@ -24,11 +24,11 @@ import {
 	APP_ROLE_LABELS,
 	type AdminScope,
 	hasAdminRole,
-} from "@/areas/accounts/admin/users/account-labels";
-import { AccountStatusDialog } from "@/areas/accounts/admin/users/AccountStatusDialog";
-import { AdminUsersTable } from "@/areas/accounts/admin/users/AdminUsersTable";
-import { ChangeRoleDialog } from "@/areas/accounts/admin/users/ChangeRoleDialog";
-import { ForceSignOutDialog } from "@/areas/accounts/admin/users/ForceSignOutDialog";
+} from "@/areas/accounts/account/admin/account-labels";
+import { AccountStatusDialog } from "@/areas/accounts/account/admin/AccountStatusDialog";
+import { AdminUsersTable } from "@/areas/accounts/account/admin/AdminUsersTable";
+import { ChangeRoleDialog } from "@/areas/accounts/account/admin/ChangeRoleDialog";
+import { ForceSignOutDialog } from "@/areas/accounts/account/admin/ForceSignOutDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

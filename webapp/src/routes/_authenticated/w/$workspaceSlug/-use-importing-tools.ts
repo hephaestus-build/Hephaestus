@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { toolKey } from "@/areas/work/work-address";
+import { toolKey } from "@/areas/context/queries/work-address";
 import { isFirstImport, useWorkspaceTools } from "@/lib/workspace-tools";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");

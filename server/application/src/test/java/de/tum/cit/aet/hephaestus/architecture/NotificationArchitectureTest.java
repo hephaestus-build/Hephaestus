@@ -25,7 +25,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..actions.notification..")
+                .resideInAPackage("..notifications..")
                 .should()
                 .beAnnotatedWith(EventListener.class)
                 .because(DURABLE_LISTENERS_ONLY)
@@ -39,7 +39,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
         noMethods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..actions.notification..")
+                .resideInAPackage("..notifications..")
                 .should()
                 .beAnnotatedWith(DescribedPredicate.describe(
                         "@TransactionalEventListener outside BEFORE_COMMIT",
@@ -58,7 +58,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepPersistenceOutOfEmailTransport() {
         noClasses()
                 .that()
-                .resideInAPackage("..actions.notification..")
+                .resideInAPackage("..notifications..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("de.tum.cit.aet.hephaestus..domain..")
@@ -66,7 +66,7 @@ class NotificationArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
         noClasses()
                 .that()
-                .resideInAPackage("..actions.notification.email..")
+                .resideInAPackage("..notifications.delivery.email..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("..domain..", "jakarta.persistence..", "org.springframework.data..")

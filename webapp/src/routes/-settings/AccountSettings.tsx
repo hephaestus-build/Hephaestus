@@ -10,15 +10,15 @@ import {
 import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
 import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
-import { AccountProfile } from "@/areas/accounts/settings/AccountProfile";
-import { DeleteAccountSetting } from "@/areas/accounts/settings/DeleteAccountSetting";
-import { ExportDataSetting } from "@/areas/accounts/settings/ExportDataSetting";
-import { LeaveWorkspaceSection } from "@/areas/accounts/settings/LeaveWorkspaceSection";
+import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
+import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
+import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
+import { LeaveWorkspaceSection } from "@/areas/accounts/account/settings/LeaveWorkspaceSection";
 import {
 	LinkedAccountsSection,
 	type LinkedAccountsSectionProps,
-} from "@/areas/accounts/settings/LinkedAccountsSection";
-import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
+} from "@/areas/accounts/account/settings/LinkedAccountsSection";
+import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { settingsAddress } from "@/lib/commands/settings-pages";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";

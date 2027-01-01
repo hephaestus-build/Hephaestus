@@ -1,5 +1,5 @@
 import type { AccountAiChoice } from "@/api/types.gen";
-import type { BrowserAssistantSettingProps } from "@/areas/accounts/settings/BrowserAssistantSetting";
+import type { BrowserAssistantSettingProps } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
 import environment from "@/environment";
 import {
 	aiChoiceAllowsBrowserAssistant,

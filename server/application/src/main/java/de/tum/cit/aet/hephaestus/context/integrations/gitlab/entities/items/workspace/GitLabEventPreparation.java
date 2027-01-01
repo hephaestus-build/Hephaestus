@@ -1,0 +1,318 @@
+package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventConnections;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler.Answer;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.graphql.GitLabDescendantGroupResponse;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupReads;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
+import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+
+/** Reads the GitLab facts required by the handler of a proved delivery. */
+@Component
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+public class GitLabEventPreparation {
+
+    private static final Logger log = LoggerFactory.getLogger(GitLabEventPreparation.class);
+    private static final ScopedValue<Delivery> CURRENT = ScopedValue.newInstance();
+
+    /**
+     * The connection, GitLab instance and group of an admitted delivery. At dispatch, Connections checks the stored
+     * sender and issues the opaque reference {@code proof}. Guarded writes of the event use this reference.
+     */
+    public record AdmittedRoute(
+            long connectionId,
+            long workspaceId,
+            long serverId,
+            long groupId,
+            String groupPath,
+            Event.Connection proof) {
+
+        /** Whether {@code path} is the connected group or lies inside it. GitLab paths compare case-insensitively. */
+        public boolean contains(@Nullable String path) {
+            if (path == null || path.isBlank()) {
+                return false;
+            }
+            String candidate = path.toLowerCase(Locale.ROOT);
+            String group = groupPath.toLowerCase(Locale.ROOT);
+            return candidate.equals(group) || candidate.startsWith(group + "/");
+        }
+    }
+
+    /**
+     * What GitLab reports about one user's membership of the group a member event names: one entry for each way into
+     * the group, none when the user is not a member.
+     */
+    public record ReportedMembership(long groupId, List<GroupReads.ReportedGrant> grants) {}
+
+    /** What GitLab reported for the delivery being handled, read before its handler ran. */
+    record Delivery(
+            AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
+            Map<Long, GitLabUserLookup> users,
+            @Nullable ReportedMembership membership,
+            @Nullable GitLabDescendantGroupResponse group,
+            GitLabProjectAdmission.@Nullable ProjectRead project) {}
+
+    private final EventConnections eventConnections;
+    private final ActiveConnections sources;
+
+    private final IdentityProviderLookup identityProviders;
+    private final ProjectRepository projects;
+    private final GroupReads groupReads;
+    private final GitLabUserService userService;
+    private final TransactionTemplate transaction;
+    private final GitLabProjectAdmission projectAdmission;
+    private final GitLabRouteWrites routeWrites;
+
+    public GitLabEventPreparation(
+            EventConnections eventConnections,
+            ActiveConnections sources,
+            IdentityProviderLookup identityProviders,
+            ProjectRepository projects,
+            GroupReads groupReads,
+            GitLabUserService userService,
+            PlatformTransactionManager transactionManager,
+            GitLabProjectAdmission projectAdmission,
+            GitLabRouteWrites routeWrites) {
+        this.eventConnections = eventConnections;
+        this.sources = sources;
+
+        this.identityProviders = identityProviders;
+        this.projects = projects;
+        this.groupReads = groupReads;
+        this.userService = userService;
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.projectAdmission = projectAdmission;
+        this.routeWrites = routeWrites;
+    }
+
+    private static Optional<Delivery> prepared() {
+        return CURRENT.isBound() ? Optional.of(CURRENT.get()) : Optional.empty();
+    }
+
+    /** The route of the GitLab facts available to this handler. */
+    public static Optional<AdmittedRoute> current() {
+        return prepared().map(Delivery::route);
+    }
+
+    /** The profile GitLab reported for user {@code nativeId} named by the delivery being handled on this thread. */
+    public static Optional<GitLabUserLookup> reportedUser(long nativeId) {
+        return prepared().map(delivery -> delivery.users().get(nativeId));
+    }
+
+    /** The membership GitLab reported for the member event being handled on this thread. */
+    public static Optional<ReportedMembership> reportedMembership() {
+        return prepared().map(Delivery::membership);
+    }
+
+    /** The group GitLab reported for the subgroup event being handled on this thread, when it still reports one. */
+    public static Optional<GitLabDescendantGroupResponse> reportedGroup() {
+        return prepared().map(Delivery::group);
+    }
+
+    /** The connection that read GitLab for the delivery being handled on this thread. */
+    public static GitLabProjectAdmission.@Nullable ConnectionRead currentRead() {
+        return prepared().map(Delivery::read).orElse(null);
+    }
+
+    /** The project that GitLab confirmed, when the event names one. */
+    static GitLabProjectAdmission.@Nullable ProjectRead currentProject() {
+        return prepared().map(Delivery::project).orElse(null);
+    }
+
+    /** Reads provider facts before handing the delivery to its handler. */
+    public Answer prepare(Event event, EventSteps attempt, Supplier<Answer> handling) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("GitLab event preparation cannot run in a transaction");
+        }
+        long workspaceId = Objects.requireNonNull(event.workspaceId());
+        Long connectionId = event.connectionId();
+        var proof = event.connection();
+        if (connectionId == null
+                || !(proof instanceof ParsedPayload parsed)
+                || !parsed.content().equals(event.content())) return new Answer.Skipped();
+        return WorkReadTarget.withConnection(
+                workspaceId,
+                connectionId,
+                () -> prepare(workspaceId, connectionId, proof, parsed.payload(), attempt, handling));
+    }
+
+    private Answer prepare(
+            long workspaceId,
+            long connectionId,
+            Event.Connection proof,
+            JsonNode payload,
+            EventSteps attempt,
+            Supplier<Answer> handling) {
+        AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, connectionId, proof));
+        if (known == null) return new Answer.Skipped();
+        // The hook covers only projects of the group. One outside the stored path means that the group can have
+        // another.
+        AdmittedRoute route = namesProjectOutside(known, payload) && groupReads.refreshGroupPath(known.workspaceId())
+                ? transaction.execute(status -> resolve(workspaceId, connectionId, proof))
+                : known;
+        if (route == null) {
+            return new Answer.Skipped();
+        }
+        var read = projectAdmission
+                .captureConnection(route.workspaceId(), route.serverId(), route.connectionId())
+                .orElse(null);
+        if (read == null || read.connectionId() != route.connectionId()) {
+            return new Answer.Skipped();
+        }
+        Delivery delivery = report(route, payload, read, attempt);
+        if (delivery == null) {
+            // A replaced token also leaves nothing to handle, and the new one may report it.
+            transaction.executeWithoutResult(status -> routeWrites.holdActive(route, read));
+            return new Answer.Skipped();
+        }
+        return withDelivery(delivery, handling);
+    }
+
+    private static boolean namesProjectOutside(AdmittedRoute route, JsonNode payload) {
+        String path = text(payload.path("project"), "path_with_namespace");
+        if (path == null) path = text(payload, "path_with_namespace");
+        return path != null && !route.contains(path);
+    }
+
+    /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
+    private @Nullable Delivery report(
+            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read, EventSteps attempt) {
+        Supplier<Optional<String>> presentGroupPath = () -> groupReads
+                .fetchGroup(route.workspaceId(), route.groupId())
+                .map(GitLabDescendantGroupResponse::fullPath);
+        if (!routeWrites.admitProject(route, payload, read, presentGroupPath, attempt)) return null;
+        Long projectId = number(payload.path("project"), "id");
+        if (projectId == null) projectId = number(payload, "project_id");
+        String projectPath = text(payload.path("project"), "path_with_namespace");
+        var project = projectId != null
+                ? projects.findByServerIdAndNativeId(route.serverId(), projectId)
+                : projectPath != null
+                        ? projects.findByServerIdAndPathWithNamespace(route.serverId(), projectPath)
+                        : Optional.<Project>empty();
+        var projectRead = project.flatMap(stored -> projectAdmission.capture(read, stored))
+                .orElse(null);
+        if ((projectId != null || projectPath != null) && projectRead == null) return null;
+        String eventName = text(payload, "event_name");
+        ReportedMembership membership = null;
+        if (eventName != null && eventName.startsWith("user_") && eventName.endsWith("_group")) {
+            membership = reportMembership(route, payload);
+            if (membership == null) {
+                return null;
+            }
+        }
+        GitLabDescendantGroupResponse group = null;
+        Long groupId = number(payload, "group_id");
+        if (eventName != null && eventName.startsWith("subgroup_") && groupId != null) {
+            group = groupReads.fetchGroup(route.workspaceId(), groupId).orElse(null);
+        }
+        Map<Long, GitLabUserLookup> users = userService.fetchCanonicalUsers(route.workspaceId(), userIds(payload));
+        return new Delivery(route, read, users, membership, group, projectRead);
+    }
+
+    static <T extends @Nullable Object> T withDelivery(Delivery delivery, Supplier<T> handling) {
+        return ScopedValue.where(CURRENT, delivery).call(handling::get);
+    }
+
+    private @Nullable AdmittedRoute resolve(long workspaceId, long connectionId, Event.Connection proof) {
+        if (!eventConnections.holds(proof)) return null;
+        var source = sources.findActive(workspaceId, connectionId)
+                .filter(active -> IntegrationKind.GITLAB.equals(active.kind()))
+                .orElse(null);
+        if (source == null || source.accountPath() == null) return null;
+        long groupId = GroupFacts.groupOf(source).orElseThrow();
+        long provider = identityProviders
+                .findId(IdentityProviderType.GITLAB, source.serverUrl())
+                .orElseThrow(() -> new IllegalStateException("GitLab identity provider is not provisioned"));
+        return new AdmittedRoute(source.connectionId(), workspaceId, provider, groupId, source.accountPath(), proof);
+    }
+
+    /**
+     * The membership GitLab reports for the user and group a member event names, or {@code null} when GitLab reports no
+     * such group inside the connected one, which says nothing about the membership.
+     */
+    private @Nullable ReportedMembership reportMembership(AdmittedRoute route, JsonNode payload) {
+        Long groupId = number(payload, "group_id");
+        Long userId = number(payload, "user_id");
+        if (groupId == null || userId == null) {
+            return null;
+        }
+        String groupPath;
+        if (groupId == route.groupId()) {
+            groupPath = route.groupPath();
+        } else {
+            GitLabDescendantGroupResponse group =
+                    groupReads.fetchGroup(route.workspaceId(), groupId).orElse(null);
+            if (group == null || !route.contains(group.fullPath())) {
+                log.info("Skipped GitLab member event: reason=groupNotReported, groupId={}", groupId);
+                return null;
+            }
+            groupPath = group.fullPath();
+        }
+        return groupReads
+                .fetchMembership(route.workspaceId(), groupPath, groupId, userId)
+                .map(grants -> new ReportedMembership(groupId, grants))
+                .orElse(null);
+    }
+
+    /**
+     * The users whose profiles a handler may store from this payload. An item or note names its own author, who for an
+     * edit is not the user who acted (#6206).
+     */
+    private static List<Long> userIds(JsonNode payload) {
+        List<Long> ids = new ArrayList<>();
+        addId(ids, payload.path("user"), "id");
+        addId(ids, payload, "user_id");
+        for (String item : List.of("object_attributes", "issue", "merge_request")) {
+            addId(ids, payload.path(item), "author_id");
+        }
+        for (String list : List.of("assignees", "reviewers")) {
+            payload.path(list).forEach(user -> addId(ids, user, "id"));
+        }
+        return ids.stream().distinct().toList();
+    }
+
+    private static void addId(List<Long> ids, JsonNode node, String field) {
+        Long id = number(node, field);
+        if (id != null) {
+            ids.add(id);
+        }
+    }
+
+    static @Nullable String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isString() && !value.asString().isBlank() ? value.asString() : null;
+    }
+
+    static @Nullable Long number(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isIntegralNumber() && value.canConvertToLong() ? value.asLong() : null;
+    }
+}

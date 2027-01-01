@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The sends to the work: the check before each one, and what became of it. Each step is one transaction under the lock
  * of the item's number ({@link PlanLock}). A caller that is already in a transaction joins it.
  *
- * <p>The session runtime holds the reference of each step: {@code runtime/src/together/protocol.ts}.
+ * <p>The session runtime holds the reference of each step: {@code runtime/src/mentoring/sessions/together/protocol.ts}.
  */
 @Service
 @ConditionalOnServerRole

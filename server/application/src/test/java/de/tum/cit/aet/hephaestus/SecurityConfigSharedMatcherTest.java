@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

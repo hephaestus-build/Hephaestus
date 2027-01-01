@@ -18,11 +18,11 @@ import type {
 	LoginProviderView,
 	UpdateLoginProviderRequest,
 } from "@/api/types.gen";
-import { LoginProviderFormDialog } from "@/areas/accounts/admin/login-providers/LoginProviderFormDialog";
+import { LoginProviderFormDialog } from "@/areas/accounts/signin/admin/LoginProviderFormDialog";
 import {
 	LoginProvidersTable,
 	type ProviderConfirm,
-} from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
+} from "@/areas/accounts/signin/admin/LoginProvidersTable";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

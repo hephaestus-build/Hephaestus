@@ -10,9 +10,9 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,
 	type WorkspaceConnectionTool,
-} from "@/areas/connections/admin/integrations/WorkspaceConnectionList";
-import { connectionScope, scmOffer, scmSettings } from "@/areas/connections/lib/settings";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+} from "@/areas/context/connections/admin/integrations/WorkspaceConnectionList";
+import { connectionScope, scmOffer, scmSettings } from "@/areas/context/connections/lib/settings";
+import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";

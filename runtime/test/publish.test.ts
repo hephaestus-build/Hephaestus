@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { publish } from "#src/graph/publish.ts";
+import { publish } from "#src/reviews/workflows/graph/publish.ts";
 
 const header = `export const meta = {name:"Check",inputs:["work"],roles:{judge:{kind:"language",required:true}}} satisfies Meta;`;
 function compile(body: string) {

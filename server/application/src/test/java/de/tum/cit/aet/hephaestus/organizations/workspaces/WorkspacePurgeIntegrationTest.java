@@ -1,0 +1,1187 @@
+package de.tum.cit.aet.hephaestus.organizations.workspaces;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
+import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabTokenCheck;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobStatus;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.context.sync.activity.ConnectionActivityRepository;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
+import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Import(GitLabSetupAnswers.Configuration.class)
+class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final List<String> HISTORY_STORES = List.of(
+            "connection_audit",
+            "sync_job",
+            "connection_activity",
+            "activity_automation",
+            "github.workspace_team",
+            "gitlab.workspace_group_settings",
+            "slack.channel_consent_event",
+            "work_copy_generation",
+            "review_feedback",
+            "mcp_client_grant",
+            "agent_action",
+            "review_occasion",
+            "item_event",
+            "item");
+
+    @MockitoSpyBean
+    private GitLabTokenCheck fixtureGitLabGroups;
+
+    /** GitLab has the group under the path that the request names. */
+    private static Answer confirmedGroup(InvocationOnMock call) {
+        Question question = call.getArgument(0);
+        String path = Objects.requireNonNullElse(question.accountName(), "my-group");
+        return new Answer.Confirmed(
+                new GitLabConfig(question.serverUrl(), 42L, null),
+                new TokenCheck.Account(path, AccountType.ORG),
+                List.of());
+    }
+
+    @BeforeEach
+    void confirmFixtureGroup() {
+        doAnswer(WorkspacePurgeIntegrationTest::confirmedGroup)
+                .when(fixtureGitLabGroups)
+                .check(any());
+    }
+
+    @Autowired
+    private WorkspaceSyncStates syncStates;
+
+    @Autowired
+    private PracticeModelTestFixtures modelFixtures;
+
+    @Autowired
+    private LateFailingWorkspacePurgeContributor lateFailingContributor;
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycleService;
+
+    @Autowired
+    private ActiveGitLabStops gitLabStops;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private ActiveConnections sourceConnections;
+
+    @Autowired
+    private RepositoryMonitors repositoryMonitors;
+
+    @Autowired
+    private ConnectedProjectRepository connectedProjects;
+
+    @Autowired
+    private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
+
+    @Autowired
+    private GroupRepository groups;
+
+    @Autowired
+    private SlackMessageRepository slackMessageRepository;
+
+    @Autowired
+    private SlackThreadRepository slackThreadRepository;
+
+    @Autowired
+    private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
+
+    @Autowired
+    private SlackParticipantConsentRepository slackParticipantConsentRepository;
+
+    @Autowired
+    private SlackRetentionSweeper slackRetentionSweeper;
+
+    @Autowired
+    private CheckRepository practiceCheckRepository;
+
+    @Autowired
+    private FeedbackRepository feedbackRepository;
+
+    @Autowired
+    private FeedbackCopyRepository feedbackCopyRepository;
+
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private SyncJobRepository syncJobRepository;
+
+    @Autowired
+    private ConnectionActivityRepository connectionActivity;
+
+    @Autowired
+    private ConnectionLocks connectionLocks;
+
+    @Autowired
+    private McpClientGrantRepository grants;
+
+    @Autowired
+    private OAuthStateNonceStore nonces;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private Workspace createGitLabWorkspaceWithData(String slug) {
+        User owner = persistUser(slug + "-owner");
+        Workspace workspace =
+                createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
+
+        // A connected project
+        connectedProjects.save(ConnectedProjectFixtures.connected(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), slug + "-group/my-repo", 1L));
+
+        // Add slug history entry
+        WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
+        slugHistory.setWorkspace(workspace);
+        slugHistory.setOldSlug("old-" + slug);
+        slugHistory.setChangedAt(Instant.now());
+        workspaceSlugHistoryRepository.save(slugHistory);
+
+        IdentityProvider provider = ensureGitLabProvider();
+        var group = new Group();
+        group.setWorkspaceId(workspace.getId());
+        group.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        group.setNativeId(workspace.getId());
+        group.setServerId(Objects.requireNonNull(provider.getId()));
+        group.setFullPath(slug + "-group");
+        long groupId = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> groups.save(group).getId());
+        workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.linkGroup(workspace, groupId);
+
+        // Ensure OWNER membership for the "admin" test user (for HTTP endpoint tests)
+        ensureOwnerMembership(workspace);
+
+        return workspace;
+    }
+
+    @Test
+    void shouldRemoveOnlyThePurgedWorkspacesHistoryAndPendingActions() {
+        Workspace removed = createGitLabWorkspaceWithData("remove-history");
+        Workspace kept = createBareWorkspace("keep-history");
+        long accountId = Objects.requireNonNull(persistAccount("Grant owner").getId());
+        long connectionId = seedHistory(removed, accountId);
+        seedHistory(kept, accountId);
+        UUID instanceAction = queueEmail(null, accountId);
+        long ws = removed.getId();
+        // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
+        Connection slack = ConnectionFixtures.slack(ws, new SlackConfig("T-PURGED", null, null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
+        connectionRepository.saveAndFlush(slack);
+        seedRemovalRecords(ws, connectionId);
+        String nonce = UUID.randomUUID().toString().replace("-", "");
+        Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var binding = new ConnectAttempt(ws, IntegrationKind.SLACK, issued, accountId);
+        nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
+        nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId);
+        assertThat(nonces.boundAttempt(nonce, binding).workspaceId()).isEqualTo(ws);
+        jdbcTemplate.update("""
+                INSERT INTO provider_credential_pause(workspace_id, connection_id, credentials_generation, paused_until)
+                SELECT workspace_id, id, credentials_generation, now() + interval '1 hour' FROM connection
+                WHERE workspace_id = ? AND id = ?
+                """, ws, connectionId);
+        jdbcTemplate.update("""
+                WITH pool AS (
+                    INSERT INTO llm_call_pool(slug, display_name, dedicated, created_at, updated_at)
+                    VALUES (?, 'Shared capacity', false, now(), now()) RETURNING id
+                )
+                INSERT INTO llm_call_permit(id, pool_id, worker_id, band, workspace_id, source_id,
+                    attempt, state, acquired_at, renewed_at, granted_at, closed_at, requests, tokens)
+                SELECT ?, id, 'worker', 'BATCH', ?, ?, 0, 'CLOSED', now(), now(), now(), now(), 1, 0 FROM pool
+                """, "purge-" + UUID.randomUUID(), UUID.randomUUID(), ws, UUID.randomUUID());
+        seedProductFeedback(ws, accountId);
+        insertMessage(ws, "520.1", "520.1", Instant.now());
+        seedAggregates(removed, "C1", "520.1");
+        UUID session = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO client_session(id, account_id, client_kind, client_id, created_at, auth_time, session_expires_at)
+                VALUES (?, ?, 'MCP_CLIENT', 'https://client.example/c.json', now(), now(), now() + interval '1 day')
+                """, session, accountId);
+        jdbcTemplate.update("UPDATE mcp_client_grant SET client_session_id = ? WHERE workspace_id = ?", session, ws);
+        assertThat(grants.findActiveBySession(session)).isPresent();
+        jdbcTemplate.update("""
+                INSERT INTO auth_event(workspace_id, account_id, event_type, result)
+                VALUES (?, ?, 'MCP_CLIENT_APPROVED', 'SUCCESS')
+                """, ws, accountId);
+        UUID usage = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, model_kind, started_at, occurred_at)
+                VALUES (?, ?, 'PRACTICE_REVIEW', 'REVIEW_JOB', ?, 'CHAT', now(), now())
+                """, usage, ws, UUID.randomUUID());
+        Long audit = jdbcTemplate.queryForObject("""
+                INSERT INTO config_audit_event(workspace_id, actor_kind, actor_account_id, entity_type, entity_id, action,
+                    changed_keys, old_value, new_value, occurred_at, mcp_client_grant_id)
+                SELECT workspace_id, 'USER', account_id, 'PRACTICE_REVIEW_SETTINGS', 'settings', 'UPDATED',
+                    ARRAY['deliveryStatus'], '{}', '{}', now(), id FROM mcp_client_grant WHERE workspace_id = ?
+                RETURNING id
+                """, Long.class, ws);
+        assertThat(storesWithHistory(ws)).containsExactlyElementsOf(HISTORY_STORES);
+        assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+
+        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+
+        assertThat(storesWithHistory(ws)).isEmpty();
+        assertThat(nonces.tryConsume(nonce, binding)).isFalse();
+        assertThatThrownBy(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThat(nonces.tryConsume(
+                        "kept-" + kept.getId(),
+                        new ConnectAttempt(kept.getId(), IntegrationKind.SLACK, issued, accountId)))
+                .isTrue();
+        // Both the MCP request guard and a session refresh require this lookup to succeed.
+        assertThat(grants.findActiveBySession(session)).isEmpty();
+        // The owner can also see tables that the application can only read through a function.
+        // The personal-data map gives the retention reason for each exception.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var remaining = DatabaseTestUtils.workspaceTables(owner).stream()
+                .filter(table -> Boolean.TRUE.equals(owner.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)", Boolean.class, ws)))
+                .toList();
+        assertThat(remaining)
+                .containsExactlyInAnyOrder(
+                        "connection", // The connection links a pending removal at a provider to its workspace.
+                        "provider_resource_operation_owner", // A provider resource still needs confirmation.
+                        "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
+                        "auth_event", // Security history has its own retention period.
+                        "config_audit_event", // The audit keeps the change without the grant.
+                        "llm_call_permit", // A closed call still counts against its pool's rate limit.
+                        "llm_usage_event", // The instance keeps its usage totals.
+                        "person_data_reply_deletion", // An erasure must still account for the external reply.
+                        "review_settings", // The scope modes stay with the workspace and name no person.
+                        "feedback_settings", // It stays with the row of the workspace and names no person.
+                        "practice_settings", // It stays with the row of the workspace and names no person.
+                        "restore_target_read"); // A restore records which provider targets it checked.
+        assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+        // The app of the workspace held a client secret and a signing secret.
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM connection WHERE workspace_id = ? AND app_id IS NOT NULL",
+                        Long.class,
+                        ws))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM integration_app WHERE workspace_id = ?", Long.class, kept.getId()))
+                .isOne();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
+                        Boolean.class,
+                        ws))
+                .as("no former binding can be used")
+                .isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT mcp_client_grant_id IS NULL FROM config_audit_event WHERE workspace_id = ? AND id = ?",
+                        Boolean.class,
+                        ws,
+                        audit))
+                .isTrue();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM llm_usage_event WHERE workspace_id = ? AND id = ?", UUID.class, ws, usage))
+                .containsExactly(usage);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM agent_action WHERE id = ? AND workspace_id IS NULL",
+                        UUID.class,
+                        instanceAction))
+                .containsExactly(instanceAction);
+        // A webhook already in flight can still have this connection in its cache.
+        Boolean writable = new TransactionTemplate(transactionManager)
+                .execute(status -> connectionLocks.shareActive(ws, connectionId));
+        assertThat(writable).isFalse();
+        assertThat(connectionActivity.existsById(connectionId)).isFalse();
+    }
+
+    /**
+     * The purge keeps the row of the workspace, so no foreign key removes these rows. A restore of an earlier backup
+     * brings the workspace and the rows back, and erasure recovery purges it again.
+     */
+    @Test
+    void shouldRemoveTheStopsAndTheSyncStateOfOnlyThePurgedWorkspaceAndRemoveThemAgainAfterARestore() {
+        Workspace removed = createGitLabWorkspaceWithData("purge-stops");
+        Workspace kept = createGitLabWorkspaceWithData("keep-stops");
+        for (var workspace : List.of(removed, kept)) {
+            assertThat(stopProject(workspace)).isTrue();
+            WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
+        }
+
+        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+        assertThat(WorkspaceTestFixtures.selectionOf(removed.getId())).isNull();
+        assertThat(WorkspaceTestFixtures.selectionOf(kept.getId())).isEqualTo(RepositorySelection.SELECTED);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            // A restore writes the rows of the backup without the trigger that keeps a purged workspace purged.
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
+        });
+        owner.update(
+                "INSERT INTO gitlab.stopped_project (workspace_id, connection_id, server_id, native_id) VALUES (?, ?, ?, 7001)",
+                removed.getId(),
+                WorkspaceTestFixtures.sourceId(removed.getId()),
+                ensureGitLabProvider().getId());
+        WorkspaceTestFixtures.selectRepositories(removed, RepositorySelection.SELECTED);
+        assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
+
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+        assertThat(WorkspaceTestFixtures.selectionOf(removed.getId())).isNull();
+    }
+
+    @Test
+    void shouldStoreNoSyncTimeWhenTheSyncEndsDuringThePurge() {
+        Workspace workspace = createGitLabWorkspaceWithData("purge-then-sync-time");
+        long workspaceId = workspace.getId();
+        var source = sourceConnections.findActive(workspaceId).orElseThrow().fencingToken();
+        var syncWaits = meetings.meet(
+                Tx.stopping(
+                        () -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()),
+                        "delete from workspace_sync_state wss1_0 where"),
+                Tx.running(() -> {
+                    syncStates.recordSynced(workspaceId, source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
+                    return true;
+                }));
+
+        assertThat(syncWaits.secondWaited()).isTrue();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT workspace_id FROM workspace_sync_state WHERE workspace_id = ?",
+                                Long.class,
+                                workspaceId))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLeaveNoStopWhenAPurgeAndAStopMeet() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        Workspace stoppedFirst = createGitLabWorkspaceWithData("stop-then-purge");
+        var purgeWaits = meetings.meet(
+                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO gitlab.stopped_project"),
+                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(stoppedFirst.getWorkspaceSlug())));
+
+        assertThat(purgeWaits.secondWaited()).isTrue();
+        assertThat(purgeWaits.first()).isTrue();
+        assertThat(stoppedBy(owner, stoppedFirst)).isEmpty();
+
+        // The purge has already deleted the stops, so a stop that did not wait would stay.
+        Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-stop");
+        var stopWaits = meetings.meet(
+                Tx.stopping(
+                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        "delete from gitlab.stopped_project sp1_0 where"),
+                Tx.running(() -> stopProject(purgedFirst)));
+
+        assertThat(stopWaits.secondWaited()).isTrue();
+        assertThat(stopWaits.second()).isFalse();
+        assertThat(stoppedBy(owner, purgedFirst)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveNoFollowedRepositoryWhenAPurgeAndASyncMeet() {
+        Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
+        var purgeWaits = meetings.meet(
+                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into gitlab.connected_project"),
+                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
+
+        assertThat(purgeWaits.secondWaited()).isTrue();
+        assertThat(purgeWaits.first()).isTrue();
+        assertThat(connectedProjects.findAllByWorkspaceId(syncedFirst.getId())).isEmpty();
+
+        Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
+        var syncWaits = meetings.meet(
+                Tx.stopping(
+                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        "delete from gitlab.stopped_project sp1_0 where"),
+                Tx.running(() -> followAsASyncDoes(purgedFirst)));
+
+        // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
+        assertThat(syncWaits.secondWaited()).isFalse();
+        assertThat(syncWaits.second()).isFalse();
+        assertThat(connectedProjects.findAllByWorkspaceId(purgedFirst.getId())).isEmpty();
+    }
+
+    private boolean stopProject(Workspace workspace) {
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> gitLabStops.stop(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        7001L,
+                        UUID.randomUUID()));
+    }
+
+    /** Discovery shares the connection, reads what is stopped, and follows a project that is new. */
+    private boolean followAsASyncDoes(Workspace workspace) {
+        return OrganizationJobs.workspace(workspace.getId()).call(() -> follow(workspace.getId()));
+    }
+
+    private boolean follow(long workspaceId) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
+            var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
+            if (source.isEmpty()
+                    || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
+            long connectionId = source.get().connectionId();
+            assertThat(gitLabStops.find(workspaceId, connectionId).orElseThrow().excludes(7002L))
+                    .isFalse();
+            repositoryMonitors.add(workspaceId, connectionId, "my-group/new-project", 7002L);
+            return true;
+        }));
+    }
+
+    private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
+        return owner.queryForList(
+                "SELECT native_id FROM gitlab.stopped_project WHERE workspace_id = ?", Long.class, workspace.getId());
+    }
+
+    private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
+        jdbcTemplate.update(
+                "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id,"
+                        + " slack_ts, slack_thread_ts, ingested_at) VALUES (?, (SELECT connection_id FROM slack.channel"
+                        + " WHERE workspace_id = ? AND slack_channel_id = ?), ?, ?, ?, ?, ?)",
+                workspaceId,
+                workspaceId,
+                "C1",
+                "T1",
+                "C1",
+                slackTs,
+                slackThreadTs,
+                Timestamp.from(ingestedAt));
+    }
+
+    /** Seed one row into each of the three non-message Slack tables for the workspace. */
+    private void seedAggregates(Workspace workspace, String channelId, String threadTs) {
+        Long workspaceId = workspace.getId();
+        SlackThread thread = new SlackThread();
+        long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+        monitored(workspaceId, connectionId, channelId);
+        thread.setConnectionId(connectionId);
+        thread.setItemId(WorkFixtures.supply(
+                        workspaceId,
+                        connectionId,
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place("T1", channelId, threadTs),
+                        null)
+                .itemId());
+        thread.setWorkspaceId(workspaceId);
+        thread.setSlackTeamId("T1");
+        thread.setSlackChannelId(channelId);
+        thread.setSlackThreadTs(threadTs);
+        slackThreadRepository.save(thread);
+
+        slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
+    }
+
+    /** A thread belongs to a monitored channel of its connection. */
+    private void monitored(long workspaceId, long connectionId, String channelId) {
+        SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
+        channel.setConnectionId(connectionId);
+        channel.setSlackTeamId("T1");
+        channel.setSlackChannelId(channelId);
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
+        slackMonitoredChannelRepository.saveAndFlush(channel);
+    }
+
+    private UUID seedProductFeedback(long workspaceId, long accountId) {
+        UUID feedback = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO product_feedback (id, account_id, workspace_id, kind, message,"
+                        + " app_version, created_at, submission_minute) VALUES (?, ?, ?,"
+                        + " 'FEEDBACK', 'From the purged workspace', 'test', now(), now())",
+                feedback,
+                accountId,
+                workspaceId);
+        return feedback;
+    }
+
+    private void seedRemovalRecords(long workspaceId, long connectionId) {
+        UUID repair = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO provider_resource_operation(id, identity_hash, kind, origin, resource_type, parent_id,
+                    resource_id, state, created_at, updated_at, next_attempt_at, version, attempt_epoch, removal_attempts)
+                VALUES (?, ?, 'GITLAB', 'https://gitlab.example', 'GROUP_HOOK', '77', '42',
+                    'CONFIRMATION_REQUIRED', now(), now(), now(), 0, 0, 1)
+                """, repair, repair.toString().replace("-", "").repeat(2));
+        jdbcTemplate.update("""
+                INSERT INTO provider_resource_operation_owner(workspace_id, connection_id, operation_id,
+                    credentials_generation, lifecycle_generation, connection_version)
+                VALUES (?, ?, ?, 0, 0, 0)
+                """, workspaceId, connectionId, repair);
+        UUID request = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO person_data_request(id, state, counts_json, completed_json, created_at, expires_at, version)
+                VALUES (?, 'ERASING', '{}', '{}', now(), now() + interval '1 day', 0)
+                """, request);
+        jdbcTemplate.update("""
+                INSERT INTO person_data_reply_deletion(id, workspace_id, request_id, locator, created_at)
+                VALUES (?, ?, ?, 'reply', now())
+                """, UUID.randomUUID(), workspaceId, request);
+        jdbcTemplate.update("""
+                INSERT INTO restore_target_read(workspace_id, provider_target, barrier_held_since, read_at)
+                VALUES (?, 'gitlab:77!42', now(), now())
+                """, workspaceId);
+    }
+
+    private long seedHistory(Workspace workspace, long accountId) {
+        long ws = workspace.getId();
+        var connection = connectionRepository.findByWorkspaceId(ws).getFirst();
+        var job = new SyncJob(
+                workspace.getId(),
+                connection.getId(),
+                connection.getKind(),
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                accountId);
+        job.setStatus(SyncJobStatus.SUCCEEDED);
+        syncJobRepository.saveAndFlush(job);
+        recordActivity(ws, connection.getId());
+        seedActivitySettings(ws);
+        jdbcTemplate.update("""
+                INSERT INTO slack.channel_consent_event(workspace_id, slack_channel_id, to_state, actor_account_id)
+                VALUES (?, 'C1', 'ACTIVE', ?)
+                """, ws, accountId);
+        jdbcTemplate.update("""
+                INSERT INTO work_copy_generation(workspace_id, copy_lane, account_id, last_generation)
+                VALUES (?, 'copy', ?, 1)
+                """, ws, accountId);
+        jdbcTemplate.update("""
+                INSERT INTO mcp_client_grant(id, workspace_id, account_id, client_id, client_name, redirect_uri,
+                    resource, scopes, code_challenge, status, expires_at, created_at)
+                VALUES (?, ?, ?, 'https://client.example/c.json', 'Client', 'http://127.0.0.1/callback',
+                    'https://service.example/mcp', 'practices:read', 'challenge', 'ACTIVE', now() + interval '1 hour', now())
+                """, UUID.randomUUID(), ws, accountId);
+        queueEmail(ws, accountId);
+        var work = modelFixtures.work(workspace, "history-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
+        WorkFixtures.supply(
+                ws,
+                connection.getId(),
+                new ItemKind(ItemKind.GITLAB_WORK_ITEM),
+                "2",
+                work.item().getId());
+        var check = modelFixtures.checkWithProblem(work, accountId, "Review", "Problem");
+        modelFixtures.feedback(check, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
+                VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
+                """, ws, work.review().getId(), accountId);
+        UUID event = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by,
+                    requested_by_id, evidence)
+                VALUES (?, ?, ?, 'gitlab.merge_request.opened', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
+                """, event, ws, work.item().getId(), accountId);
+        OccasionHistory.decide(event, "STARTED", null, null);
+        jdbcTemplate.update(
+                "UPDATE review SET origin = 'EVENT', event_id = ? WHERE workspace_id = ? AND id = ?",
+                event,
+                ws,
+                work.review().getId());
+        return connection.getId();
+    }
+
+    private void seedActivitySettings(long workspaceId) {
+        User user = persistUser("automation-" + workspaceId);
+        jdbcTemplate.update(
+                "INSERT INTO activity_automation(workspace_id, user_id) VALUES (?, ?)", workspaceId, user.getId());
+        // No connection of the workspace holds the team or the group, so only the purge itself reaches the settings.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                WITH t AS (
+                    INSERT INTO github.team(server_id, native_id, name, organization_missing_since)
+                    VALUES (?, ?, 'team', now()) RETURNING id
+                )
+                INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
+                """, user.getServerId(), user.getNativeId(), workspaceId);
+        owner.update(
+                """
+                WITH g AS (
+                    INSERT INTO gitlab."group"(workspace_id, connection_id, server_id, native_id, full_path) VALUES (?, ?, ?, ?, 'settings-of-a-group')
+                    ON CONFLICT (connection_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                )
+                INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
+                """,
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                ensureGitLabProvider().getId(),
+                user.getNativeId(),
+                workspaceId);
+    }
+
+    private void recordActivity(long workspaceId, long connectionId) {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(
+                        status -> connectionActivity.upsertActivity(connectionId, workspaceId, Instant.now()));
+    }
+
+    private UUID queueEmail(@Nullable Long workspaceId, long accountId) {
+        UUID id = UUID.randomUUID();
+        String key = "email:" + id;
+        jdbcTemplate.update("""
+                INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                    subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, 'EMAIL', ?, ?, ?, 'ADMITTED', '{}', ?, 1, now() + interval '1 day', now(), now(), 'PRESENT', 'NOTHING')
+                """, id, workspaceId, key, key, "v0:" + id, accountId);
+        return id;
+    }
+
+    private static List<String> storesWithHistory(long workspaceId) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        return HISTORY_STORES.stream()
+                .filter(table -> Boolean.TRUE.equals(owner.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)",
+                        Boolean.class,
+                        workspaceId)))
+                .toList();
+    }
+
+    @Test
+    void laterContributorFailureRollsBackLocalDataAndCredentialErasure() {
+        Workspace workspace = createGitLabWorkspaceWithData("rollback-ws");
+        Long workspaceId = workspace.getId();
+        seedHistory(
+                workspace,
+                Objects.requireNonNull(persistAccount("Rollback owner").getId()));
+        assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
+
+        lateFailingContributor.setFail(true);
+        try {
+            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("late purge failure");
+        } finally {
+            lateFailingContributor.setFail(false);
+        }
+
+        Workspace reloaded = workspaceRepository.findById(workspaceId).orElseThrow();
+        assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
+        assertThat(reloaded.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(connectionRepository.findByWorkspaceId(workspaceId))
+                .singleElement()
+                .satisfies(connection -> {
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
+                    assertThat(connection.getCredentialsEncrypted()).isNotNull();
+                });
+    }
+
+    @Nested
+    class DataCleanup {
+
+        @Test
+        void purgeRemovesProductFeedbackFromTheWorkspace() {
+            Workspace workspace = createGitLabWorkspaceWithData("product-rows");
+            Long workspaceId = workspace.getId();
+            long accountId = Objects.requireNonNull(
+                    accountRepository.save(new Account("Product purge")).getId());
+            UUID feedback = seedProductFeedback(workspaceId, accountId);
+
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            assertThat(jdbcTemplate.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, feedback))
+                    .isEmpty();
+        }
+
+        @Test
+        void purgeDeletesAllWorkspaceScopedData() {
+            User owner = persistUser("cleanup-owner");
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
+            Long workspaceId = workspace.getId();
+
+            // A connected project
+            connectedProjects.save(ConnectedProjectFixtures.connected(
+                    workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "cleanup-group/repo", 1L));
+
+            // Add slug history
+            WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
+            slugHistory.setWorkspace(workspace);
+            slugHistory.setOldSlug("old-cleanup");
+            slugHistory.setChangedAt(Instant.now());
+            workspaceSlugHistoryRepository.save(slugHistory);
+
+            // Purge
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
+            assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT kind FROM privacy_journal WHERE kind='WORKSPACE_PURGED' AND refs->>'workspaceId'=?",
+                            String.class,
+                            workspaceId.toString()))
+                    .containsExactly("WORKSPACE_PURGED");
+
+            assertThat(connectedProjects.findAllByWorkspaceId(workspaceId)).isEmpty();
+            assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(purged))
+                    .isEmpty();
+            assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))
+                    .isEmpty();
+        }
+    }
+
+    @Nested
+    class Idempotency {
+
+        @Test
+        @DisplayName("purging an already-purged workspace is a no-op")
+        void purgeIsIdempotent() {
+            User owner = persistUser("idempotent-owner");
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "idempotent-ws", "Idempotent Test", "idempotent-group", "glpat-idempotent-token", owner);
+
+            Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+
+            // Second purge — should be no-op, no exception
+            Workspace second = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            assertThat(second.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(second.getId()).isEqualTo(first.getId());
+        }
+    }
+
+    @Nested
+    class Quiescence {
+
+        @Test
+        void purgeRefusesActiveIntegrationSync() {
+            Workspace workspace = createGitLabWorkspaceWithData("active-sync");
+            var connection =
+                    connectionRepository.findByWorkspaceId(workspace.getId()).getFirst();
+            SyncJob job = new SyncJob(
+                    workspace.getId(),
+                    connection.getId(),
+                    connection.getKind(),
+                    SyncJobType.RECONCILIATION,
+                    SyncJobTrigger.MANUAL,
+                    null);
+            job.setStatus(SyncJobStatus.RUNNING);
+            syncJobRepository.saveAndFlush(job);
+
+            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
+                    .isInstanceOf(WorkspacePurgeBlockedException.class)
+                    .hasMessageContaining("active integration sync");
+
+            assertThat(workspaceRepository
+                            .findById(workspace.getId())
+                            .orElseThrow()
+                            .getStatus())
+                    .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        }
+
+        @Test
+        void shouldDeleteTheWorkspaceAlthoughACommentMayBeOnTheWork() {
+            Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
+            long ws = workspace.getId();
+            var work = modelFixtures.work(workspace, "comment-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
+            long developer = accountId(persistUser("comment-author-" + ws));
+            var feedback = modelFixtures.feedback(
+                    modelFixtures.check(work, developer, "Result"),
+                    FeedbackDestination.ON_WORK,
+                    FeedbackState.READY,
+                    "Guidance");
+            startWritingAComment(ws, feedback.getId());
+
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
+                    .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(feedbackRepository.findById(feedback.getId())).isEmpty();
+        }
+
+        private void startWritingAComment(long ws, UUID feedback) {
+            UUID copy = UUID.randomUUID();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            owner.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position) VALUES (?,?,?,'SUMMARY',0)",
+                    copy,
+                    ws,
+                    feedback);
+            owner.update("""
+                    INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                    VALUES (?,?,?,'PRESENT','UNKNOWN','WRITE_STARTED',now())
+                    """, copy, ws, feedback);
+        }
+    }
+
+    @Nested
+    class SharedEntityProtection {
+        private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
+
+        /** One workspace alone holds a stored group, so its purge erases the group and keeps the one of another. */
+        @Test
+        void purgeErasesItsGitLabGroupAndKeepsTheOneOfAnotherWorkspace() {
+            Workspace workspace = createGitLabWorkspaceWithData("org-protect");
+            Long workspaceId = workspace.getId();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            long group = owner.queryForList(LINKED, Long.class, workspaceId).getFirst();
+            Workspace other = createGitLabWorkspaceWithData("org-protect-other");
+            long kept = owner.queryForList(LINKED, Long.class, other.getId()).getFirst();
+
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
+            assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(kept);
+            assertThat(owner.queryForList(
+                            "SELECT id FROM gitlab.\"group\" WHERE id IN (?, ?)", Long.class, group, kept))
+                    .containsExactly(kept);
+        }
+    }
+
+    @Nested
+    class SensitiveFieldClearing {
+
+        @Test
+        void purgeClearsCredentialBlobsOnConnections() {
+            Workspace workspace = createGitLabWorkspaceWithData("sensitive");
+            Long workspaceId = workspace.getId();
+
+            // Pre-purge: the GitLab Connection from createGitLabWorkspaceWithData carries an
+            // encrypted PAT blob and is ACTIVE.
+            var connections = connectionRepository.findByWorkspaceId(workspaceId);
+            assertThat(connections).isNotEmpty();
+            assertThat(connections)
+                    .anyMatch(c -> IntegrationKind.GITLAB.equals(c.getKind())
+                            && c.getState() == ConnectionState.ACTIVE
+                            && c.getCredentialsEncrypted() != null);
+
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            // Post-purge: every Connection is DISCONNECTED and its credential blob is null.
+            var postPurge = connectionRepository.findByWorkspaceId(workspaceId);
+            assertThat(postPurge).allMatch(c -> c.getState() == ConnectionState.DISCONNECTED);
+            assertThat(postPurge).allMatch(c -> c.getCredentialsEncrypted() == null);
+            assertThat(postPurge).allMatch(c -> c.getCredentialsAlg() == null);
+        }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldAllowOwnerToPurgeWorkspace() {
+        Workspace workspace = createGitLabWorkspaceWithData("owner-purge");
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{workspaceSlug}", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        // One row names the request of the owner, and one the end of the deletion.
+        AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
+
+        Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldDenyPurgeWhenUserIsNotOwner() {
+        User owner = persistUser("non-owner-test-owner");
+        Workspace workspace = createGitLabTokenWorkspace(
+                "non-owner-ws", "Non-Owner Test", "non-owner-group", "glpat-non-owner-token", owner);
+
+        User mentorUser = persistUser("mentor");
+        ensureMembership(workspace, mentorUser, Membership.WorkspaceRole.MEMBER);
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{workspaceSlug}", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+
+        Workspace unchanged = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(unchanged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    private Workspace createBareWorkspace(String slug) {
+        User owner = persistUser(slug + "-owner");
+        return createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-slack-" + slug, owner);
+    }
+
+    @Nested
+    class SlackCleanup {
+
+        private static String slackTs(Instant instant) {
+            return String.format("%010d.000000", instant.getEpochSecond());
+        }
+
+        private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
+            SlackThread thread = new SlackThread();
+            long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+            monitored(workspaceId, connectionId, slackChannelId);
+            thread.setConnectionId(connectionId);
+            thread.setItemId(WorkFixtures.supply(
+                            workspaceId,
+                            connectionId,
+                            ThreadEvents.THREAD,
+                            SlackThreadRemoval.place("T1", slackChannelId, slackThreadTs),
+                            null)
+                    .itemId());
+            thread.setWorkspaceId(workspaceId);
+            thread.setSlackTeamId("T1");
+            thread.setSlackChannelId(slackChannelId);
+            thread.setSlackThreadTs(slackThreadTs);
+            thread.setFirstTs(lastTs);
+            thread.setLastTs(lastTs);
+            thread.setMessageCount(1);
+            return slackThreadRepository.save(thread);
+        }
+
+        @Test
+        @DisplayName("retention sweep processes each workspace independently: B's recent message"
+                + " survives A's expired prune")
+        void retentionSweepIsWorkspaceIsolated() {
+            // Age-based pruning itself (which ts survives, message-grain vs. thread-grain) is
+            // proven by
+            // SlackRetentionErasureIntegrationTest; this is the cross-workspace delta it doesn't
+            // cover — that the
+            // sweep loop enumerates workspaces independently, so A's expired data cannot affect B's
+            // recent data.
+            // Both connections keep the messages for 30 days. Without a period of its own, a connection keeps
+            // them for the history period of the workspace.
+            Instant now = Instant.now();
+            Workspace a = createBareWorkspace("slack-retain-a");
+            Workspace b = createBareWorkspace("slack-retain-b");
+            String aExpired = slackTs(now.minus(Duration.ofDays(40)));
+            String bRecent = slackTs(now);
+            insertThread(a.getId(), "C1", aExpired, aExpired);
+            insertThread(b.getId(), "C1", bRecent, bRecent);
+            for (var workspace : List.of(a, b))
+                jdbcTemplate.update(
+                        "UPDATE connection SET config = config || '{\"retentionDays\":30}' WHERE workspace_id = ? AND kind = 'SLACK'",
+                        workspace.getId());
+            insertMessage(a.getId(), aExpired, aExpired, now.minus(Duration.ofDays(40)));
+            insertMessage(b.getId(), bRecent, bRecent, now);
+
+            slackRetentionSweeper.sweepNow();
+
+            assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
+            assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("purge empties every Slack table for the workspace while other workspaces stay" + " intact")
+        void purgeEmptiesAllSlackTables() {
+            // Seed all four Slack tables for both A and B.
+            Instant now = Instant.now();
+            Workspace a = createBareWorkspace("slack-purge-a");
+            Workspace b = createBareWorkspace("slack-purge-b");
+            insertMessage(a.getId(), "300.1", "300.1", now);
+            insertMessage(b.getId(), "400.1", "400.1", now);
+            seedAggregates(a, "CA", "300.1");
+            seedAggregates(b, "CB", "400.1");
+
+            workspaceLifecycleService.purgeWorkspace(a.getWorkspaceSlug());
+
+            // A's Slack rows are empty; B's rows are untouched.
+            assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
+            assertThat(slackThreadRepository.countByWorkspaceId(a.getId())).isZero();
+            assertThat(slackMonitoredChannelRepository.countByWorkspaceId(a.getId()))
+                    .isZero();
+            assertThat(slackOptOuts(a)).isZero();
+
+            assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
+            assertThat(slackThreadRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
+            assertThat(slackMonitoredChannelRepository.countByWorkspaceId(b.getId()))
+                    .isEqualTo(1);
+            assertThat(slackOptOuts(b)).isEqualTo(1);
+        }
+
+        @Test
+        void shouldEraseDeliveredAndPreparedJudgmentsWhenWorkspaceIsPurged() {
+            Workspace erasedWorkspace = createBareWorkspace("delivered-purge-a");
+            Workspace retainedWorkspace = createBareWorkspace("delivered-purge-b");
+            SlackThread erasedThread = insertThread(erasedWorkspace.getId(), "CA", "700.1", "700.1");
+            SlackThread retainedThread = insertThread(retainedWorkspace.getId(), "CB", "800.1", "800.1");
+            DerivedConversation erased = seedDerivedConversation(erasedWorkspace, erasedThread);
+            DerivedConversation retained = seedDerivedConversation(retainedWorkspace, retainedThread);
+            assertDerivedConversationExists(erased);
+
+            workspaceLifecycleService.purgeWorkspace(erasedWorkspace.getWorkspaceSlug());
+
+            assertDerivedConversationErased(erased);
+            assertDerivedConversationExists(retained);
+        }
+
+        private record DerivedConversation(
+                long workspaceId, List<UUID> practiceCheckIds, UUID preparedId, UUID deliveredId) {}
+
+        private void assertDerivedConversationExists(DerivedConversation derived) {
+            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
+                    .hasSize(2);
+            assertThat(feedbackRepository.findById(derived.preparedId()))
+                    .get()
+                    .extracting(Feedback::getState)
+                    .isEqualTo(FeedbackState.READY);
+            assertThat(feedbackRepository.findById(derived.deliveredId()))
+                    .get()
+                    .extracting(Feedback::getState)
+                    .isEqualTo(FeedbackState.DELIVERED);
+            assertThat(boundFeedbackIds(derived))
+                    .containsExactlyInAnyOrder(derived.preparedId(), derived.deliveredId());
+            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
+                            derived.workspaceId(), derived.deliveredId()))
+                    .hasSize(1);
+        }
+
+        private void assertDerivedConversationErased(DerivedConversation derived) {
+            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
+                    .isEmpty();
+            assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
+            assertThat(feedbackRepository.findById(derived.deliveredId())).isEmpty();
+            assertThat(boundFeedbackIds(derived)).isEmpty();
+            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
+                            derived.workspaceId(), derived.deliveredId()))
+                    .isEmpty();
+        }
+
+        private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
+            return jdbcTemplate.queryForList(
+                    "SELECT feedback_id FROM text_source WHERE feedback_id IN (?, ?)",
+                    UUID.class,
+                    derived.preparedId(),
+                    derived.deliveredId());
+        }
+
+        /** Seed both a never-delivered and a delivered judgment for one conversation. */
+        private DerivedConversation seedDerivedConversation(Workspace workspace, SlackThread thread) {
+            User owner = persistUser("conv-" + workspace.getId() + "-subject");
+
+            var work = modelFixtures.work(
+                    workspace,
+                    "conv-practice-" + workspace.getId(),
+                    new ItemRef(workspace.getId(), thread.getItemId(), ThreadEvents.THREAD, thread.getConnectionId()));
+            var first = modelFixtures.check(work, accountId(owner), "Result title");
+            var second = modelFixtures.check(work, accountId(owner), "Result title");
+            List<UUID> practiceCheckIds = List.of(first.getId(), second.getId());
+            var prepared = modelFixtures.feedback(
+                    first, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Prepared guidance");
+            var delivered = modelFixtures.feedback(
+                    second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Delivered guidance");
+            UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
+            feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
+                    .id(copyId)
+                    .writeKey(copyId.toString())
+                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                    .workspaceId(workspace.getId())
+                    .feedbackId(delivered.getId())
+                    .kind(FeedbackCopyKind.CHAT_TURN)
+                    .state(FeedbackCopyState.POSTED)
+                    .writeStartedAt(Instant.now())
+                    .postedAt(Instant.now())
+                    .createdAt(Instant.now())
+                    .build());
+            return new DerivedConversation(workspace.getId(), practiceCheckIds, prepared.getId(), delivered.getId());
+        }
+    }
+
+    private long slackOptOuts(Workspace workspace) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM slack.participant_consent WHERE workspace_id = ? AND ingestion_opted_out",
+                Long.class,
+                workspace.getId()));
+    }
+}

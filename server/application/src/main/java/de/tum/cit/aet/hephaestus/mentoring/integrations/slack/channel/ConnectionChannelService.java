@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections.Source;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections.Source;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.AvailableChannelsDTO.AvailableChannelDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelDetailDTO.ChannelEndingDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.IncludeChannelsRequestDTO.ChannelToIncludeDTO;

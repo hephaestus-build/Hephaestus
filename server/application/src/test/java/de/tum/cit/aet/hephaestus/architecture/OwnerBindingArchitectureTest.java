@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldBindTheOwnerBeforeCallingAnIntegration() {
-        noOwnerBinding(BASE_PACKAGE + ".work.integrations..").check(classes);
+        noOwnerBinding(BASE_PACKAGE + ".context.entities.items.integrations..").check(classes);
     }
 
     private static ArchRule noOwnerBinding(String packages) {

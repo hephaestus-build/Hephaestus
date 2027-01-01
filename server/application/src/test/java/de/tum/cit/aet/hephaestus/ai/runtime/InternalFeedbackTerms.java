@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
+import de.tum.cit.aet.hephaestus.learning.catalog.ShippedCatalogFixture;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;

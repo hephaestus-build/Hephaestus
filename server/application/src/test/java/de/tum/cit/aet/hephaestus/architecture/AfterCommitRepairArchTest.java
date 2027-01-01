@@ -47,14 +47,14 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "ai.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
-                    "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
+                    "context.entities.items.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,
                             "The saved destination is republished by the scheduled repair; each workspace rechecks the current exclusion under its own lock.",
                             "operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces",
                             true)),
             Map.entry(
-                    "accounts.auth.webauthn.PasskeySecurityEvents.success",
+                    "accounts.signin.webauthn.PasskeySecurityEvents.success",
                     new Repair(
                             RepairKind.ATOMIC,
                             "AuthEventWriter.writeInCurrentTransaction writes the success audit before commit; audit failure rolls back the passkey change.",
@@ -65,51 +65,51 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",
-                            "work.sync.SyncRuns.tick",
+                            "context.sync.SyncRuns.tick",
                             true)),
             Map.entry(
-                    "connections.connection.ConnectionUpkeep.onActivated",
+                    "context.connections.connection.ConnectionUpkeep.onActivated",
                     new Repair(
                             RepairKind.POLL,
                             "ConnectionUpkeep.checkMissing looks at each token that nobody looked at, and registers the webhooks of each active connection that has none.",
-                            "connections.connection.ConnectionUpkeep.checkMissing",
+                            "context.connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
-                    "work.sync.SyncRuns.onSourceAdded",
+                    "context.sync.SyncRuns.onSourceAdded",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns checks for sources that still wait on each tick.",
-                            "work.sync.SyncRuns.tick",
+                            "context.sync.SyncRuns.tick",
                             true)),
             Map.entry(
-                    "work.integrations.outline.sync.OutlineOpenedDocuments.onOpened",
+                    "context.integrations.outline.sync.jobs.OutlineOpenedDocuments.onOpened",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns.tick asks the Outline runner which documents still wait for their comments or saved versions."
                                     + " The signal only puts the opened document before the others.",
-                            "work.sync.SyncRuns.tick",
+                            "context.sync.SyncRuns.tick",
                             true)),
             Map.entry(
-                    "work.integrations.github.commit.CommitEnrichmentEventListener.onCommitCreated",
+                    "context.integrations.github.entities.items.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"
                                     + " with pending or failed metadata reads.",
-                            "work.sync.SyncRuns.tick",
+                            "context.sync.SyncRuns.tick",
                             true)),
             Map.entry(
-                    "reviews.runtime.RunEvaluationWork.changed",
+                    "reviews.runs.RunEvaluationWork.changed",
                     new Repair(
                             RepairKind.POLL,
                             "The signal only ends the wait of an evaluation early. The wait reads the open runs again every 100 ms.",
-                            "platform.evaluation.EvaluationObserver.await",
+                            "platform.testmode.EvaluationObserver.await",
                             false)),
             Map.entry(
-                    "reviews.runtime.RunUpdates.changed",
+                    "reviews.runs.RunUpdates.changed",
                     new Repair(
                             RepairKind.POLL,
                             "The signal only wakes an open page early. Its stream reads the stored run every 15 seconds.",
-                            "reviews.runtime.RunUpdates.subscribe",
+                            "reviews.runs.RunUpdates.subscribe",
                             false)));
 
     @Test

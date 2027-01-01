@@ -48,10 +48,10 @@ The three border interfaces of the Tool Reader are at the right, where the tools
 
 | Part | Package | What it decides |
 | --- | --- | --- |
-| **Item** | `work.item` | Which item an event means, if it still exists, what happened to it, and who may see it. |
+| **Item** | `context.entities.items.item` | Which item an event means, if it still exists, what happened to it, and who may see it. |
 | **Version** | `work.version` | What makes a new version, whose words are in it, the exact place, what is missing, and how long it is kept. |
 | **Source** | `work.source` | Which repository, channel or collection is read, who can open it, and how far it was read. |
-| **Activity** | `work.activity` | What of the history is shown as activity, to whom, and what is public. |
+| **Activity** | `context.queries.activity` | What of the history is shown as activity, to whom, and what is public. |
 | **Tool Reader** | `work.tool` | What the words, ids and pages of one tool mean, and if a list was read to its end. It has no table, and it never writes at a tool. |
 
 ## Why each interface exists

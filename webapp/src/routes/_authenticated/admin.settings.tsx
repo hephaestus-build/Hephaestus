@@ -17,8 +17,8 @@ import {
 	Mail,
 } from "lucide-react";
 import { useState } from "react";
-import { OrganizationsCard } from "@/areas/accounts/admin/instance/OrganizationsCard";
-import { useOrganizationSettings } from "@/areas/accounts/hooks/use-organization-settings";
+import { OrganizationsCard } from "@/areas/organizations/organization/admin/OrganizationsCard";
+import { useOrganizationSettings } from "@/areas/organizations/organization/hooks/use-organization-settings";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
@@ -53,26 +53,26 @@ import type { EmergencyStop, PublicAddress, RestoreBarrier, SilentMode } from "@
 import {
 	InstanceOperatorStatementCard,
 	type InstanceOperatorStatementState,
-} from "@/areas/accounts/admin/instance/InstanceOperatorStatementCard";
-import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
-import { OperatingModeCard } from "@/areas/actions/admin/instance/OperatingModeCard";
+} from "@/areas/operations/installation/admin/InstanceOperatorStatementCard";
+import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
+import { OperatingModeCard } from "@/areas/context/commands/admin/OperatingModeCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
 	type RestoreChange,
 	type RestoreChangeOutcome,
-} from "@/areas/actions/admin/instance/RestoreBarrierCard";
+} from "@/areas/operations/recovery/admin/RestoreBarrierCard";
 import {
 	PublicAddressCard,
 	type PublicAddressCardState,
 	type PublicAddressChange,
 	type PublicAddressChangeOutcome,
-} from "@/areas/connections/admin/instance/PublicAddressCard";
-import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
+} from "@/areas/operations/installation/admin/address/PublicAddressCard";
+import { InstanceEmailCard } from "@/areas/notifications/delivery/admin/InstanceEmailCard";
 import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
-} from "@/areas/operations/admin/instance/InstancePublicUsageCard";
+} from "@/areas/operations/installation/admin/InstancePublicUsageCard";
 import {
 	publicUsagePolicyOptions,
 	publicUsageSaved,

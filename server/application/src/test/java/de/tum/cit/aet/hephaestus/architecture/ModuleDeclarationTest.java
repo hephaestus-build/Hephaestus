@@ -32,7 +32,7 @@ class ModuleDeclarationTest {
                 .getModuleByName("mentoring")
                 .orElseThrow();
         var provenance = mentoring.getNamedInterfaces().getByName("provenance").orElseThrow();
-        String keys = "de.tum.cit.aet.hephaestus.mentoring.provenance.";
+        String keys = "de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.";
         assertThat(provenance)
                 .extracting(JavaClass::getName)
                 .doesNotContain(

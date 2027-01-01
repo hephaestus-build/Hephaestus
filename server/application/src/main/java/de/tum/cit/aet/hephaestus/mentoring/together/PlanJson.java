@@ -18,7 +18,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The JSON of {@code runtime/src/together/contract.ts}: how the door reads a request and writes an answer. */
+/** The JSON of {@code runtime/src/mentoring/sessions/together/contract.ts}: how the door reads a request and writes an answer. */
 final class PlanJson {
     private static final Pattern WORD_START = Pattern.compile("_([a-z])");
 

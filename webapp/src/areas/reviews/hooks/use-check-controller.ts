@@ -7,8 +7,8 @@ import {
 	getReviewCheckOptions,
 	removeCheckMarkMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { CheckLevelProps } from "@/areas/reviews/admin/practice-reviews/CheckLevel";
-import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import type { CheckLevelProps } from "@/areas/reviews/runs/admin/CheckLevel";
+import { PRACTICE_REVIEW_READS } from "@/areas/reviews/runs/admin/review-search";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";

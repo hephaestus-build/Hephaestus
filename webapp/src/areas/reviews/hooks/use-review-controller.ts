@@ -14,8 +14,8 @@ import type { ReviewDetail, ReviewCalls, ReviewTrace } from "@/api/types.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
-} from "@/areas/reviews/admin/practice-reviews/review-search";
-import type { ReviewActionsProps } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
+} from "@/areas/reviews/runs/admin/review-search";
+import type { ReviewActionsProps } from "@/areas/reviews/runs/admin/ReviewActions";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import {
 	feedbackPending,

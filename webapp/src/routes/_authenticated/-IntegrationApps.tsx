@@ -23,7 +23,7 @@ import type { AppRegistrations, ProblemDetail } from "@/api/types.gen";
 import {
 	IntegrationAppsCard,
 	type AppChange,
-} from "@/areas/connections/admin/integrations/IntegrationAppsCard";
+} from "@/areas/context/connections/admin/integrations/IntegrationAppsCard";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { panelState } from "@/lib/panel-state";

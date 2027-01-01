@@ -2,12 +2,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useState } from "react";
 
 import { chooseSubject, subjectOf } from "@/areas/mentoring/lib/question-subject";
-import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
+import type { ActivityPeriod } from "@/areas/context/queries/activity/activity-period";
 import {
 	arrivalOf,
 	WORK_STACK_KINDS,
 	type WorkStackKind,
-} from "@/areas/work/activity/activity-search";
+} from "@/areas/context/queries/activity/activity-search";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";

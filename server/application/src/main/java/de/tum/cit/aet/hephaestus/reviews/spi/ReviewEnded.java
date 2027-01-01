@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.UUID;

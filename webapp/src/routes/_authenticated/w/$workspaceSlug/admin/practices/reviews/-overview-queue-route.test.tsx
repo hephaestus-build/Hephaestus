@@ -11,11 +11,11 @@ import {
 	idleReviewQueue,
 	practiceReviewOverview,
 	reviews,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import {
 	QUEUE_POLL_MS,
 	type QueueState,
-} from "@/areas/reviews/admin/practice-reviews/review-queue";
+} from "@/areas/reviews/runs/admin/review-queue";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { ObserverStub } from "@/test/observers";

@@ -6,7 +6,7 @@ import {
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
-import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentoring/feedback/practice-feedback-cards";
+import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentoring/conversations/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-response-write";
 import { adminsCanReadResponse } from "@/components/practice-vocabulary/feedback-response";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";

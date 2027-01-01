@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { IntegrationCallbackPage } from "@/areas/connections/admin/integrations/IntegrationCallbackPage";
+import { IntegrationCallbackPage } from "@/areas/context/connections/admin/integrations/IntegrationCallbackPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 

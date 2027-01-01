@@ -14,7 +14,7 @@ import {
 	type SettingsSubmission,
 	type WorkspaceOnboardingSettingsPageProps,
 	WorkspaceOnboardingSettingsPage,
-} from "@/areas/workspaces/admin/onboarding/WorkspaceOnboardingSettingsPage";
+} from "@/areas/organizations/membership/admin/onboarding/WorkspaceOnboardingSettingsPage";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";

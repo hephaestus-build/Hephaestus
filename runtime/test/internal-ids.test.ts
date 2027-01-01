@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { internalIds } from "#src/together/render.ts";
+import { internalIds } from "#src/mentoring/sessions/together/render.ts";
 
 await test("internal ids in a text for people are found", () => {
 	const known = ["P1", "t4", "P1|maya|work"];

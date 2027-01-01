@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.PROMOTIONS;
-import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.ROUTES;
-import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.STEPS;
+import static de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics.PROMOTIONS;
+import static de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics.ROUTES;
+import static de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics.STEPS;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;

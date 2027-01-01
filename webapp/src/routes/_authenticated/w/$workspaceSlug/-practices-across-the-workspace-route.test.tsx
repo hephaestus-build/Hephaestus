@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { FIGURES_LOAD_ERROR } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
+import { FIGURES_LOAD_ERROR } from "@/areas/reviews/checks/workspace/across-workspace-copy";
 import { EARLIER_REVIEWS_COUNTED } from "@/areas/reviews/vocabulary/standing-basis-defs";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

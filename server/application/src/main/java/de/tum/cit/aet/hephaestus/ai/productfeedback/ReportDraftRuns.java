@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.productfeedback;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts.Subject;

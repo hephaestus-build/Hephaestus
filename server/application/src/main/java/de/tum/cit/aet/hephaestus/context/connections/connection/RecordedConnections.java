@@ -1,0 +1,91 @@
+package de.tum.cit.aet.hephaestus.context.connections.connection;
+
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+
+/**
+ * The connections that a workspace has or had, for the work that an ended connection leaves: export,
+ * erasure, late reports of the provider, and the status of a disconnected one. Work on present data asks
+ * {@link ActiveConnections}.
+ */
+@SourceControlContract
+@NamedInterface(name = "connection", propagate = false)
+public interface RecordedConnections {
+    /** The named connection of the workspace in any state. */
+    Optional<RecordedConnection> find(long workspaceId, long connectionId);
+
+    /** Every connection of the workspace in any state, the last activated one first. */
+    List<RecordedConnection> findAll(long workspaceId);
+
+    /** The sole active source, or the last activated source if all are disconnected. Empty for multiple active sources. */
+    Optional<RecordedConnection> findLastActive(long workspaceId);
+
+    /** The ended connections of every tool, for the work that the end starts or stops. */
+    @NamedInterface(name = "connection", propagate = false)
+    interface EndedConnections {
+        /** Empty while the connection is active, and when the workspace has none with this number. */
+        Optional<EndedConnection> find(long workspaceId, long connectionId);
+
+        /** The same while the connection is still in the life that ended. A connection that came back has a new one. */
+        default Optional<EndedConnection> find(ConnectionLifecycleEvent.Deactivated event) {
+            return find(event.workspaceId(), event.connectionId())
+                    .filter(ended -> ended.lifecycleGeneration() == event.generation());
+        }
+    }
+
+    /** @param eraseAfter when its data is erased; null when no data waits, for example after an earlier erasure */
+    @NamedInterface(name = "connection", propagate = false)
+    record EndedConnection(
+            long lifecycleGeneration, @Nullable Instant eraseAfter) {}
+
+    /**
+     * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
+     * serves the erasure, the retention, the export, the changes of stored messages, the Slack settings of a person, and
+     * the date of a removal for the Mentor. No answer permits to store a new
+     * message: that needs {@link ActiveConnections.MessageTeams}.
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    interface MessageHistory {
+        /**
+         * The teams whose messages the workspace stores, from one read: the active one first, then the removed ones, the
+         * latest erasure date first.
+         */
+        List<StoredTeam> findStored(long workspaceId);
+
+        /** Every workspace that has a connected team, or that keeps the messages of a removed one. */
+        List<Long> findStoredWorkspaceIds();
+
+        /** For each team, the workspaces that ever had a connection to it, also after the erasure. Others are absent. */
+        Map<String, List<Long>> findWorkspaceIdsByTeam(Collection<String> teamIds);
+
+        /** The teams that the workspace ever had a connection to, also after the erasure. */
+        Set<String> findTeamIds(long workspaceId);
+
+        /**
+         * When the provider removed the connection whose messages are still stored, or began to refuse its token. Until the
+         * provider accepts a token again or the erasure, only a request of the person whom the messages are about can use
+         * them. Empty while no such connection exists.
+         */
+        Optional<Instant> removedAt(long workspaceId);
+
+        /** The installation default applies when no connection holds messages or the connection has no override. */
+        OptionalInt retentionDays(long workspaceId);
+    }
+
+    /** @param removed whether the provider removed the connection, so that its messages wait for their erasure */
+    @NamedInterface(name = "connection", propagate = false)
+    record StoredTeam(
+            long workspaceId,
+            long connectionId,
+            String teamId,
+            @Nullable String displayName,
+            boolean removed) {}
+}

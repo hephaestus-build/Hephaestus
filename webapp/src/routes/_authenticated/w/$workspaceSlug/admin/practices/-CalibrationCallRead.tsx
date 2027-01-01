@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listReviewCallsOptions } from "@/api/@tanstack/react-query.gen";
-import { CalibrationCalls } from "@/areas/reviews/admin/practice-reviews/CalibrationCalls";
+import { CalibrationCalls } from "@/areas/reviews/runs/admin/CalibrationCalls";
 import { useReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

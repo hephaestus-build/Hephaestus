@@ -47,17 +47,17 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
-import { AdminLlmConnectionFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionFormDialog";
-import { AdminLlmConnectionsTable } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionsTable";
-import { AdminLlmModelAccessDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelAccessDialog";
-import { AdminLlmModelFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelFormDialog";
-import { AdminLlmModelsSection } from "@/areas/ai/admin/instance-llm/AdminLlmModelsSection";
-import { InstanceLlmSettingsCard } from "@/areas/ai/admin/instance-llm/InstanceLlmSettingsCard";
+import { AdminLlmConnectionFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionFormDialog";
+import { AdminLlmConnectionsTable } from "@/areas/ai/models/admin/instance-llm/AdminLlmConnectionsTable";
+import { AdminLlmModelAccessDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelAccessDialog";
+import { AdminLlmModelFormDialog } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelFormDialog";
+import { AdminLlmModelsSection } from "@/areas/ai/models/admin/instance-llm/AdminLlmModelsSection";
+import { InstanceLlmSettingsCard } from "@/areas/ai/models/admin/instance-llm/InstanceLlmSettingsCard";
 import {
 	InstanceNewWorkspaceBudgetCard,
 	type NewWorkspaceBudgetState,
-} from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
-import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
+} from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai/models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -76,7 +76,7 @@ import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {
 	const { AdminLlmModelCacheRatesDialog: Dialog } =
-		await import("@/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog");
+		await import("@/areas/ai/models/admin/instance-llm/AdminLlmModelCacheRatesDialog");
 	return { default: Dialog };
 });
 

@@ -5,10 +5,10 @@
 	"imports": {
 		"#src/*": "./src/*"
 	},
-	"exports": "./src/contract/kit.ts",
+	"exports": "./src/reviews/workflows/contract/kit.ts",
 	"scripts": {
 		"build": "node build.ts",
-		"test": "node --test test/*.test.ts test/workerd.ts src/catalog/*.test.ts",
+		"test": "node --test test/*.test.ts test/workerd.ts src/reviews/workflows/catalog/*.test.ts",
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {

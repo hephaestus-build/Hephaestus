@@ -18,9 +18,9 @@ import {
 	type MemberAccessRow,
 	roleChangeAsksFirst,
 	type WorkspaceRoleChange,
-} from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceChangeRoleDialog } from "@/areas/workspaces/admin/members/WorkspaceChangeRoleDialog";
-import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
+} from "@/areas/organizations/membership/admin/members/workspace-members";
+import { WorkspaceChangeRoleDialog } from "@/areas/organizations/membership/admin/members/WorkspaceChangeRoleDialog";
+import { WorkspaceRemoveMemberDialog } from "@/areas/organizations/membership/admin/members/WorkspaceRemoveMemberDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";

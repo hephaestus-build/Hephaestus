@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
-import { startDigest } from "#src/start.ts";
-import { Host, javaRequest, within, type Env } from "#src/transport.ts";
+import { startDigest } from "#src/platform/runtime/start.ts";
+import { Host, javaRequest, within, type Env } from "#src/platform/runtime/transport.ts";
 
 void test("a check waits for its run as long as an engine needs to stop", async (t) => {
 	// The chart gives the engine 320 seconds to stop, and the check asks once a second.

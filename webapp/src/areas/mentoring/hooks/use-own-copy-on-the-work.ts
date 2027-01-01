@@ -5,8 +5,8 @@ import {
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackCard } from "@/api/types.gen";
-import type { CopyOnTheWorkProps } from "@/areas/mentoring/feedback/CopyOnTheWork";
-import { toCopyOnTheWork } from "@/areas/mentoring/feedback/own-copy-on-the-work";
+import type { CopyOnTheWorkProps } from "@/areas/mentoring/conversations/feedback/CopyOnTheWork";
+import { toCopyOnTheWork } from "@/areas/mentoring/conversations/feedback/own-copy-on-the-work";
 import { panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 

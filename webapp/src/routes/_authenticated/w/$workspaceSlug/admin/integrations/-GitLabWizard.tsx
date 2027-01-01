@@ -6,7 +6,7 @@ import {
 	listGitLabProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
-import { GitLabConnectSteps } from "@/areas/connections/admin/integrations/gitlab-setup/GitLabConnectSteps";
+import { GitLabConnectSteps } from "@/areas/context/connections/admin/integrations/gitlab-setup/GitLabConnectSteps";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -14,9 +14,9 @@ import {
 	isForCurrentToken,
 	projectSelectionOf,
 	wizardReducer,
-} from "@/areas/connections/admin/integrations/gitlab-setup/wizard-context";
-import { WorkspaceGitLabSetup } from "@/areas/connections/admin/integrations/WorkspaceGitLabSetup";
-import { usePagedChoices } from "@/areas/connections/hooks/use-paged-choices";
+} from "@/areas/context/connections/admin/integrations/gitlab-setup/wizard-context";
+import { WorkspaceGitLabSetup } from "@/areas/context/connections/admin/integrations/WorkspaceGitLabSetup";
+import { usePagedChoices } from "@/areas/context/connections/hooks/use-paged-choices";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { providerGrammar } from "@/integrations/items/grammar";
 

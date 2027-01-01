@@ -3,15 +3,15 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.oauth.OrganizationProject;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
+import de.tum.cit.aet.hephaestus.accounts.signin.oauth.OrganizationProject;
+import de.tum.cit.aet.hephaestus.context.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
-import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
-import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

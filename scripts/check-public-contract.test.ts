@@ -31,7 +31,7 @@ const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
 const API_SPEC = "server/openapi.yaml";
 const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const RESULTS = "runtime/src/contract/review.ts";
+const RESULTS = "runtime/src/reviews/workflows/contract/review.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
@@ -618,7 +618,7 @@ void test("an export of a workflow implementation file is private unless the ent
 
 void test("the public contract refuses removal of a workflow function and a field from a re-exported author type", async () => {
 	const files = await workflowSources(async (file) => readFile(file, "utf8"));
-	const authorTypes = "runtime/src/contract/review.ts";
+	const authorTypes = "runtime/src/reviews/workflows/contract/review.ts";
 	const entry = files.get(WORKFLOW_ENTRY);
 	const types = files.get(authorTypes);
 	assert.ok(entry !== undefined && entry.includes("export type Workflow"));
@@ -640,8 +640,8 @@ void test("the public contract refuses removal of a workflow function and a fiel
 	const reads = new Map([
 		...release,
 		[
-			"runtime/src/contract/work.ts",
-			(files.get("runtime/src/contract/work.ts") ?? "").replace("follow: obj({", "links: obj({"),
+			"runtime/src/reviews/workflows/contract/work.ts",
+			(files.get("runtime/src/reviews/workflows/contract/work.ts") ?? "").replace("follow: obj({", "links: obj({"),
 		],
 	]);
 	assert.ok(

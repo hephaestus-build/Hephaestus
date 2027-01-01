@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceActivityReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Cursor;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Turn;
@@ -12,11 +17,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivi
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
-import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

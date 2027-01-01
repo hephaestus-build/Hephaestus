@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.context.queries.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

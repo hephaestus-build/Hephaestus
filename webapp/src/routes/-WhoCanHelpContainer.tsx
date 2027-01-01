@@ -1,4 +1,4 @@
-import { WhoCanHelp } from "@/areas/accounts/help/WhoCanHelp";
+import { WhoCanHelp } from "@/areas/operations/productfeedback/help/WhoCanHelp";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
 
 /** Whom the reader asks: whoever the server's operator names. */

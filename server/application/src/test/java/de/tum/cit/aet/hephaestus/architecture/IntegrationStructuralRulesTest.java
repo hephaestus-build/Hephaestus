@@ -18,18 +18,18 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLookup;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.context.connections.connection.WorkspaceCreationService;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.NewWorkspaces;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -99,14 +99,14 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .as("Only the code of the same tool uses <module>.integrations.<tool>. Ask a port of the module, or let"
                         + " the tool declare it, and remove the line of a use you removed")
                 .containsExactlyInAnyOrder(
-                        "work.scm.sync.backfill.HistoricalBackfillScheduler -> github",
-                        "work.scm.sync.backfill.HistoricalBackfillScheduler -> gitlab",
-                        "work.scm.workspace.ManualRepositoryMonitorService -> gitlab",
-                        "work.scm.workspace.WorkspaceRepositoryMonitorService -> github",
-                        "work.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",
-                        "work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab",
-                        "work.submission.capture.FigJamWorkReader -> figma",
-                        "work.submission.capture.FigmaSelectionReads -> figma");
+                        "context.entities.items.scm.sync.backfill.HistoricalBackfillScheduler -> github",
+                        "context.entities.items.scm.sync.backfill.HistoricalBackfillScheduler -> gitlab",
+                        "context.entities.items.scm.workspace.ManualRepositoryMonitorService -> gitlab",
+                        "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> github",
+                        "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",
+                        "context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab",
+                        "context.evidence.submission.capture.FigJamWorkReader -> figma",
+                        "context.evidence.submission.capture.FigmaSelectionReads -> figma");
     }
 
     /** The tool whose folder {@code <module>.integrations.<tool>} holds the class, or an empty string. */
@@ -245,9 +245,9 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldAskForTheConnectionsOfAnEventAndReadNone() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAnyPackage("..connections.inbox..", "..connections.webhook..")
+                .resideInAnyPackage("..context.sync.inbox..", "..context.sync.webhook..")
                 .should()
-                .dependOnClassesThat(resideInAPackage("..connections.connection..")
+                .dependOnClassesThat(resideInAPackage("..context.connections.connection..")
                         .and(not(belongToAnyOf(
                                 ConnectionLookup.class,
                                 // A handler says with it that its connection ended.
@@ -264,7 +264,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldAskNoOtherOwnerBeforeADeliveryIsStored() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..connections.webhook..")
+                .resideInAPackage("..context.sync.webhook..")
                 .should()
                 .dependOnClassesThat(new DescribedPredicate<>("another owner implements") {
                     @Override

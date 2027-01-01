@@ -1,5 +1,5 @@
 import type { OwnMentoringPlan, OwnMilestone } from "@/api/types.gen";
-import { DRAFT_PLAN, FINAL_PROJECT } from "@/areas/mentoring/admin/plans/fixtures";
+import { DRAFT_PLAN, FINAL_PROJECT } from "@/areas/mentoring/plans/admin/fixtures";
 
 const asInThePlan = (milestone: string, date: string): OwnMilestone => ({
 	milestone,

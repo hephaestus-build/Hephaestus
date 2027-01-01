@@ -3,7 +3,7 @@ import { createFileRoute, Outlet, retainSearchParams } from "@tanstack/react-rou
 import {
 	CATALOG_SEARCH_PARAMS,
 	catalogSearchSchema,
-} from "@/areas/practices/admin/catalog/catalog-search";
+} from "@/areas/learning/catalog/admin/catalog-search";
 
 export const Route = createFileRoute("/_authenticated/admin/catalog")({
 	validateSearch: catalogSearchSchema,

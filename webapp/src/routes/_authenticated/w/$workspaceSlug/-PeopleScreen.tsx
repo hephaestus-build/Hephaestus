@@ -9,12 +9,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, use, useId, useState } from "react";
 import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
-import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
+import { ActivityVisibility } from "@/areas/organizations/membership/people/ActivityVisibility";
 import {
 	directoryData,
 	structureTrees,
 	type ToolStructure,
-} from "@/areas/workspaces/people/directory";
+} from "@/areas/organizations/membership/people/directory";
 import {
 	chosenIn,
 	PEOPLE_EXCEPTIONS,
@@ -22,14 +22,14 @@ import {
 	peopleStack,
 	searchFor,
 	type StructureSearch,
-} from "@/areas/workspaces/people/people-address";
-import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/workspaces/people/people-exceptions";
+} from "@/areas/organizations/membership/people/people-address";
+import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/organizations/membership/people/people-exceptions";
 import {
 	PeopleDirectory,
 	PeopleTable,
 	type DirectoryView,
-} from "@/areas/workspaces/people/PeopleDirectory";
-import { PeopleExceptions } from "@/areas/workspaces/people/PeopleExceptions";
+} from "@/areas/organizations/membership/people/PeopleDirectory";
+import { PeopleExceptions } from "@/areas/organizations/membership/people/PeopleExceptions";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

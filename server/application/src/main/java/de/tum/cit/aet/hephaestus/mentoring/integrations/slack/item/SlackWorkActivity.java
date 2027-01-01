@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Origin;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Candidate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Cursor;
@@ -13,10 +17,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRows.Day;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
-import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
+import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

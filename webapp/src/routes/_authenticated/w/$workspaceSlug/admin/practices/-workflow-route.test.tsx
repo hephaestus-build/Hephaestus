@@ -6,7 +6,7 @@ import {
 	callDetails,
 	callJournal,
 	reviewCall,
-} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
+} from "@/areas/reviews/runs/admin/review-call-fixtures";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";

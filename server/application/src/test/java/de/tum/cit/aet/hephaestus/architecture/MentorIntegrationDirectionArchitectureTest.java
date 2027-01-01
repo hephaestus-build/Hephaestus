@@ -17,7 +17,7 @@ class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureT
                 .that(MentoringModules.CODE)
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE)
-                        .or(resideInAnyPackage(BASE_PACKAGE + ".connections.inbox.."))
+                        .or(resideInAnyPackage(BASE_PACKAGE + ".context.sync.inbox.."))
                         .or(resideInAnyPackage(INTEGRATION_CODE).and(not(PublishedTypes.PUBLISHED_VALUES))))
                 .because("mentoring reads through published contracts and never calls provider adapters")
                 .check(classes);

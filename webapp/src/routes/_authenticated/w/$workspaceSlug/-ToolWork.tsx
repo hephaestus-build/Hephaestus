@@ -1,6 +1,6 @@
 import { type ComponentType, lazy, type ReactElement, type ReactNode, Suspense } from "react";
 
-import type { WorkSearch } from "@/areas/work/activity/activity-search";
+import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
 import type { WorkPage } from "@/integrations/define-integration";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { byProvider } from "@/integrations/registry";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Kit, ReadResult } from "#src/contract/kit.ts";
-import { design } from "#src/design.ts";
+import type { Kit, ReadResult } from "#src/reviews/workflows/contract/kit.ts";
+import { design } from "#src/reviews/runs/design.ts";
 
 const opened = {
 	state: "opened",

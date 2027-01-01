@@ -30,11 +30,11 @@ import {
 	reviews,
 	withheldReview,
 	workspacePractices,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import {
 	LINEAGE_REVIEW_ID,
 	storyLineage,
-} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+} from "@/areas/reviews/runs/admin/lineage-fixtures";
 import {
 	agentCall,
 	failedCall,
@@ -43,9 +43,9 @@ import {
 	answeredCall,
 	callJournal,
 	reviewCalls,
-} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
+} from "@/areas/reviews/runs/admin/review-call-fixtures";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
+import { itemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { server } from "@/mocks/server";
@@ -64,7 +64,7 @@ beforeAll(async () => {
 		"/w/acme/admin/practices/reviews/overview",
 	);
 	// The list of calls loads this when a reader opens a call, outside the route chunks.
-	await import("@/areas/reviews/admin/practice-reviews/ReviewCallDetail");
+	await import("@/areas/reviews/runs/admin/ReviewCallDetail");
 }, ROUTE_RENDER_WAIT.timeout);
 
 const REVIEWS = "/w/acme/admin/practices/reviews";

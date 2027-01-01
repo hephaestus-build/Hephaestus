@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics.STEPS;
+import static de.tum.cit.aet.hephaestus.operations.health.metrics.ProductFeedbackMetrics.STEPS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,13 +15,13 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.DraftCallFixture;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.ReportDraftRuns;
 import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts.Subject;

@@ -39,7 +39,7 @@ await describe("owned source and configuration", async () => {
 		["server/application/src/test/java/example/Test.java", "@Deprecated class Fixture {}"],
 		["webapp/src/api/types.gen.ts", "/** @deprecated */ type Generated = string;"],
 		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/jackson/GitHubIssueMixin.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/jackson/GitHubIssueMixin.java",
 			'@JsonAlias("issueState")',
 		],
 		[
@@ -72,12 +72,12 @@ await describe("route, server and docs redirects", async () => {
 	}
 	await it("permits login redirects only under the authentication and OAuth packages", () => {
 		const redirect = 'return new RedirectView("/login", false);';
-		for (const folder of ["accounts/auth", "connections/connection/oauth"]) {
+		for (const folder of ["accounts/auth", "context/connections/connection/oauth"]) {
 			assert.deepEqual(findings(server.replace("example", folder), redirect), []);
 		}
 		for (const folder of [
 			"accounts/access",
-			"connections/connection",
+			"context/connections/connection",
 			"core/auth",
 			"integration/core/oauth",
 		]) {
@@ -250,7 +250,7 @@ await it("keeps released docs addresses only through the one redirect map", () =
 
 await it("only the renamed-slug redirect of the workspace filter is a current flow", () => {
 	const file =
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/context/WorkspaceContextFilter.java";
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/organizations/workspaces/context/WorkspaceContextFilter.java";
 	const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
 	const redirect = "response.setStatus(HttpStatus.PERMANENT_REDIRECT.value());";
 	assert.deepEqual(findings(file, original), []);
@@ -284,7 +284,7 @@ await describe("the retired short name", async () => {
 		[server, `throw new IllegalStateException("${RETIRED_NAME} turn is running");`],
 		["webapp/src/components/Panel.test.tsx", `it("${RETIRED_NAME} answers", () => {});`],
 		[
-			"runtime/src/author.ts",
+			"runtime/src/reviews/workflows/author.ts",
 			`- Never call yourself ${RETIRED_NAME}, mentor, assistant or agent. Earlier "${RETIRED_NAME}" means you; use Hephaestus.`,
 		],
 		["docs/contributor/words.mdx", `\`${RETIRED_NAME}\` is retired as a name.`],

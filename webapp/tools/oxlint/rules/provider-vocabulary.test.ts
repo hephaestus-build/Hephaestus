@@ -1,7 +1,7 @@
 import { ruleTester } from "../rule-tester.ts";
 import { providerVocabulary } from "./provider-vocabulary.ts";
 
-const setup = "src/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings.tsx";
+const setup = "src/areas/context/connections/admin/integrations/WorkspaceSlackChannelsSettings.tsx";
 
 ruleTester.run("provider-vocabulary", providerVocabulary, {
 	valid: [
@@ -42,7 +42,7 @@ ruleTester.run("provider-vocabulary", providerVocabulary, {
 		{ filename: setup, code: "<FieldLabel>Channel</FieldLabel>" },
 		{ filename: setup, code: '<Input placeholder="https://example.slack.com/archives/C123" />' },
 		{
-			filename: "src/areas/connections/admin/integrations/outline/Setup.tsx",
+			filename: "src/areas/context/connections/admin/integrations/outline/Setup.tsx",
 			code: 'const host = "https://app.getoutline.com";',
 		},
 		{
@@ -50,7 +50,7 @@ ruleTester.run("provider-vocabulary", providerVocabulary, {
 			code: "<p>Install the GitHub App on your organization.</p>",
 		},
 		{
-			filename: "src/areas/accounts/settings/Connections.tsx",
+			filename: "src/areas/accounts/account/settings/Connections.tsx",
 			code: "<p>Enter the GitLab access token.</p>",
 		},
 		{ filename: setup, code: "<p>Give the GitHub App access to pull requests.</p>" },

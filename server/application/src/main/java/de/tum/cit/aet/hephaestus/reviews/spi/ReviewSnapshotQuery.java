@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

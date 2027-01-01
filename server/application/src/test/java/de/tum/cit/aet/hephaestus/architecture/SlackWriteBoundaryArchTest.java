@@ -12,9 +12,9 @@ import com.slack.api.Slack;
 import com.slack.api.methods.AsyncMethodsClient;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
@@ -58,7 +58,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .doNotHaveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.connections.integrations.slack.client.SlackTransport")
+                        "de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackTransport")
                 .should()
                 .accessTargetWhere(targetOwner(assignableTo(Slack.class).or(assignableTo(SlackHttpClient.class)))
                         .and(target(name("<init>").or(name("getInstance")).or(name("buildSlackHttpClient"))))
@@ -76,8 +76,8 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)
                         .or(resideInAnyPackage(
-                                "..connections.integrations.slack.credential..",
-                                "..connections.integrations.slack.client..")))
+                                "..context.integrations.slack.connections.credential..",
+                                "..context.integrations.slack.connections.client..")))
                 .because("Mentor names a connection, and SlackCalls reads its token for each call")
                 .check(classes);
     }

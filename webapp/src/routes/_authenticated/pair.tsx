@@ -19,7 +19,7 @@ import {
 	PairingApprovalPage,
 	type PairingApprovalPageProps,
 	type PairingApprovalState,
-} from "@/areas/accounts/auth/PairingApprovalPage";
+} from "@/areas/accounts/signin/PairingApprovalPage";
 import { loginProvider } from "@/integrations/login";
 import { isRecord } from "@/lib/is-record";
 import { pageTitle } from "@/lib/page-title";

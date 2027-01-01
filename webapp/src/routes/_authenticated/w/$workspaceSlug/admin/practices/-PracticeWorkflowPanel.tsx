@@ -14,10 +14,10 @@ import type { PracticeVersion, WorkflowBase } from "@/api/types.gen";
 import {
 	WorkspacePracticePanel,
 	type WorkspacePracticePanelProps,
-} from "@/areas/practices/admin/practices/WorkspacePracticePanel";
-import type { WorkflowSetup } from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
-import type { WorkspaceSavedCasesProps } from "@/areas/practices/admin/practices/WorkspaceSavedCases";
-import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
+} from "@/areas/learning/adoption/admin/WorkspacePracticePanel";
+import type { WorkflowSetup } from "@/areas/learning/adoption/admin/WorkspacePracticeWorkflow";
+import type { WorkspaceSavedCasesProps } from "@/areas/learning/adoption/admin/WorkspaceSavedCases";
+import { practiceCatalogStructureScope } from "@/areas/learning/hooks/practice-catalog-cache";
 import { type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";

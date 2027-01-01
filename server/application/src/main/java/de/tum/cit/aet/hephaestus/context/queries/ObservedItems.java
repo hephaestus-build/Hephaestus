@@ -1,0 +1,29 @@
+package de.tum.cit.aet.hephaestus.context.queries;
+
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import java.util.Optional;
+
+/** An item can remain after a connection stops supplying it. */
+public interface ObservedItems {
+    record Selected(String provider, Optional<Long> connection) {}
+
+    /** The name of the place where people talk about this item: its own ID, or the name that its items share. */
+    String place(long workspaceId, long itemId);
+
+    /** What the tool calls this kind of work, such as "pull request". */
+    String noun(long workspaceId, long itemId);
+
+    boolean onItem(long workspaceId, long itemId, String thread);
+
+    Optional<Selected> selected(long workspaceId, long itemId);
+
+    Optional<Long> acting(long workspaceId, long itemId);
+
+    boolean holdForAction(Principal owner, long itemId);
+
+    Optional<ItemDescriptor> actionTarget(Principal owner, long itemId);
+
+    Optional<ItemKind> hold(Principal owner, long itemId);
+}

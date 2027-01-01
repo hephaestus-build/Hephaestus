@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;

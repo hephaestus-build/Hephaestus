@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
+import de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
 import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import java.nio.charset.StandardCharsets;

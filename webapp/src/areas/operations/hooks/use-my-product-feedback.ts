@@ -8,7 +8,7 @@ import {
 	makeMyProductFeedbackPrivateMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { EditProductFeedbackDraft } from "@/api/types.gen";
-import type { ProductFeedbackAction } from "@/areas/operations/product-feedback/sharing-copy";
+import type { ProductFeedbackAction } from "@/areas/operations/productfeedback/sharing-copy";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

@@ -25,7 +25,7 @@ import {
 	readDraft,
 } from "@/areas/mentoring/lib/composer-drafts";
 import { subjectOf } from "@/areas/mentoring/lib/question-subject";
-import { reviewRangeStart } from "@/areas/reviews/standing/practice-profile-search";
+import { reviewRangeStart } from "@/areas/reviews/checks/summary/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

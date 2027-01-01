@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { unsubscribeEmailMutation } from "@/api/@tanstack/react-query.gen";
 import { createClient } from "@/api/client";
-import { EmailUnsubscribePage } from "@/areas/accounts/settings/EmailUnsubscribePage";
+import { EmailUnsubscribePage } from "@/areas/notifications/subscriptions/EmailUnsubscribePage";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import environment from "@/environment";
 import { pageTitle } from "@/lib/page-title";

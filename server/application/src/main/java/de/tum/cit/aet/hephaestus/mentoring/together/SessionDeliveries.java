@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
-import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Route;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;

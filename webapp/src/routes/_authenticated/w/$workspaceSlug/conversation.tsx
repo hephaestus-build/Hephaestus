@@ -7,13 +7,13 @@ import { conversationSearchSchema } from "@/areas/mentoring/lib/conversation-sea
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { ConversationMenu } from "@/areas/mentoring/conversation/ConversationMenu";
-import { ConversationTopLine } from "@/areas/mentoring/conversation/ConversationTopLine";
-import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversation/ThreadPanel";
+import { ConversationMenu } from "@/areas/mentoring/conversations/ConversationMenu";
+import { ConversationTopLine } from "@/areas/mentoring/conversations/ConversationTopLine";
+import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversations/ThreadPanel";
 import { useDeleteConversation } from "@/areas/mentoring/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
 import { useAskedSubject } from "@/areas/mentoring/lib/question-subject";
-import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
+import { WorkspaceConversationNotice } from "@/areas/organizations/membership/onboarding/WorkspaceConversationNotice";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";

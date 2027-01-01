@@ -1,9 +1,0 @@
-package de.tum.cit.aet.hephaestus.reviews.check.dto;
-
-import com.fasterxml.jackson.annotation.JsonInclude;
-import io.swagger.v3.oas.annotations.media.Schema;
-
-@JsonInclude(JsonInclude.Include.ALWAYS)
-public record CheckExampleDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EvidenceCitationDTO citation,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String note) {}

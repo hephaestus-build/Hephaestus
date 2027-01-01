@@ -14,7 +14,7 @@ import {
 	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionProgress, WorkspaceListItem } from "@/api/types.gen";
-import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
+import { SETUP_SYNC_POLL_MS } from "@/areas/organizations/workspaces/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { currentUser } from "@/mocks/fixtures/auth";

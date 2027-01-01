@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaseRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

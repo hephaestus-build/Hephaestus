@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
-import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
@@ -11,8 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Clock;
 import java.time.Instant;

@@ -1,21 +1,21 @@
 import type { Practice, PracticeStanding, CheckDetail, ReviewedPractice } from "@/api/types.gen";
-import type { PracticeLevelParts } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
-import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
+import type { PracticeLevelParts } from "@/areas/mentoring/conversations/feedback/PracticeGroupDetailDrawer";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/learning/adoption/admin/WorkspacePracticeDefinitionPreview";
 import {
 	offersGuide,
 	PracticeGuidance,
-} from "@/areas/practices/practice-guidance/PracticeGuidance";
-import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
-import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
-import { ReviewCheckDetails } from "@/areas/reviews/profile/ReviewCheckRow";
-import { changedCheckFilter } from "@/areas/reviews/standing/check-filter";
-import { NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
+} from "@/areas/learning/material/guidance/PracticeGuidance";
+import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
+import type { PracticeGuidanceState } from "@/areas/learning/material/guidance/PracticeIntro";
+import { ReviewCheckDetails } from "@/areas/reviews/checks/history/ReviewCheckRow";
+import { changedCheckFilter } from "@/areas/reviews/checks/summary/check-filter";
+import { NEVER_APPLIED } from "@/areas/reviews/checks/summary/practice-folds";
 import {
 	practiceChecksTab,
 	practiceTimeframe,
-} from "@/areas/reviews/standing/practice-level-slots";
-import type { PracticeChecksProps } from "@/areas/reviews/standing/PracticeChecks";
-import { PracticeStandingChips } from "@/areas/reviews/standing/PracticeStandingChips";
+} from "@/areas/reviews/checks/summary/practice-level-slots";
+import type { PracticeChecksProps } from "@/areas/reviews/checks/summary/PracticeChecks";
+import { PracticeStandingChips } from "@/areas/reviews/checks/summary/PracticeStandingChips";
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { currentDefinition } from "@/lib/practice-definition";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";

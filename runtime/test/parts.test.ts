@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { partsOf } from "#src/parts.ts";
+import { partsOf } from "#src/reviews/runs/parts.ts";
 
 await test("a long text is sent whole and no part splits a character", () => {
 	const text = `${"a".repeat(524_287)}\u{1F600}${"b".repeat(600_000)}`;

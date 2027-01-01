@@ -13,12 +13,12 @@ import {
 	cancelReview,
 } from "@/api/sdk.gen";
 import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
-import type { VersionTest } from "@/areas/practices/admin/practices/calibration";
+import type { VersionTest } from "@/areas/learning/adoption/admin/calibration";
 import {
 	WorkspaceCalibrationLevel,
 	type WorkspaceCalibrationLevelProps,
-} from "@/areas/practices/admin/practices/WorkspaceCalibrationLevel";
-import type { WorkspaceSavedCasesProps } from "@/areas/practices/admin/practices/WorkspaceSavedCases";
+} from "@/areas/learning/adoption/admin/WorkspaceCalibrationLevel";
+import type { WorkspaceSavedCasesProps } from "@/areas/learning/adoption/admin/WorkspaceSavedCases";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { reviewStopReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
 import { queryLoadState } from "@/lib/panel-state";

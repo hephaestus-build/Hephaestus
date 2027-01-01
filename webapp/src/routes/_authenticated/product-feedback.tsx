@@ -7,11 +7,11 @@ import { useMyProductFeedbackActions } from "@/areas/operations/hooks/use-my-pro
 import {
 	MyProductFeedbackList,
 	type MyProductFeedbackListState,
-} from "@/areas/operations/product-feedback/MyProductFeedbackList";
+} from "@/areas/operations/productfeedback/MyProductFeedbackList";
 import {
 	isSettling,
 	type ProductFeedbackAction,
-} from "@/areas/operations/product-feedback/sharing-copy";
+} from "@/areas/operations/productfeedback/sharing-copy";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/lib/navigation-labels";

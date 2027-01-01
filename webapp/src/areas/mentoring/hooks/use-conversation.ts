@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 	type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
-import type { MessageVote } from "@/areas/mentoring/conversation/MessageActions";
+import type { MessageVote } from "@/areas/mentoring/conversations/MessageActions";
 import { toast } from "@/lib/toast";
 
 import { useEffect } from "react";
@@ -31,7 +31,7 @@ import type {
 	ConversationThreadState,
 	ConversationTimelineState,
 	TimelineActions,
-} from "@/areas/mentoring/conversation/ConversationTimeline";
+} from "@/areas/mentoring/conversations/ConversationTimeline";
 import {
 	roomQuery,
 	applyRead,

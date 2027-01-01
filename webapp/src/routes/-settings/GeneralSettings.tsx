@@ -1,6 +1,6 @@
-import { SettingsRows } from "@/areas/accounts/settings/SettingsGroup";
-import { ThemeSetting } from "@/areas/accounts/settings/ThemeSetting";
-import { TimeZoneSetting } from "@/areas/accounts/settings/TimeZoneSetting";
+import { SettingsRows } from "@/areas/accounts/account/settings/SettingsGroup";
+import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
+import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

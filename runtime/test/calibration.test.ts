@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inputOf, requireInput, samePath } from "#src/calibration/replay.ts";
-import { read, start, target } from "#src/schema.ts";
+import { inputOf, requireInput, samePath } from "#src/evaluation/runs/calibration/replay.ts";
+import { read, start, target } from "#src/platform/runtime/schema.ts";
 
 const pin = {
 	work: "1",

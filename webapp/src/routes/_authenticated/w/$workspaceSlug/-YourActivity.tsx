@@ -9,20 +9,20 @@ import {
 	periodLabel,
 	periodUtcDays,
 	previousPeriodLabel,
-} from "@/areas/work/activity/activity-period";
-import { workStack } from "@/areas/work/activity/activity-search";
-import { sourcesOfTools } from "@/areas/work/activity/activity-source";
+} from "@/areas/context/queries/activity/activity-period";
+import { workStack } from "@/areas/context/queries/activity/activity-search";
+import { sourcesOfTools } from "@/areas/context/queries/activity/activity-source";
 import {
 	allCharts,
 	countedTypes,
 	usePeriodCounts,
 	useYears,
-} from "@/areas/work/hooks/use-overview-counts";
-import { NoCodeAccount } from "@/areas/work/NoCodeAccount";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
-import { WorkCharts } from "@/areas/work/overview/WorkCharts";
-import { narrowsTool } from "@/areas/work/work-pages";
-import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
+} from "@/areas/context/queries/hooks/use-overview-counts";
+import { NoCodeAccount } from "@/areas/context/queries/NoCodeAccount";
+import { overviewFromReads } from "@/areas/context/queries/overview/overview-reads";
+import { WorkCharts } from "@/areas/context/queries/overview/WorkCharts";
+import { narrowsTool } from "@/areas/context/queries/work-pages";
+import { PracticeReviewsOffNote } from "@/areas/organizations/membership/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";

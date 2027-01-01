@@ -1,0 +1,18 @@
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class NotificationAccountErasureAdapter {
+    private final NotificationSubscriptionRepository subscriptions;
+
+    @Transactional
+    public void eraseAccount(long accountId) {
+        subscriptions.deleteAllByAccountId(accountId);
+    }
+}

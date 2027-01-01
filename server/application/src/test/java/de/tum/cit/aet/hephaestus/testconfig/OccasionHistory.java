@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;

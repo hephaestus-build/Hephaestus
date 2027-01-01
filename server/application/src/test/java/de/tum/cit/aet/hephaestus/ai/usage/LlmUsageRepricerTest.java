@@ -9,11 +9,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModel;
-import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;

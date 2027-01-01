@@ -9,7 +9,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import {
 	type PracticePattern,
 	practicePatternOf,
-} from "@/areas/mentoring/feedback/practice-pattern";
+} from "@/areas/mentoring/conversations/feedback/practice-pattern";
 
 const HOUR = 3_600_000;
 

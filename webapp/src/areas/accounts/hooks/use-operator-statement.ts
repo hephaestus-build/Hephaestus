@@ -6,7 +6,7 @@ import { getOperatorStatementOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	OperatorStatementSectionProps,
 	OperatorStatementState,
-} from "@/areas/accounts/settings/OperatorStatementSection";
+} from "@/areas/accounts/account/settings/OperatorStatementSection";
 
 /** Who runs this server, for the section in a person's settings. */
 export function useOperatorStatement() {

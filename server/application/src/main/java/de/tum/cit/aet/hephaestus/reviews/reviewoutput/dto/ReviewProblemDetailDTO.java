@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemDTO;
+import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.learning.practice.dto.GroupRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;

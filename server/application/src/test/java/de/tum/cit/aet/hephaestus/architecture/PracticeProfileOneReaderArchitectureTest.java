@@ -83,9 +83,9 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
     @Test
     void developerPageAndProfileReadersCannotReadRawCardBasis() {
         var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".reviews.profile")
-                        || type.getPackageName().contains(".reviews.acrossworkspace")
-                        || (type.getPackageName().contains(".mentoring.feedback.page")
+                .filter(type -> type.getPackageName().contains(".reviews.checks.history")
+                        || type.getPackageName().contains(".reviews.checks.acrossworkspace")
+                        || (type.getPackageName().contains(".mentoring.conversations.feedback.page")
                                 && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
                 .toList();
         var rawBasis = developers.stream()

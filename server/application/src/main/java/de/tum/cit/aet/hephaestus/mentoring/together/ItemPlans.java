@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction under the lock of the item's number ({@link PlanLock}). A caller that is already in a transaction joins
  * it, so updates and their plan entries are written in one step. {@link ItemSends} has the sends to the work.
  *
- * <p>The session runtime holds the reference of each step: {@code runtime/src/together/protocol.ts}.
+ * <p>The session runtime holds the reference of each step: {@code runtime/src/mentoring/sessions/together/protocol.ts}.
  */
 @Service
 @ConditionalOnServerRole

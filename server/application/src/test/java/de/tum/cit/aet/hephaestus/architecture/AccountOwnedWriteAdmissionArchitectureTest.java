@@ -9,9 +9,9 @@ import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
@@ -120,9 +120,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */
     @Test
     void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository";
-        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkService");
-        var members = classes.get("de.tum.cit.aet.hephaestus.work.submission.capture.CapturingMembers");
+        String repository = "de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedWorkRepository";
+        var captures = classes.get("de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturedWorkService");
+        var members = classes.get("de.tum.cit.aet.hephaestus.context.evidence.submission.capture.CapturingMembers");
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))
@@ -150,7 +150,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     @Test
     void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
-        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentoring.memory.Profiles");
+        var profiles = classes.get("de.tum.cit.aet.hephaestus.profile.Profiles");
         holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
         assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -172,8 +172,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
     @Test
     void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
-        String repository = "de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanPersonMilestoneRepository";
-        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentoring.plan.OwnMentoringPlans");
+        String repository = "de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanPersonMilestoneRepository";
+        var ownPlans = classes.get("de.tum.cit.aet.hephaestus.mentoring.plans.OwnMentoringPlans");
         var writers = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
                 .filter(call -> call.getTargetOwner().getName().equals(repository))

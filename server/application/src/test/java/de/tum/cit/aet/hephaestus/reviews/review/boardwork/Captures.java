@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review.boardwork;
 
-import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter.FigmaSelectionIndexer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;

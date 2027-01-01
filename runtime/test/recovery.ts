@@ -6,8 +6,8 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
-import { questionEnd, type QuestionEnd } from "#src/contract/question.ts";
-import { questionRequests } from "#src/session/question.ts";
+import { questionEnd, type QuestionEnd } from "#src/reviews/workflows/contract/question.ts";
+import { questionRequests } from "#src/mentoring/sessions/session/question.ts";
 import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
 

@@ -15,7 +15,7 @@ public interface TogetherCalls {
     Set<String> operations();
 
     /**
-     * One operation of {@code runtime/src/together/contract.ts}, with its request and its answer as that contract
+     * One operation of {@code runtime/src/mentoring/sessions/together/contract.ts}, with its request and its answer as that contract
      * gives them. The same key with the same request gives the first answer again.
      *
      * @param model the model that the session is bound to now, as its provider names it; null when it is not known. Only

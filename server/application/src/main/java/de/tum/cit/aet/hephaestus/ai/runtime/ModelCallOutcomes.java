@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.runtime;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;

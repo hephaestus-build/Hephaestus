@@ -1,0 +1,46 @@
+package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRootErasure;
+import java.util.Collection;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Deletes groups with their members. A disconnect and a purge need it also after an operator turned GitLab off, so it
+ * depends on no setting, unlike {@link Groups}.
+ */
+@Component
+@RequiredArgsConstructor
+class GitLabRootErasure implements ToolRootErasure {
+    private final GroupRepository groups;
+    private final GroupMemberRepository members;
+    private final WorkspaceGroupRepository links;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Step begin(
+            long workspaceId,
+            @Nullable Long connectionId,
+            Collection<Long> releasedRoots,
+            Collection<Long> repositoryIds) {
+        return remaining -> {
+            int deleted = delete(groups.forErasure(workspaceId, connectionId));
+            links.deleteUnreachedSettings(workspaceId);
+            return deleted;
+        };
+    }
+
+    /** The members go first: the database ends what they had through a group while its projects still name it. */
+    int delete(List<Long> ids) {
+        if (ids.isEmpty()) return 0;
+        Long[] gone = ids.toArray(Long[]::new);
+        members.deleteAllOf(gone);
+        groups.releaseProjects(gone);
+        groups.releaseSubgroups(gone);
+        return groups.deleteReleased(gone);
+    }
+}

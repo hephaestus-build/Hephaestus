@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
-import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackUpdatedEvent;
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

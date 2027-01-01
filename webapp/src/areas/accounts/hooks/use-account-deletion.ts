@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { deleteCurrentUser } from "@/api/sdk.gen";
-import type { DeleteAccountSettingProps } from "@/areas/accounts/settings/DeleteAccountSetting";
+import type { DeleteAccountSettingProps } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

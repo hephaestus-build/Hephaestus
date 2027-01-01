@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInHandoffRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSessionRevocationContributor;
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionRepository;
+import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInHandoffRepository;
+import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;

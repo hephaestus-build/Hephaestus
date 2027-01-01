@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.learning.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;

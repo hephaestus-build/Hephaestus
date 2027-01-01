@@ -1,5 +1,5 @@
 import type { PracticeWorkflow, PracticeVersion, WorkflowPackage } from "@/api/types.gen";
-import type { WorkflowSetup } from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
+import type { WorkflowSetup } from "@/areas/learning/adoption/admin/WorkspacePracticeWorkflow";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { formatNumber } from "@/lib/numbers";

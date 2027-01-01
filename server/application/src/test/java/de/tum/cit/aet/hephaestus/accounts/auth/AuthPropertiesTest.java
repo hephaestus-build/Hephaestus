@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties.LoginProviderSeed;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.time.Duration;

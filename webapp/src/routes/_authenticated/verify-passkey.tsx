@@ -4,7 +4,7 @@ import { useRef } from "react";
 import {
 	PasskeyChallengePage,
 	type PasskeyChallengeState,
-} from "@/areas/accounts/auth/PasskeyChallengePage";
+} from "@/areas/accounts/signin/PasskeyChallengePage";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { pageHead } from "@/lib/page-title";

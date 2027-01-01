@@ -16,69 +16,69 @@ Operations	open
 # of the package around it. Every module can use the platform.
 # A third word, "published", on the line of a class lets others use the class of a closed module outside its contract.
 accounts	Accounts
-accounts.identity.spi.IntegrationFamily	Workspaces
-accounts.identity.spi.IntegrationKind	Workspaces
+accounts.identities.spi.IntegrationFamily	Workspaces
+accounts.identities.spi.IntegrationKind	Workspaces
 ai	AI
 connections	Connections
-connections.connection.ActiveConnection	Connections	published
-connections.connection.ActiveConnections	Connections	published
-connections.connection.ConnectionAccessRestoredEvent	Connections	published
-connections.connection.ConnectionActions	Connections	published
-connections.connection.ConnectionClients	Connections	published
-connections.connection.ConnectionDataErasure	Connections	published
-connections.connection.ConnectionEndedException	Connections	published
-connections.connection.ConnectionFencingToken	Connections	published
-connections.connection.ConnectionLifecycleEvent	Connections	published
-connections.connection.ConnectionProblemAction	Connections	published
-connections.connection.ConnectionProblemChangedEvent	Connections	published
-connections.connection.ConnectionProblemQuery	Connections	published
-connections.connection.ConnectionProblemType	Connections	published
-connections.connection.CredentialUnreadableException	Connections	published
-connections.connection.ErasureProgress	Connections	published
-connections.connection.ItemReaders	Connections	published
-connections.inbox.EventTypeKey	Connections	published
-connections.inbox.IntegrationEvents	Connections	published
-connections.inbox.StoredEvents	Connections	published
-connections.integrations.AccessRule	Connections	published
-connections.integrations.ActionDispatcher	Connections	published
-connections.integrations.ActionHandler	Connections	published
-connections.integrations.AuthMode	Connections	published
-connections.integrations.ConnectionVersion	Connections	published
-connections.integrations.DisconnectEffects	Connections	published
-connections.integrations.EventRouter	Connections	published
-connections.integrations.GitAccess	Connections	published
-connections.integrations.GitCredential	Connections	published
-connections.integrations.GitCredentialSource	Connections	published
-connections.integrations.GitRefusal	Connections	published
-connections.integrations.Integration	Connections	published
-connections.integrations.IntegrationSync	Connections	published
-connections.integrations.ItemContent	Connections	published
-connections.integrations.ItemParts	Connections	published
-connections.integrations.ItemReads	Connections	published
-connections.integrations.Observation	Connections	published
-connections.integrations.PartReads	Connections	published
-connections.integrations.ProviderReply	Connections	published
-connections.integrations.Requests	Connections	published
-connections.integrations.SyncRun	Connections	published
-connections.integrations.UnconfirmedAction	Connections	published
-connections.integrations.WorkspaceConnectionRef	Connections	published
-connections.integrations.github.AppInstallations	Connections	published
-connections.integrations.github.GitHubCalls	Connections	published
-connections.integrations.github.GitHubGraphQlModel	Connections	published
-connections.integrations.github.InstallationHistory	Connections	published
-connections.integrations.gitlab.GitLabCalls	Connections	published
-connections.integrations.gitlab.GitLabGraphQlModel	Connections	published
-connections.integrations.gitlab.GitLabGroupProjects	Connections	published
-connections.integrations.slack.SlackCalls	Connections	published
+context.connections.connection.ActiveConnection	Connections	published
+context.connections.connection.ActiveConnections	Connections	published
+context.connections.connection.ConnectionAccessRestoredEvent	Connections	published
+context.connections.connection.ConnectionActions	Connections	published
+context.connections.connection.ConnectionClients	Connections	published
+context.connections.connection.ConnectionDataErasure	Connections	published
+context.connections.connection.ConnectionEndedException	Connections	published
+context.connections.connection.ConnectionFencingToken	Connections	published
+context.connections.connection.ConnectionLifecycleEvent	Connections	published
+context.connections.connection.ConnectionProblemAction	Connections	published
+context.connections.connection.ConnectionProblemChangedEvent	Connections	published
+context.connections.connection.ConnectionProblemQuery	Connections	published
+context.connections.connection.ConnectionProblemType	Connections	published
+context.connections.connection.CredentialUnreadableException	Connections	published
+context.connections.connection.ErasureProgress	Connections	published
+context.connections.connection.ItemReaders	Connections	published
+context.sync.inbox.EventTypeKey	Connections	published
+context.sync.inbox.IntegrationEvents	Connections	published
+context.sync.inbox.StoredEvents	Connections	published
+context.connections.integrations.AccessRule	Connections	published
+context.connections.integrations.ActionDispatcher	Connections	published
+context.connections.integrations.ActionHandler	Connections	published
+context.connections.integrations.AuthMode	Connections	published
+context.connections.integrations.ConnectionVersion	Connections	published
+context.connections.integrations.DisconnectEffects	Connections	published
+context.connections.integrations.EventRouter	Connections	published
+context.connections.integrations.GitAccess	Connections	published
+context.connections.integrations.GitCredential	Connections	published
+context.connections.integrations.GitCredentialSource	Connections	published
+context.connections.integrations.GitRefusal	Connections	published
+context.connections.integrations.Integration	Connections	published
+context.connections.integrations.IntegrationSync	Connections	published
+context.connections.integrations.ItemContent	Connections	published
+context.connections.integrations.ItemParts	Connections	published
+context.connections.integrations.ItemReads	Connections	published
+context.connections.integrations.Observation	Connections	published
+context.connections.integrations.PartReads	Connections	published
+context.connections.integrations.ProviderReply	Connections	published
+context.connections.integrations.Requests	Connections	published
+context.connections.integrations.SyncRun	Connections	published
+context.connections.integrations.UnconfirmedAction	Connections	published
+context.connections.integrations.WorkspaceConnectionRef	Connections	published
+context.integrations.github.connections.AppInstallations	Connections	published
+context.integrations.github.connections.GitHubCalls	Connections	published
+context.integrations.github.connections.GitHubGraphQlModel	Connections	published
+context.integrations.github.connections.InstallationHistory	Connections	published
+context.integrations.gitlab.connections.GitLabCalls	Connections	published
+context.integrations.gitlab.connections.GitLabGraphQlModel	Connections	published
+context.integrations.gitlab.connections.GitLabGroupProjects	Connections	published
+context.integrations.slack.connections.SlackCalls	Connections	published
 actions	Actions
-actions.scm.feedback	Actions
-actions.spi.FeedbackCopyKind	Mentoring
-actions.spi.FeedbackCopyState	Mentoring
-actions.spi.FeedbackDecisionAction	Mentoring
-actions.spi.FeedbackDecisionReason	Mentoring
-actions.spi.FeedbackSendState	Mentoring
-actions.spi.NoteThreadState	Mentoring
-actions.spi.WorkCopyGenerations	Mentoring
+context.commands.scm.feedback	Actions
+context.commands.spi.FeedbackCopyKind	Mentoring
+context.commands.spi.FeedbackCopyState	Mentoring
+context.commands.spi.FeedbackDecisionAction	Mentoring
+context.commands.spi.FeedbackDecisionReason	Mentoring
+context.commands.spi.FeedbackSendState	Mentoring
+context.commands.spi.NoteThreadState	Mentoring
+context.commands.spi.WorkCopyGenerations	Mentoring
 mentoring	Mentoring
 mentoring.integrations.slack.capture	Work
 mentoring.integrations.slack.channel	Work
@@ -91,8 +91,8 @@ mentoring.integrations.slack.thread	Work
 operations	Operations
 platform	platform
 practices	Practices
-practices.version.RuntimePackages	Practices	published
-practices.version.WorkflowDrafts	Practices	published
+learning.version.RuntimePackages	Practices	published
+learning.version.WorkflowDrafts	Practices	published
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
 reviews.events	Mentoring
@@ -115,6 +115,6 @@ work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
-workspaces.resource	Work
-workspaces.spi.ReviewAudience	Reviews
-workspaces.spi.ReviewCadence	Reviews
+organizations.workspaces.resource	Work
+organizations.workspaces.spi.ReviewAudience	Reviews
+organizations.workspaces.spi.ReviewCadence	Reviews

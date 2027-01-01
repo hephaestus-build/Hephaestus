@@ -201,7 +201,7 @@ function recorded(
 
 const PULL_REQUEST_902 = "HephaestusTest/practice-validation#902";
 const LOADER_PATH =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/catalog/PracticeCatalogLoader.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/catalog/PracticeCatalogLoader.java";
 
 /**
  * Two quotes of the pull request itself, as the runner records them: offsets into its own
@@ -288,7 +288,7 @@ export const detailCheck: CheckDetail = recorded({
 						"    var practices = repository.findAllByWorkspaceId(workspaceId);\n" +
 						"    return WorkspacePracticeCatalog.of(practices);\n" +
 						"}\n" +
-						"// moved from de.tum.cit.aet.hephaestus.practices.PracticeLoader",
+						"// moved from de.tum.cit.aet.hephaestus.learning.PracticeLoader",
 				}),
 			],
 		}),
@@ -310,7 +310,7 @@ export const detailCheck: CheckDetail = recorded({
 				cited({
 					sourceKind: "scm.pull-request.diff",
 					sourcePath: PULL_REQUEST_902,
-					path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeLoader.java",
+					path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/PracticeLoader.java",
 					side: "OLD",
 					startLine: 1,
 					endLine: 1,
@@ -549,7 +549,7 @@ export const metWithExample: CheckDetail = recorded({
 			side: "NEW",
 			startLine: 1,
 			endLine: 1,
-			quote: "package de.tum.cit.aet.hephaestus.practices.catalog;",
+			quote: "package de.tum.cit.aet.hephaestus.learning.catalog;",
 		}),
 	},
 	evidence: {

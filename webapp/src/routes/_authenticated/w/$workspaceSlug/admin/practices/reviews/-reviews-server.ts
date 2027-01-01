@@ -9,7 +9,7 @@ import type {
 	ReviewCheck,
 	ReviewSummary,
 } from "@/api/types.gen";
-import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import { itemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { isPartialDelivery } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
@@ -44,11 +44,11 @@ import {
 	reviewTraceOf,
 	workspaceMembers,
 	workspacePractices,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
+} from "@/areas/reviews/runs/admin/fixtures";
 import {
 	type LineageKind,
 	reviewLineage,
-} from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
+} from "@/areas/reviews/runs/admin/lineage-fixtures";
 
 const PAGE_SIZE = 25;
 

@@ -1,15 +1,15 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 
-import { periodFromSearch } from "@/areas/work/activity/activity-period";
-import type { WorkGroup } from "@/areas/work/activity/activity-search";
-import { CopyWorkAction } from "@/areas/work/CopyWorkAction";
-import { useWorkCopy } from "@/areas/work/hooks/use-work-copy";
-import { useWorkTable } from "@/areas/work/hooks/use-work-table";
-import { listedStatuses, workFilterChoices } from "@/areas/work/work-filters";
-import { groupLink, groupOf, groupsOf } from "@/areas/work/work-pages";
-import { tableQuestion } from "@/areas/work/work-question";
-import { WorkTable } from "@/areas/work/WorkTable";
-import { WorkTableFilters } from "@/areas/work/WorkTableFilters";
+import { periodFromSearch } from "@/areas/context/queries/activity/activity-period";
+import type { WorkGroup } from "@/areas/context/queries/activity/activity-search";
+import { CopyWorkAction } from "@/areas/context/queries/CopyWorkAction";
+import { useWorkCopy } from "@/areas/context/queries/hooks/use-work-copy";
+import { useWorkTable } from "@/areas/context/queries/hooks/use-work-table";
+import { listedStatuses, workFilterChoices } from "@/areas/context/queries/work-filters";
+import { groupLink, groupOf, groupsOf } from "@/areas/context/queries/work-pages";
+import { tableQuestion } from "@/areas/context/queries/work-question";
+import { WorkTable } from "@/areas/context/queries/WorkTable";
+import { WorkTableFilters } from "@/areas/context/queries/WorkTableFilters";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel, listLevel } from "@/integrations/levels/level-kinds";

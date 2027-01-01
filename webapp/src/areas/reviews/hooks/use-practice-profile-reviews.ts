@@ -7,15 +7,15 @@ import {
 	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ProfileReviewDetail, ReviewRef } from "@/api/types.gen";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import {
 	PROFILE_REVIEWS_PAGE_SIZE,
 	type ReviewOrder,
 	reviewRangeStart,
 	type ReviewTimeframe,
-} from "@/areas/reviews/standing/practice-profile-search";
-import type { ProfileReviewListState } from "@/areas/reviews/standing/ProfileReviewsLevel";
+} from "@/areas/reviews/checks/summary/practice-profile-search";
+import type { ProfileReviewListState } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import {
 	feedbackPending,
 	type ReviewStatus,

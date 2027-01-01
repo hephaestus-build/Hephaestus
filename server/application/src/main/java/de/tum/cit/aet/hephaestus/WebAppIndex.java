@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLink;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiSettings;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
-import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;

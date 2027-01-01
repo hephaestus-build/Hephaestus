@@ -1,0 +1,27 @@
+package de.tum.cit.aet.hephaestus.context.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
+import java.util.List;
+
+/** Which connections may receive an event of a provider. */
+public interface ConnectionLookup {
+    /**
+     * Compares the sender of the event with the connections. It answers in the transaction of the caller and locks each
+     * connection that it compares, in the order of their ids. A disconnect or a pause of a connection in the answer
+     * therefore waits until the caller has stored the event, and one that committed first leaves the connection out.
+     */
+    Recipients recipients(IntegrationKind kind, VerifiedEvent event);
+
+    /** Each refusal is a fixed word for the log and metric. */
+    record Recipients(List<Recipient> active, List<String> refusals) {}
+
+    /**
+     * An active connection, locked until the transaction of the caller ends.
+     *
+     * @param serverUrl the address verified at receipt
+     * @param serverId the server that issued the native subjects, retained after disconnect
+     * @param lifecycleGeneration changes when the connection ends and starts again
+     */
+    record Recipient(long workspaceId, long id, String serverUrl, long serverId, long lifecycleGeneration) {}
+}

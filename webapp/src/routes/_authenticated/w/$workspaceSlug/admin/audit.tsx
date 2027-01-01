@@ -4,9 +4,9 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import {
 	type ConfigAuditSearch,
 	workspaceAuditSearchSchema,
-} from "@/areas/operations/admin/audit/audit-search";
-import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
-import { useWorkspaceConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
+} from "@/areas/platform/audit/admin/audit-search";
+import { ConfigAuditPanel } from "@/areas/platform/audit/admin/ConfigAuditPanel";
+import { useWorkspaceConfigAuditRead } from "@/areas/platform/audit/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { workspaceAdminHead } from "@/lib/page-title";

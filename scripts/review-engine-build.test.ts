@@ -31,13 +31,13 @@ void test("the same runtime sources give the same build across checkouts, indepe
 		"runtime/build.ts",
 		"runtime/supervisor.ts",
 		"runtime/engine.capnp",
-		"runtime/src/review.ts",
-		"runtime/src/graph/publish.ts",
+		"runtime/src/reviews/runs/review.ts",
+		"runtime/src/reviews/workflows/graph/publish.ts",
 	];
 	const others = [
 		"runtime/README.md",
 		"runtime/test/text.ts",
-		"runtime/src/catalog/packages.test.ts",
+		"runtime/src/reviews/workflows/catalog/packages.test.ts",
 		"server/openapi.yaml",
 	];
 	const env = environmentForGitFixture();

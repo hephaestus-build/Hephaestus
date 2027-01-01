@@ -3,7 +3,7 @@ import { fireEvent, renderHook, act, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
+import { usePracticeFeedbackModeMutations } from "@/areas/learning/hooks/use-practice-feedback-mode-mutations";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";

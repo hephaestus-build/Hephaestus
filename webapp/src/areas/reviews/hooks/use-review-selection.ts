@@ -8,18 +8,18 @@ import {
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 
-import { resultSummary } from "@/areas/reviews/admin/practice-reviews/check-words";
-import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-format";
+import { resultSummary } from "@/areas/reviews/runs/admin/check-words";
+import { developerLabel } from "@/areas/reviews/runs/admin/review-format";
 import {
 	type RecordRef,
 	selectionRecord,
-} from "@/areas/reviews/admin/practice-reviews/review-layers";
-import type { ReviewScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
+} from "@/areas/reviews/runs/admin/review-layers";
+import type { ReviewScope } from "@/areas/reviews/runs/admin/review-scope";
 import {
 	type ReviewSelection,
 	readScopedRecord,
-} from "@/areas/reviews/admin/practice-reviews/review-selection";
-import type { ReviewSelectionName } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
+} from "@/areas/reviews/runs/admin/review-selection";
+import type { ReviewSelectionName } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { useNow } from "@/hooks/use-now";
 import { refText } from "@/integrations/items/ladder";
 import { formatDayTime } from "@/lib/dates";

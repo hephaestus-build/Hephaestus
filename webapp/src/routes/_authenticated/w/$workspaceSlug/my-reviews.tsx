@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getOwnItemTraceOptions, listMyReviewsOptions } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoMyReview, FollowedItemTrace } from "@/api/types.gen";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
-import { MyReviewsPage } from "@/areas/reviews/my-reviews/MyReviewsPage";
+import { MyReviewsPage } from "@/areas/reviews/runs/mine/MyReviewsPage";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";

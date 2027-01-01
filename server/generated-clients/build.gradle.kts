@@ -54,9 +54,9 @@ val generateGithub =
         graphqlSchemaPaths =
             listOf(file("src/main/resources/graphql/github/schema.github.graphql").absolutePath)
         outputDir = layout.buildDirectory.dir("generated/sources/github").get().asFile
-        packageName = "de.tum.cit.aet.hephaestus.work.integrations.github.graphql"
-        apiPackageName = "de.tum.cit.aet.hephaestus.work.integrations.github.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model"
+        packageName = "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql"
+        apiPackageName = "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.api"
+        modelPackageName = "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model"
         modelNamePrefix = "GH"
         fieldsWithoutResolvers = hashSetOf("node", "nodes", "relay")
         customTypesMapping =
@@ -80,9 +80,9 @@ val generateGitlab =
         graphqlSchemaPaths =
             listOf(file("src/main/resources/graphql/gitlab/schema.gitlab.graphql").absolutePath)
         outputDir = layout.buildDirectory.dir("generated/sources/gitlab").get().asFile
-        packageName = "de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql"
-        apiPackageName = "de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model"
+        packageName = "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql"
+        apiPackageName = "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql.api"
+        modelPackageName = "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql.model"
         modelNamePrefix = "GL"
         customTypesMapping =
             hashMapOf(
@@ -123,7 +123,7 @@ val generateGitlab =
 tasks.withType<GenerateTask>().configureEach {
     generatorName.set("java")
     library.set("webclient")
-    modelPackage.set("de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model")
+    modelPackage.set("de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.model")
     modelNamePrefix.set("Outline")
     modelNameMappings.set(
         mapOf("Collection" to "OutlineCollectionModel", "Document" to "OutlineDocumentModel")

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventTiming;
+import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationClockStep;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

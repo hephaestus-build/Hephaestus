@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AdminActionRecorder;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.WorkspaceElevationRecorder;
 import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import java.time.Clock;
 import java.util.List;

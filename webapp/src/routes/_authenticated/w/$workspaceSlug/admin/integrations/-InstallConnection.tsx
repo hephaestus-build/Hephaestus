@@ -6,8 +6,8 @@ import {
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceGitHubInstall } from "@/areas/connections/admin/integrations/WorkspaceGitHubInstall";
-import { selectedScmOffer } from "@/areas/connections/lib/settings";
+import { WorkspaceGitHubInstall } from "@/areas/context/connections/admin/integrations/WorkspaceGitHubInstall";
+import { selectedScmOffer } from "@/areas/context/connections/lib/settings";
 import { useArrived } from "@/components/patterns/details/drawer/use-arrived";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";

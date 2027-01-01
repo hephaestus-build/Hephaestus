@@ -2,7 +2,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { getReviewLineageOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetReviewLineageData, ReviewLineage } from "@/api/types.gen";
-import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import {
 	combineReadFailures,

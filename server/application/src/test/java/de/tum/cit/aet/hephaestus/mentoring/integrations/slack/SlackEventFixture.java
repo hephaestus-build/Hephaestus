@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import java.time.Instant;
 import tools.jackson.databind.JsonNode;
 

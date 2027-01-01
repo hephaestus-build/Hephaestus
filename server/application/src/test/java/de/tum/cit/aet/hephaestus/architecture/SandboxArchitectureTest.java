@@ -25,7 +25,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void kubernetesClientOnlyInKubernetesPackage() {
             noClasses()
                     .that()
-                    .resideOutsideOfPackages("..platform.backup.kubernetes..", "..operations.release.kubernetes..")
+                    .resideOutsideOfPackages("..platform.backup.kubernetes..", "..operations.releases.kubernetes..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")

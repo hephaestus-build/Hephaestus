@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 

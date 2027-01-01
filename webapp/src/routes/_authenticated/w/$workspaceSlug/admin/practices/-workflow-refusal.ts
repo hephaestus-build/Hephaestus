@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { WorkflowSetup } from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
+import type { WorkflowSetup } from "@/areas/learning/adoption/admin/WorkspacePracticeWorkflow";
 import { formatNumber } from "@/lib/numbers";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 

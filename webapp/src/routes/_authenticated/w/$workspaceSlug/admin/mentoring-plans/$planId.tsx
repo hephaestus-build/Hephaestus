@@ -22,8 +22,8 @@ import {
 	MentoringPlanPage,
 	type MentoringPlanPageProps,
 	type PlanWrite,
-} from "@/areas/mentoring/admin/plans/MentoringPlanPage";
-import { PlanVersionDialog } from "@/areas/mentoring/admin/plans/PlanVersionDialog";
+} from "@/areas/mentoring/plans/admin/MentoringPlanPage";
+import { PlanVersionDialog } from "@/areas/mentoring/plans/admin/PlanVersionDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { workspaceAdminHead } from "@/lib/page-title";
@@ -35,12 +35,12 @@ import { usePlanMembers, usePlanPreview } from "./-plan-reads";
 
 const PlanAudienceDialog = lazy(async () => {
 	const { PlanAudienceDialog: Dialog } =
-		await import("@/areas/mentoring/admin/plans/PlanAudienceDialog");
+		await import("@/areas/mentoring/plans/admin/PlanAudienceDialog");
 	return { default: Dialog };
 });
 const PlanContactDialog = lazy(async () => {
 	const { PlanContactDialog: Dialog } =
-		await import("@/areas/mentoring/admin/plans/PlanContactDialog");
+		await import("@/areas/mentoring/plans/admin/PlanContactDialog");
 	return { default: Dialog };
 });
 

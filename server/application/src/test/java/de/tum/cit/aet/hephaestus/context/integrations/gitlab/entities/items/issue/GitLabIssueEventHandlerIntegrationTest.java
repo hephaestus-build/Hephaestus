@@ -1,0 +1,911 @@
+package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.commands.scm.feedback.ScmReviewFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueEvidenceVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.SyncLabelData;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.dto.GitLabWebhookUser;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.label.GitLabLabelRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectVisibility;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabRouteTestFixtures;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.ChecksNow;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/** The webhook flow from recorded GitLab issue webhooks to the database. */
+@Tag("integration")
+@DisplayName("GitLab Issue Message Handler")
+class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return savedWorkspace.getId();
+    }
+
+    @Autowired
+    private List<ProviderEventProof> deliveryProofs;
+
+    @Autowired
+    private ConnectionSettings routeSettings;
+
+    @Autowired
+    private GitLabProjectAdmission routeAdmissionReads;
+
+    // Native IDs from GitLab fixtures (positive, raw values)
+    private static final long NATIVE_ISSUE_ID = 422296L;
+    private static final int ISSUE_IID = 5;
+    private static final long NATIVE_USER_ID = 90001L;
+
+    // Fixture values
+    private static final String FIXTURE_ISSUE_TITLE = "Feature: Add user authentication";
+    private static final String FIXTURE_ISSUE_BODY = "Implement OAuth2 authentication flow";
+    private static final String FIXTURE_ISSUE_HTML_URL =
+            "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5";
+    private static final String FIXTURE_AUTHOR_LOGIN = "ab12cde";
+    private static final String FIXTURE_LABEL_NAME = "enhancement";
+    private static final String FIXTURE_LABEL_COLOR = "#a2eeef";
+
+    // Project/org setup
+    private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
+    private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
+
+    @Autowired
+    private GitLabIssueEventHandler handler;
+
+    @Autowired
+    private GitLabIssueProcessor processor;
+
+    @Autowired
+    private GitLabDeletedItems deletedItems;
+
+    @Autowired
+    private GitLabIssueRepository issueRepository;
+
+    @Autowired
+    private GitLabLabelRepository labelRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private ProjectRepository repositoryRepository;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private ConnectedProjectRepository repositoryMonitors;
+
+    @Autowired
+    private IdentityProviderRepository gitProviderRepository;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private SharedEventRecorder eventListener;
+
+    @Autowired
+    private CheckRepository practiceCheckRepository;
+
+    @Autowired
+    private ChecksNow resultsNow;
+
+    @Autowired
+    private IssueEvidenceVersion issueVersions;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureJdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
+    private PeopleRegistry fixturePeople;
+
+    private Project savedRepo;
+    private Workspace savedWorkspace;
+    private IdentityProvider savedProvider;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        eventListener.clear();
+        setupTestData();
+    }
+
+    @Test
+    void shouldKeepTheCountUnknownWhenAnIssueWebhookDoesNotCarryIt() throws IOException {
+        handleOnRoute(loadPayload("issue.open"));
+        var stored = transactionTemplate.execute(status -> issueRepository
+                .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                .orElseThrow()
+                .getUserNotesCount());
+        assertThat(stored).isNull();
+    }
+
+    /** The first event of an erased person whom the mirror never held: an empty row, and an issue without text (#6208). */
+    @Test
+    void shouldStoreAnEmptyRowAndNoTextWhenTheFirstEventNamesAnErasedAuthor() throws IOException {
+        long serverId = persistedId(savedProvider);
+        databaseTestUtils.erase(serverId, Long.toString(NATIVE_USER_ID), null);
+
+        handleOnRoute(loadPayload("issue.open"));
+
+        Map<String, @Nullable Object> row = fixtureRows.queryForMap(
+                "SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", NATIVE_USER_ID, serverId);
+        assertThat(row)
+                .containsEntry("login", "erased:" + row.get("id"))
+                .containsEntry("type", "USER")
+                .containsEntry("avatar_url", "")
+                .containsEntry("html_url", "");
+        assertThat(row.entrySet())
+                .as("the columns that hold a value")
+                .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
+                .extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("id", "native_id", "server_id", "login", "type");
+        assertThat(fixtureRows.queryForMap(
+                        "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue"
+                                + " WHERE project_id=? AND iid=?",
+                        savedRepo.getId(),
+                        ISSUE_IID))
+                .containsEntry("author_id", null)
+                .containsEntry("title", "Erased work")
+                .containsEntry("description", null)
+                .containsEntry("web_url", null)
+                .containsEntry("authored_text_erased", true);
+    }
+
+    @Nested
+    class EventType {
+
+        @Test
+        void returnsCorrectEventType() {
+            assertThat(handler.eventName()).isEqualTo("issue");
+        }
+    }
+
+    @Nested
+    class BasicLifecycleEvents {
+
+        @Test
+        void shouldReportACloseOnlyFromTheSyncThatStoresIt() {
+            var closed = new GitLabIssueProcessor.SyncIssueData(
+                    "gid://gitlab/Issue/" + NATIVE_ISSUE_ID,
+                    String.valueOf(ISSUE_IID),
+                    FIXTURE_ISSUE_TITLE,
+                    FIXTURE_ISSUE_BODY,
+                    "closed",
+                    false,
+                    FIXTURE_ISSUE_HTML_URL,
+                    "2026-01-31T17:00:00Z",
+                    "2026-01-31T18:00:00Z",
+                    "2026-01-31T18:00:00Z",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+
+            processor.processFromSync(closed, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+            processor.processFromSync(closed, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+
+            // Re-reading a closed issue is no event: its close is reported once.
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
+                    .hasSize(1);
+
+            // Reopened and closed again between two syncs: the new close is a new event.
+            processor.processFromSync(
+                    new GitLabIssueProcessor.SyncIssueData(
+                            closed.globalId(),
+                            closed.iid(),
+                            closed.title(),
+                            closed.description(),
+                            "closed",
+                            false,
+                            closed.webUrl(),
+                            closed.createdAt(),
+                            "2026-01-31T19:00:00Z",
+                            "2026-01-31T19:00:00Z",
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            0,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null),
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
+                    .hasSize(2);
+        }
+
+        @Test
+        void shouldAdvanceTheContentVersionWhenSyncChangesAnOpenIssue() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            GitLabIssue before = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElseThrow();
+            var previousVersion = issueVersions.of(savedWorkspace.getId(), before.getId());
+            eventListener.clear();
+
+            processor.processFromSync(
+                    new GitLabIssueProcessor.SyncIssueData(
+                            "gid://gitlab/Issue/422296",
+                            "5",
+                            "Updated title",
+                            FIXTURE_ISSUE_BODY,
+                            "opened",
+                            false,
+                            FIXTURE_ISSUE_HTML_URL,
+                            null,
+                            Objects.requireNonNull(before.getUpdatedAt())
+                                    .plusSeconds(1)
+                                    .toString(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            0,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null),
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
+                    .hasSize(1);
+            GitLabIssue after = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElseThrow();
+            assertThat(after.getTitle()).isEqualTo("Updated title");
+            assertThat(issueVersions.of(savedWorkspace.getId(), after.getId())).isNotEqualTo(previousVersion);
+        }
+
+        @Test
+        void shouldPersistIssueOnOpenEvent() throws Exception {
+            GitLabIssueEventDTO event = loadPayload("issue.open");
+
+            handleOnRoute(event);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                GitLabIssue issue = issueRepository
+                        .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                        .orElseThrow();
+
+                // Core fields
+                assertThat(issue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID);
+                assertThat(issue.getIid()).isEqualTo(ISSUE_IID);
+                assertThat(issue.getTitle()).isEqualTo(FIXTURE_ISSUE_TITLE);
+                assertThat(issue.getDescription()).isEqualTo(FIXTURE_ISSUE_BODY);
+                assertThat(issue.getState()).isEqualTo(GitLabIssue.State.OPENED);
+                assertThat(issue.getWebUrl()).isEqualTo(FIXTURE_ISSUE_HTML_URL);
+
+                // Provider
+                assertThat(issue.getServerId()).isEqualTo(savedProvider.getId());
+
+                // Timestamps
+                assertThat(issue.getCreatedAt()).isNotNull();
+                assertThat(issue.getUpdatedAt()).isNotNull();
+
+                // Project
+                assertThat(issue.getProject()).isNotNull();
+                assertThat(issue.getProject().getId()).isEqualTo(savedRepo.getId());
+
+                // Author
+                assertThat(issue.getAuthor()).isNotNull();
+                assertThat(issue.getAuthor().getNativeId()).isEqualTo(NATIVE_USER_ID);
+                assertThat(issue.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+
+                // Labels
+                assertThat(issue.getLabels()).hasSize(1);
+                assertThat(issue.getLabels().iterator().next().getName()).isEqualTo(FIXTURE_LABEL_NAME);
+            });
+
+            // Domain event
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueCreated.class, savedRepo.getId()))
+                    .hasSize(1);
+        }
+
+        @Test
+        void shouldCloseIssueOnCloseEvent() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            eventListener.clear();
+
+            // Close
+            handleOnRoute(loadPayload("issue.close"));
+
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElse(null);
+            assertThat(issue).isNotNull();
+            assertThat(issue.getState()).isEqualTo(GitLabIssue.State.CLOSED);
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
+                    .hasSize(1);
+        }
+
+        @Test
+        void shouldReopenIssueOnReopenEvent() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            handleOnRoute(loadPayload("issue.close"));
+            eventListener.clear();
+
+            // Reopen
+            handleOnRoute(loadPayload("issue.reopen"));
+
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElse(null);
+            assertThat(issue).isNotNull();
+            assertThat(issue.getState()).isEqualTo(GitLabIssue.State.OPENED);
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueReopened.class, savedRepo.getId()))
+                    .hasSize(1);
+        }
+
+        @Test
+        void shouldKeepTheReopenedIssueOpenWhenTheCloseHookIsRedelivered() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            handleOnRoute(loadPayload("issue.close"));
+            handleOnRoute(loadPayload("issue.reopen"));
+            eventListener.clear();
+
+            handleOnRoute(loadPayload("issue.close"));
+
+            assertThat(issueRepository
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(GitLabIssue.State.OPENED);
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldUpdateIssueOnUpdateEvent() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            eventListener.clear();
+
+            // Update
+            handleOnRoute(loadPayload("issue.update"));
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(1);
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElse(null);
+            assertThat(issue).isNotNull();
+        }
+
+        @Test
+        void shouldPreserveAnEditorWhoIsNotTheIssueAuthor() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            eventListener.clear();
+            GitLabIssueEventDTO edit = loadPayload("issue.update");
+            var editor = new GitLabWebhookUser(987654321L, "different-editor", "Different Editor", null, null);
+            handleOnRoute(new GitLabIssueEventDTO(
+                    edit.objectKind(),
+                    edit.eventType(),
+                    editor,
+                    edit.project(),
+                    edit.objectAttributes(),
+                    edit.labels(),
+                    edit.assignees(),
+                    edit.changes()));
+
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElseThrow();
+            var update = eventListener
+                    .inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId())
+                    .getFirst();
+            var context = Objects.requireNonNull(update.context());
+            assertThat(context.actorUserId())
+                    .isNotNull()
+                    .isNotEqualTo(Objects.requireNonNull(issue.getAuthor()).getId());
+            assertThat(userRepository.findByNativeIdAndServerId(
+                            987654321L, Objects.requireNonNull(savedProvider.getId())))
+                    .map(user -> user.getId())
+                    .contains(context.actorUserId());
+        }
+
+        @Test
+        void shouldPreserveTheActorOnReopen() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            handleOnRoute(loadPayload("issue.close"));
+            eventListener.clear();
+            GitLabIssueEventDTO reopened = loadPayload("issue.reopen");
+            var editor = new GitLabWebhookUser(987654321L, "different-editor", "Different Editor", null, null);
+            handleOnRoute(new GitLabIssueEventDTO(
+                    reopened.objectKind(),
+                    reopened.eventType(),
+                    editor,
+                    reopened.project(),
+                    reopened.objectAttributes(),
+                    reopened.labels(),
+                    reopened.assignees(),
+                    reopened.changes()));
+
+            var context = Objects.requireNonNull(eventListener
+                    .inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId())
+                    .getFirst()
+                    .context());
+            assertThat(context.actorUserId())
+                    .isEqualTo(userRepository
+                            .findByNativeIdAndServerId(987654321L, Objects.requireNonNull(savedProvider.getId()))
+                            .orElseThrow()
+                            .getId());
+            assertThat(Objects.requireNonNull(issueRepository
+                                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                                    .orElseThrow()
+                                    .getAuthor())
+                            .getId())
+                    .isNotEqualTo(context.actorUserId());
+        }
+    }
+
+    @Nested
+    class ReviewRevision {
+
+        private static final String REVIEWED_BODY = "Split into subtasks: sign-in; token refresh; sign-out";
+
+        @ParameterizedTest(name = "{0} change")
+        @ValueSource(strings = {"content", "relationship"})
+        void shouldKeepTheReviewCurrentUntilSyncBringsARealChange(String change) throws Exception {
+
+            handleOnRoute(loadPayload("issue.open"));
+            handleOnRoute(edited(loadPayload("issue.open"), REVIEWED_BODY));
+            GitLabIssue reviewed = currentIssue();
+            assertThat(reviewed.getDescription()).isEqualTo(REVIEWED_BODY);
+            String reviewedRevision = reviewRevision();
+            UUID practiceCheckId = recordCheck(reviewed);
+            eventListener.clear();
+
+            processor.processFromSync(
+                    sync(REVIEWED_BODY, List.of(FIXTURE_LABEL_NAME)),
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
+                    .isEmpty();
+            assertThat(reviewRevision()).isEqualTo(reviewedRevision);
+            assertThat(lapsed(practiceCheckId)).isNull();
+
+            processor.processFromSync(
+                    change.equals("content")
+                            ? sync("Implement the whole flow at once", List.of(FIXTURE_LABEL_NAME))
+                            : sync(REVIEWED_BODY, List.of()),
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
+                    .hasSize(1);
+            assertThat(reviewRevision()).isNotEqualTo(reviewedRevision);
+            assertThat(lapsed(practiceCheckId)).isEqualTo(NoLongerHolds.WORK_CHANGED);
+        }
+
+        @Test
+        void shouldNotStoreAnErasedIssueAgainWhenAnEventOrASyncIsLate() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            var lateEvent = edited(loadPayload("issue.open"), REVIEWED_BODY);
+            var lateRead = sync(REVIEWED_BODY, List.of());
+            transactionTemplate.executeWithoutResult(status -> {
+                deletedItems.add(savedRepo.getId(), GitLabDeletedItem.Kind.ISSUE, List.of(NATIVE_ISSUE_ID));
+                issueRepository.delete(currentIssue());
+            });
+
+            handleOnRoute(lateEvent);
+            assertThat(storedItems()).isEmpty();
+
+            var written =
+                    processor.processFromSync(lateRead, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+            assertThat(written).isInstanceOf(GitLabItemWrite.Skipped.class);
+            assertThat(storedItems()).isEmpty();
+        }
+
+        /** GitLab numbers issues and merge requests in two sequences, by ID and by number. */
+        @Test
+        void shouldStoreAnIssueWhenAnErasedMergeRequestHadItsNumberAndItsId() throws Exception {
+            transactionTemplate.executeWithoutResult(status -> deletedItems.add(
+                    savedRepo.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, List.of(NATIVE_ISSUE_ID)));
+            assertThat(storedItems()).isEmpty();
+
+            handleOnRoute(loadPayload("issue.open"));
+
+            assertThat(currentIssue().getNativeId()).isEqualTo(NATIVE_ISSUE_ID);
+        }
+
+        private GitLabIssueEventDTO edited(GitLabIssueEventDTO opened, String body) {
+            var attrs = Objects.requireNonNull(opened.objectAttributes());
+            return new GitLabIssueEventDTO(
+                    opened.objectKind(),
+                    opened.eventType(),
+                    opened.user(),
+                    opened.project(),
+                    new GitLabIssueEventDTO.ObjectAttributes(
+                            attrs.id(),
+                            attrs.iid(),
+                            attrs.title(),
+                            body,
+                            attrs.state(),
+                            "update",
+                            attrs.confidential(),
+                            attrs.authorId(),
+                            attrs.assigneeId(),
+                            attrs.milestoneId(),
+                            attrs.createdAt(),
+                            Objects.requireNonNull(currentIssue().getUpdatedAt())
+                                    .plusSeconds(1)
+                                    .toString(),
+                            attrs.closedAt(),
+                            attrs.duplicatedToId(),
+                            attrs.type(),
+                            attrs.url()),
+                    opened.labels(),
+                    opened.assignees(),
+                    new GitLabIssueEventDTO.Changes(
+                            null, null, new GitLabIssueEventDTO.AttributeChange(), null, null, null));
+        }
+
+        private GitLabIssueProcessor.SyncIssueData sync(String body, List<String> labels) {
+            return new GitLabIssueProcessor.SyncIssueData(
+                    "gid://gitlab/Issue/" + NATIVE_ISSUE_ID,
+                    String.valueOf(ISSUE_IID),
+                    FIXTURE_ISSUE_TITLE,
+                    body,
+                    "opened",
+                    false,
+                    FIXTURE_ISSUE_HTML_URL,
+                    null,
+                    Objects.requireNonNull(currentIssue().getUpdatedAt()).toString(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    labels.stream()
+                            .map(name -> new SyncLabelData(null, name, FIXTURE_LABEL_COLOR))
+                            .toList(),
+                    List.of(),
+                    null,
+                    "ISSUE",
+                    null);
+        }
+
+        private GitLabIssue currentIssue() {
+            return issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElseThrow();
+        }
+
+        /** The revision the capture fence compares a review against. */
+        private String reviewRevision() {
+            return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
+                    .of(savedWorkspace.getId(), currentIssue().getId())
+                    .value()));
+        }
+
+        private @Nullable NoLongerHolds lapsed(UUID checkId) {
+            var check = practiceCheckRepository.findById(checkId).orElseThrow();
+            return resultsNow.lapsed(check.getWorkspaceId(), List.of(check)).get(checkId);
+        }
+
+        private UUID recordCheck(GitLabIssue issue) {
+            return Objects.requireNonNull(transactionTemplate.execute(status -> {
+                var current = issueRepository.findWithProjectById(issue.getId()).orElseThrow();
+                var at = Instant.now();
+                var recorded = new ScmReviewFixtures(fixtureJdbc, fixturePeople, transactionTemplate, objectMapper)
+                        .result(
+                                savedWorkspace.getId(),
+                                Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
+                                new ScmReviewFixtures.Work(
+                                        current.getId(),
+                                        current.getProject().getId(),
+                                        Objects.requireNonNull(current.getAuthor()),
+                                        Objects.requireNonNull(current.getTitle()),
+                                        current.getDescription()),
+                                issueVersions
+                                        .of(savedWorkspace.getId(), current.getId())
+                                        .value(),
+                                at);
+                fixtureRows.update(
+                        "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
+                        Timestamp.from(at),
+                        recorded.developerId());
+                return recorded.checkId();
+            }));
+        }
+    }
+
+    @Nested
+    class ConfidentialIssues {
+
+        @Test
+        void shouldSkipConfidentialOpen() throws Exception {
+            handleOnRoute(loadPayload("issue.confidential.open"));
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueCreated.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldSkipConfidentialUpdate() throws Exception {
+            handleOnRoute(loadPayload("issue.confidential.update"));
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
+        }
+
+        @Test
+        void shouldSkipConfidentialClose() throws Exception {
+            handleOnRoute(loadPayload("issue.confidential.close"));
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
+            assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+    }
+
+    @Nested
+    class EntityResolution {
+
+        @Test
+        @DisplayName("creates author with native ID and GITLAB provider")
+        void shouldCreateAuthorWithCorrectFields() throws Exception {
+            assertThat(userRepository.count()).isZero();
+
+            handleOnRoute(loadPayload("issue.open"));
+
+            // Wrap in transaction to avoid LazyInitializationException when accessing provider
+            transactionTemplate.executeWithoutResult(status -> {
+                var author = userRepository
+                        .findByNativeIdAndServerId(NATIVE_USER_ID, persistedId(savedProvider))
+                        .orElseThrow();
+                assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+                assertThat(author.getServerId()).isEqualTo(savedProvider.getId());
+                assertThat(author.getHtmlUrl()).isEqualTo("https://gitlab.lrz.de/ab12cde");
+            });
+        }
+
+        @Test
+        void shouldCreateLabelWithCorrectFields() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+
+            transactionTemplate.executeWithoutResult(status -> {
+                var label = labelRepository
+                        .findByProject_IdAndName(savedRepo.getId(), FIXTURE_LABEL_NAME)
+                        .orElseThrow();
+                assertThat(label.getName()).isEqualTo(FIXTURE_LABEL_NAME);
+                assertThat(label.getColor()).isEqualTo(FIXTURE_LABEL_COLOR);
+            });
+        }
+    }
+
+    @Nested
+    class EdgeCases {
+
+        @Test
+        void shouldHandleMissingRepositoryGracefully() throws Exception {
+            AcrossWorkspaces.deleteAll(repositoryRepository);
+
+            GitLabIssueEventDTO event = loadPayload("issue.open");
+
+            assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
+        }
+
+        @Test
+        @DisplayName("is idempotent — processing same event twice")
+        void shouldBeIdempotent() throws Exception {
+            GitLabIssueEventDTO event = loadPayload("issue.open");
+
+            handleOnRoute(event);
+            long countAfterFirst = AcrossWorkspaces.count(issueRepository);
+
+            handleOnRoute(event);
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(countAfterFirst);
+        }
+
+        @Test
+        void shouldHandleFullLifecycle() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            assertThat(issueRepository
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(GitLabIssue.State.OPENED);
+
+            handleOnRoute(loadPayload("issue.close"));
+            assertThat(issueRepository
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(GitLabIssue.State.CLOSED);
+
+            handleOnRoute(loadPayload("issue.reopen"));
+            assertThat(issueRepository
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(GitLabIssue.State.OPENED);
+
+            handleOnRoute(loadPayload("issue.update"));
+            assertThat(issueRepository.findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID))
+                    .isPresent();
+
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(1);
+        }
+    }
+
+    /** GitLab leaves {@code assignees} out of an issue webhook when there are none. */
+    @Test
+    void shouldUnassignEveryoneWhenTheHookLeavesTheAssigneesOut() throws Exception {
+        handleOnRoute(loadPayload("issue.open"));
+        transactionTemplate.executeWithoutResult(status -> {
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                    .orElseThrow();
+            User assignee = new User();
+            assignee.setNativeId(990_101L);
+            assignee.setLogin("former-assignee");
+            assignee.setName("Former Assignee");
+            assignee.setAvatarUrl("");
+            assignee.setHtmlUrl("https://gitlab.lrz.de/former-assignee");
+            assignee.setType(User.Type.USER);
+            assignee.setServerId(Objects.requireNonNull(savedProvider.getId()));
+            issue.getAssignees().add(userRepository.save(assignee));
+            issueRepository.save(issue);
+        });
+
+        handleOnRoute(loadPayload("issue.update"));
+
+        Boolean assigned = transactionTemplate.execute(status -> !issueRepository
+                .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
+                .orElseThrow()
+                .getAssignees()
+                .isEmpty());
+        assertThat(assigned).isFalse();
+    }
+
+    private GitLabIssueEventDTO loadPayload(String filename) throws IOException {
+        ClassPathResource resource = new ClassPathResource("integrations/gitlab/" + filename + ".json");
+        String json = resource.getContentAsString(StandardCharsets.UTF_8);
+        return objectMapper.readValue(json, GitLabIssueEventDTO.class);
+    }
+
+    private void setupTestData() {
+        savedProvider = gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+
+        Project repo = new Project();
+        repo.setNativeId(246765L);
+        repo.setName("demo-repository");
+        repo.setPathWithNamespace(FIXTURE_REPO_FULL_NAME);
+        repo.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
+        repo.setVisibility(ProjectVisibility.PRIVATE);
+        repo.setDefaultBranch("main");
+        repo.setCreatedAt(Instant.now());
+        repo.setUpdatedAt(Instant.now());
+
+        repo.setServerId(Objects.requireNonNull(savedProvider.getId()));
+        savedRepo = repositoryRepository.save(repo);
+
+        var workspace =
+                WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN).withSlug("hephaestus-test-gitlab");
+        savedWorkspace = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaceRepository, connectionRepository, workspace, "https://gitlab.lrz.de");
+        repositoryMonitors.saveAndFlush(ConnectedProjectFixtures.connected(savedWorkspace.getId(), savedRepo));
+    }
+
+    private static long persistedId(IdentityProvider provider) {
+        Long id = provider.getId();
+        assertNotNull(id);
+        return id;
+    }
+
+    /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */
+    private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
+        return new GitLabRouteTestFixtures.Deliveries(
+                        connectionRepository,
+                        routeSettings,
+                        routeAdmissionReads,
+                        objectMapper,
+                        transactionTemplate,
+                        "https://gitlab.lrz.de",
+                        deliveryProofs)
+                .call(savedWorkspace, savedRepo, event, handling);
+    }
+
+    private void handleOnRoute(GitLabIssueEventDTO event) {
+        onRoute(event, () -> {
+            handle(handler, event);
+            return null;
+        });
+    }
+
+    /** Every issue and merge request of the test's repository, a hidden one included. */
+    private List<@Nullable String> storedItems() {
+        return fixtureRows.queryForList(
+                "SELECT type FROM gitlab.issue WHERE project_id = ?", String.class, savedRepo.getId());
+    }
+}

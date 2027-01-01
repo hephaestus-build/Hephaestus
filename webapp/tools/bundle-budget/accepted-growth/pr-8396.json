@@ -1,67 +1,67 @@
 {
 	"accepted": [
 		{
-			"load": "src/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog.tsx",
+			"load": "src/areas/ai/models/admin/instance-llm/AdminLlmModelCacheRatesDialog.tsx",
 			"growthBytes": 2730,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The dialog for missing cache rates loads when it opens. Its code was in the page before."
 		},
 		{
-			"load": "src/areas/mentoring/admin/plans/PlanAudienceDialog.tsx",
+			"load": "src/areas/mentoring/plans/admin/PlanAudienceDialog.tsx",
 			"growthBytes": 35677,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the page of a mentoring plan: the dialog that chooses the people of a plan loads when it opens."
 		},
 		{
-			"load": "src/areas/mentoring/admin/plans/PlanContactDialog.tsx",
+			"load": "src/areas/mentoring/plans/admin/PlanContactDialog.tsx",
 			"growthBytes": 38472,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the page of a mentoring plan: the dialog that chooses whom to ask loads when it opens."
 		},
 		{
-			"load": "src/areas/mentoring/profile/ProfileTextDialog.tsx",
+			"load": "src/areas/profile/preferences/ProfileTextDialog.tsx",
 			"growthBytes": 10174,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The dialog that writes a goal, a preference or a note loads when it opens, not with the page."
 		},
 		{
-			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallDetail.tsx",
+			"load": "src/areas/reviews/runs/admin/ReviewCallDetail.tsx",
 			"growthBytes": 12259,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of model calls: one call with its input and output loads when it opens."
 		},
 		{
-			"load": "src/areas/reviews/admin/workflows/WorkflowEditor.tsx",
+			"load": "src/areas/reviews/workflows/admin/WorkflowEditor.tsx",
 			"growthBytes": 136791,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the code editor of a workflow. Only the page of one workflow loads it."
 		},
 		{
-			"load": "src/areas/reviews/live-review/RepeatQuestionDialog.tsx",
+			"load": "src/areas/reviews/runs/live-review/RepeatQuestionDialog.tsx",
 			"growthBytes": 9122,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the dialog that asks a question with a new review loads when it opens."
 		},
 		{
-			"load": "src/areas/workspaces/admin/workspaces/AppointOwnerDialog.tsx",
+			"load": "src/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog.tsx",
 			"growthBytes": 30543,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of workspaces: the dialog that appoints an owner loads when it opens."
 		},
 		{
-			"load": "src/areas/workspaces/people/PersonDrawer.tsx",
+			"load": "src/areas/organizations/membership/people/PersonDrawer.tsx",
 			"growthBytes": 14313,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of a person. It loads when a reader opens it."
 		},
 		{
-			"load": "src/areas/workspaces/people/PersonPage.tsx",
+			"load": "src/areas/organizations/membership/people/PersonPage.tsx",
 			"growthBytes": 9869,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the content of the page of a person. It loads when a reader opens the page."
 		},
 		{
-			"load": "src/areas/workspaces/people/StructureDrawer.tsx",
+			"load": "src/areas/organizations/membership/people/StructureDrawer.tsx",
 			"growthBytes": 7053,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New: the level of an organization, team or group loads when it opens."

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.checks.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;

@@ -97,7 +97,7 @@
       "name": "hephaestus.integration.slack.api-base-url",
       "type": "java.lang.String",
       "description": "Base URL of the Slack API, for the OAuth exchange and for every message the server posts. For tests only: only the server's environment sets it, and a server that another address replaces sends every workspace's bot token and Slack traffic there. It must be an absolute http or https URL with a host and without user information, query or fragment, or the server does not start.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.integrations.slack.client.SlackProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackProperties"
     },
     {
       "name": "hephaestus.runtime.server.enabled",
@@ -125,14 +125,14 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineIntegration"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the sweep that removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
       "defaultValue": "0 */15 * * * *",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmRestrictedIdentitySweep"
     },
     {
       "name": "hephaestus.integration.slack.channel-messages.enabled",
@@ -155,19 +155,19 @@
       "name": "hephaestus.fabric.root",
       "type": "java.lang.String",
       "description": "Local directory for the bare Git mirrors. The process must be able to write to it. Its contents are not durable application state.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.fabric.FabricLayout"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout"
     },
     {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
       "description": "Turns on the Statistics page, the public page with the current totals of the instance, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
+      "sourceType": "de.tum.cit.aet.hephaestus.operations.installation.settings.PublicUsagePolicyService"
     },
     {
       "name": "hephaestus.sync.repository-confirmation-max-age",
       "type": "java.time.Duration",
       "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for it to count as public. A confirmation of who can read a private repository has the same limit. Must be positive. Accepts 48h, 2d, PT48H.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility"
     },
     {
       "name": "spring.datasource.hikari.maximum-pool-size",
@@ -298,19 +298,19 @@
     {
       "name": "hephaestus.features.flags.page-experience-metrics",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.operations.installation.feature.FeatureProperties",
       "description": "Lets the browser of a signed-in reader measure how fast each visit loads and responds and report it to the page experience metrics. In the EU, turning it on can require consent or a documented legal basis."
     },
     {
       "name": "hephaestus.features.flags.browser-fault-reports",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.operations.installation.feature.FeatureProperties",
       "description": "Lets the browser of each reader, signed in or not, report the failures that it met to the server's logs and metrics. In the EU, turning it on can require consent or a documented legal basis."
     },
     {
       "name": "hephaestus.features.flags.page-tools",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.operations.installation.feature.FeatureProperties",
       "description": "Shows each person the Browser assistant setting. A person who turns it on lets the assistant built into that browser read Hephaestus pages, fill in fields and open pages. The person still presses every button that saves. Not ready for use: leave it off."
     },
     {

@@ -2,7 +2,7 @@ import { expect, spyOn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
-import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
+import { gitlabMergeRequest } from "@/areas/reviews/runs/trace/fixtures";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { knownEvidenceSourceKinds } from "@/components/practice-vocabulary/evidence-source-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -19,7 +19,7 @@ const CITATION_BY_KIND: Record<string, { path: string; quote: string }> = {
 		quote: '"name": "build", "state": "success", "finished": true',
 	},
 	"scm.pull-request.diff": {
-		path: "webapp/src/areas/reviews/admin/practice-reviews/ReviewRow.tsx",
+		path: "webapp/src/areas/reviews/runs/admin/ReviewRow.tsx",
 		quote:
 			'const routeName = "detection-output";\nreturn <Link to={routeName}>{entry.title}</Link>;',
 	},
@@ -123,7 +123,7 @@ const meta = preview.meta({
 		citations: [
 			citation("scm.pull-request.diff"),
 			citation("scm.pull-request.diff", {
-				path: "webapp/src/areas/reviews/admin/practice-reviews/CheckRows.tsx",
+				path: "webapp/src/areas/reviews/runs/admin/CheckRows.tsx",
 				side: "OLD",
 				quote: '<TableHead scope="col">Verdict</TableHead>',
 				startLine: 82,
@@ -146,7 +146,7 @@ export const Default = meta.story({
 		canvas.getByText("3 passages from 2 sources.");
 		canvas.getByRole("heading", { name: "The code changes", level: 4 });
 		canvas.getByRole("heading", { name: "Review threads on the code", level: 4 });
-		canvas.getByText("webapp/src/areas/reviews/admin/practice-reviews/ReviewRow.tsx:12–13");
+		canvas.getByText("webapp/src/areas/reviews/runs/admin/ReviewRow.tsx:12–13");
 		canvas.getByText("Before");
 		await expect(canvas.queryByText("scm.pull-request.diff")).not.toBeInTheDocument();
 		await expect(
@@ -233,7 +233,7 @@ export const RedactedQuote = meta.story({
 	},
 	play: async ({ canvas, canvasElement }) => {
 		canvas.getByText("Not quoted. The passage was withheld, so only its location was kept.");
-		canvas.getByText("webapp/src/areas/reviews/admin/practice-reviews/ReviewRow.tsx:12–13");
+		canvas.getByText("webapp/src/areas/reviews/runs/admin/ReviewRow.tsx:12–13");
 		await expect(canvasElement.querySelector("pre")).toBeNull();
 	},
 });

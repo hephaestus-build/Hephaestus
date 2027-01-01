@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.file.Files;

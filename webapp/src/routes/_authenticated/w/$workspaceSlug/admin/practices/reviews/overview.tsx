@@ -2,16 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
-import { PracticeReviewOverviewPage } from "@/areas/reviews/admin/practice-reviews/PracticeReviewOverviewPage";
+import { useReviewReadiness } from "@/areas/learning/hooks/use-review-readiness";
+import { PracticeReviewOverviewPage } from "@/areas/reviews/runs/admin/PracticeReviewOverviewPage";
 import {
 	rangeToRestore,
 	rememberRange,
-} from "@/areas/reviews/admin/practice-reviews/remembered-range";
-import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { overviewSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/remembered-range";
+import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
+import { rangeScope } from "@/areas/reviews/runs/admin/review-outcomes";
+import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
+import { overviewSearchSchema } from "@/areas/reviews/runs/admin/review-search";
 import {
 	useDeliveryBreakdown,
 	usePracticeReviewOverview,

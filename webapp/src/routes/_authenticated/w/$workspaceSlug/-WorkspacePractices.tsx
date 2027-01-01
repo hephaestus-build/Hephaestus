@@ -7,18 +7,18 @@ import type {
 	PracticesAcrossWorkspaceTiles,
 	WorkspaceGroupSplit,
 } from "@/api/types.gen";
-import { ALL_GROUPS_FOCUS, isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus";
+import { ALL_GROUPS_FOCUS, isFocusSwitchStep } from "@/areas/reviews/checks/focus/practice-focus";
 import {
 	FOCUS_FOOTER_COPY,
 	focusSwitchName,
 	PracticeFocusFooter,
-} from "@/areas/reviews/practice-focus/PracticeFocusFooter";
-import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
-import { PracticesAcrossTheWorkspacePage } from "@/areas/reviews/practices-across-the-workspace/PracticesAcrossTheWorkspacePage";
+} from "@/areas/reviews/checks/focus/PracticeFocusFooter";
+import { usePracticeFocusSwitch } from "@/areas/reviews/checks/focus/use-practice-focus-switch";
+import { PracticesAcrossTheWorkspacePage } from "@/areas/reviews/checks/workspace/PracticesAcrossTheWorkspacePage";
 import {
 	WorkspaceGroupLevel,
 	type WorkspaceGroupLevelState,
-} from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
+} from "@/areas/reviews/checks/workspace/WorkspaceGroupLevel";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";

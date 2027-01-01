@@ -5,16 +5,16 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { CheckList } from "@/api/types.gen";
-import { CheckFeedback } from "@/areas/mentoring/feedback/CheckFeedback";
+import { CheckFeedback } from "@/areas/mentoring/conversations/feedback/CheckFeedback";
 import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
 import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
 import { chooseSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import {
 	ProblemFollowUp,
 	type ProblemFollowUpProps,
-} from "@/areas/reviews/profile/ProblemFollowUp";
-import { CheckDetailSkeleton, ReviewCheckDetails } from "@/areas/reviews/profile/ReviewCheckRow";
-import { checkLinkFilter } from "@/areas/reviews/standing/check-filter";
+} from "@/areas/reviews/checks/history/ProblemFollowUp";
+import { CheckDetailSkeleton, ReviewCheckDetails } from "@/areas/reviews/checks/history/ReviewCheckRow";
+import { checkLinkFilter } from "@/areas/reviews/checks/summary/check-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";

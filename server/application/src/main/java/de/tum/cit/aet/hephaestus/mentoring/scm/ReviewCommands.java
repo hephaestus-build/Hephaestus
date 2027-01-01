@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PullRequestItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommandStored;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
-import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

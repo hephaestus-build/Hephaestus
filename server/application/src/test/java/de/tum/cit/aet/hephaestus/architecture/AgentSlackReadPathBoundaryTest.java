@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * read-path off agent's raw-JDBC tunnel").
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
- * {@code work.chat.item} SPIs ({@code ThreadProjection} and
+ * {@code context.entities.items.chat.item} SPIs ({@code ThreadProjection} and
  * {@code ThreadCandidateSource}), which {@code mentoring.integrations.slack} implements. The agent never imports an {@code mentoring.integrations.slack} type
  * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *
@@ -93,7 +93,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
                         + "(slack.thread/slack.message/slack.channel) — read them through the "
-                        + "work.chat.item SPIs implemented by mentoring.integrations.slack")
+                        + "context.entities.items.chat.item SPIs implemented by mentoring.integrations.slack")
                 .isEmpty();
     }
 

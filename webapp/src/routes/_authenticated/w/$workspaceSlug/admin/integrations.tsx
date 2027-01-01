@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 
 import { getIntegrationCatalogOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceSyncFreshnessBanner } from "@/areas/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
+import { WorkspaceSyncFreshnessBanner } from "@/areas/context/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 

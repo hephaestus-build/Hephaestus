@@ -6,16 +6,16 @@ import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
-} from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/review-runs";
+} from "@/areas/reviews/runs/admin/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/runs/admin/review-runs";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
 	type ReviewsSearch,
 	reviewsQuery,
 	reviewsSearchSchema,
-} from "@/areas/reviews/admin/practice-reviews/review-search";
-import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage";
+} from "@/areas/reviews/runs/admin/review-search";
+import { ReviewsPage } from "@/areas/reviews/runs/admin/ReviewsPage";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";

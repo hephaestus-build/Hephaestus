@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
+import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationClockStep;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

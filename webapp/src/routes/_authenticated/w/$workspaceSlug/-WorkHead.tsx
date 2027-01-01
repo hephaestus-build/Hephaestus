@@ -1,7 +1,7 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { WorkScopeControl } from "@/areas/work/WorkScopeControl";
+import { WorkScopeControl } from "@/areas/context/queries/WorkScopeControl";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { Button } from "@/components/ui/button";
 import type { PageView } from "@/lib/commands/navigation-entry";

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorRefDTO;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.modulith.NamedInterface;

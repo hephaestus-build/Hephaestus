@@ -26,7 +26,7 @@ import {
 } from "react";
 import { AccountRef } from "@/integrations/items/AccountRef";
 
-import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
+import { LoginDialog } from "@/areas/accounts/signin/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -35,8 +35,8 @@ import { useConversationUnread } from "@/areas/mentoring/hooks/use-conversation-
 import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
-import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
-import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
+import type { ProductFeedbackComposerView } from "@/areas/operations/productfeedback/ProductFeedbackDialog";
+import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
 import { RouteAnnouncer } from "@/components/patterns/navigation/RouteAnnouncer";
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppShell } from "@/components/patterns/navigation/shell/AppShell";

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { ownerKey } from "#src/transport.ts";
+import { ownerKey } from "#src/platform/runtime/transport.ts";
 import { Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");

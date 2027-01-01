@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * lines or names them, or it has a name of the problem. Only what no other open problem of the item shares counts.
  *
  * <p>The session runtime holds the reference: {@code placeOf}, {@code isAbout} and {@code tells} in
- * {@code runtime/src/together/protocol.ts}.
+ * {@code runtime/src/mentoring/sessions/together/protocol.ts}.
  */
 final class AboutText {
     private static final Pattern LINE = Pattern.compile(

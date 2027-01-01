@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleController;
+import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewScheduleController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import java.io.IOException;
 import java.io.UncheckedIOException;

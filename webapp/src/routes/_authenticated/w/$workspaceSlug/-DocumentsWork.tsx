@@ -8,21 +8,21 @@ import {
 	listOutlineDocumentsInfiniteOptions,
 	listOutlineReadableCollectionsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
-import type { WorkSearch } from "@/areas/work/activity/activity-search";
-import { readPerConnection } from "@/areas/work/hooks/read-per-connection";
-import { DocumentFilters } from "@/areas/work/outline/DocumentFilters";
-import { DocumentNumbers } from "@/areas/work/outline/DocumentNumbers";
-import { DocumentTable } from "@/areas/work/outline/DocumentTable";
+import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
+import { periodFromSearch, periodUtcDays } from "@/areas/context/queries/activity/activity-period";
+import type { WorkSearch } from "@/areas/context/queries/activity/activity-search";
+import { readPerConnection } from "@/areas/context/queries/hooks/read-per-connection";
+import { DocumentFilters } from "@/areas/context/queries/outline/DocumentFilters";
+import { DocumentNumbers } from "@/areas/context/queries/outline/DocumentNumbers";
+import { DocumentTable } from "@/areas/context/queries/outline/DocumentTable";
 import {
 	isCurrent,
 	NO_OUTLINE_FILTER,
 	type OutlineFilter,
 	outlineFilterOf,
 	outlineFilterSchema,
-} from "@/areas/work/outline/outline-filter";
-import { toolKey } from "@/areas/work/work-address";
+} from "@/areas/context/queries/outline/outline-filter";
+import { toolKey } from "@/areas/context/queries/work-address";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { itemLevel } from "@/integrations/levels/level-kinds";

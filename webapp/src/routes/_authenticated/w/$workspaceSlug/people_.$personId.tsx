@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { peopleSearch } from "@/areas/workspaces/people/people-address";
+import { peopleSearch } from "@/areas/organizations/membership/people/people-address";
 import { pageHead } from "@/lib/page-title";
 import { PeopleScreen } from "./-PeopleScreen";
 

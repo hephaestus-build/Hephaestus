@@ -1,0 +1,36 @@
+package de.tum.cit.aet.hephaestus.learning.practice.feedbackmode;
+
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.learning.practice.Practice;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class FeedbackModeQueryAdapter implements FeedbackModeQuery {
+    private final PracticeRepository practices;
+    private final WorkspaceReviewDefaultsProvider defaults;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, FeedbackPlaces> effectivePlaces(long workspaceId, List<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        var workspace = defaults.rawDefaultFeedbackMode(workspaceId);
+        boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
+        return practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
+                .collect(Collectors.toUnmodifiableMap(Practice::getId, practice -> {
+                    var mode = FeedbackModeResolver.effectiveModeOf(practice, workspace);
+                    return practice.isStopped()
+                            ? FeedbackPlaces.stopped(mode)
+                            : FeedbackPlaces.of(
+                                    mode, FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy));
+                }));
+    }
+}

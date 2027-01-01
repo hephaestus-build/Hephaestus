@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.context.connections.contract.SelectedRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties.FilterProperties;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+
+/** The instance's filter decides about an event. {@code RepositoryAvailabilityIntegrationTest} reads the stored rows. */
+class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
+    @Mock
+    private RepositoryMonitors monitors;
+
+    @Mock
+    private WorkspaceSummaryQuery workspaces;
+
+    @Mock
+    private WorkspaceSyncStates states;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(monitors.workspacesMonitoringPath("Acme/App")).thenReturn(List.of(7L, 9L));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "any",
+            value = {"any, true", "acme/app, true", "acme/docs, false"})
+    void shouldNameTheFollowingWorkspacesOnlyWhenTheFilterAllowsTheRepository(
+            @Nullable String repository, boolean allowed) {
+        var repositories = repositories(only(repository));
+
+        assertThat(repositories.workspacesFollowing("Acme/App")).isEqualTo(allowed ? List.of(7L, 9L) : List.of());
+    }
+
+    @Test
+    void shouldNameOnlyTheReachableRepositoriesInTheirOrder() {
+        when(monitors.ofSource(7L, 70L))
+                .thenReturn(List.of(monitor(9L, null), monitor(5L, Instant.EPOCH), monitor(1L, null)));
+
+        assertThat(repositories(Set.of()).reachableIds(7L, 70L)).containsExactly(9L, 1L);
+    }
+
+    /** The list of a workspace with all repositories fills with the first sync. */
+    @Test
+    void shouldStoreTheChoiceBeforeTheFirstRepositories() {
+        var stored = new ArrayList<List<Object>>();
+        doAnswer(call -> stored.add(List.of(call.getArguments()))).when(states).select(anyLong(), anyLong(), any());
+        when(workspaces.findStateForUpdate(anyLong()))
+                .thenAnswer(call -> Optional.of(new WorkspaceState(call.getArgument(0), "team", "ACTIVE", true)));
+        when(monitors.add(anyLong(), anyLong(), anyString(), anyLong())).thenAnswer(call -> {
+            stored.add(List.of(call.getArguments()));
+            return monitor(5L, null);
+        });
+        var repositories = repositories(Set.of());
+
+        repositories.followFirst(7L, 70L, RepositorySelection.ALL, List.of());
+        repositories.followFirst(
+                9L,
+                90L,
+                RepositorySelection.SELECTED,
+                List.of(new SelectedRepository(5L, "acme/app"), new SelectedRepository(6L, "acme/docs")));
+
+        assertThat(stored)
+                .containsExactly(
+                        List.of(7L, 70L, RepositorySelection.ALL),
+                        List.of(9L, 90L, RepositorySelection.SELECTED),
+                        List.of(9L, 90L, "acme/app", 5L),
+                        List.of(9L, 90L, "acme/docs", 6L));
+    }
+
+    private ConnectedRepositoriesAdapter repositories(Set<String> names) {
+        var filter = new FilterProperties(names);
+        var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
+        return new ConnectedRepositoriesAdapter(
+                monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), workspaces, states);
+    }
+
+    private static RepositoryMonitor monitor(long nativeId, @Nullable Instant unavailableSince) {
+        return new RepositoryMonitor(
+                nativeId, 7L, 70L, nativeId, "acme/app", List.of(), null, null, unavailableSince, false, false);
+    }
+
+    private static Set<String> only(@Nullable String name) {
+        return name == null ? Set.of() : Set.of(name);
+    }
+}

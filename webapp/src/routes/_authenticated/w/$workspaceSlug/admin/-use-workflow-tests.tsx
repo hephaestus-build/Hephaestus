@@ -19,17 +19,17 @@ import type {
 	TestReport,
 	TestSide as TestSideView,
 } from "@/api/types.gen";
-import { aboutRoleLabel } from "@/areas/practices/vocabulary/about-role-labels";
-import { outcome } from "@/areas/reviews/admin/workflows/run-history";
-import { AddTestCaseDialog } from "@/areas/reviews/calibration/AddTestCaseDialog";
-import type { ExpectedAnswer } from "@/areas/reviews/calibration/ExpectedAnswerForm";
-import { TestCaseLevel } from "@/areas/reviews/calibration/TestCaseLevel";
+import { aboutRoleLabel } from "@/areas/learning/vocabulary/about-role-labels";
+import { outcome } from "@/areas/reviews/workflows/admin/run-history";
+import { AddTestCaseDialog } from "@/areas/evaluation/runs/calibration/AddTestCaseDialog";
+import type { ExpectedAnswer } from "@/areas/evaluation/runs/calibration/ExpectedAnswerForm";
+import { TestCaseLevel } from "@/areas/evaluation/runs/calibration/TestCaseLevel";
 import type {
 	TEST_LEVEL_KIND,
 	TestSide,
 	WorkflowTestRow,
-} from "@/areas/reviews/calibration/workflow-tests";
-import { WorkflowTests } from "@/areas/reviews/calibration/WorkflowTests";
+} from "@/areas/evaluation/runs/calibration/workflow-tests";
+import { WorkflowTests } from "@/areas/evaluation/runs/calibration/WorkflowTests";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";

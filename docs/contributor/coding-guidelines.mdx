@@ -57,7 +57,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 ### Structure
 
 - Each owner has one package directly under `de.tum.cit.aet.hephaestus`, such as `practices/`, `reviews/` or `mentor/`. [System design](./system-design#module-boundaries) lists them. Shared wiring sits in `config/` and `core/`. Cross-cutting integration traits (webhook ingress, oauth ingress, SPI, registry) live under `integration/` directly. `ls` the package root rather than trusting a list here.
-- Controllers return DTOs located near the controller. `WorkCountsDTO` in `work/activity/overview/dto/` is the reference example.
+- Controllers return DTOs located near the controller. `WorkCountsDTO` in `context/queries/activity/overview/dto/` is the reference example.
   `HttpDtoArchitectureTest` checks the response types of REST handlers, including generic wrappers and nested records.
   Replace an entity in a response with a DTO that contains only the fields the client needs.
 - Repositories return `Optional<T>` instead of `null`.
@@ -120,7 +120,7 @@ Endpoints under `/internal/` are not in this rule, because only the workflow run
 - `server/AGENTS.md` § Webhook receiver owns the layout, the role gate, the subject grammar, the
   ArchUnit guards and the JaCoCo floors.
 - The provider-specific verifiers and subject parsers are Spring-free and live with their provider,
-  under `connections/integrations/github/webhook/` and `connections/integrations/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
+  under `context/integrations/github/sync/webhooks/ingress/` and `context/integrations/gitlab/sync/webhooks/ingress/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
   `server/application/src/test/resources/{github,gitlab}/`.
 - HMAC verification uses `MessageDigest.isEqual` (constant-time, length-tolerant).
 

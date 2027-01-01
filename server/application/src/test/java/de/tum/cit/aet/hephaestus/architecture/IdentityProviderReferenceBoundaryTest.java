@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.context.connections.connection.SourceProviderNamespaces;
 import org.junit.jupiter.api.Test;
 
 /** Work borrows no managed provider row from Connections. */

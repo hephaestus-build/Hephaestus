@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,17 +12,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelHistorySyncService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelM
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import java.time.Duration;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;

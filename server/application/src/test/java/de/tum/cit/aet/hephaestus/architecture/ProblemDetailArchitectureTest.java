@@ -8,7 +8,7 @@ import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
-import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenErrorDTO;
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpTokenErrorDTO;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import java.io.IOException;
 import java.nio.file.Files;

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { URL } from "node:url";
-import { readSchemas, readResults } from "./src/contract/work.ts";
+import { readSchemas, readResults } from "./src/reviews/workflows/contract/work.ts";
 
 writeFileSync(
 	new URL("../server/application/src/main/resources/contracts/work-reads.json", import.meta.url),

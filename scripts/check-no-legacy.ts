@@ -116,7 +116,7 @@ function renamedSlugRedirect(file: string, source: string, statement: string): b
 	const redirect = "response.setStatus(HttpStatus.PERMANENT_REDIRECT.value());";
 	return (
 		file ===
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/context/WorkspaceContextFilter.java" &&
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/organizations/workspaces/context/WorkspaceContextFilter.java" &&
 		statement === redirect &&
 		source.split(redirect).length === 2 &&
 		source.includes("workspaceSlugHistoryRepository.findFirstByOldSlugOrderByChangedAtDesc(")

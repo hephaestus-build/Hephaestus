@@ -6,11 +6,11 @@ import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	AdminAuthAuditPanel,
 	type AdminAuthAuditPanelProps,
-} from "@/areas/operations/admin/audit/AdminAuthAuditPanel";
-import { type AuditSearch, auditSearchSchema } from "@/areas/operations/admin/audit/audit-search";
-import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
-import { useAuthAuditRead } from "@/areas/operations/hooks/use-auth-audit-read";
-import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
+} from "@/areas/platform/audit/admin/AdminAuthAuditPanel";
+import { type AuditSearch, auditSearchSchema } from "@/areas/platform/audit/admin/audit-search";
+import { ConfigAuditPanel } from "@/areas/platform/audit/admin/ConfigAuditPanel";
+import { useAuthAuditRead } from "@/areas/platform/audit/hooks/use-auth-audit-read";
+import { useAdminConfigAuditRead } from "@/areas/platform/audit/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

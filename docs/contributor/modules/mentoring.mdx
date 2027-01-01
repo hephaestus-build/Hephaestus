@@ -52,11 +52,11 @@ The interfaces of Basis are at the right border. All other interfaces are at the
 
 | Part | Package | What it decides |
 | --- | --- | --- |
-| **Feedback** | `mentoring.feedback` | If Hephaestus speaks after a review, to whom, where and with which words. If it stays silent, it stores why. |
-| **Conversation** | `mentoring.conversation` | What Hephaestus answers to a question from the app or Slack. There is one answer at a time. |
+| **Feedback** | `mentoring.conversations.feedback` | If Hephaestus speaks after a review, to whom, where and with which words. If it stays silent, it stores why. |
+| **Conversation** | `mentoring.conversations` | What Hephaestus answers to a question from the app or Slack. There is one answer at a time. |
 | **Basis** | `mentoring.basis` | On which sources a text rests, if the text still stands, and who may read it now. It stores no words and sends none. |
-| **Mentoring Plan** | `mentoring.plan` | When Hephaestus may write first. It does this only after the person said yes. |
-| **Memory** | `mentoring.memory` | What a person wants Hephaestus to know, in their own words, with their goal. |
+| **Mentoring Plan** | `mentoring.plans` | When Hephaestus may write first. It does this only after the person said yes. |
+| **Memory** | `profile` | What a person wants Hephaestus to know, in their own words, with their goal. |
 
 **Why this is one module.** Feedback and Conversation share no code for writing. They share one rule: a text stands only as long as its sources do.
 Two modules would need this rule twice.

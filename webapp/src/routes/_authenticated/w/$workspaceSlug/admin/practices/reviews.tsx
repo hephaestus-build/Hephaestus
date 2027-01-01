@@ -14,25 +14,25 @@ import {
 	getFeedbackSettingsOptions,
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
+import { PracticeReviewsLayout } from "@/areas/reviews/runs/admin/PracticeReviewsLayout";
 import {
 	levelRecord,
 	recordLevel,
 	type RecordRef,
-} from "@/areas/reviews/admin/practice-reviews/review-layers";
+} from "@/areas/reviews/runs/admin/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
-} from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { parseScopeSearch } from "@/areas/reviews/admin/practice-reviews/review-search";
+} from "@/areas/reviews/runs/admin/review-levels";
+import { parseScopeSearch } from "@/areas/reviews/runs/admin/review-search";
 import {
 	parseSelectionSearch,
 	selectionSearch,
-} from "@/areas/reviews/admin/practice-reviews/review-selection";
-import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
+} from "@/areas/reviews/runs/admin/review-selection";
+import { ReviewSelectionBar } from "@/areas/reviews/runs/admin/ReviewSelectionBar";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";

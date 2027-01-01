@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.checks.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;

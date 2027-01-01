@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
-import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
+import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;

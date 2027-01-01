@@ -44,7 +44,7 @@ function integrationGroup(relative: string, stem: string) {
 	const [tool = ""] = parts;
 	if (providerNames.has(tool) && itemPages.includes(stem)) {
 		// The folder of the tool, so the item page stands with the tool's parts of the Work page.
-		return `product/work/${tool}`;
+		return `product/context/queries/${tool}`;
 	}
 	const labels = new Map([
 		...providerNames,

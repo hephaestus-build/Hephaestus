@@ -1,0 +1,667 @@
+package de.tum.cit.aet.hephaestus.context.entities.events;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
+import de.tum.cit.aet.hephaestus.context.queries.ItemEventView;
+import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewOccasionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ItemIndexService writer;
+
+    @Autowired
+    private ItemEventService service;
+
+    @Autowired
+    private ItemEventRepository events;
+
+    @Autowired
+    private ItemEventRetention retention;
+
+    @Autowired
+    private ReferencedEvents references;
+
+    @Autowired
+    private ReviewOccasionRepository occasions;
+
+    @Autowired
+    private ReviewOccasions decisions;
+
+    @Autowired
+    private ReviewOccasionPass pass;
+
+    @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private ProviderEventDispatch dispatch;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
+    private ItemEventLedgerProperties properties;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private AccountIdentityQuery identities;
+
+    @Test
+    void shouldRetainABotProviderActorSeparatelyFromTheRequestingAccount() {
+        var provider = providers.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"));
+        var bot = TestUserFactory.createUser(731L, "event-bot", provider);
+        bot.setType(User.Type.BOT);
+        bot = users.saveAndFlush(bot);
+        var requester = accounts.saveAndFlush(new Account("Requester"));
+        var input = input();
+        var id = writer.record(new ItemEventInput(
+                input.workspaceId(),
+                input.itemId(),
+                input.name(),
+                Objects.requireNonNull(input.itemVersion()),
+                input.occurredAt(),
+                FoundBy.SYNC,
+                bot.getId(),
+                requester.getId()));
+        assertThat(writer.record(new ItemEventInput(
+                        input.workspaceId(),
+                        input.itemId(),
+                        input.name(),
+                        Objects.requireNonNull(input.itemVersion()),
+                        input.occurredAt().plusSeconds(5),
+                        FoundBy.WEBHOOK,
+                        null,
+                        null)))
+                .isEqualTo(id);
+        var recorded = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        assertThat(recorded.getActorUserId()).isEqualTo(bot.getId());
+        assertThat(recorded.getRequestedById()).isEqualTo(requester.getId());
+        assertThat(identities.resolveAccountId(Objects.requireNonNull(provider.getId()), "731", null))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldExportOnlyAttributedDecisionsAndForgetTheirLinksAcrossWorkspaces(
+            @Autowired ReviewOccasionPersonDataCatalog catalog,
+            @Autowired ItemEventPersonDataCatalog facts,
+            @Autowired OwnerScope owners) {
+        var provider = providers.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"));
+        var actor = users.saveAndFlush(TestUserFactory.createUser(732L, "event-actor", provider));
+        var requester = accounts.saveAndFlush(new Account("Requester"));
+        var other = accounts.saveAndFlush(new Account("Other"));
+        var first = input();
+        var second = input();
+        assertThat(first.workspaceId()).isNotEqualTo(second.workspaceId());
+        var own = writer.record(new ItemEventInput(
+                first.workspaceId(),
+                first.itemId(),
+                first.name(),
+                "v1",
+                first.occurredAt(),
+                FoundBy.WEBHOOK,
+                actor.getId(),
+                null));
+        var asked = writer.record(new ItemEventInput(
+                second.workspaceId(),
+                second.itemId(),
+                second.name(),
+                "v2",
+                second.occurredAt(),
+                FoundBy.WEBHOOK,
+                null,
+                requester.getId()));
+        writer.record(new ItemEventInput(
+                second.workspaceId(),
+                second.itemId(),
+                second.name(),
+                "unrelated",
+                second.occurredAt(),
+                FoundBy.WEBHOOK,
+                null,
+                other.getId()));
+        var subject = new PersonScope(requester.getId(), List.of(), List.of(actor.getId()));
+        var store = personDataSteps.of(catalog.contributors().getFirst());
+        var selection = store.select(subject);
+        var exported = transactions.execute(ignored -> {
+            owners.ofJob(Objects.requireNonNull(requester.getId()));
+            var rows = ((PersonDataCatalog.Store) catalog.contributors().getFirst()).export(selection, subject);
+            // Ending a review in the same erasure transaction must preserve the account owner.
+            decisions.pendingAt(second.workspaceId(), second.itemId(), "v2");
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_account()", Long.class))
+                    .isEqualTo(requester.getId());
+            return rows;
+        });
+        assertThat(exported)
+                .satisfiesExactlyInAnyOrder(
+                        row -> {
+                            assertThat(row.path("id").asString()).isEqualTo(own.toString());
+                            assertThat(row.has("reason")).isTrue();
+                            assertThat(row.has("decided_at")).isTrue();
+                            assertThat(row.has("retry_at")).isTrue();
+                        },
+                        row -> {
+                            assertThat(row.path("id").asString()).isEqualTo(asked.toString());
+                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "state");
+                        });
+        assertThat(store.erase(selection, subject)).isZero();
+        for (var source : personDataSteps.of(facts)) {
+            var keys = source.select(subject);
+            if (source.store().equals("item_event_requester"))
+                assertThat(((PersonDataCatalog.Store) source).export(keys, subject))
+                        .singleElement()
+                        .satisfies(row -> assertThat(row.has("stop_reason")).isFalse());
+            source.erase(keys, subject);
+        }
+        assertThat(store.select(subject).rows()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheDeliveryKeyThroughThePendingReviewDeadline() {
+        var input = input();
+        var id = writer.record(input);
+        var shortRetention = new ItemEventLedgerProperties(
+                Duration.ofHours(1),
+                Duration.ofDays(7),
+                100,
+                Duration.ofDays(1),
+                Duration.ZERO,
+                Duration.ofMinutes(10),
+                Duration.ZERO,
+                Duration.ofHours(1));
+        var beforeDeadline = input.occurredAt().plus(Duration.ofDays(2));
+        retention.deleteExpired(beforeDeadline.minus(shortRetention.historyFor()), 100);
+        assertThat(writer.record(input)).isEqualTo(id);
+    }
+
+    @Test
+    void shouldPassAFullPageOfNamedEventsAndKeepTheCutoffAndDeletionLimit() throws Exception {
+        var cutoff = Instant.parse("1860-01-01T00:00:00Z");
+        var first = input();
+        var second = input();
+        var named = oldEvent(first, cutoff.minusSeconds(4));
+        var alsoNamed = oldEvent(second, cutoff.minusSeconds(4));
+        review(first, named);
+        review(second, alsoNamed);
+        var thirdNamed = oldEvent(first, cutoff.minusSeconds(3));
+        review(first, thirdNamed);
+        // The tied events straddle pages two and three in either UUID order. Only one deletion remains on page three.
+        var unused = oldEvent(first, cutoff.minusSeconds(2));
+        var other = oldEvent(second, cutoff.minusSeconds(2));
+        var later = oldEvent(first, cutoff.minusSeconds(1));
+        var boundary = oldEvent(second, cutoff);
+        transactions.executeWithoutResult(
+                status -> assertThat(references.referenced(first.workspaceId(), Set.of(named, alsoNamed)))
+                        .containsExactly(named));
+
+        var sweep = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 2));
+        sweep.commitAfter(
+                CompletableFuture.completedFuture(null),
+                () -> assertThat(fixtureRows.queryForList(
+                                "SELECT id FROM item_event WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
+                                UUID.class,
+                                first.workspaceId(),
+                                named))
+                        .containsExactly(named));
+
+        assertThat(service.find(first.workspaceId(), named)).isPresent();
+        assertThat(service.find(second.workspaceId(), alsoNamed)).isPresent();
+        assertThat(service.find(first.workspaceId(), thirdNamed)).isPresent();
+        assertThat(service.find(first.workspaceId(), unused)).isEmpty();
+        assertThat(service.find(second.workspaceId(), other)).isEmpty();
+        assertThat(service.find(first.workspaceId(), later)).isPresent();
+        retention.deleteExpired(cutoff, 2);
+        assertThat(service.find(first.workspaceId(), later)).isEmpty();
+        assertThat(service.find(second.workspaceId(), boundary)).isPresent();
+    }
+
+    @Test
+    void shouldSkipAnEventWhileAReviewClaimsItAndRetireTheNextOne() throws Exception {
+        var cutoff = Instant.parse("1890-01-01T00:00:00Z");
+        var work = input();
+        var claimed = oldEvent(work, cutoff.minusSeconds(2));
+        var unused = oldEvent(work, cutoff.minusSeconds(1));
+        var writerLock = HeldTransaction.holdIn(transactions, jdbc, () -> review(work, claimed));
+        var sweep = CompletableFuture.runAsync(OrganizationJobs.capture(() -> retention.deleteExpired(cutoff, 1)));
+        writerLock.commitAfter(sweep, () -> assertThat(sweep).isDone());
+        sweep.get(10, TimeUnit.SECONDS);
+
+        assertThat(service.find(work.workspaceId(), claimed)).isPresent();
+        assertThat(service.find(work.workspaceId(), unused)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAnEventWhenAReviewCommitsBetweenTheFirstCheckAndTheLock() {
+        var cutoff = Instant.parse("1870-01-01T00:00:00Z");
+        var work = input();
+        var event = oldEvent(work, cutoff.minusSeconds(1));
+        ReferencedEvents concurrent = (workspace, ids) -> {
+            var named = references.referenced(workspace, ids);
+            if (ids.contains(event) && !named.contains(event))
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> review(work, event)))
+                        .orTimeout(10, TimeUnit.SECONDS)
+                        .join();
+            return named;
+        };
+        new ItemEventRetention(events, concurrent, properties, transactions).deleteExpired(cutoff, 1);
+        assertThat(service.find(work.workspaceId(), event)).isPresent();
+    }
+
+    @Test
+    void shouldMakeALateReviewWaitAndRefuseItsReferenceWhenTheEventIsGone() throws Exception {
+        var cutoff = Instant.parse("1880-01-01T00:00:00Z");
+        var work = input();
+        var event = oldEvent(work, cutoff.minusSeconds(1));
+        var deletion = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 1));
+        var late = CompletableFuture.runAsync(OrganizationJobs.capture(() -> review(work, event)));
+        deletion.commitAfter(late, () -> assertThat(late).isNotDone());
+
+        assertThatThrownBy(late::join)
+                .hasCauseInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("sfk_review_event");
+        assertThat(service.find(work.workspaceId(), event)).isEmpty();
+    }
+
+    private UUID oldEvent(ItemEventInput work, Instant occurredAt) {
+        // Publishing these historical events would leave overdue occasions for the shared review pass.
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> assertThat(events.insertIfAbsent(
+                        id,
+                        work.workspaceId(),
+                        work.itemId(),
+                        work.name().value(),
+                        UUID.randomUUID().toString(),
+                        null,
+                        occurredAt,
+                        work.foundBy().name(),
+                        null,
+                        null,
+                        null,
+                        null))
+                .isOne());
+        assertThat(decisions.find(work.workspaceId(), id)).isEmpty();
+        return id;
+    }
+
+    private void review(ItemEventInput work, UUID event) {
+        fixtureRows.update("""
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,event_id,ordered_at,version_kind,audience)
+                VALUES (?,?,?,'gitlab.work_item','ITEM','test-version','EVENT',?,now(),'ITEM_REVISION','PERSONAL')
+                """, UUID.randomUUID(), work.workspaceId(), work.itemId(), event);
+    }
+
+    @Test
+    void shouldPreserveFirstRecordedFactsOnRedelivery() {
+        var input = input();
+        UUID id = writer.record(input);
+        assertThat(writer.record(new ItemEventInput(
+                        input.workspaceId(),
+                        input.itemId(),
+                        input.name(),
+                        Objects.requireNonNull(input.itemVersion()),
+                        input.occurredAt().plusSeconds(1),
+                        FoundBy.SYNC,
+                        null,
+                        null)))
+                .isEqualTo(id);
+        var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        assertThat(event.getOccurredAt()).isEqualTo(input.occurredAt());
+        assertThat(event.getFoundBy()).isEqualTo(FoundBy.WEBHOOK);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7, EXPIRED, PENDING_DEADLINE_EXCEEDED", "5, RECORDED,"})
+    void shouldOfferNoReviewForAnOccasionWhoseDeliveryWaitedTooLong(
+            int hours, ItemEventState state, @Nullable ReviewRequestReason reason) {
+        var input = input();
+        long delivery =
+                StoredEventHandling.leased(inbox, fixtureRows, input.workspaceId(), "gitlab.?connection.7.note");
+        fixtureRows.update(
+                "UPDATE provider_event SET received_at = now() - make_interval(hours => ?) WHERE id = ?",
+                hours,
+                delivery);
+        var receivedAt = Instant.now().minus(Duration.ofHours(hours));
+        var recorded = new AtomicReference<UUID>();
+
+        // After the commit, the review listener decides an occasion that is still open.
+        Runnable handling = () -> transactions.executeWithoutResult(status -> {
+            UUID id = writer.record(input);
+            recorded.set(id);
+            var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+            assertThat(event.getStopReason()).isEqualTo(reason == null ? null : ItemEventView.Stop.ARRIVED_LATE);
+            assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
+            assertThat(decisions.find(input.workspaceId(), id)).isEmpty();
+            assertThat(decisions.pendingAt(
+                            input.workspaceId(), input.itemId(), Objects.requireNonNull(input.itemVersion())))
+                    .isEqualTo(reason == null);
+        });
+        StoredEventHandling.dispatch(dispatch, delivery, 1, receivedAt, attempt -> handling.run());
+
+        if (reason != null)
+            assertThat(decisions
+                            .find(input.workspaceId(), Objects.requireNonNull(recorded.get()))
+                            .orElseThrow()
+                            .state())
+                    .isEqualTo(state);
+        assertThat(service.record(input)).as("a repeated delivery").isEqualTo(recorded.get());
+    }
+
+    @Test
+    void shouldKeepVersionAndOccurrenceWhileWaiting() {
+        transactions.executeWithoutResult(status -> {
+            var input = input();
+            UUID id = writer.record(input);
+            var publication = new ItemEventRecorded(input.workspaceId(), id, input.itemId());
+            assertThat(decisions.record(publication)).isTrue();
+            assertThat(decisions.record(publication)).isFalse();
+            var initial = decisions.open(input.workspaceId(), input.itemId()).getFirst();
+            assertThat(occasions.claimDue(initial.decidedAt(), Instant.EPOCH, Instant.EPOCH, true, 100, 0))
+                    .extracting(ReviewOccasionRepository.DueEvent::getId)
+                    .contains(id);
+            assertThat(decisions.decide(
+                            input.workspaceId(),
+                            id,
+                            ItemEventState.RECORDED,
+                            ItemEventState.WAITING,
+                            ReviewRequestReason.BUDGET_EXHAUSTED))
+                    .isTrue();
+            assertThat(decisions.decide(input.workspaceId(), id, ItemEventState.RECORDED, ItemEventState.STARTED, null))
+                    .isFalse();
+            var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+            assertThat(event.getOccurredAt()).isEqualTo(input.occurredAt());
+            assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT retry_at=decided_at+make_interval(secs=>?) FROM review_occasion WHERE id=?",
+                            Boolean.class,
+                            properties.pendingRetryAfter().toSeconds(),
+                            id))
+                    .isTrue();
+            assertThat(service.find(input.workspaceId(), id))
+                    .contains(new ItemEventView(
+                            input.itemId(), input.name(), input.itemVersion(), null, input.occurredAt()));
+            assertThat(decisions.find(input.workspaceId(), id).orElseThrow().state())
+                    .isEqualTo(ItemEventState.WAITING);
+        });
+    }
+
+    @Test
+    void shouldRejectForeignWorkspace() {
+        var input = input();
+        long foreign = workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("event-foreign-" + UUID.randomUUID()))
+                .getId();
+        assertThatThrownBy(() -> writer.record(new ItemEventInput(
+                        foreign,
+                        input.itemId(),
+                        input.name(),
+                        Objects.requireNonNull(input.itemVersion()),
+                        input.occurredAt(),
+                        FoundBy.WEBHOOK,
+                        null,
+                        null)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldDeduplicateConcurrentRecorders() throws Exception {
+        var input = input();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(OrganizationJobs.captureCall(() -> {
+                start.await();
+                return writer.record(input);
+            }));
+            var second = executor.submit(OrganizationJobs.captureCall(() -> {
+                start.await();
+                return writer.record(input);
+            }));
+            start.countDown();
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(second.get(30, TimeUnit.SECONDS));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ItemEventState.class,
+            names = {"STARTED", "WITHHELD", "EXPIRED"})
+    void shouldRefuseForeignDecisionsAndKeepTerminalFactsOnReplay(ItemEventState terminalState) {
+        transactions.executeWithoutResult(status -> {
+            var input = input();
+            UUID id = writer.record(input);
+            long foreign = workspaces
+                    .save(WorkspaceTestFixtures.activeWorkspace(
+                            "decision-foreign-" + UUID.randomUUID().toString().substring(0, 12)))
+                    .getId();
+            assertThat(service.find(foreign, id)).isEmpty();
+            assertThat(decisions.record(new ItemEventRecorded(foreign, id, input.itemId())))
+                    .isFalse();
+            assertThat(decisions.record(new ItemEventRecorded(input.workspaceId(), id, input.itemId())))
+                    .isTrue();
+            var reason = terminalState == ItemEventState.STARTED
+                    ? null
+                    : terminalState == ItemEventState.EXPIRED
+                            ? ReviewRequestReason.PENDING_DEADLINE_EXCEEDED
+                            : ReviewRequestReason.OUT_OF_REVIEW_SCOPE;
+            assertThat(decisions.decide(input.workspaceId(), id, ItemEventState.RECORDED, terminalState, reason))
+                    .isTrue();
+            assertThat(writer.record(input)).isEqualTo(id);
+            var terminal = decisions.find(input.workspaceId(), id).orElseThrow();
+            assertThat(terminal.state()).isEqualTo(terminalState);
+            assertThat(fixtureRows.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, id))
+                    .isEqualTo(reason == null ? null : reason.name());
+            assertThat(terminal.occurredAt()).isEqualTo(input.occurredAt());
+            assertThat(decisions.decide(input.workspaceId(), id, terminalState, ItemEventState.STARTED, null))
+                    .isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "RECORDED, -, PENDING_DEADLINE_EXCEEDED",
+                "WAITING, BUDGET_EXHAUSTED, PENDING_DEADLINE_EXCEEDED",
+                "WAITING, CONSENT_WITHHELD, CONSENT_WITHHELD",
+                "WAITING, COMMIT_AUTHOR_UNKNOWN, COMMIT_AUTHOR_UNKNOWN",
+                "WAITING, COMMITS_UNREADABLE, COMMITS_UNREADABLE",
+            })
+    void shouldExpireOnlyPendingEventsAndKeepTheirNativeFacts(
+            ItemEventState pendingState,
+            @Nullable ReviewRequestReason waitingReason,
+            ReviewRequestReason expiredReason) {
+        transactions.executeWithoutResult(status -> {
+            var pending = input();
+            var now = pending.occurredAt();
+            var old = new ItemEventInput(
+                    pending.workspaceId(),
+                    pending.itemId(),
+                    pending.name(),
+                    Objects.requireNonNull(pending.itemVersion()),
+                    now.minus(properties.pendingLapseAfter()).minusSeconds(1),
+                    pending.foundBy(),
+                    null,
+                    null);
+            UUID expiredId = writer.record(old);
+            decisions.record(new ItemEventRecorded(old.workspaceId(), expiredId, old.itemId()));
+            if (pendingState != ItemEventState.RECORDED) {
+                assertThat(decisions.decide(
+                                old.workspaceId(), expiredId, ItemEventState.RECORDED, pendingState, waitingReason))
+                        .isTrue();
+            }
+            var current = new ItemEventInput(
+                    old.workspaceId(), old.itemId(), old.name(), "new-version", now, FoundBy.WEBHOOK, null, null);
+            UUID currentId = writer.record(current);
+            decisions.record(new ItemEventRecorded(old.workspaceId(), currentId, old.itemId()));
+            pass.advance(now);
+            var expired = decisions.find(old.workspaceId(), expiredId).orElseThrow();
+            assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
+                    .isEqualTo(expiredReason.name());
+            assertThat(expired.itemVersion()).isEqualTo(old.itemVersion());
+            assertThat(expired.occurredAt()).isEqualTo(old.occurredAt());
+            assertThat(decisions
+                            .find(current.workspaceId(), currentId)
+                            .orElseThrow()
+                            .state())
+                    .isEqualTo(ItemEventState.RECORDED);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_MERGE_REQUEST})
+    void shouldKeepOneEditWhenTwoDeliveriesAndSyncReportTheSameVersion(String kind) {
+        var item = imported(kind);
+        UUID first = writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-1"));
+
+        assertThat(writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-2")))
+                .isEqualTo(first);
+        assertThat(writer.record(keyed(item, "edited", FoundBy.SYNC, "sync"))).isEqualTo(first);
+        assertThat(rows(item, "edited")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRecordOneChecksEventForEachSettledRunSetAtOneVersion() {
+        var item = imported(ItemKind.GITHUB_PULL_REQUEST);
+        UUID first = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-a"));
+        UUID second = writer.record(keyed(item, "checks_completed", FoundBy.WEBHOOK, "checks-b"));
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(writer.record(keyed(item, "checks_completed", FoundBy.SYNC, "checks-a")))
+                .isEqualTo(first);
+        assertThat(rows(item, "checks_completed")).isEqualTo(2);
+    }
+
+    private ItemRef imported(String kind) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()));
+        if (kind.equals(ItemKind.GITHUB_PULL_REQUEST)) {
+            WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
+        } else {
+            WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        }
+        return WorkFixtures.supply(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), new ItemKind(kind), "1", null);
+    }
+
+    private static ItemEventInput keyed(ItemRef item, String name, FoundBy foundBy, String sourceKey) {
+        return new ItemEventInput(
+                item.workspaceId(),
+                item.itemId(),
+                new ItemEventName(item.kind().value() + "." + name),
+                "test-version",
+                null,
+                Instant.parse("2026-10-14T10:00:00Z"),
+                foundBy,
+                null,
+                null,
+                null,
+                sourceKey,
+                null);
+    }
+
+    private int rows(ItemRef item, String name) {
+        return fixtureRows
+                .queryForList(
+                        "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        UUID.class,
+                        item.workspaceId(),
+                        item.itemId(),
+                        item.kind().value() + "." + name)
+                .size();
+    }
+
+    private ItemEventInput input() {
+        var item = imported("gitlab.work_item");
+        long workspace = item.workspaceId();
+        return new ItemEventInput(
+                workspace,
+                item.itemId(),
+                new ItemEventName("gitlab.work_item.updated"),
+                "test-version",
+                Instant.parse("2026-10-14T10:00:00Z"),
+                FoundBy.WEBHOOK,
+                null,
+                null);
+    }
+}

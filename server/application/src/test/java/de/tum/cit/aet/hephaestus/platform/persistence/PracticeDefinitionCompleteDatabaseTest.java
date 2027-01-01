@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Objects;

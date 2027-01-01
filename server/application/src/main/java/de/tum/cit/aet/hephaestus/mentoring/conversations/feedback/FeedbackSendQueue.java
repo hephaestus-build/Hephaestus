@@ -1,0 +1,274 @@
+package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
+
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.commands.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
+import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The sends of each feedback, as actions in the outbox. A {@code RETRACT} takes comments back. A {@code POST} reads back a
+ * comment whose write lost its answer; an earlier release also posted with it. Sends to the same target share an
+ * execution lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class FeedbackSendQueue {
+    /** The attempts of one send. A send whose write may have reached the provider reads back on each. */
+    public static final int MAX_ATTEMPTS = 8;
+
+    public static final String CHECK_EARLIER_COMMENT = "checkEarlierComment";
+
+    private static final String PREFIX = "feedback:";
+
+    private final AgentActions actions;
+    private final ActionRevisions revisions;
+    private final ObjectMapper mapper;
+    private final FeedbackCopyRepository copies;
+    private final CommentWishes wishes;
+    private final FeedbackVisibilityService visibility;
+    private final Evidence evidence;
+    private final WorkCopyGenerationRepository generations;
+
+    /** The newest send of a feedback, if it has one. */
+    @Transactional
+    public Optional<FeedbackSend> current(long workspaceId, UUID feedbackId) {
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+    }
+
+    /**
+     * {@link #current} for a caller that may replace the send. A send that waits cannot start until the caller's
+     * transaction ends, so what the caller decides on this read still holds when it queues the next send.
+     */
+    private Optional<FeedbackSend> holdCurrent(long workspaceId, UUID feedbackId) {
+        // The read comes after the lock, because it has to see an attempt that took the send before.
+        revisions.lockLiveByKeyPrefix(workspaceId, ownerPrefix(feedbackId));
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+    }
+
+    /** {@link #current} of many pieces of feedback in one read; a piece without a send has no entry. */
+    @Transactional
+    public Map<UUID, FeedbackSend> current(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        var prefixes = feedbackIds.stream().map(FeedbackSendQueue::ownerPrefix).toList();
+        return actions.newestWithKeyPrefixes(workspaceId, prefixes).stream()
+                .map(action -> FeedbackSend.of(feedbackOf(action.idempotencyKey()), workspaceId, action))
+                .collect(Collectors.toMap(FeedbackSend::getFeedbackId, Function.identity()));
+    }
+
+    /**
+     * Queues a send, or with {@link FeedbackSendState#DONE} only withdraws the sends that have not started. A new send
+     * replaces one that has not started. While a send runs, it is refused: the running send decides, as it ends, what
+     * follows it ({@link #follow}).
+     */
+    @Transactional
+    public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
+        if (state == FeedbackSendState.DONE) {
+            actions.withdrawWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
+            return;
+        }
+        enqueue(row, action, false);
+    }
+
+    /**
+     * Queues another try to take back the comments that rest on a result marked as incorrect. It leaves the other
+     * comments alone. The caller holds the lock of the feedback and found no send that waits or runs.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void queueMarkRemoval(Feedback row) {
+        next(row, FeedbackSendAction.RETRACT, true, false);
+    }
+
+    /**
+     * Whether a later send of an earlier release took the lane of this send before its first write. The feedback of such a
+     * send ends as replaced.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean overtaken(long workspaceId, ActionAttempt send) {
+        var lane = send.payload().path("copyLane");
+        return lane.isString()
+                && !send.writeStarted()
+                && !actions.writeStarted(workspaceId, send)
+                && generations.superseded(
+                        workspaceId,
+                        lane.asString(),
+                        send.payload().path("copyGeneration").asInt());
+    }
+
+    private Optional<String> workTarget(Feedback row) {
+        Long itemId = row.getItemId();
+        return itemId == null
+                ? Optional.empty()
+                : evidence.work(row.getWorkspaceId(), itemId).map(Evidence.Work::target);
+    }
+
+    private void enqueue(Feedback row, FeedbackSendAction action, boolean checkEarlierComment) {
+        var send = holdCurrent(row.getWorkspaceId(), row.getId());
+        if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
+                        || (action == FeedbackSendAction.RETRACT
+                                && s.getAction() == FeedbackSendAction.POST
+                                && s.getState() != FeedbackSendState.DONE))
+                .isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
+        next(row, action, false, checkEarlierComment);
+    }
+
+    /** Queues the removal that a send left open when it ended. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void follow(Feedback row) {
+        next(row, FeedbackSendAction.RETRACT, false, false);
+    }
+
+    /** A correction can have waited through a restore or a new receipt of the same comment. */
+    public void selectCorrections(Feedback row) {
+        wishes.selectCorrections(row, visibility.withdrawn(row.getWorkspaceId(), row.getId()));
+    }
+
+    private void next(Feedback row, FeedbackSendAction action, boolean onlyMarked, boolean checkEarlierComment) {
+        long workspaceId = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        copies.lockByFeedbackId(workspaceId, feedbackId);
+        String ownerPrefix = ownerPrefix(feedbackId);
+        boolean retract = action == FeedbackSendAction.RETRACT;
+        String outboxLane = retract
+                ? lane(feedbackId)
+                : workTarget(row).map(target -> workLane(workspaceId, target)).orElseGet(() -> lane(feedbackId));
+        if (retract) selectCorrections(row);
+        actions.withdrawWithKeyPrefix(workspaceId, ownerPrefix);
+        var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
+        if (onlyMarked) MarkRemovalScope.write(payload);
+        if (checkEarlierComment) payload.put(CHECK_EARLIER_COMMENT, true);
+        actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                .ifPresent(id -> payload.put(retract ? "waitsForProofOf" : "reconciles", id.toString()));
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                FeedbackSendAdapter.KIND,
+                workspaceId,
+                outboxLane,
+                ownerPrefix + TimeOrderedIds.next() + ":" + action.name(),
+                payload,
+                new ActionRequest.Options(
+                        row.getDeveloperId(), MAX_ATTEMPTS, null, null, restoreScope(row, action), action)));
+    }
+
+    private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
+        if (action == FeedbackSendAction.RETRACT) return RestoreScope.NotNeeded.INSTANCE;
+
+        Long item = row.getItemId();
+        // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
+        if (item == null) return new RestoreScope.Target("feedback:" + row.getId(), Instant.EPOCH);
+        return evidence.work(row.getWorkspaceId(), item)
+                .map(work -> new RestoreScope.Target(
+                        work.target(), Objects.requireNonNullElse(work.createdAt(), Instant.EPOCH)))
+                .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
+    }
+
+    /** The feedback's lane for corrections, provider reads, and sends whose target is unavailable. */
+    static String lane(UUID feedbackId) {
+        return PREFIX + feedbackId;
+    }
+
+    /** The lane of every comment on one piece of work: a comment waits there for an earlier one that is unproven. */
+    static String workLane(long workspaceId, String providerTarget) {
+        return "work-target:" + workspaceId + ":" + providerTarget;
+    }
+
+    /** The start of the idempotency key of every send of one feedback. */
+    public static String ownerPrefix(UUID feedbackId) {
+        return lane(feedbackId) + ":";
+    }
+
+    /** Reads the action suffix of a feedback send key, including keys made before delivery generations. */
+    public static FeedbackSendAction actionOf(String idempotencyKey) {
+        return FeedbackSendAction.valueOf(idempotencyKey.substring(idempotencyKey.lastIndexOf(':') + 1));
+    }
+
+    public static UUID feedbackOf(String idempotencyKey) {
+        return UUID.fromString(idempotencyKey.substring(PREFIX.length(), PREFIX.length() + 36));
+    }
+
+    /**
+     * Queues the existing readback of a write whose visibility stayed unknown after its send settled. The claimed
+     * attempt still holds the started copy, so the send only reads back and never creates a provider copy; planned
+     * siblings are withheld as unconfirmed. The readback is a new send, with its own bounded attempts.
+     * A withdrawal still needs that readback: a found copy can then be retracted, while an absent one keeps its fence.
+     * A settled retraction counts too: it corrects only posted copies and never reads a started one back.
+     * The caller holds the feedback row lock.
+     *
+     * @return the change for the configuration audit trail, which a person's request records in the same transaction
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConfigAuditEntry recheck(Feedback row) {
+        long workspaceId = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        // A send that ended long ago may be gone (the outbox keeps ended actions for 30 days): the copies decide.
+        var send = actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        int unknown =
+                (int) children.stream().filter(FeedbackCopy::visibilityUnknown).count();
+        if (row.getDestination() != FeedbackDestination.ON_WORK
+                || unknown == 0
+                || send.filter(s -> s.getState() != FeedbackSendState.DONE && !awaitingWriteProof(s))
+                        .isPresent())
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "No copy of this feedback has unknown visibility to recheck.");
+        boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
+        var prior = send.map(FeedbackSend::getAction).orElse(FeedbackSendAction.POST);
+        int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
+        var action = FeedbackSendAction.POST;
+        // A copy that was posted again after a restore has its own marker, so the usual readback finds it.
+        boolean earlierComment = row.getComposition().hasNonNull("editOf")
+                || (row.getComposition().path("adopted").asBoolean(false)
+                        && children.stream()
+                                .anyMatch(
+                                        copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED && copy.located()));
+        enqueue(row, action, earlierComment);
+        return ConfigAuditEntry.updated(
+                ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
+                feedbackId,
+                workspaceId,
+                new FeedbackDeliveryRecheckSnapshot(
+                        prior,
+                        send.map(FeedbackSend::getState).orElse(FeedbackSendState.DONE),
+                        attempts,
+                        unknown,
+                        withdrawn),
+                new FeedbackDeliveryRecheckSnapshot(action, FeedbackSendState.PENDING, 0, unknown, withdrawn));
+    }
+
+    /** A pending correction can be replaced by a readback when its own write is uncertain. */
+    boolean awaitingWriteProof(FeedbackSend send) {
+        return send.getState() == FeedbackSendState.PENDING
+                && send.getAction() == FeedbackSendAction.RETRACT
+                && actions.unresolvedWithKeyPrefix(send.getWorkspaceId(), ownerPrefix(send.getFeedbackId()))
+                        .isPresent();
+    }
+}

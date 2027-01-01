@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import com.nimbusds.jose.jwk.JWKSet;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
-import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
+import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

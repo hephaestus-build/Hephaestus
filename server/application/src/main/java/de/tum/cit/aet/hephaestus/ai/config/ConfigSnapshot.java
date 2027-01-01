@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
-import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.catalog.ModelBindingSource;
-import de.tum.cit.aet.hephaestus.ai.catalog.ResolvedLlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.ModelBindingSource;
+import de.tum.cit.aet.hephaestus.ai.models.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
