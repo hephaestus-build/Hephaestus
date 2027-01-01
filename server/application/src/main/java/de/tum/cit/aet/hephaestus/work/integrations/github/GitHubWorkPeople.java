@@ -64,22 +64,26 @@ class GitHubWorkPeople implements ToolWorkPeople {
 
     private final JdbcTemplate jdbc;
 
-    // The condition is on the key of the union: a condition on a joined row does not reach every branch of it.
     @Override
     public List<Role> roles(Collection<Long> itemIds, Set<Part> parts) {
         if (parts.isEmpty()) return List.of();
+        String roles = union(parts);
         return jdbc.query(
-                "SELECT DISTINCT roles.item_id,u.id,u.provider_id,u.native_id::text FROM (" + union(parts)
-                        + ") roles JOIN \"user\" u ON u.id=roles.user_id WHERE roles.item_id=ANY(?)",
+                "SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM github.issue w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)"
+                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM github.pull_request w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)",
                 (rs, row) -> new Role(
                         rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
+                bigints(itemIds),
                 bigints(itemIds));
     }
 
     @Override
     public List<Long> itemsNaming(Collection<Long> userIds) {
         return ids(
-                "SELECT DISTINCT item_id FROM (" + union(EnumSet.allOf(Part.class)) + ") roles WHERE user_id=ANY(?)",
+                "SELECT DISTINCT r.item_id FROM \"user\" u JOIN (" + union(EnumSet.allOf(Part.class))
+                        + ") r ON r.user_id=u.id WHERE u.id=ANY(?)",
                 userIds);
     }
 
@@ -133,7 +137,9 @@ class GitHubWorkPeople implements ToolWorkPeople {
 
     @Override
     public List<Long> reviewsOf(Collection<Long> changeIds) {
-        return ids("SELECT id FROM github.review WHERE pull_request_id=ANY(?)", changeIds);
+        return ids(
+                "SELECT r.id FROM github.pull_request p JOIN github.review r ON r.pull_request_id=p.id WHERE p.id=ANY(?)",
+                changeIds);
     }
 
     @Override
@@ -152,16 +158,18 @@ class GitHubWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> changesWithErasedCommitAuthor(Collection<Long> changeIds) {
         return ids("""
-                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc
-                JOIN git_commit c ON c.id=pc.commit_id WHERE pc.pull_request_id=ANY(?) AND c.authored_text_erased
+                SELECT DISTINCT w.id FROM github.pull_request w
+                JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
+                JOIN git_commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND c.authored_text_erased
                 """, changeIds);
     }
 
     @Override
     public List<Long> changesWithUnlinkedCommitAuthor(Collection<Long> changeIds) {
         return ids("""
-                SELECT DISTINCT pc.pull_request_id FROM github.pull_request_commit pc
-                JOIN git_commit c ON c.id=pc.commit_id WHERE pc.pull_request_id=ANY(?) AND
+                SELECT DISTINCT w.id FROM github.pull_request w
+                JOIN github.pull_request_commit pc ON pc.pull_request_id=w.id
+                JOIN git_commit c ON c.id=pc.commit_id WHERE w.id=ANY(?) AND
                 """ + UNLINKED_COMMIT, changeIds);
     }
 
