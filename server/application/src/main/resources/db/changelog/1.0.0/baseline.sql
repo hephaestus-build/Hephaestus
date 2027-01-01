@@ -5685,6 +5685,7 @@ CREATE TABLE public.agent_action (
     wanted_revision integer DEFAULT 1 NOT NULL,
     announced_at timestamp with time zone,
     operation character varying(16),
+    CONSTRAINT ck_agent_action_action_source CHECK (jsonb_typeof(action_source) = 'object'),
     CONSTRAINT ck_agent_action_attempts CHECK (((attempts >= 0) AND (max_attempts >= 1) AND (attempts <= max_attempts))),
     CONSTRAINT ck_agent_action_check_lease CHECK ((((check_token IS NULL) = (check_leased_until IS NULL)) AND ((check_leased_until IS NULL) OR (NOT ((restore_outcome)::text IS DISTINCT FROM 'PENDING'::text))) AND ((check_after IS NULL) OR (NOT ((restore_outcome)::text IS DISTINCT FROM 'PENDING'::text))) AND (checks >= 0))),
     CONSTRAINT ck_agent_action_done CHECK ((((state)::text <> 'DONE'::text) OR ((stop_reason)::text = 'COMPLETED'::text))),
@@ -6668,6 +6669,7 @@ CREATE TABLE public.item_news (
     touches text[] NOT NULL,
     stops character varying(8) NOT NULL,
     by_session text,
+    CONSTRAINT ck_item_news_delivery CHECK (jsonb_typeof(delivery) = 'object'),
     CONSTRAINT ck_item_news_stops CHECK (((stops)::text = ANY ((ARRAY['ALWAYS'::character varying, 'ONCE'::character varying, 'NEVER'::character varying])::text[])))
 );
 
@@ -7757,6 +7759,7 @@ CREATE TABLE public.review_assignment (
     start_digest character varying(64),
     outcome text,
     CONSTRAINT ck_review_assignment_dependencies CHECK ((jsonb_typeof(dependencies) = 'array'::text)),
+    CONSTRAINT ck_review_assignment_signals CHECK (jsonb_typeof(signals) = 'array'),
     CONSTRAINT ck_review_assignment_workflow_version CHECK ((jsonb_typeof(workflow_version) = 'object'::text))
 );
 
@@ -13280,6 +13283,7 @@ CREATE TABLE public.artifact_reference (
     authority varchar(64) NOT NULL,
     read_at timestamptz NOT NULL,
     address jsonb NOT NULL,
+    CONSTRAINT ck_artifact_reference_address CHECK (jsonb_typeof(address) = 'object'),
     CONSTRAINT ck_artifact_work CHECK ((owner_kind='WORK') = (connection_id IS NOT NULL)
         AND (connection_id IS NULL) = (item_id IS NULL)),
     PRIMARY KEY (workspace_id,artifact_id,owner_kind,owner_id),
