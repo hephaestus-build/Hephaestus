@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,8 +53,9 @@ class StepDetailTest {
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
+    private final WorkTools tools = mock(WorkTools.class);
     private final EvidenceService evidence =
-            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), mock());
+            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), tools);
     private final StepDetails details = new StepDetailService(evidence, index, fence, Clock.fixed(now, ZoneOffset.UTC));
     private JsonNode pin;
 
@@ -114,7 +117,7 @@ class StepDetailTest {
     }
 
     private StepDetails.Detail open(String whole) {
-        return details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex(whole));
+        return details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex(whole), access.accountId());
     }
 
     private List<ArtifactIndex.Stored> details() {
@@ -276,6 +279,22 @@ class StepDetailTest {
         assertThatThrownBy(() -> details.keepDetail(
                         access, review, run, pin, new StepDetails.DetailPart(id, id, 2, 2, "two"), earlier))
                 .hasMessage("gone");
+    }
+
+    @Test
+    void refusesAViewerWhoLosesAccessToALinkWhileTheBucketAnswers() {
+        var input = UUID.randomUUID();
+        when(index.opened(7, "TRACE", review)).thenReturn(List.of(input));
+        keep("quote", 1, 1, "quote");
+        verify(index)
+                .addPeopleOf(eq(7L), any(), assertArg(ids -> assertThat(ids).contains(input)));
+        doAnswer(_ -> null)
+                .doThrow(new SecurityException())
+                .when(tools)
+                .requireVisible(access, review, 4L, "a", 19L, Set.of(input));
+        assertThat(details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex("quote"), 19))
+                .isEqualTo(new StepDetails.Detail("unavailable", null));
+        verify(tools, times(2)).requireVisible(access, review, 4L, "a", 19L, Set.of(input));
     }
 
     @Test

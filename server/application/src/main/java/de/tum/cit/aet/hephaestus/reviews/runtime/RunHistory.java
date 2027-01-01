@@ -191,7 +191,7 @@ public class RunHistory {
         StepDetails.Detail detail;
         var unread = List.<RunUnreadDTO>of();
         try {
-            detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
+            detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest(), reader.account());
             var scope = staff && detail.text() != null ? scope(detail.text()) : null;
             if (scope != null)
                 unread = unreadEvidence.unread(ref.access(), ref.review(), run, pin, scope).stream()

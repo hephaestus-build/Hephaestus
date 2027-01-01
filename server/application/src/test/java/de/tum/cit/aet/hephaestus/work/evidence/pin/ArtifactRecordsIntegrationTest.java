@@ -2,20 +2,31 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -329,6 +340,15 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         .satisfies(
                                 row -> assertThat(row.path("object").asString()).isEqualTo(object.toString()));
             }
+            assertThat(records.opened(workspace, "TRACE", owner)).containsExactly(object);
+            assertThat(records.opened(workspace, "TRACE", UUID.randomUUID())).isEmpty();
+            assertThat(records.projections(workspace, Set.of(object)))
+                    .singleElement()
+                    .satisfies(input -> {
+                        assertThat(input.path("identity").asString()).isEqualTo("note-v1");
+                        assertThat(input.path("address")).isEqualTo(address.path("address"));
+                        assertThat(input.path("connectionId").asLong()).isEqualTo(2);
+                    });
             var changed = address.deepCopy();
             var revised = changed.putObject("address").put("item", "3").put("version", "v2");
             var second = UUID.randomUUID();
@@ -360,6 +380,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                                     object)))
                     .isTrue();
             records.release(workspace, "CASE", owner);
+            assertThat(records.projections(workspace, Set.of(object))).isEmpty();
             assertThat(records.version(workspace, "note-v1")).isEmpty();
             assertThat(records.due(workspace, 10)).isEmpty();
             records.inWorkspace(
@@ -376,6 +397,86 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             records.inWorkspace(workspace, () -> jdbc.update("DELETE FROM artifact WHERE workspace_id=?", workspace));
             jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, slug);
         }
+    }
+
+    @Test
+    void traceExpiryKeepsOnlyTheInputsOfTheFinding(
+            @Autowired ReviewIntegrationData data,
+            @Autowired ReviewAdmissionData admissions,
+            @Autowired PersonDataCopyFence fence) {
+        var scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        var pending =
+                admissions.pending(scenario, Instant.now(), scenario.account().getId());
+        admissions.running(pending);
+        var check = admissions
+                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
+                .getFirst();
+        var finding = records.inWorkspace(
+                workspace,
+                () -> Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM finding WHERE workspace_id=? AND check_id=?", UUID.class, workspace, check)));
+        var review = pending.review().getId();
+        var turn = UUID.randomUUID();
+        var store = new InMemoryEvidenceObjects();
+        var manifest = retained(workspace, store, review, "manifest");
+        var cited = retained(workspace, store, review, "cited");
+        var unused = retained(workspace, store, review, "unused");
+        var conversation = retained(workspace, store, turn, "turn");
+        assertThatThrownBy(() -> records.keepFinding(workspace, review, manifest, finding, Set.of(conversation)))
+                .isInstanceOf(SecurityException.class);
+        records.keepFinding(workspace, review, manifest, finding, Set.of(cited));
+        records.endTrace(workspace, review);
+        records.endTrace(workspace, turn);
+        var spaces = mock(Workspaces.class);
+        when(spaces.allIds()).thenReturn(List.of(workspace));
+        var expiry = new ArtifactExpiry(
+                records,
+                store,
+                _ -> mock(CleanupRuns.Cleanup.class),
+                fence,
+                spaces,
+                Clock.systemUTC(),
+                new Retention(24, 90));
+        expiry.sweep();
+        assertThat(records.opened(workspace, "TRACE", review)).containsExactlyInAnyOrder(cited, unused);
+        records.inWorkspace(
+                workspace,
+                () -> jdbc.update(
+                        "UPDATE artifact_reference SET trace_ended_at=now()-interval '91 days' WHERE workspace_id=? AND owner_kind='TRACE'",
+                        workspace));
+        records.endTrace(workspace, review);
+        expiry.sweep();
+        assertThat(records.opened(workspace, "TRACE", review)).isEmpty();
+        assertThat(records.opened(workspace, "TRACE", turn)).isEmpty();
+        assertThat(records.opened(workspace, "FINDING", finding)).containsExactly(cited);
+        assertThat(store.recover(workspace, unused)).isPresent();
+        records.inWorkspace(
+                workspace,
+                () -> jdbc.update(
+                        "UPDATE artifact SET unreferenced_at=now()-interval '25 hours' WHERE workspace_id=? AND unreferenced_at IS NOT NULL",
+                        workspace));
+        expiry.sweep();
+        assertThat(store.recover(workspace, unused)).isEmpty();
+        assertThat(store.recover(workspace, conversation)).isEmpty();
+        assertThat(store.recover(workspace, manifest)).isPresent();
+        assertThat(store.recover(workspace, cited)).isPresent();
+        assertThat(records.hold(workspace, cited)).isTrue();
+    }
+
+    private UUID retained(long workspace, InMemoryEvidenceObjects store, UUID cause, String name) {
+        var id = UUID.randomUUID();
+        var address = JsonNodeFactory.instance.objectNode();
+        var metadata = new ArtifactIndex.Metadata("input", name, address, 1, List.of(), List.of("source"), null);
+        assertThat(records.begin(workspace, id.toString(), id, null, metadata)).isTrue();
+        assertThat(records.publish(workspace, id, store.put(workspace, id, new byte[1])))
+                .isTrue();
+        if (name.equals("manifest")) records.retainCapture(workspace, id, "TRACE", cause, name);
+        else {
+            address.putObject("address").put("item", "3").put("part", name).put("version", "v1");
+            records.recordRead(workspace, id, "TRACE", cause, name, address, null);
+        }
+        return id;
     }
 
     private void copy(long workspace, UUID id, String... sources) {

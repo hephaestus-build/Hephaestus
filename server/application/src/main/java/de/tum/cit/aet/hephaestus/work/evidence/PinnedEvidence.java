@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
@@ -18,14 +19,19 @@ public interface PinnedEvidence {
      * @param cited the sources that the closure quotes, by their source
      * @param sections the texts of the pin, also those that the closure does not quote
      */
-    record Verified(Map<String, PinnedSources.Entry> cited, List<SourceOperations.Section> sections) {
+    record Verified(
+            Map<String, PinnedSources.Entry> cited, List<SourceOperations.Section> sections, List<Set<UUID>> findings) {
         public Verified {
             cited = Map.copyOf(cited);
             sections = List.copyOf(sections);
+            findings = List.copyOf(findings);
         }
     }
 
     Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
+
+    /** The caller has persisted this Finding in the same transaction. */
+    void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
 
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
