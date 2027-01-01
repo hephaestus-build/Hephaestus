@@ -29,6 +29,9 @@ const project = {
 	web_url: `${origin}/course/queue`,
 	visibility: "private",
 	default_branch: "main",
+	issues_access_level: "enabled",
+	merge_requests_access_level: "enabled",
+	repository_access_level: "enabled",
 	archived: false,
 	created_at: now,
 	last_activity_at: now,
@@ -93,6 +96,7 @@ const file = {
 	diff: "@@ -0,0 +1 @@\n+const limit = input || 10;\n",
 };
 const pages = new Set<string>();
+const reads = new Set<string>();
 const notes: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const awards = `${mr}/notes/901/award_emoji`;
@@ -187,6 +191,9 @@ function graph(raw: string) {
 		milestones: list(),
 		labels: list(),
 	};
+	if (operation === "GetProjectJobVisibility") {
+		reads.add("job visibility");
+	}
 	if (operation === "GetMergeRequestTestSuites") {
 		assert.ok(after == null || after === "more-suites");
 		pages.add(after == null ? "suites" : "last suite");
@@ -333,15 +340,18 @@ function discussion(method: string, path: string, raw: string) {
 		return eyes;
 	}
 	if (path === mr) {
+		reads.add("merge request");
 		return merge;
 	}
 	if (path === `${mr}/closes_issues`) {
 		return [];
 	}
 	if (path === `${mr}/diffs`) {
+		reads.add("diffs");
 		return [file];
 	}
 	if (path === `${mr}/discussions`) {
+		reads.add("discussions");
 		if (method === "POST") {
 			const input = asRecord(parseJson(raw), "comment");
 			assert.deepEqual(input.position, {
@@ -556,8 +566,13 @@ try {
 		correction,
 		discussion: "discussion",
 	});
-	await course();
-	runtime.verify();
+	try {
+		await course();
+		runtime.verify();
+	} catch (error) {
+		console.error("GitLab reads before failure", [...reads, ...pages]);
+		throw error;
+	}
 	assert.deepEqual([...unknown], []);
 } finally {
 	if (unknown.size > 0) {

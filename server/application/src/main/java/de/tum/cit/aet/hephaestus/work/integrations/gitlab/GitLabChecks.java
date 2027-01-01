@@ -32,12 +32,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Read the test report for the current merge request. A job name or exit code cannot identify a failing test. */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 class GitLabChecks {
@@ -63,12 +65,14 @@ class GitLabChecks {
         try {
             return new Read(work, origin, clients.open(work.receiver())).report(version);
         } catch (Stop stop) {
+            log.debug("Stopped reading a GitLab test report: reason={}", stop.gap);
             return stop.gap;
         } catch (RuntimeException failure) {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 if (cause instanceof SecurityException || cause instanceof WebClientResponseException.Forbidden
                         || cause instanceof WebClientResponseException.Unauthorized) return REFUSED;
             }
+            log.debug("Could not read the GitLab test report: error={}", failure.getClass().getSimpleName());
             return UNAVAILABLE;
         }
     }

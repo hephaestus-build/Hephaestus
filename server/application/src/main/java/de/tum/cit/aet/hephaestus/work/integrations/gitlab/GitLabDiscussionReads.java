@@ -20,12 +20,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** A GitLab note belongs to a discussion on this selected issue or merge request. */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 class GitLabDiscussionReads {
@@ -108,6 +110,7 @@ class GitLabDiscussionReads {
     }
 
     private static Gap gap(RuntimeException failure) {
+        log.debug("Could not read the GitLab discussion: error={}", failure.getClass().getSimpleName());
         return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
                 || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
     }
