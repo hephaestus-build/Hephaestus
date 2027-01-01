@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException.Reason;
@@ -404,7 +405,13 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     WEBHOOK_SUBSCRIPTION_LIST);
             var pageData = OutlineResponse.requirePage(body, "webhookSubscriptions.list");
             for (var row : pageData)
-                all.add(new Subscription(row.getId(), row.getName(), row.getUrl(), row.getEnabled()));
+                all.add(new Subscription(
+                        row.getId(),
+                        row.getName(),
+                        row.getUrl(),
+                        Boolean.TRUE.equals(row.getEnabled())
+                                && row.getEvents() != null
+                                && row.getEvents().containsAll(OutlineWebhookEvents.SUBSCRIBED_EVENTS)));
             if (pageData.size() < PAGE_LIMIT) {
                 return all;
             }

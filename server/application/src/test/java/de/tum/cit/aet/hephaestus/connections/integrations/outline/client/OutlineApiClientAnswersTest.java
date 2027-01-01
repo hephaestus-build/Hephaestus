@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
@@ -55,6 +56,19 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> client.listWebhookSubscriptions(SERVER_URL, KEY))
                 .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldRenewWhenTheSubscriptionOmitsARequiredEvent() {
+        var events = String.join("\",\"", OutlineWebhookEvents.SUBSCRIBED_EVENTS);
+        var client = answering(200, """
+                {"data":[{"enabled":true,"events":["documents.update"]},
+                         {"enabled":false,"events":["%s"]},
+                         {"enabled":true,"events":["%s"]}]}
+                """.formatted(events, events));
+        assertThat(client.listWebhookSubscriptions(SERVER_URL, KEY))
+                .extracting(Subscription::deliversAllEvents)
+                .containsExactly(false, false, true);
     }
 
     @Test
