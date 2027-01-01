@@ -8,15 +8,17 @@ import type {
 } from "@/integrations/define-integration";
 import { Badge } from "@/integrations/gitlab/components/Badge";
 import {
-	issue,
-	mergeRequest,
-	mergeChecks,
-	discussion,
-	epic,
 	health,
-	review,
+	mergeChecks,
 	todo,
 	workflow,
+} from "@/integrations/gitlab/components/library-states";
+import {
+	issue,
+	mergeRequest,
+	discussion,
+	epic,
+	review,
 } from "@/integrations/gitlab/components/states";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import { environments } from "@/integrations/gitlab/items/repository/Project";

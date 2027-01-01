@@ -5,17 +5,10 @@ import { Badge } from "@/integrations/gitlab/components/Badge";
 import { Counter } from "@/integrations/gitlab/components/Counter";
 import { GitLabAvatar, type Actor } from "@/integrations/gitlab/components/Identity";
 import { Label as IssueLabel, type LabelInfo } from "@/integrations/gitlab/components/Label";
+import { health, todo, workflow } from "@/integrations/gitlab/components/library-states";
 import { Progress } from "@/integrations/gitlab/components/Progress";
 import { GitLabReference, referenceText } from "@/integrations/gitlab/components/Reference";
-import {
-	epic,
-	health,
-	issue,
-	kinds,
-	mergeRequest,
-	todo,
-	workflow,
-} from "@/integrations/gitlab/components/states";
+import { epic, issue, kinds, mergeRequest } from "@/integrations/gitlab/components/states";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { formatNumber } from "@/lib/numbers";

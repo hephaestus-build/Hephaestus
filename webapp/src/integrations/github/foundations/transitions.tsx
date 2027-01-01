@@ -5,6 +5,7 @@ import type {
 	Piece,
 	Transition,
 } from "@/integrations/define-integration";
+import { planning, project } from "@/integrations/github/components/library-states";
 import { State } from "@/integrations/github/components/State";
 import {
 	branch,
@@ -20,8 +21,6 @@ import {
 	issueReasons,
 	merge,
 	milestones,
-	planning,
-	project,
 	queue,
 	releases,
 	reviews,

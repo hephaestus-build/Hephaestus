@@ -100,13 +100,13 @@ import {
 import { cn } from "cn";
 import { useState } from "react";
 import { adapter } from "@/integrations/github/artwork";
+import { planning, project } from "@/integrations/github/components/library-states";
 import { Link } from "@/integrations/github/components/Link";
 import { Search } from "@/integrations/github/components/Search";
 import {
 	pulls,
 	issues,
 	issueReasons,
-	planning,
 	discussion,
 	conversation,
 	checks,
@@ -120,7 +120,6 @@ import {
 	deployments,
 	releases,
 	signature,
-	project,
 	milestones,
 	branch,
 	unseen,

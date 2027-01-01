@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { icon } from "@/integrations/slack/foundations/metrics";
-import { messageState, channelState, huddleState } from "./states";
+import { huddleState } from "./library-states";
+import { messageState, channelState } from "./states";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 const statuses = { ...messageState, ...channelState, ...huddleState };

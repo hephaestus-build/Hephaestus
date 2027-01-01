@@ -21,16 +21,11 @@ import {
 	type GitHubActor,
 } from "@/integrations/github/components/Identity";
 import { Label as Badge } from "@/integrations/github/components/Label";
+import { planning, project } from "@/integrations/github/components/library-states";
 import { Progress } from "@/integrations/github/components/Progress";
 import { RepositoryLabel, type GitHubTag } from "@/integrations/github/components/RepositoryLabel";
 import { State } from "@/integrations/github/components/State";
-import {
-	discussion,
-	milestones,
-	planning,
-	project,
-	releases,
-} from "@/integrations/github/components/states";
+import { discussion, milestones, releases } from "@/integrations/github/components/states";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import {
 	GitHubHeading,
