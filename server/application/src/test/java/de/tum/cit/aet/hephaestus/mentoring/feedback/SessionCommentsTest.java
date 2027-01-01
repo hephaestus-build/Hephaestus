@@ -149,7 +149,8 @@ class SessionCommentsTest {
         when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
+                .thenReturn(new PointsOnWork.Points(
+                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(message), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         var placed = ScopedValue.where(OnWork.CURRENT, current)
@@ -178,7 +179,8 @@ class SessionCommentsTest {
         when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
+                .thenReturn(new PointsOnWork.Points(
+                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         var correction = new ItemSends.Send(
                 "correction",
                 send.by(),
