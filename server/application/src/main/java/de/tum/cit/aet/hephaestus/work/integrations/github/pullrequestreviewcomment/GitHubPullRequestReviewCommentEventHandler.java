@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -31,20 +33,23 @@ import org.springframework.stereotype.Component;
  * @see GitHubPullRequestReviewCommentProcessor#processCreatedWithParentCreation
  */
 @Component
+@ConditionalOnServerRole
 public class GitHubPullRequestReviewCommentEventHandler
         extends WorkEventHandling<GitHubPullRequestReviewCommentEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewCommentEventHandler.class);
 
     private final ProcessingContextFactory contextFactory;
+    private final GitHubDeliveries deliveries;
     private final GitHubPullRequestReviewCommentProcessor commentProcessor;
     private final GitHubWaitingEvents waitingEvents;
 
     GitHubPullRequestReviewCommentEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubPullRequestReviewCommentProcessor commentProcessor,
-            GitHubWaitingEvents waitingEvents) {
+            GitHubWaitingEvents waitingEvents,GitHubDeliveries deliveries) {
         this.contextFactory = contextFactory;
+        this.deliveries=deliveries;
         this.commentProcessor = commentProcessor;
         this.waitingEvents = waitingEvents;
     }
@@ -69,7 +74,8 @@ public class GitHubPullRequestReviewCommentEventHandler
         var comment = event.comment();
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
             waitingEvents.end(delivery, Kind.REVIEW_COMMENT.withId(comment.id()), attempt);
-        writeOnce(attempt, () -> handleEvent(delivery, event));
+        refresh(attempt, () -> handleEvent(delivery, event));
+        deliveries.review(delivery,event,attempt);
     }
 
     private void handleEvent(Event delivery, GitHubPullRequestReviewCommentEventDTO event) {
