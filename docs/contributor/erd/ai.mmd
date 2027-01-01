@@ -192,6 +192,7 @@ erDiagram
     }
 
     PersonalModelAssignment {
+        BIGINT organization_id PK,FK
         VARCHAR(16) tier PK
         TIMESTAMPTZ changed_at "NOT NULL"
         BIGINT llm_model_id FK "NOT NULL"
@@ -256,6 +257,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    Organization["Organization · Accounts"]
     Review["Review · Reviews"]
     Workspace["Workspace · Workspaces"]
 
@@ -271,7 +273,6 @@ erDiagram
     Review ||--o{ LlmUsageEvent : has
     Account ||--o{ LlmUsageEvent : session_account_id
     Workspace ||--o{ LlmUsageEvent : has
-    LlmModel ||--o{ PersonalModelAssignment : has
     Workspace ||--o{ WorkspaceLlmConnection : has
     LlmCallPool ||--o{ WorkspaceLlmModel : has
     WorkspaceLlmConnection ||--o{ WorkspaceLlmModel : has
@@ -284,6 +285,8 @@ erDiagram
     %% Many-to-Many relationships
     LlmModel }o--o{ LlmModelWorkspaceGrant : has
     Workspace }o--o{ LlmModelWorkspaceGrant : has
+    LlmModel }o--o{ PersonalModelAssignment : has
+    Organization }o--o{ PersonalModelAssignment : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -292,5 +295,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Organization referenceEntity
     class Review referenceEntity
     class Workspace referenceEntity
