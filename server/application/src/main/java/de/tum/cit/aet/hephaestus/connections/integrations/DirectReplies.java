@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.modulith.NamedInterface;
 
 /** A listener for personal messages also knows how to deliver the answer to its original recipient. */
@@ -44,13 +45,25 @@ public interface DirectReplies {
         }
     }
 
+    static Optional<DirectReplies> forClient(ConnectionClient client, Stream<Integration<?, ?, ?, ?>> providers) {
+        var provider = client.principal().integration();
+        return providers
+                .filter(integration -> provider.equals(integration.provider()))
+                .map(Integration::listen)
+                .filter(DirectReplies.class::isInstance)
+                .map(DirectReplies.class::cast)
+                .findFirst();
+    }
+
     boolean linked(Principal owner, Place place);
+
+    default boolean linked(ConnectionClient client, Place place) {
+        return client.receiver().equals(place.receiver()) && linked(client.principal(), place);
+    }
 
     default Optional<String> deliver(ConnectionClient client, Delivery delivery, ProviderWriteGuard guard) {
         var place = delivery.place();
-        if (!client.receiver().equals(place.receiver())
-                || !linked(client.principal(), place)
-                || (place.removed() && delivery.text().isPresent())) return Optional.empty();
+        if (!linked(client, place) || (place.removed() && delivery.text().isPresent())) return Optional.empty();
         return Requests.attempt(client, writes(), guard, writer -> send(writer, delivery));
     }
 

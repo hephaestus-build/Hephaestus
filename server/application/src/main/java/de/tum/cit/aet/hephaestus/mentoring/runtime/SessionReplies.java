@@ -75,14 +75,8 @@ class SessionReplies {
         if (!egress.deliveryAllowed("personal.reply")) return refused();
         try {
             var client = clients.open(place.receiver());
-            var principal = client.principal();
-            var provider = providers.stream()
-                    .filter(p -> p.provider().equals(principal.integration()))
-                    .findFirst()
-                    .orElse(null);
-            if (provider == null
-                    || !(provider.listen() instanceof DirectReplies replies)
-                    || !replies.linked(principal, place)) return refused();
+            var replies = DirectReplies.forClient(client, providers.stream()).orElse(null);
+            if (replies == null || !replies.linked(client, place)) return refused();
             var attempt = places.claim(place, message, key, text.isEmpty());
             if (!attempt.send())
                 return switch (attempt.state()) {
@@ -105,7 +99,7 @@ class SessionReplies {
                                     || places.find(workspace, account, place.id())
                                             .filter(place::equals)
                                             .isEmpty()
-                                    || !replies.linked(principal, place)) throw new SecurityException();
+                                    || !replies.linked(client, place)) throw new SecurityException();
                         }));
             } catch (SecurityException refused) {
                 sent = Optional.empty();
