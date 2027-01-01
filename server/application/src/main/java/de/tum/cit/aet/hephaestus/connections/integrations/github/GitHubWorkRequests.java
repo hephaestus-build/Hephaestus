@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import java.time.Instant;
@@ -15,7 +16,7 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 public final class GitHubWorkRequests {
     private GitHubWorkRequests() {}
 
-    public static final Read<Void, Server> INSPECT = new Read<>("github.inspect");
+    public static final Read<Receiver, Server> INSPECT = new Read<>("github.inspect");
     public static final Read<Conversation, Revision> REVISION = new Read<>("github.revision");
     public static final Read<Files, List<File>> FILES = new Read<>("github.files");
     public static final Read<SyncRun.FullPageRequest, SyncRun.Page<ClientGraphQlResponse>> PULLS =

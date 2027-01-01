@@ -71,7 +71,7 @@ class GitHubTransport implements ProviderTransport {
             @Override
             @SuppressWarnings("unchecked")
             public <Q, R> R read(Read<Q, R> operation, Q request) {
-                if (operation == GitHubWorkRequests.INSPECT)
+                if (operation == GitHubWorkRequests.INSPECT && receiver.equals(request))
                     return (R) new Server(origin, Optional.empty(), identity.account(), Set.of(), rights);
                 if (operation == GitHubWorkRequests.REVISION && request instanceof Conversation at)
                     return (R) Objects.requireNonNull(access.read(TIMEOUT, Revision.class,

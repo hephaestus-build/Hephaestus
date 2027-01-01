@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
@@ -83,24 +84,28 @@ class GitHubRead implements Integration.Read<GHPullRequest, ClientGraphQlRespons
         var revision = client.send(GitHubWorkRequests.REVISION, at);
         if (!subject.nodeId().equals(revision.node()) || revision.state() == null || revision.locked())
             return Optional.empty();
-        String last = "";
+        var conversation = new CanonicalDigest().addNullable(Objects.toString(revision.updated(), null));
         if (thread.isPresent()) {
             String key = thread.orElseThrow();
             boolean review = !key.startsWith("issue:");
             if (review && !pull) return Optional.empty();
-            var conversation = new Conversation(at.repository(), at.number(), review, Optional.empty());
-            var messages = client.send(GitHubRequests.MESSAGES, conversation);
-            for (var message : messages) {
-                String id = conversation.prefix() + message.id();
-                String root = review ? Long.toString(message.parent() == null ? message.id() : message.parent()) : id;
-                if (root.equals(key)) last = id;
-            }
-            if (last.isEmpty()) return Optional.empty();
+            var target = new Conversation(at.repository(), at.number(), review, Optional.empty());
+            var messages = client.send(GitHubRequests.MESSAGES, target);
+            if (messages.stream().noneMatch(message -> message.parent() == null
+                    && key.equals(review ? Long.toString(message.id()) : target.prefix() + message.id())))
+                return Optional.empty();
+            messages.stream().filter(message -> key.equals(review
+                            ? Long.toString(message.parent() == null ? message.id() : message.parent())
+                            : target.prefix() + message.id()))
+                    .sorted(Comparator.comparingLong(GitHubRequests.Message::id))
+                    .forEach(message -> conversation.add(target.prefix() + message.id())
+                            .addNullable(message.user() == null ? null : Long.toString(message.user().id()))
+                            .addNullable(message.body()));
         }
         var state = revision.merged() ? "merged" : revision.draft() ? "draft" : revision.state();
         var version = revision.version(pull);
         if (version.isEmpty()) return Optional.empty();
-        return Optional.of(new Integration.State(version.orElseThrow(), "github:" + subject.nodeId(), last, state));
+        return Optional.of(new Integration.State(version.orElseThrow(), "github:" + subject.nodeId(), conversation.hex(), state));
     }
 
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Files;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -77,7 +78,7 @@ public class GitHubChanges {
     }
 
     private static final class Unread extends RuntimeException {
-        @java.io.Serial
+        @Serial
         private static final long serialVersionUID = 1L;
         private final Gap gap;
         Unread(Gap gap) {

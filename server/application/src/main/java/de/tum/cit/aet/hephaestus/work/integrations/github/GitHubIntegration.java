@@ -27,7 +27,7 @@ class GitHubIntegration implements Integration.Connect {
 
     @Override
     public Integration.Server inspect(Requests.ConnectionClient client) {
-        return client.send(GitHubWorkRequests.INSPECT, null);
+        return client.send(GitHubWorkRequests.INSPECT, client.receiver());
     }
 
     @Override
