@@ -34,13 +34,13 @@ export const Default = meta.story({
 	},
 });
 
-/** Without practice reviews the person has no feedback to go to, and the notice says so. */
+/** Where practice reviews are off, Mentoring has no Feedback tab, and the notice says so. */
 export const NoAiWithoutPracticeReviews = meta.story({
 	args: { practiceReviews: false },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/This workspace has no practice reviews yet, so there is no feedback here\./u,
+				/Practice reviews are off in this workspace, so Mentoring has no Feedback tab here\./u,
 			),
 		).toBeVisible();
 		await expect(canvas.queryByText(/past feedback/u)).not.toBeInTheDocument();

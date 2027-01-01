@@ -22,7 +22,7 @@ export interface WorkspaceConversationNoticeProps {
 	notice: ConversationNotice;
 	/** A workspace admin gets the way to the setting that is missing. */
 	isAdmin: boolean;
-	/** The workspace reviews practices. Where it does not, the No AI notice says that there is no feedback here either. */
+	/** Practice reviews are on in the workspace. Where they are off, the No AI notice says that there is no Feedback tab. */
 	practiceReviews: boolean;
 }
 

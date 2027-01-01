@@ -465,7 +465,7 @@ describe("workspace member onboarding route", () => {
 		expect(disabled("Connect Slack")).toBe(true);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
-		// No AI in a workspace without practice reviews: there is no conversation and no feedback.
+		// No AI where practice reviews are off: no conversation, and Mentoring has no Feedback tab.
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
