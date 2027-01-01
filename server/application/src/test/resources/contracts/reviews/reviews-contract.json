@@ -7,12 +7,12 @@
         "kind": "ITEM",
         "item": {
           "id": "5150",
-          "kind": "scm.pull_request",
+          "kind": "github.pull_request",
           "parentId": "4711",
           "reference": {
             "availability": "AVAILABLE",
             "id": "5150",
-            "kind": "scm.pull_request",
+            "kind": "github.pull_request",
             "origin": {
               "sourceKey": "1",
               "provider": "GITHUB",
@@ -44,10 +44,10 @@
             "number": 1,
             "status": "DONE",
             "reason": null,
-            "results": null
+            "checks": null
           }
         ],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -76,12 +76,12 @@
         "kind": "ITEM",
         "item": {
           "id": "5150",
-          "kind": "scm.pull_request",
+          "kind": "github.pull_request",
           "parentId": "4711",
           "reference": {
             "availability": "AVAILABLE",
             "id": "5150",
-            "kind": "scm.pull_request",
+            "kind": "github.pull_request",
             "origin": {
               "sourceKey": "1",
               "provider": "GITHUB",
@@ -113,10 +113,10 @@
             "number": 1,
             "status": "DONE",
             "reason": null,
-            "results": null
+            "checks": null
           }
         ],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -184,7 +184,7 @@
         "orderedAt": "2026-12-01T09:00:00Z",
         "stopReason": null,
         "practices": [],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -229,7 +229,7 @@
         "orderedAt": "2026-12-01T09:00:00Z",
         "stopReason": null,
         "practices": [],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -296,7 +296,7 @@
         "orderedAt": "2026-12-01T09:00:00Z",
         "stopReason": "BOARD_REVIEWS_OFF",
         "practices": [],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -341,7 +341,7 @@
         "orderedAt": "2026-12-01T09:00:00Z",
         "stopReason": "BOARD_REVIEWS_OFF",
         "practices": [],
-        "results": null,
+        "checks": null,
         "feedback": {
           "ready": 0,
           "delivered": 0,
@@ -388,7 +388,7 @@
   },
   "schedules": [
     {
-      "itemKind": "scm.pull_request",
+      "itemKind": "github.pull_request",
       "cadence": "WEEKLY",
       "lookbackDays": 7,
       "enabled": true,

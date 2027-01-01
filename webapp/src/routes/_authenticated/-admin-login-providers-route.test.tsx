@@ -137,6 +137,7 @@ describe("instance sign-in providers route", () => {
 				HttpResponse.json([
 					{
 						registrationId: "gitlab",
+						serverId: 12,
 						providerType: "GITLAB",
 						use: "SIGN_IN",
 						displayName: "Team GitLab",

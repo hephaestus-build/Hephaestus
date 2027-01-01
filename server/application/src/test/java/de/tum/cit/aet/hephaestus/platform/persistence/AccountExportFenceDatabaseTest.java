@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -37,6 +38,7 @@ class AccountExportFenceDatabaseTest {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_export_fence");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_export_fence");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        NativeOrganization.seed(database);
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection).update("INSERT INTO account(id, display_name) VALUES (?, 'Reader')", OWNER);
         } catch (SQLException e) {
@@ -177,7 +179,7 @@ class AccountExportFenceDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 
     private static JdbcTemplate jdbc(Connection connection) {
