@@ -13895,6 +13895,11 @@ BEGIN
     THEN
         RAISE EXCEPTION 'A restore or an emergency stop must be active.' USING ERRCODE='42501';
     END IF;
+    IF renew THEN
+        -- A form loaded before the stop can also carry the tag of an absent row.
+        INSERT INTO public.silent_mode (organization_id)
+        SELECT id FROM public.organization ORDER BY id ON CONFLICT DO NOTHING;
+    END IF;
     WITH stopped AS (
         UPDATE public.silent_mode
         SET engaged = true,
@@ -13904,9 +13909,13 @@ BEGIN
                 WHEN organization_id = public.current_organization() THEN actor END,
             revision = gen_random_uuid()
         WHERE NOT engaged OR renew
-        RETURNING OLD.engaged AS already_silent
+        RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
     )
-    SELECT count(*) INTO changed FROM stopped WHERE NOT already_silent;
+    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
+    SELECT organization_id, stopped_at, changed_by_account_id, 'SILENT_MODE_CHANGED', 'SUCCESS',
+           json_build_object('engaged', true, 'reason', stop_reason)::text
+    FROM stopped WHERE NOT already_silent;
+    GET DIAGNOSTICS changed = ROW_COUNT;
     RETURN changed;
 END $$;
 
@@ -13942,3 +13951,27 @@ $$;
 
 REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
+
+-- A verified setup can claim its pending installation without listing other requests.
+CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, workspace bigint)
+    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM FROM public.connection c JOIN public.workspace w ON w.id=c.workspace_id
+    WHERE w.organization_id=public.current_organization() AND c.workspace_id=workspace
+        AND c.kind='GITHUB' AND c.state='ACTIVE' AND c.github_installation_id=installation
+        AND native_account > 0
+    FOR UPDATE OF c;
+    IF NOT FOUND THEN RETURN false; END IF;
+    INSERT INTO github.installation AS i
+        (installation_id, account_id, account_type, workspace_id, status, received_at, decided_at)
+    VALUES (installation, native_account, account_type, workspace, 'ADOPTED', now(), now())
+    ON CONFLICT (installation_id) DO UPDATE
+    SET workspace_id=EXCLUDED.workspace_id, status='ADOPTED', account_id=EXCLUDED.account_id,
+        decided_at=CASE WHEN i.status='ADOPTED' THEN i.decided_at ELSE now() END
+    WHERE i.account_type=EXCLUDED.account_type AND (i.account_id IS NULL OR i.account_id=EXCLUDED.account_id)
+        AND ((i.status='PENDING' AND i.workspace_id IS NULL) OR (i.status='ADOPTED' AND i.workspace_id=EXCLUDED.workspace_id));
+    RETURN FOUND;
+END $$;
+
+REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;

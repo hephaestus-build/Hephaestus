@@ -84,7 +84,8 @@ class OrganizationPolicyDatabaseTest {
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
         owner.execute("""
                 INSERT INTO organization (id, host, name) VALUES
-                    (1, 'one.example.test', 'One'), (2, 'two.example.test', 'Two'), (3, 'three.example.test', 'Three');
+                    (1, 'one.example.test', 'One'), (2, 'two.example.test', 'Two'), (3, 'three.example.test', 'Three'),
+                    (4, 'four.example.test', 'Four');
                 INSERT INTO account (organization_id, id, display_name) VALUES (1, 41, 'Sam');
                 INSERT INTO silent_mode (organization_id, engaged, reason) VALUES
                     (1, false, NULL), (2, false, NULL), (3, true, 'Maintenance');
@@ -108,11 +109,17 @@ class OrganizationPolicyDatabaseTest {
                     SELECT concat_ws(':', organization_id, reason, changed_by_account_id)
                     FROM silent_mode WHERE engaged ORDER BY organization_id
                     """, String.class))
-                    .containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance");
+                    .containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance", "4");
+            var actors = """
+                    SELECT concat_ws(':', organization_id, acting_account_id)
+                    FROM auth_event WHERE event_type = 'SILENT_MODE_CHANGED' ORDER BY organization_id
+                    """;
+            assertThat(owner.queryForList(actors, String.class)).containsExactly("1:41", "2");
             var revisions = owner.queryForList("SELECT revision FROM silent_mode", UUID.class);
             assertThat(jdbc.queryForObject(stop, Integer.class)).isZero();
             assertThat(owner.queryForList("SELECT revision FROM silent_mode", UUID.class))
                     .doesNotContainAnyElementsOf(revisions);
+            assertThat(owner.queryForList(actors, String.class)).containsExactly("1:41", "2");
         }
     }
 
@@ -125,7 +132,11 @@ class OrganizationPolicyDatabaseTest {
                 INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at)
                     VALUES (90, 9, 'Example', 'example', 'ACTIVE', now());
                 INSERT INTO github.installation (installation_id, account_type, received_at, status, workspace_id)
-                    VALUES (91, 'USER', now(), 'ADOPTED', 90);
+                    VALUES (91, 'USER', now(), 'ADOPTED', 90), (92, 'USER', now(), 'PENDING', NULL);
+                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, config,
+                                        origin, server_url, github_installation_id)
+                    VALUES (10, 90, 'GITHUB', 'fixture', 'ACTIVE', '{"mode":"GITHUB_APP"}',
+                            'https://github.com', 'https://github.com', 92);
                 INSERT INTO provider_event (id, organization_id, provider, subject, scope_key, delivery_key,
                                             payload, state, attempt, failures, lease_epoch)
                     VALUES (1, NULL, 'github', 'github.?.?.installation', 'installation:github.?.?', 'first', '', 'QUEUED', 0, 0, 0),
@@ -134,6 +145,8 @@ class OrganizationPolicyDatabaseTest {
         var app = PostgreSQLTestContainer.asApplication(database);
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
+            var bind = "SELECT public.bind_github_installation(92, 123, 'USER', 90)";
+            assertThat(jdbc.queryForObject(bind, Boolean.class)).isFalse();
             var workspace = "SELECT public.runtime_workspace_organization(90)";
             assertThat(jdbc.queryForObject(workspace, Long.class)).isNull();
             jdbc.execute("SET hephaestus.runtime_callback = 'on'");
@@ -153,6 +166,14 @@ class OrganizationPolicyDatabaseTest {
             assertThat(jdbc.queryForObject(route, Long.class)).isNull();
             assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
                     .containsExactly(2L);
+            var requests = "SELECT installation_id FROM github.installation ORDER BY installation_id";
+            assertThat(jdbc.queryForList(requests, Long.class)).containsExactly(91L);
+            assertThat(jdbc.queryForObject(bind, Boolean.class)).isTrue();
+            assertThat(jdbc.queryForObject(bind, Boolean.class)).isTrue();
+            assertThat(jdbc.queryForObject(
+                            "SELECT public.bind_github_installation(92, 124, 'USER', 90)", Boolean.class))
+                    .isFalse();
+            assertThat(jdbc.queryForList(requests, Long.class)).containsExactly(91L, 92L);
             assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class))
                     .isEmpty();
         }
