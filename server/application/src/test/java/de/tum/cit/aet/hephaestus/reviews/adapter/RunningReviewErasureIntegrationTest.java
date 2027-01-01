@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
@@ -356,14 +357,14 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         try (var threads = Executors.newFixedThreadPool(2)) {
-            var removal = threads.submit(() -> transactions.executeWithoutResult(status -> {
+            var removal = threads.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                 holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 jdbc.queryForList("SELECT id FROM workspace WHERE id=? FOR SHARE", request.workspaceId());
                 held.countDown();
                 await(release);
-            }));
+            })));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
-            var requested = threads.submit(() -> requests.request(request));
+            var requested = threads.submit(OrganizationJobs.captureCall(() -> requests.request(request)));
             awaitWaiters(holder.get(), true);
             // The first wait ends with a lock timeout while the removal still holds the row.
             awaitWaiters(holder.get(), false);
@@ -400,15 +401,16 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var held = new CountDownLatch(1);
         var read = new CountDownLatch(1);
         try (var threads = Executors.newFixedThreadPool(2)) {
-            var erasure = threads.submit(() -> erase(work(ItemKind.GITHUB_PULL_REQUEST), () -> {
-                held.countDown();
-                // The source goes only after the request has read it.
-                await(read);
-                gone.set(true);
-            }));
+            var erasure =
+                    threads.submit(OrganizationJobs.capture(() -> erase(work(ItemKind.GITHUB_PULL_REQUEST), () -> {
+                        held.countDown();
+                        // The source goes only after the request has read it.
+                        await(read);
+                        gone.set(true);
+                    })));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
             firstRead.set(read::countDown);
-            var requested = threads.submit(() -> requests.request(request));
+            var requested = threads.submit(OrganizationJobs.captureCall(() -> requests.request(request)));
             erasure.get(30, TimeUnit.SECONDS);
 
             assertThatThrownBy(() -> requested.get(30, TimeUnit.SECONDS))
@@ -529,10 +531,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 "SELECT run_id FROM review_assignment WHERE review_id=? AND ended_at IS NULL", UUID.class, review);
         // The runtime names the copy that the review reads by the review.
         owner.update("""
-                INSERT INTO artifact(workspace_id,id,review_id,request_key,state,created_at,expires_at,object_version,
-                    metadata)
-                VALUES (?,?,?,?,'ready',now(),now()+interval '1 day','1','{}')
-                """, ws, review, review, review.toString());
+                INSERT INTO artifact(organization_id,workspace_id,id,review_id,request_key,state,created_at,expires_at,
+                    object_version,metadata)
+                SELECT organization_id,id,?,?,?,'ready',now(),now()+interval '1 day','1','{}' FROM workspace WHERE id=?
+                """, review, review, review.toString(), ws);
         owner.update(
                 "INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,1,?)",
                 ws,

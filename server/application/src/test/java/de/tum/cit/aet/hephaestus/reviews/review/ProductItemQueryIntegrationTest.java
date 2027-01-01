@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -127,16 +129,15 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     void shouldKnowTheStoredRevisionWhenOnlyFieldsOutsideItAreMissing(IdentityProviderType provider) {
         var target = lookup.work(data.scenario().workspace(), provider, true);
         long source = StoredWorkFixtures.mirrorId(target);
-        String recorded = items.pin(target, null).version().value();
+        String recorded = OrganizationJobs.workspace(target.workspaceId())
+                .call(() -> items.pin(target, null).version().value());
         assertThat(recorded)
                 .isEqualTo(ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "Reviewed work", "Description")
                         .value());
-        assertThat(items.currentWorkVersion(target.workspaceId(), target.itemId()))
-                .isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
+        assertThat(currentVersion(target)).isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
 
         clear(source, outsideTheRevision(provider));
-        assertThat(items.currentWorkVersion(target.workspaceId(), target.itemId()))
-                .isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
+        assertThat(currentVersion(target)).isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(recorded));
         assertThat(sourceAccess.permits(target, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isTrue();
 
@@ -149,8 +150,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
                         "a".repeat(40), "b".repeat(40), "Reviewed work", "Description that now explains why")
                 .value();
         assertThat(edited).isNotEqualTo(recorded);
-        assertThat(items.currentWorkVersion(target.workspaceId(), target.itemId()))
-                .isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(edited));
+        assertThat(currentVersion(target)).isEqualTo(new ProductItemQuery.CurrentWorkVersion.Known(edited));
         assertStillMissing(source, outsideTheRevision(provider));
     }
 
@@ -164,12 +164,14 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
         var read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
-        var version = read.execute(status -> {
-            var unknown = items.currentWorkVersion(target.workspaceId(), target.itemId());
-            assertThat(items.find(target.workspaceId(), target.itemId())).contains(target);
-            assertThat(status.isRollbackOnly()).isFalse();
-            return unknown;
-        });
+        var version = OrganizationJobs.workspace(target.workspaceId())
+                .call(() -> read.execute(status -> {
+                    var unknown = items.currentWorkVersion(target.workspaceId(), target.itemId());
+                    assertThat(items.find(target.workspaceId(), target.itemId()))
+                            .contains(target);
+                    assertThat(status.isRollbackOnly()).isFalse();
+                    return unknown;
+                }));
         assertThat(version).isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
         assertStillMissing(source, legacy);
     }
@@ -209,6 +211,11 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
         assertStillMissing(source, outsideTheRevision(IdentityProviderType.GITLAB));
+    }
+
+    private ProductItemQuery.CurrentWorkVersion currentVersion(ItemRef target) {
+        return OrganizationJobs.workspace(target.workspaceId())
+                .call(() -> items.currentWorkVersion(target.workspaceId(), target.itemId()));
     }
 
     private void clear(long source, List<String> columns) {

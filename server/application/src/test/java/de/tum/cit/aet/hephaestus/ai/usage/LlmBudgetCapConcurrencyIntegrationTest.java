@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -131,17 +132,18 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
         CountDownLatch followerDispatched = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> holding = pool.submit(() -> transactionTemplate.executeWithoutResult(tx -> {
-                holder.accept(workspace);
-                holderHasTheRow.countDown();
-                await(followerDispatched);
-                awaitFollowerBlockedOnThisRow();
-            }));
-            Future<?> following = pool.submit(() -> {
+            Future<?> holding =
+                    pool.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(tx -> {
+                        holder.accept(workspace);
+                        holderHasTheRow.countDown();
+                        await(followerDispatched);
+                        awaitFollowerBlockedOnThisRow();
+                    })));
+            Future<?> following = pool.submit(OrganizationJobs.capture(() -> {
                 await(holderHasTheRow);
                 followerDispatched.countDown();
                 follower.accept(workspace);
-            });
+            }));
             holding.get(JOIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             following.get(JOIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } finally {

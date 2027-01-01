@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -26,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,11 +70,21 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
 
     private final JdbcTemplate fixture = PostgreSQLTestContainer.ownerJdbc();
 
+    private TransactionTemplate transactions;
+
+    @BeforeEach
+    void callAsAPerson() {
+        exports = fixtureSql.asCaller(exports);
+        accounts = fixtureSql.asCaller(accounts);
+        purger = fixtureSql.asCaller(purger);
+        transactions = fixtureSql.asCaller(new TransactionTemplate(transactionManager));
+    }
+
     @Test
     void shouldRollBackTheExportAuditAndPublicationWithTheRequest() {
         long accountId = Objects.requireNonNull(
                 accounts.save(new Account("Export rolled back")).getId());
-        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+        transactions.executeWithoutResult(tx -> {
             exports.requestExport(PersonActFixture.self(accountId));
             assertThat(publications(accountId)).hasSize(1);
             tx.setRollbackOnly();
@@ -97,9 +107,8 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         var erased = new CompletableFuture<Void>();
         try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
             var request = requests.submit(() -> {
-                var transaction = new TransactionTemplate(transactionManager);
                 assertThatExceptionOfType(ResponseStatusException.class)
-                        .isThrownBy(() -> transaction.executeWithoutResult(tx -> {
+                        .isThrownBy(() -> transactions.executeWithoutResult(tx -> {
                             PersonAct act = authenticatedAct(accountId);
                             authenticated.complete(null);
                             erased.orTimeout(30, TimeUnit.SECONDS).join();
@@ -131,7 +140,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         assertThat(exports.downloadPayload(readyId, act)).isPresent();
         var generation = new CompletableFuture<AccountExportRequested>();
         try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
-            var admission = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
+            var admission = HeldTransaction.holdIn(transactions, jdbc, () -> {
                 long exportId =
                         Objects.requireNonNull(exports.requestExport(act).getId());
                 assertThat(publications(accountId)).hasSize(1);
@@ -155,16 +164,15 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         long accountId = Objects.requireNonNull(
                 accounts.save(new Account("Interrupted export subject")).getId());
         long[] exportId = new long[1];
-        Map<String, @Nullable Object> owed =
-                Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-                    exportId[0] = Objects.requireNonNull(exports.requestExport(PersonActFixture.self(accountId))
-                            .getId());
-                    // The owed generation commits with the PENDING row, before any listener runs.
-                    return fixtureRows.queryForMap(
-                            "SELECT organization_id, listener_id, event_type, serialized_event FROM event_publication"
-                                    + " WHERE serialized_event LIKE ?",
-                            publicationOf(exportId[0]));
-                }));
+        Map<String, @Nullable Object> owed = Objects.requireNonNull(transactions.execute(status -> {
+            exportId[0] = Objects.requireNonNull(
+                    exports.requestExport(PersonActFixture.self(accountId)).getId());
+            // The owed generation commits with the PENDING row, before any listener runs.
+            return fixtureRows.queryForMap(
+                    "SELECT organization_id, listener_id, event_type, serialized_event FROM event_publication"
+                            + " WHERE serialized_event LIKE ?",
+                    publicationOf(exportId[0]));
+        }));
         assertThat(status(exportId[0])).isEqualTo("READY");
 
         // The state a stopped process leaves: the export still pending, its publication marked FAILED by the staleness
@@ -173,8 +181,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 "UPDATE account_export SET status = 'PENDING', payload = NULL, completed_at = NULL, expires_at = NULL"
                         + " WHERE id = ?",
                 exportId[0]);
-        assertThat(owed.get("organization_id"))
-                .isEqualTo(OrganizationJobs.requireCurrent().id());
+        assertThat(owed.get("organization_id")).isEqualTo(fixtureSql.first().id());
         fixtureRows.update(
                 "INSERT INTO event_publication (organization_id, id, listener_id, event_type, serialized_event, publication_date,"
                         + " status, completion_attempts) VALUES (?, ?, ?, ?, ?, ?, 'FAILED', 1)",

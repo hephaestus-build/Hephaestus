@@ -71,7 +71,9 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @FieldSource("TABLES")
     void shouldOpenATableOnlyToTheWorkOfItsWorkspace(String table) {
-        assertThat(workspacesIn(jdbc, table)).isEmpty();
+        assertThatThrownBy(() -> workspacesIn(jdbc, table))
+                .as("a read outside a transaction")
+                .hasMessageContaining("row-level security policy");
         String foreign = Objects.requireNonNull(owner.queryForObject(
                 "SELECT to_jsonb(t)::text FROM " + table + " t WHERE workspace_id = ? LIMIT 1", String.class, other));
 

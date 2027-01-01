@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
@@ -217,10 +218,11 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         for (var copy : Map.of(review, "pin", UUID.randomUUID(), "step").entrySet())
             owner.update("""
-                    INSERT INTO artifact(workspace_id,id,review_id,request_key,state,created_at,expires_at,
+                    INSERT INTO artifact(organization_id,workspace_id,id,review_id,request_key,state,created_at,expires_at,
                         object_version,metadata)
-                    VALUES (?,?,?,?,'ready',now(),now()+interval '1 day','1','{}')
-                    """, workspace, copy.getKey(), review, review + ":" + copy.getValue());
+                    SELECT organization_id,id,?,?,?,'ready',now(),now()+interval '1 day','1','{}'
+                    FROM workspace WHERE id=?
+                    """, copy.getKey(), review, review + ":" + copy.getValue(), workspace);
         owner.update("UPDATE review SET status='RUNNING',runtime_pin='{}',runtime_manifest_id=id WHERE id=?", review);
         owner.update("""
                 INSERT INTO run_event(workspace_id,run_id,position,digest,event)
@@ -239,16 +241,19 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     }
 
     private Answer ask(long item, String key, @Nullable String revision, String question) {
-        return looks.request(
-                new AnotherLook.Look(
-                        workspace,
-                        item,
-                        "shared:" + item,
-                        key,
-                        revision == null ? null : new AnotherLook.Revision.Reviewed(new ItemVersion(revision, null)),
-                        question,
-                        "message-1"),
-                () -> true);
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> looks.request(
+                        new AnotherLook.Look(
+                                workspace,
+                                item,
+                                "shared:" + item,
+                                key,
+                                revision == null
+                                        ? null
+                                        : new AnotherLook.Revision.Reviewed(new ItemVersion(revision, null)),
+                                question,
+                                "message-1"),
+                        () -> true));
     }
 
     private static Answer.Asked asked(Answer answer) {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -47,7 +48,9 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
                 persistInstanceAdmin("Instance admin " + suffix).getId());
         assertThat(mayAdminister(admin)).isTrue();
         assertThat(mayAdminister(instanceAdmin)).as("without a grant").isFalse();
-        grants.saveAndFlush(new EmergencyAccess(workspace, instanceAdmin, "Restore access", Instant.now()));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> grants.saveAndFlush(
+                        new EmergencyAccess(workspace, instanceAdmin, "Restore access", Instant.now())));
         assertThat(mayAdminister(instanceAdmin)).as("with a grant").isTrue();
     }
 

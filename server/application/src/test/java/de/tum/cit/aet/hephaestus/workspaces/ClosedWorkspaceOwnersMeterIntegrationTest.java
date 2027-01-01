@@ -83,16 +83,18 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void change(Workspace workspace, Consumer<Workspace> change) {
-        var stored = workspaces.findById(workspace.getId()).orElseThrow();
+        var rows = fixtureSql.asCaller(workspaces);
+        var stored = rows.findById(workspace.getId()).orElseThrow();
         change.accept(stored);
-        workspaces.save(stored);
+        rows.save(stored);
     }
 
     private void email(User user, boolean verified) {
-        Account account = accountRepository.findById(accountId(user)).orElseThrow();
+        var accounts = fixtureSql.asCaller(accountRepository);
+        Account account = accounts.findById(accountId(user)).orElseThrow();
         AccountFixtures.moveTo(account, Account.Status.ACTIVE);
         account.setPrimaryEmail("meter-" + UUID.randomUUID() + "@hephaestus.test");
         account.setPrimaryEmailVerifiedAt(verified ? Instant.now() : null);
-        accountRepository.save(account);
+        accounts.save(account);
     }
 }

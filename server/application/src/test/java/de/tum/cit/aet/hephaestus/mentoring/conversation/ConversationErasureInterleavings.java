@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -67,20 +68,20 @@ public final class ConversationErasureInterleavings {
         var held = new CountDownLatch(1);
         var ended = new AtomicBoolean();
         try (var threads = Executors.newFixedThreadPool(2)) {
-            Future<?> firstSide = threads.submit(() -> first.accept(() -> {
+            Future<?> firstSide = threads.submit(OrganizationJobs.capture(() -> first.accept(() -> {
                 held.countDown();
                 Awaitility.await()
                         .atMost(MEETING)
                         .until(() -> ended.get() || Boolean.TRUE.equals(jdbc.queryForObject(WAITING, Boolean.class)));
-            }));
-            Future<?> secondSide = threads.submit(() -> {
+            })));
+            Future<?> secondSide = threads.submit(OrganizationJobs.capture(() -> {
                 await(held);
                 try {
                     second.accept(() -> {});
                 } finally {
                     ended.set(true);
                 }
-            });
+            }));
             finish(firstSide);
             finish(secondSide);
         }

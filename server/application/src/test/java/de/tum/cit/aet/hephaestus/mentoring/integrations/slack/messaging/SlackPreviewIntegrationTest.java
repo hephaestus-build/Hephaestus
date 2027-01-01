@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackActivityReader;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadReferences;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -438,17 +439,18 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         channels.saveAndFlush(channel);
 
         var page = new ArrayList<ItemRef>();
-        transaction.executeWithoutResult(status -> {
-            for (int i = 0; i < count; i++) {
-                var ts = (1700000000 + i) + ".000001";
-                messages.insertIfAbsent(ws, team, "C1", ts, null, "U1", account, "A question");
-                threads.upsertOnMessage(ws, team, "C1", ts, ts, account);
-                var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
-                                ws, team, "C1", ts)
-                        .orElseThrow();
-                page.add(new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, source));
-            }
-        });
+        OrganizationJobs.workspace(ws)
+                .run(() -> transaction.executeWithoutResult(status -> {
+                    for (int i = 0; i < count; i++) {
+                        var ts = (1700000000 + i) + ".000001";
+                        messages.insertIfAbsent(ws, team, "C1", ts, null, "U1", account, "A question");
+                        threads.upsertOnMessage(ws, team, "C1", ts, ts, account);
+                        var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                                        ws, team, "C1", ts)
+                                .orElseThrow();
+                        page.add(new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, source));
+                    }
+                }));
         when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(grant, "C1", null, 200))

@@ -60,6 +60,8 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
         emergency = new EmergencyStopReviews(stop, reviews, termination, transactions);
+        data = fixtureSql.asCaller(data);
+        admissions = fixtureSql.asCaller(admissions);
     }
 
     @UnboundEntryPoint

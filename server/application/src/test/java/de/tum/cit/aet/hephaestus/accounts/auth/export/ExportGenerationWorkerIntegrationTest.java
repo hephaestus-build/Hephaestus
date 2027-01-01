@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -82,8 +83,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 jdbc,
                 () -> accountRepository.lockStatusForUpdate(accountId));
-        var generation =
-                CompletableFuture.runAsync(() -> worker(assembler, registry).generate(exportId, accountId));
+        var generation = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> worker(assembler, registry).generate(exportId, accountId)));
         // The worker can finish while erasure holds the account lock.
         erasure.commitAfter(generation, () -> assertThat(generation).isDone());
         generation.get(30, TimeUnit.SECONDS);
@@ -177,11 +178,11 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
             // Executor close waits for both jobs, so every wait releases them on its way out.
             try {
-                var first = jobs.submit(
-                        () -> worker(failing, registry, failingScope).generate(exportId, accountId));
+                var first = jobs.submit(OrganizationJobs.capture(
+                        () -> worker(failing, registry, failingScope).generate(exportId, accountId)));
                 rolledBack.get(30, TimeUnit.SECONDS);
-                var second = jobs.submit(
-                        () -> worker(succeeding, registry, ownerScope).generate(exportId, accountId));
+                var second = jobs.submit(OrganizationJobs.capture(
+                        () -> worker(succeeding, registry, ownerScope).generate(exportId, accountId)));
                 assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
                         .rootCause()
                         .isInstanceOf(IllegalStateException.class)
@@ -225,7 +226,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         var worker = worker(assembler, registry, ownerScope, beforeLock);
 
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
-            var generation = jobs.submit(() -> worker.generate(exportId, accountId));
+            var generation = jobs.submit(OrganizationJobs.capture(() -> worker.generate(exportId, accountId)));
             try {
                 assemblyStarted.get(30, TimeUnit.SECONDS);
                 new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
@@ -266,8 +267,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             return account;
         });
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
-            var generation = jobs.submit(
-                    () -> worker(assembler, registry, ownerScope, beforeLock).generate(exportId, accountId));
+            var generation = jobs.submit(OrganizationJobs.capture(
+                    () -> worker(assembler, registry, ownerScope, beforeLock).generate(exportId, accountId)));
             try {
                 assembling.get(30, TimeUnit.SECONDS);
                 concurrent.run();

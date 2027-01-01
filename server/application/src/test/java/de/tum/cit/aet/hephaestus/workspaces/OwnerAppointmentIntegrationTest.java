@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -66,7 +67,9 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Objects.requireNonNull(persistAccount("Successor " + suffix).getId()), WorkspaceRole.MEMBER);
         instanceAdminId = Objects.requireNonNull(
                 persistInstanceAdmin("Instance admin " + suffix).getId());
-        grants.saveAndFlush(new EmergencyAccess(workspace, instanceAdminId, "Recover the owner", Instant.now()));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> grants.saveAndFlush(
+                        new EmergencyAccess(workspace, instanceAdminId, "Recover the owner", Instant.now())));
     }
 
     @Test

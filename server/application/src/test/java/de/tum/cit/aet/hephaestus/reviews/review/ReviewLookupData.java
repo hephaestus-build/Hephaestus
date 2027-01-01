@@ -34,6 +34,7 @@ public class ReviewLookupData {
         return register(workspace, mirror(workspace, type, pullRequest));
     }
 
+    @Transactional(readOnly = true)
     public String url(ItemRef item) {
         return StoredWorkFixtures.workUrl(jdbc, StoredWorkFixtures.mirrorId(jdbc, item.workspaceId(), item.itemId()));
     }

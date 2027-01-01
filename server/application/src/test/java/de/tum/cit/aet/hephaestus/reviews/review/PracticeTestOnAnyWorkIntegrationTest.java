@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.platform.logging.RequestCorrelationFilter;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
@@ -649,7 +650,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var item = WorkFixtures.supply(
                 workspace.getId(), connection.getId(), Kind.DOCUMENT.item(), document.getDocumentId(), null);
         document.setItemId(item.itemId());
-        documents.saveAndFlush(document);
+        OrganizationJobs.workspace(workspace.getId()).run(() -> documents.saveAndFlush(document));
         return item;
     }
 

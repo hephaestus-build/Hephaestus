@@ -126,6 +126,15 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @BeforeEach
     void setUp() {
+        feedbackService = fixtureSql.asCaller(feedbackService);
+        runs = fixtureSql.asCaller(runs);
+        destinationRows = fixtureSql.asCaller(destinationRows);
+        filings = fixtureSql.asCaller(filings);
+        models = fixtureSql.asCaller(models);
+        accounts = fixtureSql.asCaller(accounts);
+        reports = fixtureSql.asCaller(reports);
+        feedbackRows = fixtureSql.asCaller(feedbackRows);
+        transactions = fixtureSql.asCaller(transactions);
         reset(runtime);
         BudgetFixtures.installation(jdbc, null);
         var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + System.nanoTime()));

@@ -503,7 +503,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(row -> row.has("item_kind"))
                     .singleElement()
                     .satisfies(
-                            row -> assertThat(row.path("item_kind").asString()).isEqualTo("scm.pull_request"));
+                            row -> assertThat(row.path("item_kind").asString()).isEqualTo("github.pull_request"));
         }
         var person = mirrored("pull_request", "Erika Muster");
         assertThat(export(person).get("review_check")).singleElement().satisfies(row -> {
@@ -582,7 +582,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        var selected = store.select(person);
+        var selected = Objects.requireNonNull(transactions.execute(status -> store.select(person)));
         assertThat(PersonDataBundles.records(store, selected, person))
                 .hasSize(2)
                 .allSatisfy(row -> {
@@ -1211,8 +1211,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, PersonDataSelection> select(PersonScope person) {
-        return practices.contributors().stream()
-                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+        return Objects.requireNonNull(transactions.execute(status -> practices.contributors().stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)))));
     }
 
     /** Erases each store in its order and in its own transaction, as the request's steps do. */

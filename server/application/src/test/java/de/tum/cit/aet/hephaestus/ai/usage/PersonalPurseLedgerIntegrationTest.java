@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -103,6 +104,11 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(spend.getShared()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
+    /** The steps of an export and of an erasure each run in a transaction. */
+    private <T> T inTransaction(Supplier<T> step) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> step.get()));
+    }
+
     /**
      * The gauge counts this month's calls of unknown cost by source. Rows of this month would refuse other tests'
      * personal calls, so the rows and both reads share one transaction that rolls back.
@@ -113,7 +119,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long ada = accountId(persistUser("purse-gauge"));
         var meters = new SimpleMeterRegistry();
         var sampler = new UnknownCostSampler(ledger, meters);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        fixtureSql.asCaller(new TransactionTemplate(transactionManager)).executeWithoutResult(status -> {
             sampler.sample();
             double personalBefore = unknownCostCalls(meters, "personal_conversation");
             double probesBefore = unknownCostCalls(meters, "probe");
@@ -252,11 +258,11 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(ada, List.of(), List.of());
         var store = ledgerStore();
 
-        var selection = store.select(scope);
+        var selection = inTransaction(() -> store.select(scope));
         assertThat(PersonDataBundles.records(store, selection, scope).toString())
                 .contains("\"cost_usd\":1.0", "\"cost_bound_usd\":0.5")
                 .doesNotContain(ended.toString(), open.toString(), source.toString());
-        store.erase(selection, scope);
+        inTransaction(() -> store.erase(selection, scope));
 
         assertThat(column(ended, "payer_account_id")).isNull();
         assertThat(column(open, "payer_account_id")).isNull();
@@ -277,8 +283,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
 
-        String export =
-                PersonDataBundles.records(store, store.select(scope), scope).toString();
+        String export = PersonDataBundles.records(store, inTransaction(() -> store.select(scope)), scope)
+                .toString();
         assertThat(export).contains("4.32").doesNotContain(source.toString());
     }
 
@@ -289,7 +295,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
 
-        store.erase(store.select(scope), scope);
+        inTransaction(() -> store.erase(store.select(scope), scope));
 
         assertThat(column(call, "call_state")).isEqualTo("SETTLED");
         assertThat(column(call, "payer_account_id")).isNull();
@@ -307,7 +313,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
 
-        store.erase(store.select(scope), scope);
+        inTransaction(() -> store.erase(store.select(scope), scope));
 
         assertThat(column(probe, "source_id")).isEqualTo(source.toString());
     }
@@ -331,7 +337,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 """, draft, report);
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
-        var selection = store.select(scope);
+        var selection = inTransaction(() -> store.select(scope));
         var transactions = new TransactionTemplate(transactionManager);
         // Recovery can settle both a personal call and an instance probe in one statement.
         var recovery = HeldTransaction.holdIn(
@@ -366,9 +372,9 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(reporter, List.of(), List.of());
         var store = ledgerStore();
 
-        var selection = store.select(scope);
+        var selection = inTransaction(() -> store.select(scope));
         var exported = PersonDataBundles.records(store, selection, scope);
-        store.erase(selection, scope);
+        inTransaction(() -> store.erase(selection, scope));
 
         assertSoftly(softly -> {
             softly.assertThat(exported.toString())
@@ -391,9 +397,9 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(Objects.requireNonNull(scenario.account().getId()), List.of(), List.of());
         var store = ledgerStore();
 
-        var selection = store.select(scope);
+        var selection = inTransaction(() -> store.select(scope));
         var exported = PersonDataBundles.records(store, selection, scope);
-        store.erase(selection, scope);
+        inTransaction(() -> store.erase(selection, scope));
 
         assertSoftly(softly -> {
             softly.assertThat(selection.rows())

@@ -48,10 +48,12 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.identity.SlackRost
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -88,7 +90,7 @@ import tools.jackson.databind.json.JsonMapper;
  * in re-allows their ingest. The assertions fail if the person firewall is removed (the opted-out author's message
  * would be stored).
  */
-class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest {
+class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
 
     private static final String TEAM = "T1";
     private static final String CHANNEL = "C1";
@@ -173,6 +175,11 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private long workspaceId;
     private long connectionId;
     private long humanAccountId;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
 
     @BeforeEach
     void setUp() {
@@ -316,8 +323,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         long event = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
         var tx = new TransactionTemplate(transactionManager);
         var handler = HeldTransaction.holdIn(tx, jdbcTemplate, () -> eventStore.claimStep(event, 1, "persist"));
-        var erasure = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
-                status -> ingestService.eraseChannel(workspaceId, CHANNEL, Instant.now(), EventSteps.untracked())));
+        var erasure = CompletableFuture.runAsync(OrganizationJobs.capture(() -> tx.executeWithoutResult(
+                status -> ingestService.eraseChannel(workspaceId, CHANNEL, Instant.now(), EventSteps.untracked()))));
         handler.commitAfter(
                 erasure,
                 () -> tx.executeWithoutResult(status -> {
@@ -356,7 +363,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         CHANNEL,
                         new SlackIngestService.ChannelMessage("100.1", null, null, "in-flight message"),
                         EventSteps.untracked()));
-        var erasure = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> erase(end)));
+        var erasure = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> tx.executeWithoutResult(status -> erase(end))));
         ingest.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
         erasure.get(10, TimeUnit.SECONDS);
 
@@ -369,12 +377,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     void shouldStoreNoMessageWhenItsChannelIsErasedFirst(ChannelEnd end) throws Exception {
         var tx = new TransactionTemplate(transactionManager);
         var erasure = HeldTransaction.holdIn(tx, jdbcTemplate, () -> erase(end));
-        var ingest = CompletableFuture.runAsync(() -> ingestService.ingestChannelMessage(
+        var ingest = CompletableFuture.runAsync(OrganizationJobs.capture(() -> ingestService.ingestChannelMessage(
                 new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "late message"),
-                EventSteps.untracked()));
+                EventSteps.untracked())));
         erasure.commitAfter(ingest, () -> assertThat(ingest).isNotDone());
         ingest.get(10, TimeUnit.SECONDS);
 
@@ -392,7 +400,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 jdbcTemplate,
                 () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
                 () -> dataEraser.eraseWorkspace(workspaceId));
-        var late = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
+        var late = CompletableFuture.runAsync(OrganizationJobs.capture(() -> tx.executeWithoutResult(status -> {
             switch (write) {
                 case MESSAGE ->
                     ingestService.ingestChannelMessage(
@@ -409,7 +417,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                             new SlackIngestService.Deletion("100.1", null),
                             EventSteps.untracked());
             }
-        }));
+        })));
         purge.commitAfter(late, () -> assertThat(late).isNotDone());
         late.get(10, TimeUnit.SECONDS);
 
@@ -448,8 +456,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "in-flight message"),
                         EventSteps.untracked()));
         var consent = consentService();
-        var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status ->
-                consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now())));
+        var withdrawal = CompletableFuture.runAsync(OrganizationJobs.capture(() -> tx.executeWithoutResult(status ->
+                consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now()))));
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 
@@ -511,9 +519,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> messageRepository.applyEdit(
                         workspaceId, "T1", CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
 
-        var withdrawal =
-                CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> consent.recordChannelMessageOptOut(
-                        workspaceId, TEAM, List.of(OPTED_OUT_USER, ALLOWED_USER), null, Instant.now())));
+        var withdrawal = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> tx.executeWithoutResult(status -> consent.recordChannelMessageOptOut(
+                        workspaceId, TEAM, List.of(OPTED_OUT_USER, ALLOWED_USER), null, Instant.now()))));
         edit.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 
@@ -675,9 +683,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void permanentErasureControl_survivesConsentOptIn_andDoesNotSuppressAnotherTeamOrPerson() {
-        IdentityProvider provider = identityProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
-        UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);
+        UUID suppressionId = databaseTestUtils.erase(WorkFixtures.slackServer(workspaceId), OPTED_OUT_USER, TEAM);
         participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
 
         // Sent after the opt-in, so only the erasure control can refuse it.

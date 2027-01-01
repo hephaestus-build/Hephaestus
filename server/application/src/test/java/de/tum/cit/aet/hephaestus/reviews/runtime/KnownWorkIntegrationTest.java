@@ -116,10 +116,10 @@ class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var review = pending.review().getId();
         owner.update("""
-                INSERT INTO artifact(workspace_id,id,review_id,request_key,state,created_at,expires_at,object_version,
-                    metadata)
-                VALUES (?,?,?,?,'ready',now(),now()+interval '1 day','1','{}')
-                """, workspace, review, review, review.toString());
+                INSERT INTO artifact(organization_id,workspace_id,id,review_id,request_key,state,created_at,expires_at,
+                    object_version,metadata)
+                SELECT organization_id,id,?,?,?,'ready',now(),now()+interval '1 day','1','{}' FROM workspace WHERE id=?
+                """, review, review, review.toString(), workspace);
         owner.update(
                 "INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,1,?)",
                 workspace,

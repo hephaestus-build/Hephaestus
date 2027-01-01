@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -75,13 +76,18 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         adminId = Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
     }
 
+    private void grant(Workspace workspace) {
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now())));
+    }
+
     @ParameterizedTest(name = "admin passkey required: {0}")
     @ValueSource(booleans = {false, true})
     void shouldAnswerNotFoundAndRecordNoElevationOnEveryRouteThatRefusesElevation(boolean passkeyRequired) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-routes-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
-        grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now()));
+        grant(workspace);
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -121,7 +127,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-paths-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
-        grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now()));
+        grant(workspace);
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -166,7 +172,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     void shouldStillElevateTheInstanceAdminOnARouteThatAcceptsElevation() {
         var team = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("accepting-route"));
         String slug = team.getWorkspaceSlug();
-        grants.saveAndFlush(new EmergencyAccess(team, adminId, "Check access", Instant.now()));
+        grant(team);
 
         var snapshot = webTestClient
                 .get()
