@@ -57,6 +57,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Target(ItemParts.Address address, Optional<String> place) {
         public Target {
             if (place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException("Empty link target");
