@@ -359,7 +359,7 @@ const SHOWS_COUNT = {
 	QUEUED: true,
 	CONTINUING: true,
 	CHECKING: true,
-	OBSERVATIONS_READY: true,
+	CHECKS_READY: true,
 	READY: false,
 	PARTLY_CHECKED: false,
 	WITHHELD: false,

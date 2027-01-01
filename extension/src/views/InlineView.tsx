@@ -227,9 +227,9 @@ function PageContent() {
 	const review = useWorkReview(workspaceSlug, view.settled);
 	const { ready } = review;
 	const slug = ready?.workspace.slug ?? "";
-	const results = useQuery({
-		queryKey: EXTENSION_QUERY_KEYS.results(slug),
-		queryFn: async () => ask({ type: "list-results", workspaceSlug: slug }),
+	const checks = useQuery({
+		queryKey: EXTENSION_QUERY_KEYS.checks(slug),
+		queryFn: async () => ask({ type: "list-checks", workspaceSlug: slug }),
 		enabled: ready !== undefined && expanded,
 		refetchInterval: review.refetchInterval,
 	});
@@ -247,14 +247,14 @@ function PageContent() {
 		<PageReport
 			state={review.state}
 			feedback={review.feedback}
-			results={ready === undefined || !expanded ? undefined : loadable(results)}
+			checks={ready === undefined || !expanded ? undefined : loadable(checks)}
 			activity={review.activity}
 			webAppOrigin={webAppOrigin}
 			expanded={expanded}
 			onToggle={() => remember({ expanded: !expanded, workspaceSlug })}
 			onRetry={review.retry}
-			onRetryResults={() => {
-				void results.refetch();
+			onRetryChecks={() => {
+				void checks.refetch();
 			}}
 			onOpenSettings={openSettings}
 			onChooseWorkspace={(chosen) => remember({ expanded, workspaceSlug: chosen })}

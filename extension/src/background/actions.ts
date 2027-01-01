@@ -389,10 +389,8 @@ async function send(
 	return { kind: "request-review", status: "UNRECOGNIZED" };
 }
 
-/** The server's words for why it refused. An older server sends no label, so the web app's sentence stands in. */
 function refusalReason(
-	outcome: Pick<ReviewRequestOutcome, "reason"> &
-		Partial<Pick<ReviewRequestOutcome, "reasonLabel">>,
+	outcome: Pick<ReviewRequestOutcome, "reason" | "reasonLabel">,
 ): string | undefined {
 	if (outcome.reasonLabel != null) {
 		return outcome.reasonLabel.text;

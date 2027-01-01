@@ -1,8 +1,8 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, WrenchIcon } from "lucide-react";
-import type { ResultList } from "@/api/types.gen";
+import type { CheckList } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
-export type Outcome = ResultList["outcome"];
+export type Outcome = CheckList["outcome"];
 export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 	MET: {
 		label: "Met",

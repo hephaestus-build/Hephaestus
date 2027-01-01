@@ -8,14 +8,14 @@ import { cn } from "cn";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { INDENT, ListSkeleton, LoadError, Truncated } from "~/components/report/report-parts";
 import type { Loadable } from "~/components/report/report-summary";
-import type { ResultPage, ResultRow } from "~/shared/review-context";
+import type { CheckPage, CheckRow } from "~/shared/review-context";
 
-export interface ResultListProps {
-	results: Loadable<ResultPage>;
+export interface CheckListProps {
+	checks: Loadable<CheckPage>;
 	onRetry: () => void;
 }
 
-function outcomeLine(row: ResultRow) {
+function outcomeLine(row: CheckRow) {
 	let tone = "text-muted-foreground";
 	if (row.outcome === "MET") {
 		tone = "text-success";
@@ -23,7 +23,6 @@ function outcomeLine(row: ResultRow) {
 		tone = "text-destructive";
 	}
 	const def = definitionFor(OUTCOME_DEFS, row.outcome);
-	// An older server sends no label, so the web app's word stands in.
 	const outcome = row.outcomeLabel?.text ?? def.label;
 	return {
 		def,
@@ -39,7 +38,7 @@ function outcomeLine(row: ResultRow) {
 	};
 }
 
-function Result({ row }: { row: ResultRow }) {
+function Check({ row }: { row: CheckRow }) {
 	const { def, label, tone, severity } = outcomeLine(row);
 	const Icon = def.icon;
 	const currentnessNote = claimCurrentnessNote(row);
@@ -76,24 +75,24 @@ function Result({ row }: { row: ResultRow }) {
 }
 
 // Problem locations and evidence stay in the web app; this list has no expanded detail.
-export function ResultList({ results, onRetry }: ResultListProps) {
+export function CheckList({ checks, onRetry }: CheckListProps) {
 	const heading = useId();
 	let body;
-	if (results.status === "loading") {
+	if (checks.status === "loading") {
 		body = <ListSkeleton />;
-	} else if (results.status === "error") {
-		body = <LoadError message={results.message} onRetry={onRetry} />;
-	} else if (results.data.rows.length === 0) {
+	} else if (checks.status === "error") {
+		body = <LoadError message={checks.message} onRetry={onRetry} />;
+	} else if (checks.data.rows.length === 0) {
 		body = (
 			<p className={cn(INDENT, "py-1.5 text-sm text-muted-foreground")}>
-				No observations about your work here.
+				No checks about your work here.
 			</p>
 		);
 	} else {
-		const { rows, total } = results.data;
+		const { rows, total } = checks.data;
 		body = (
 			<>
-				<Truncated items={rows} render={(row) => <Result key={row.id} row={row} />} />
+				<Truncated items={rows} render={(row) => <Check key={row.id} row={row} />} />
 				{total > rows.length ? (
 					<p className={cn(INDENT, "pb-1 text-xs text-muted-foreground")}>
 						Showing the {rows.length} most severe of {total}.
@@ -108,7 +107,7 @@ export function ResultList({ results, onRetry }: ResultListProps) {
 				id={heading}
 				className={cn(INDENT, "pt-2 pb-0.5 text-xs font-semibold text-muted-foreground")}
 			>
-				Your observations
+				Your checks
 			</h3>
 			{body}
 		</section>
