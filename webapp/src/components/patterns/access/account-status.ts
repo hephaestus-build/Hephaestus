@@ -1,4 +1,3 @@
-import type { AccountRef } from "@/api/types.gen";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
 export const ACCOUNT_STATUS_LABELS = {
@@ -10,5 +9,5 @@ export const ACCOUNT_STATUS_LABELS = {
 } satisfies Record<string, string>;
 
 /** An account status in words, or "Unknown" for one that this build does not know. */
-export const accountStatusLabel = (status: AccountRef["status"]) =>
+export const accountStatusLabel = (status: string) =>
 	definitionFor(ACCOUNT_STATUS_LABELS, status, UNKNOWN_STATUS_DEF.label);

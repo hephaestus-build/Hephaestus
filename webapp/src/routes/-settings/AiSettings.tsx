@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getPersonalAiReadinessQueryKey } from "@/api/@tanstack/react-query.gen";
+import { useUserSettings } from "@/areas/accounts/account/hooks/use-user-settings";
 import { AiChoiceSection } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/account/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/account/settings/PracticeFeedbackSetting";
@@ -10,7 +11,6 @@ import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hoo
 import { panelState } from "@/lib/panel-state";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";
 import type { SettingsPaneProps } from "./settings-pane";
-import { useUserSettings } from "./use-user-settings";
 
 export function AiSettings({ returnTo }: SettingsPaneProps) {
 	const queryClient = useQueryClient();

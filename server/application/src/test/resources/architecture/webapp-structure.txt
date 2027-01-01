@@ -1,10 +1,5 @@
 # debt: shrink-only
 # Remove a line when its area takes the file or removes the import.
-areas/accounts/account/settings/EmailPreferencesSection.tsx imports integrations/github/product-feedback.ts | Keep tool details behind the integration lookup or connection controls.
-areas/accounts/hooks/use-account-deletion.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-account-deletion.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-account-deletion.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
-areas/accounts/hooks/use-leave-workspace.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-login-navigation.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-passkey-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-passkey-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -215,7 +210,6 @@ areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file i
 components/icons/ai-connection-platform-logos.ts imports api/types.gen.ts | Give the shared component its own props.
 components/icons/ai-model-brand-logos.ts imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/access/SignInProviderButton.tsx imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/access/account-status.ts imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/content/ContributorGrid.tsx imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/content/ContributorGrid.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
 components/patterns/details/LineTabsRail.tsx imports domain/navigation/navigation-labels.ts | Separate the product rule from the shared helper.

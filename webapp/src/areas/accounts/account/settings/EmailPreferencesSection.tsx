@@ -1,8 +1,8 @@
 import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Spinner } from "@/components/ui/spinner";
+import { projectHost } from "@/domain/integrations/tool-navigation";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
-import { productFeedbackEmails } from "@/integrations/github/product-feedback";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 import { SettingSkeleton, SettingsGroup, SettingSwitch } from "./SettingsGroup";
@@ -28,7 +28,7 @@ const choices = [
 		key: "productFeedbackUpdates",
 		label: "Updates on your product feedback",
 		confirm: "Turns emails about changes to your product feedback on or off for your account.",
-		description: productFeedbackEmails.updates,
+		description: `When your report about Hephaestus becomes a ${projectHost.name} issue, gets a public comment, changes visibility, closes or reopens.`,
 	},
 	{
 		key: "workspaceAlerts",
@@ -43,7 +43,7 @@ const choices = [
 		label: "Product feedback inbox",
 		confirm:
 			"Turns emails about new product feedback and report cleanup on or off for your account.",
-		description: productFeedbackEmails.inbox,
+		description: `When someone sends product feedback or a maintainer needs to act on a ${projectHost.name} issue after a report is erased.`,
 	},
 ] as const;
 

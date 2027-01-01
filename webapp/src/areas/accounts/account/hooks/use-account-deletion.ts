@@ -3,14 +3,15 @@ import { useState } from "react";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { deleteCurrentUser } from "@/api/sdk.gen";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import type { DeleteAccountSettingProps } from "@/areas/accounts/account/settings/DeleteAccountSetting";
+import { signInChoice } from "@/domain/integrations/login";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { recordAccountDeleted } from "@/runtime/auth/account-deleted-notice";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
 
 // The server requires the confirmation header to equal the caller's own account id
 // (a deliberate "you know who you are" guard against forged/CSRF-style deletes).
@@ -49,7 +50,7 @@ export function useAccountDeletion({
 	const accountId = getUserId();
 	// Deleting an account cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmAccess = useConfirmAccess(challenge !== undefined, signInReturnTo);
+	const confirmAccess = useRecentSignIn(challenge !== undefined, signInChoice, signInReturnTo);
 	const workspaces = useQuery({
 		...listWorkspacesOptions(),
 		enabled: organizationSuspended !== true,

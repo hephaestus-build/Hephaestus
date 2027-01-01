@@ -6,7 +6,7 @@ import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
-import { useUserSettings } from "./use-user-settings";
+import { useUserSettings } from "@/areas/accounts/account/hooks/use-user-settings";
 
 export function GeneralSettings() {
 	const { theme, setTheme } = useTheme();
