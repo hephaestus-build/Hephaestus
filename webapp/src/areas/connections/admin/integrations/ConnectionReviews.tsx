@@ -114,6 +114,11 @@ export function ConnectionReviews({
 								</FieldDescription>
 							</FieldContent>
 							<Switch
+								data-agent-confirm={
+									permission.enabled
+										? `Stops Hephaestus from commenting in these ${entries}.`
+										: `Lets Hephaestus comment in these ${entries}.`
+								}
 								checked={permission.enabled}
 								pending={saving !== undefined}
 								disabled={!permission.enabled && reading === "unavailable"}

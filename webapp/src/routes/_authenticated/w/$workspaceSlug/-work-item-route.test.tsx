@@ -141,6 +141,7 @@ it("waits for Show earlier, retries the same cursor and appends the remaining hi
 	);
 	const user = userEvent.setup();
 	renderRouteAt(page);
+	await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
 	const more = await screen.findByRole("button", { name: "Show earlier" }, ROUTE_RENDER_WAIT);
 	expect(cursors).toStrictEqual([]);
 	await user.click(more);
@@ -176,6 +177,7 @@ it("clears earlier pages when the next history read is refused", async () => {
 	);
 	const user = userEvent.setup();
 	renderRouteAt(page);
+	await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
 	await user.click(await screen.findByRole("button", { name: "Show earlier" }, ROUTE_RENDER_WAIT));
 	await screen.findByText("A comment in the earlier page.");
 	await user.click(screen.getByRole("button", { name: "Show earlier" }));
