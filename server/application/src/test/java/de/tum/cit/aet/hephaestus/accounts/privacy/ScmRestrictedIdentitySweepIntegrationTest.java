@@ -291,7 +291,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                         }
                     })));
             assertThat(resumed.await(30, TimeUnit.SECONDS)).isTrue();
-            var pass = executor.submit(() -> sweep.repairAll());
+            var pass = executor.submit(OrganizationJobs.captureCall(() -> sweep.repairAll()));
             // Released only once the pass waits for the request, or has already acted without it.
             await().atMost(Duration.ofSeconds(30)).until(() -> pass.isDone() || waitsFor(resumePid.get()));
             release.countDown();

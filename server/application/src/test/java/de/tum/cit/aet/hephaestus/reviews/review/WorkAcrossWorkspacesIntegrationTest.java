@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -396,9 +397,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveOutAWorkspaceWhoseOnlyConnectionIsNotGitHubOrGitLab() {
         var two = twoWorkspaces();
-        var docs = data.inAnotherWorkspace(two.first());
-        join(two.first().account(), docs.workspace(), Membership.WorkspaceRole.MEMBER);
-        lookup.connectOutline(docs.workspace());
+        var docs = WorkspaceTestFixtures.activeWorkspace("s5-docs-" + UUID.randomUUID());
+        docs.getFeatures().setPracticesEnabled(true);
+        docs = workspaces.saveAndFlush(docs);
+        join(two.first().account(), docs, Membership.WorkspaceRole.MEMBER);
+        lookup.connectOutline(docs);
 
         assertThat(memberWorkspaces.activeScmWorkspaces(two.accountId()))
                 .extracting(WorkspaceContext::slug)

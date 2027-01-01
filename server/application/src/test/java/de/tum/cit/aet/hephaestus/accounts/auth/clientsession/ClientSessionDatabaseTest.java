@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -55,7 +54,6 @@ import org.springframework.transaction.support.TransactionTemplate;
     AccountPurger.class,
     ClientSessionDatabaseTest.ClockConfiguration.class,
     OwnerScope.class,
-    FixtureSql.class,
     PrivacyJournalTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -78,7 +76,6 @@ class ClientSessionDatabaseTest {
     }
 
     @Autowired
-    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -921,22 +921,23 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         var imports = List.of(selectPull(workspace.getId(), pullRequest), selectPull(second.getId(), pullRequest));
         var author = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(OTHER_ID), null);
         var reviewer = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
-        for (var item : imports) assertThat(peopleOf(item)).containsExactlyInAnyOrder(author, reviewer);
+        for (var item : imports) assertThat(peopleOf(item, pullRequest)).containsExactlyInAnyOrder(author, reviewer);
 
         restrict(ERASED_ID);
         sweep.repairAll();
 
         assertThat(count("github.review", "author_id", erased)).isZero();
         for (var item : imports) {
-            assertThat(peopleOf(item)).containsExactly(author);
-            assertThat(peopleOf(selectPull(item.workspaceId(), pullRequest))).containsExactly(author);
+            assertThat(peopleOf(item, pullRequest)).containsExactly(author);
+            assertThat(peopleOf(selectPull(item.workspaceId(), pullRequest), pullRequest))
+                    .containsExactly(author);
         }
     }
 
-    private List<PersonIdentity> peopleOf(ItemRef item) {
+    private List<PersonIdentity> peopleOf(ItemRef item, long sourceId) {
         return OrganizationJobs.workspace(item.workspaceId())
                 .call(() -> transactions.execute(status -> people.identitiesForSource(
-                        item.workspaceId(), item.kind().value(), item.itemId())));
+                        item.workspaceId(), item.kind().value(), sourceId)));
     }
 
     private ItemRef selectPull(long workspaceId, long pullRequest) {
