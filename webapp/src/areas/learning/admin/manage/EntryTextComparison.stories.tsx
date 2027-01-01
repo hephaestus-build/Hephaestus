@@ -69,13 +69,13 @@ export const Pictures = meta.story({
 		ours: {
 			...newSummary.current,
 			pictures: [
-				{ fileName: "review-size.svg", svg: "<svg/>" },
-				{ fileName: "one-sitting.svg", svg: "<svg/>" },
+				{ fileName: "review-size.svg", svg: "<svg/>", digest: "1" },
+				{ fileName: "one-sitting.svg", svg: "<svg/>", digest: "1" },
 			],
 		},
 		offered: {
 			...newSummary.current,
-			pictures: [{ fileName: "review-size.svg", svg: "<svg><path/></svg>" }],
+			pictures: [{ fileName: "review-size.svg", svg: "<svg><path/></svg>", digest: "2" }],
 		},
 	},
 	play: async ({ canvas }) => {

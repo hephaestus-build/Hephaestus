@@ -6,7 +6,7 @@ import {
 	foldUnchanged,
 	lineDiff,
 } from "./entry-text-difference";
-import type { DraftContent } from "./learning-api";
+import type { ShownText } from "./learning-api";
 
 const text = (lines: readonly string[]) => lines.join("\n");
 const replaceLine = (lines: readonly string[], at: number, line: string) =>
@@ -16,7 +16,7 @@ const marked = (ours: string, offered: string) =>
 		(line) => `${{ SAME: " ", OURS: "-", NEW: "+" }[line.change]}${line.text}`,
 	);
 
-const content = (rest: Partial<DraftContent>): DraftContent => ({
+const content = (rest: Partial<ShownText>): ShownText => ({
 	name: "Keep the change reviewable",
 	summary: "A reviewer can read it in one sitting.",
 	page: "## Why\n\nA small change gets a real review.",
@@ -116,26 +116,26 @@ describe("entryTextDifference", () => {
 
 	it("names each part that differs", () => {
 		const difference = entryTextDifference(
-			content({ pictures: [{ fileName: "a.svg", svg: "<svg/>" }] }),
+			content({ pictures: [{ fileName: "a.svg", svg: "<svg/>", digest: "1" }] }),
 			content({ name: "Keep it small", summary: "Shorter.", page: "## Why\n\nNew." }),
 		);
 		expect(differingParts(difference)).toStrictEqual(["name", "summary", "page", "pictures"]);
 	});
 
-	it("sorts the pictures into new, gone and drawn again", () => {
+	it("sorts the pictures into new, gone and drawn again, by their digest", () => {
 		const difference = entryTextDifference(
 			content({
 				pictures: [
-					{ fileName: "kept.svg", svg: "<svg/>" },
-					{ fileName: "gone.svg", svg: "<svg/>" },
-					{ fileName: "drawn-again.svg", svg: "<svg/>" },
+					{ fileName: "kept.svg", svg: "<svg/>", digest: "1" },
+					{ fileName: "gone.svg", svg: "<svg/>", digest: "1" },
+					{ fileName: "drawn-again.svg", svg: "<svg/>", digest: "1" },
 				],
 			}),
 			content({
 				pictures: [
-					{ fileName: "kept.svg", svg: "<svg/>" },
-					{ fileName: "drawn-again.svg", svg: "<svg><path/></svg>" },
-					{ fileName: "new.svg", svg: "<svg/>" },
+					{ fileName: "kept.svg", svg: "<svg></svg>", digest: "1" },
+					{ fileName: "drawn-again.svg", svg: "<svg><path/></svg>", digest: "2" },
+					{ fileName: "new.svg", svg: "<svg/>", digest: "1" },
 				],
 			}),
 		);

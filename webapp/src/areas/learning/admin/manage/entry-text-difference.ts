@@ -1,4 +1,4 @@
-import type { DraftContent } from "./learning-api";
+import type { ShownText } from "./learning-api";
 
 export interface DiffLine {
 	change: "SAME" | "OURS" | "NEW";
@@ -138,17 +138,14 @@ export interface EntryTextDifference {
 	summary: boolean;
 	/** Every line of both pages, or `null` if the pages have the same lines. */
 	page: DiffLine[] | null;
-	/** File names. `changed`: both texts have the file, and it draws something else. */
+	/** File names. `changed`: both texts have the file, and its digest differs. */
 	pictures: { added: string[]; removed: string[]; changed: string[] };
 }
 
 /** What the new text changes in ours. */
-export function entryTextDifference(
-	ours: DraftContent,
-	offered: DraftContent,
-): EntryTextDifference {
+export function entryTextDifference(ours: ShownText, offered: ShownText): EntryTextDifference {
 	const page = lineDiff(ours.page ?? "", offered.page ?? "");
-	const oursByName = new Map(ours.pictures.map((picture) => [picture.fileName, picture.svg]));
+	const oursByName = new Map(ours.pictures.map((picture) => [picture.fileName, picture.digest]));
 	const offeredNames = new Set(offered.pictures.map((picture) => picture.fileName));
 	return {
 		name: ours.name !== offered.name,
@@ -162,7 +159,9 @@ export function entryTextDifference(
 				.filter((picture) => !offeredNames.has(picture.fileName))
 				.map((picture) => picture.fileName),
 			changed: offered.pictures
-				.filter((picture) => (oursByName.get(picture.fileName) ?? picture.svg) !== picture.svg)
+				.filter(
+					(picture) => (oursByName.get(picture.fileName) ?? picture.digest) !== picture.digest,
+				)
 				.map((picture) => picture.fileName),
 		},
 	};

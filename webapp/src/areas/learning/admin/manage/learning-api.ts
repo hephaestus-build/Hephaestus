@@ -79,6 +79,19 @@ export interface DraftConflict {
 	updatedAt: Date | null;
 }
 
+/** A picture as the server shows it. The same digest means the same drawing. */
+export interface ShownPicture extends LearningPicture {
+	digest: string;
+}
+
+/** A text to read and to compare: of the catalog, or the one that members see. */
+export interface ShownText {
+	name: string;
+	summary: string;
+	page: string | null;
+	pictures: ShownPicture[];
+}
+
 /**
  * A new text of the catalog for an entry that the workspace took. The admin takes it as a whole or
  * keeps the text of the workspace. Only an entry that is not archived has one.
@@ -87,10 +100,10 @@ export interface Release {
 	key: string;
 	kind: LearningKind;
 	/** The text that members see now. */
-	current: DraftContent;
+	current: ShownText;
 	/** The text of the catalog that `current` started from. */
-	base: DraftContent;
-	offered: DraftContent;
+	base: ShownText;
+	offered: ShownText;
 	/** `current` is no longer `base`. */
 	changedHere: boolean;
 	/** Both decisions send these two back. The server refuses if one of them changed since. */

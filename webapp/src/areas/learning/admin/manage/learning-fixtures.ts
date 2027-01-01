@@ -10,6 +10,7 @@ import type {
 	LearningRef,
 	ManagedEntry,
 	Release,
+	ShownText,
 } from "./learning-api";
 
 const ref = ({ key, kind, name, state }: LearningRef): LearningRef => ({ key, kind, name, state });
@@ -202,6 +203,12 @@ export const entryVersions: EntryVersion[] = [
 	},
 ];
 
+/** A text as the server shows it. These fixtures draw one drawing per file name. */
+const shown = (text: DraftContent): ShownText => ({
+	...text,
+	pictures: text.pictures.map((picture) => ({ ...picture, digest: picture.fileName })),
+});
+
 const practiceLines = practicePage.trimEnd().split("\n");
 const firstSentence = practiceLines.findIndex((line) => /^[A-Z]/u.test(line));
 
@@ -250,9 +257,9 @@ export const releases: Release[] = [
 	{
 		key: logicalCommits.key,
 		kind: "PRACTICE",
-		current: practiceText,
-		base: catalogText,
-		offered: offeredPracticeText,
+		current: shown(practiceText),
+		base: shown(catalogText),
+		offered: shown(offeredPracticeText),
 		changedHere: true,
 		currentVersion: 3,
 		offeredTag: "v2.4.0",
@@ -261,10 +268,10 @@ export const releases: Release[] = [
 	{
 		key: reviewable.key,
 		kind: "PRACTICE",
-		current: reviewableText,
-		base: reviewableText,
+		current: shown(reviewableText),
+		base: shown(reviewableText),
 		offered: {
-			...reviewableText,
+			...shown(reviewableText),
 			summary: "A reviewer can read the whole change in one sitting and say what it does.",
 		},
 		changedHere: false,
@@ -275,10 +282,10 @@ export const releases: Release[] = [
 	{
 		key: limitingWork.key,
 		kind: "COMPETENCY",
-		current: limitingWorkText,
-		base: limitingWorkText,
+		current: shown(limitingWorkText),
+		base: shown(limitingWorkText),
 		offered: {
-			...limitingWorkText,
+			...shown(limitingWorkText),
 			name: "Keeping work to one thing",
 			page: "Work that does one thing is easy to review, to test and to take back.\n\nStart with the issue: if it asks for two things, split it.",
 		},

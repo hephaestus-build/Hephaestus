@@ -7,13 +7,13 @@ import {
 	foldUnchanged,
 	type SkippedLines,
 } from "./entry-text-difference";
-import type { DraftContent } from "./learning-api";
+import type { ShownText } from "./learning-api";
 
 export interface EntryTextComparisonProps {
 	/** The text that members see now. */
-	ours: DraftContent;
+	ours: ShownText;
 	/** The text that can take its place. */
-	offered: DraftContent;
+	offered: ShownText;
 }
 
 /**
