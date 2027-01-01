@@ -1,0 +1,253 @@
+package de.tum.cit.aet.hephaestus.connections.integrations.figma.client;
+
+import static de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason.MISSING;
+import static de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason.REFUSED;
+import static de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason.TOO_LARGE;
+import static de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason.UNAVAILABLE;
+
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderLimits;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Comment;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Failure;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Message;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reaction;
+import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
+import java.net.URI;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClient.RequestHeadersSpec;
+import reactor.core.publisher.Mono;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+public class FigmaTransport implements ProviderTransport {
+    private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
+    private final WebClient api;
+    private final WebClient images;
+    private final ProviderLimits limits;
+    private final Clock clock;
+    private final JsonMapper json;
+
+    public FigmaTransport(WebClient.Builder builder, ProviderLimits limits, Clock clock, JsonMapper json) {
+        this.limits = limits;
+        this.clock = clock;
+        this.json = json;
+        var bounded = builder.clone().codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024));
+        api = bounded.clone()
+                .clientConnector(WebClientConnectors.systemDns())
+                .baseUrl("https://api.figma.com")
+                .build();
+        images = bounded.clientConnector(WebClientConnectors.ssrfGuarded()).build();
+    }
+
+    @Override
+    public String provider() {
+        return "figma";
+    }
+
+    @Override
+    public Transport bind(
+            Receiver receiver,
+            long server,
+            URI origin,
+            String team,
+            ConnectionVersion version,
+            Set<Operation> allowed,
+            Optional<CredentialBundle> credential) {
+        if (!FigmaApi.ORIGIN.equals(origin)
+                || team.isBlank()
+                || !(credential.orElseThrow() instanceof CredentialBundle.BearerToken bearer)
+                || bearer.token().isBlank()
+                || (bearer.expiresAt() != null && !clock.instant().isBefore(bearer.expiresAt())))
+            throw new Failure(REFUSED);
+        var client = api.mutate()
+                .defaultHeaders(headers -> headers.setBearerAuth(bearer.token()))
+                .build();
+        String limit = "figma:" + server + ":" + team;
+        var subject = readJson(client.get().uri("/v1/me"), limit).path("id");
+        if (!subject.isString() || !team.equals(subject.asString())) throw new Failure(REFUSED);
+        var owner = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, team);
+        return new Transport() {
+            @Override
+            public Principal principal() {
+                return owner;
+            }
+
+            @Override
+            @SuppressWarnings("unchecked") // Each result type is fixed by the identity of the registered request.
+            public <Q, R> R read(Read<Q, R> operation, Q request) {
+                if (operation == FigmaApi.IMAGE && request instanceof Node node) return (R) image(client, limit, node);
+                if (operation == FigmaApi.NODE && request instanceof Node node)
+                    return (R) readJson(
+                            client.get()
+                                    .uri(
+                                            "/v1/files/{key}/nodes?ids={id}&version={version}",
+                                            node.file(),
+                                            node.id(),
+                                            node.version()),
+                            limit);
+                if (!(request instanceof String key)) throw new IllegalArgumentException();
+                String path;
+                if (operation == FigmaApi.FILE) path = "/v1/files/{key}?depth=2";
+                else if (operation == FigmaApi.FILES) path = "/v2/folders/{key}/files";
+                else if (operation == FigmaApi.COMMENTS) path = "/v1/files/{key}/comments";
+                else if (operation == FigmaApi.VERSIONS) path = "/v1/files/{key}/versions";
+                else throw new IllegalArgumentException();
+                return (R) readJson(client.get().uri(path, FigmaApi.key(key)), limit);
+            }
+
+            @Override
+            @SuppressWarnings("unchecked") // As for read. Match by identity before making any change.
+            public <Q, R> R change(Change<Q, R> operation, Q request) {
+                if (request instanceof Comment comment
+                        && ((operation == FigmaApi.COMMENT && comment.frame().isPresent())
+                                || (operation == FigmaApi.REPLY
+                                        && comment.parent().isPresent()))) {
+                    var body = json.createObjectNode().put("message", comment.message());
+                    comment.parent().ifPresent(id -> body.put("comment_id", id));
+                    comment.frame()
+                            .ifPresent(id -> body.putObject("client_meta")
+                                    .put("node_id", id)
+                                    .putObject("node_offset")
+                                    .put("x", 0)
+                                    .put("y", 0));
+                    return (R) readJson(
+                            client.post()
+                                    .uri("/v1/files/{key}/comments", comment.file())
+                                    .bodyValue(body),
+                            limit);
+                }
+                if (operation == FigmaApi.DELETE && request instanceof Message message) {
+                    send(
+                            client.delete().uri("/v1/files/{key}/comments/{id}", message.file(), message.comment()),
+                            limit);
+                } else if (request instanceof Reaction reaction && operation == FigmaApi.REACT) {
+                    send(
+                            client.post()
+                                    .uri(
+                                            "/v1/files/{key}/comments/{id}/reactions",
+                                            reaction.message().file(),
+                                            reaction.message().comment())
+                                    .bodyValue(Map.of("emoji", reaction.emoji())),
+                            limit);
+                } else if (request instanceof Reaction reaction && operation == FigmaApi.UNREACT) {
+                    send(
+                            client.delete()
+                                    .uri(
+                                            "/v1/files/{key}/comments/{id}/reactions?emoji={emoji}",
+                                            reaction.message().file(),
+                                            reaction.message().comment(),
+                                            reaction.emoji()),
+                            limit);
+                } else throw new IllegalArgumentException();
+                return (R) Boolean.TRUE;
+            }
+        };
+    }
+
+    private String image(WebClient client, String limit, Node node) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var rendered = readJson(
+                            client.get()
+                                    .uri(
+                                            "/v1/images/{key}?ids={id}&version={version}&format=png",
+                                            node.file(),
+                                            node.id(),
+                                            node.version()),
+                            limit)
+                    .path("images")
+                    .path(node.id());
+            if (!rendered.isString()) throw new Failure(MISSING);
+            URI uri;
+            try {
+                uri = URI.create(rendered.asString());
+            } catch (IllegalArgumentException invalid) {
+                throw new Failure(UNAVAILABLE);
+            }
+            if (!"https".equals(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getRawUserInfo() != null
+                    || uri.getPort() != -1
+                    || uri.getFragment() != null) throw new Failure(REFUSED);
+            try {
+                byte[] bytes = send(images.get().uri(uri), limit);
+                if (bytes.length <= PNG.length || !Arrays.equals(bytes, 0, PNG.length, PNG, 0, PNG.length))
+                    throw new Failure(UNAVAILABLE);
+                if (bytes.length > 12 * 1024 * 1024) throw new Failure(TOO_LARGE);
+                return Base64.getEncoder().encodeToString(bytes);
+            } catch (Failure expired) {
+                if (expired.reason() != REFUSED && expired.reason() != MISSING) throw expired;
+            }
+        }
+        throw new Failure(UNAVAILABLE);
+    }
+
+    private JsonNode readJson(RequestHeadersSpec<?> request, String limit) {
+        var bytes = send(request, limit);
+        try {
+            var value = json.readTree(bytes);
+            if (!value.isObject()) throw new Failure(UNAVAILABLE);
+            return value;
+        } catch (JacksonException invalid) {
+            throw new Failure(UNAVAILABLE);
+        }
+    }
+
+    private byte[] send(RequestHeadersSpec<?> request, String limit) {
+        limits.check(limit);
+        var start = clock.instant();
+        try {
+            return request.exchangeToMono(response -> {
+                        int status = response.statusCode().value();
+                        if (status == 429) {
+                            String retry = response.headers().asHttpHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+                            var now = clock.instant();
+                            var until = retry != null && retry.matches("[0-9]{1,9}")
+                                    ? now.plusSeconds(Math.min(86400, Math.max(1, Long.parseLong(retry))))
+                                    : limits.refusedWithoutTime(limit, start);
+                            limits.observed(limit, RateLimitSnapshot.observed(null, null, null, now, until, now));
+                            return Mono.<byte[]>error(new ProviderReply.ThrottleException(until));
+                        }
+                        if (!response.statusCode().is2xxSuccessful())
+                            return Mono.<byte[]>error(new Failure(
+                                    switch (status) {
+                                        case 401, 403 -> REFUSED;
+                                        case 404, 410 -> MISSING;
+                                        case 413 -> TOO_LARGE;
+                                        default -> UNAVAILABLE;
+                                    }));
+                        limits.accepted(limit, start);
+                        return response.bodyToMono(byte[].class).defaultIfEmpty(new byte[0]);
+                    })
+                    .blockOptional(WebClientConnectors.CONNECT_TIMEOUT.plus(WebClientConnectors.READ_TIMEOUT))
+                    .orElseThrow(() -> new Failure(UNAVAILABLE));
+        } catch (ProviderReply.ThrottleException | Failure failure) {
+            throw failure;
+        } catch (DataBufferLimitException large) {
+            throw new Failure(TOO_LARGE);
+        } catch (RuntimeException unavailable) {
+            // HTTP exceptions can include the signed image address.
+            throw new Failure(UNAVAILABLE);
+        }
+    }
+}
