@@ -3,6 +3,7 @@
 import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
+import { listOrganizationsResponseTransformer } from "../transformers.gen";
 import type {
 	ListOrganizationsData,
 	ListOrganizationsErrors,
@@ -20,6 +21,7 @@ export const listOrganizations = <ThrowOnError extends boolean = false>(
 		ListOrganizationsErrors,
 		ThrowOnError
 	>({
+		responseTransformer: listOrganizationsResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

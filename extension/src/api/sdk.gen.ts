@@ -314,6 +314,9 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
+	ChangeOrganizationData,
+	ChangeOrganizationErrors,
+	ChangeOrganizationResponses,
 	CheckFigmaSelectionData,
 	CheckFigmaSelectionErrors,
 	CheckFigmaSelectionResponses,
@@ -482,6 +485,9 @@ import type {
 	EndConnectionRepositoryData,
 	EndConnectionRepositoryErrors,
 	EndConnectionRepositoryResponses,
+	EndEmergencyAccessData,
+	EndEmergencyAccessErrors,
+	EndEmergencyAccessResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -860,6 +866,9 @@ import type {
 	GetWorkflowTestReportData,
 	GetWorkflowTestReportErrors,
 	GetWorkflowTestReportResponses,
+	GetWorkHistoryData,
+	GetWorkHistoryErrors,
+	GetWorkHistoryResponses,
 	GetWorkItemData,
 	GetWorkItemErrors,
 	GetWorkItemResponses,
@@ -968,12 +977,15 @@ import type {
 	ListConversationsData,
 	ListConversationsErrors,
 	ListConversationsResponses,
+	ListEmergencyAccessData,
+	ListEmergencyAccessErrors,
+	ListEmergencyAccessResponses,
+	ListEmergencyWorkspacesData,
+	ListEmergencyWorkspacesErrors,
+	ListEmergencyWorkspacesResponses,
 	ListFailedEventsData,
 	ListFailedEventsErrors,
 	ListFailedEventsResponses,
-	ListFeedbackDecisionsData,
-	ListFeedbackDecisionsErrors,
-	ListFeedbackDecisionsResponses,
 	ListFigJamBoardsData,
 	ListFigJamBoardsErrors,
 	ListFigJamBoardsResponses,
@@ -1175,9 +1187,6 @@ import type {
 	ListReviewedPracticesData,
 	ListReviewedPracticesErrors,
 	ListReviewedPracticesResponses,
-	ListReviewFeedbackChecksData,
-	ListReviewFeedbackChecksErrors,
-	ListReviewFeedbackChecksResponses,
 	ListReviewFeedbackData,
 	ListReviewFeedbackErrors,
 	ListReviewFeedbackResponses,
@@ -1322,9 +1331,6 @@ import type {
 	ReadData,
 	ReadErrors,
 	ReadResponses,
-	RecheckFeedbackDeliveryData,
-	RecheckFeedbackDeliveryErrors,
-	RecheckFeedbackDeliveryResponses,
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsErrors,
 	RecordResearchRemovalsResponses,
@@ -1475,9 +1481,6 @@ import type {
 	ResolveWorkLinkData,
 	ResolveWorkLinkErrors,
 	ResolveWorkLinkResponses,
-	RetryFeedbackData,
-	RetryFeedbackErrors,
-	RetryFeedbackResponses,
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
@@ -1586,6 +1589,9 @@ import type {
 	SignInWithPasskeyData,
 	SignInWithPasskeyErrors,
 	SignInWithPasskeyResponses,
+	StartEmergencyAccessData,
+	StartEmergencyAccessErrors,
+	StartEmergencyAccessResponses,
 	StartFigmaAccessData,
 	StartFigmaAccessErrors,
 	StartFigmaAccessResponses,
@@ -3305,6 +3311,32 @@ export const lookupFirstAdmin = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Rename, suspend, resume or schedule the erasure of an organization
+ */
+export const changeOrganization = <ThrowOnError extends boolean = false>(
+	options: Options<ChangeOrganizationData, ThrowOnError>,
+): RequestResult<ChangeOrganizationResponses, ChangeOrganizationErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		ChangeOrganizationResponses,
+		ChangeOrganizationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Get the sign-in server for a pending first administrator
  */
 export const pendingFirstAdmin = <ThrowOnError extends boolean = false>(
@@ -3344,6 +3376,76 @@ export const assignFirstAdmin = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List teams that can receive emergency help
+ */
+export const listEmergencyWorkspaces = <ThrowOnError extends boolean = false>(
+	options: Options<ListEmergencyWorkspacesData, ThrowOnError>,
+): RequestResult<ListEmergencyWorkspacesResponses, ListEmergencyWorkspacesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListEmergencyWorkspacesResponses,
+		ListEmergencyWorkspacesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/{organizationId}/emergency-access",
+		...options,
+	});
+
+/**
+ * Start one hour of emergency access to a team workspace
+ */
+export const startEmergencyAccess = <ThrowOnError extends boolean = false>(
+	options: Options<StartEmergencyAccessData, ThrowOnError>,
+): RequestResult<StartEmergencyAccessResponses, StartEmergencyAccessErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		StartEmergencyAccessResponses,
+		StartEmergencyAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/{organizationId}/emergency-access/{workspaceId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * End your emergency access to this workspace
+ */
+export const endEmergencyAccess = <ThrowOnError extends boolean = false>(
+	options: Options<EndEmergencyAccessData, ThrowOnError>,
+): RequestResult<EndEmergencyAccessResponses, EndEmergencyAccessErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndEmergencyAccessResponses,
+		EndEmergencyAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/organizations/{organizationId}/emergency-access/{workspaceId}/{grantId}",
+		...options,
 	});
 
 /**
@@ -4971,6 +5073,28 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/workspaces",
+		...options,
+	});
+
+/**
+ * List emergency access to a workspace in this organization
+ */
+export const listEmergencyAccess = <ThrowOnError extends boolean = false>(
+	options: Options<ListEmergencyAccessData, ThrowOnError>,
+): RequestResult<ListEmergencyAccessResponses, ListEmergencyAccessErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListEmergencyAccessResponses,
+		ListEmergencyAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/workspaces/{workspaceId}/emergency-access",
 		...options,
 	});
 
@@ -12389,9 +12513,9 @@ export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * The caller's recorded feedback comments on this work
+ * Your feedback comments on this work
  *
- * Read-only metadata for up to 50 in-context pieces of feedback addressed to the caller with recorded provider comments, newest delivery first. Uses the exact connected-provider work lookup. Only recorded successful deliveries are included, even when the remaining delivery failed. Incomplete reviews omit draft practice metadata. No bodies, private conversations or replaced feedback; admin status does not broaden the recipient. Permalinks are recorded provider links, not live existence checks.
+ * Up to 50 Findings with confirmed comments that Hephaestus can still read on this work, newest first. The response omits comment text and personal conversations.
  */
 export const getOwnDeliveredWorkFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnDeliveredWorkFeedbackData, ThrowOnError>,
@@ -13305,59 +13429,6 @@ export const getReviewFeedback = <ThrowOnError extends boolean = false>(
 		},
 	);
 
-export const listFeedbackDecisions = <ThrowOnError extends boolean = false>(
-	options: Options<ListFeedbackDecisionsData, ThrowOnError>,
-): RequestResult<ListFeedbackDecisionsResponses, ListFeedbackDecisionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListFeedbackDecisionsResponses,
-		ListFeedbackDecisionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
-		...options,
-	});
-
-export const recheckFeedbackDelivery = <ThrowOnError extends boolean = false>(
-	options: Options<RecheckFeedbackDeliveryData, ThrowOnError>,
-): RequestResult<RecheckFeedbackDeliveryResponses, RecheckFeedbackDeliveryErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		RecheckFeedbackDeliveryResponses,
-		RecheckFeedbackDeliveryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck",
-		...options,
-	});
-
-export const retryFeedback = <ThrowOnError extends boolean = false>(
-	options: Options<RetryFeedbackData, ThrowOnError>,
-): RequestResult<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError> =>
-	(options.client ?? client).post<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry",
-		...options,
-	});
-
 /**
  * Show current practice review health problems
  */
@@ -13593,25 +13664,6 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
-		...options,
-	});
-
-export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
-	options: Options<ListReviewFeedbackChecksData, ThrowOnError>,
-): RequestResult<ListReviewFeedbackChecksResponses, ListReviewFeedbackChecksErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListReviewFeedbackChecksResponses,
-		ListReviewFeedbackChecksErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks",
 		...options,
 	});
 
@@ -15075,6 +15127,24 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
+		...options,
+	});
+
+/**
+ * Read earlier events and replies on one item
+ */
+export const getWorkHistory = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkHistoryData, ThrowOnError>,
+): RequestResult<GetWorkHistoryResponses, GetWorkHistoryErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkHistoryResponses, GetWorkHistoryErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/items/{itemId}/history",
 		...options,
 	});
 

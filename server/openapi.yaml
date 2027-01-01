@@ -2578,6 +2578,44 @@ paths:
       summary: Check a username on the organization's GitHub or GitLab server
       tags:
       - Organizations
+  /admin/organizations/{id}:
+    put:
+      operationId: changeOrganization
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeOrganizationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationView"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Rename, suspend, resume or schedule the erasure of an organization"
+      tags:
+      - Organizations
   /admin/organizations/{id}/first-admin:
     get:
       operationId: pendingFirstAdmin
@@ -2641,6 +2679,128 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Change the first administrator before they sign in
+      tags:
+      - Organizations
+  /admin/organizations/{organizationId}/emergency-access:
+    get:
+      operationId: listEmergencyWorkspaces
+      parameters:
+      - in: path
+        name: organizationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Target"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List teams that can receive emergency help
+      tags:
+      - Organizations
+  /admin/organizations/{organizationId}/emergency-access/{workspaceId}:
+    post:
+      operationId: startEmergencyAccess
+      parameters:
+      - in: path
+        name: organizationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartEmergencyAccess"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyGrant"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Start one hour of emergency access to a team workspace
+      tags:
+      - Organizations
+  /admin/organizations/{organizationId}/emergency-access/{workspaceId}/{grantId}:
+    delete:
+      operationId: endEmergencyAccess
+      parameters:
+      - in: path
+        name: organizationId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: grantId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyGrant"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End your emergency access to this workspace
       tags:
       - Organizations
   /admin/person-data/erased-namespaces:
@@ -5074,6 +5234,40 @@ paths:
       summary: List all workspaces (metadata only)
       tags:
       - Admin
+  /admin/workspaces/{workspaceId}/emergency-access:
+    get:
+      operationId: listEmergencyAccess
+      parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EmergencyGrant"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List emergency access to a workspace in this organization
+      tags:
+      - Organizations
   /admin/workspaces/{workspaceSlug}/llm/budget:
     put:
       operationId: adminUpdateWorkspaceLlmBudget
@@ -8355,6 +8549,14 @@ paths:
                 items:
                   $ref: "#/components/schemas/WorkspaceListItem"
           description: Workspace list
+        "404":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceListItem"
+          description: The organization is unavailable at this address
         "4XX":
           content:
             application/problem+json:
@@ -12136,7 +12338,19 @@ paths:
           format: int64
       responses:
         "204":
-          description: No Content
+          description: The member removed access
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account link, authorization or file confirmation is invalid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The member or connection no longer has access
         "4XX":
           content:
             application/problem+json:
@@ -12176,7 +12390,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FigmaAuthorization"
-          description: OK
+          description: The authorization URL
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account link, authorization or file confirmation is invalid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The member or connection no longer has access
         "4XX":
           content:
             application/problem+json:
@@ -12219,7 +12445,19 @@ paths:
         required: true
       responses:
         "204":
-          description: No Content
+          description: Figma confirmed access to the file
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account link, authorization or file confirmation is invalid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The member or connection no longer has access
         "4XX":
           content:
             application/problem+json:
@@ -12262,7 +12500,19 @@ paths:
         required: true
       responses:
         "204":
-          description: No Content
+          description: The linked account granted access
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account link, authorization or file confirmation is invalid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The member or connection no longer has access
         "4XX":
           content:
             application/problem+json:
@@ -12309,7 +12559,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FigmaCheck"
-          description: OK
+          description: The selection name and file count
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The file or folder identifier is invalid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage this connection or the grant changed
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is unavailable
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection is too large or Figma did not allow access
         "4XX":
           content:
             application/problem+json:
@@ -12352,7 +12626,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FigmaSelection"
-          description: OK
+          description: The included files and folders
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage this connection or the grant changed
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is unavailable
         "4XX":
           content:
             application/problem+json:
@@ -12398,7 +12684,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FigmaSelection"
-          description: OK
+          description: The new selection
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection is invalid or already included
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage this connection or the grant changed
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is unavailable
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection is too large or Figma did not allow access
         "4XX":
           content:
             application/problem+json:
@@ -12441,7 +12751,19 @@ paths:
           format: uuid
       responses:
         "204":
-          description: No Content
+          description: The selection was removed
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage this connection or the grant changed
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is unavailable
         "4XX":
           content:
             application/problem+json:
@@ -20672,13 +20994,9 @@ paths:
       - practice-catalog
   /workspaces/{workspaceSlug}/practices/feedback/on-work:
     get:
-      description: "Read-only metadata for up to 50 in-context pieces of feedback\
-        \ addressed to the caller with recorded provider comments, newest delivery\
-        \ first. Uses the exact connected-provider work lookup. Only recorded successful\
-        \ deliveries are included, even when the remaining delivery failed. Incomplete\
-        \ reviews omit draft practice metadata. No bodies, private conversations or\
-        \ replaced feedback; admin status does not broaden the recipient. Permalinks\
-        \ are recorded provider links, not live existence checks."
+      description: "Up to 50 Findings with confirmed comments that Hephaestus can\
+        \ still read on this work, newest first. The response omits comment text and\
+        \ personal conversations."
       operationId: getOwnDeliveredWorkFeedback
       parameters:
       - description: Workspace slug
@@ -20716,7 +21034,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: The caller's recorded feedback comments on this work
+      summary: Your feedback comments on this work
       tags:
       - Practice feedback
   /workspaces/{workspaceSlug}/practices/feedback/practice-page:
@@ -23171,134 +23489,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - feedback-review
-  /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions:
-    get:
-      operationId: listFeedbackDecisions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/FeedbackDecision"
-          description: The feedback's decision history
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
-  /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck:
-    post:
-      operationId: recheckFeedbackDelivery
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewFeedbackDetail"
-          description: Feedback delivery recheck accepted
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
-  /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry:
-    post:
-      operationId: retryFeedback
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewFeedbackDetail"
-          description: Feedback retry accepted
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
   /workspaces/{workspaceSlug}/practices/reviews/health:
     get:
       operationId: getReviewHealth
@@ -24056,54 +24246,6 @@ paths:
       summary: Cancel a practice review
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks:
-    get:
-      operationId: listReviewFeedbackChecks
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/FeedbackCheck"
-          description: The review's feedback checks
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - feedback-review
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace:
     get:
       description: "Each planned practice with its check or the reason why it has\
@@ -26165,13 +26307,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOAdmittedWorkItem"
-          description: OK
+          description: The files available to this member
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The requested page or file part is invalid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Access to the connection changed
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The list is temporarily unavailable
         "5XX":
           content:
             application/problem+json:
@@ -26226,7 +26386,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FigmaFilePage"
-          description: OK
+          description: The selected part of the design
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The requested page or file part is invalid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Access to the connection changed
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The file or part is unavailable to this member
         "4XX":
           content:
             application/problem+json:
@@ -28570,6 +28748,54 @@ paths:
       summary: Read one item and its related work
       tags:
       - admitted-work
+  /workspaces/{workspaceSlug}/work/items/{itemId}/history:
+    get:
+      operationId: getWorkHistory
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          default: "0"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOSourceOccurrence"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read earlier events and replies on one item
+      tags:
+      - admitted-work
   /workspaces/{workspaceSlug}/work/links/resolve:
     get:
       description: A link can occur in untrusted text. Only a provider's authorized
@@ -28598,7 +28824,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkLinkTarget"
-          description: OK
+          description: The accessible item and place
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link is invalid
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link does not identify one accessible item
         "4XX":
           content:
             application/problem+json:
@@ -30484,6 +30722,8 @@ components:
       - APP_ROLE_CHANGED
       - ORGANIZATION_ROLE_CHANGED
       - ORGANIZATION_CREATED
+      - ORGANIZATION_CHANGED
+      - EMERGENCY_ACCESS_CHANGED
       - FIRST_ADMIN_ASSIGNED
       - ACCOUNT_STATUS_CHANGED
       - RESEARCH_CONSENT_REVOKED
@@ -30553,6 +30793,9 @@ components:
           type: string
         elevatedViaInstanceAdmin:
           type: boolean
+        emergencyAccessId:
+          type: integer
+          format: int64
         eventType:
           type: string
         failureReason:
@@ -31408,6 +31651,22 @@ components:
       - kind
       - position
       - workflow
+    ChangeOrganizationRequest:
+      type: object
+      properties:
+        action:
+          $ref: "#/components/schemas/OrganizationAdminOrganizationAction"
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - action
+      - version
     ChangePracticeStateRequest:
       type: object
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
@@ -32191,6 +32450,9 @@ components:
           type: boolean
           description: whether the actor reached this workspace by instance-admin
             elevation
+        emergencyAccessId:
+          type: integer
+          format: int64
         entityId:
           type: string
         entityType:
@@ -34306,6 +34568,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LinkedProvider"
+        organizationSuspended:
+          type: boolean
         primaryEmail:
           type: string
         profileUrl:
@@ -34692,6 +34956,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOSourceOccurrence:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOTestCase:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -35027,6 +35304,36 @@ components:
             \ no recipient to resolve"
       required:
       - outcome
+    EmergencyGrant:
+      type: object
+      properties:
+        actorId:
+          type: integer
+          format: int64
+        endedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        workspaceId:
+          type: integer
+          format: int64
+      required:
+      - actorId
+      - expiresAt
+      - id
+      - reason
+      - startedAt
+      - workspaceId
     EmergencyStop:
       type: object
       properties:
@@ -35042,6 +35349,25 @@ components:
       required:
       - engaged
       - etag
+    EmergencyVisit:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        grantId:
+          type: integer
+          format: int64
+        organizationId:
+          type: integer
+          format: int64
+        organizationName:
+          type: string
+      required:
+      - expiresAt
+      - grantId
+      - organizationId
+      - organizationName
     ErasedNamespace:
       type: object
       properties:
@@ -36558,7 +36884,6 @@ components:
       - REPEATS_DELIVERED_NOTE
       - REACTED_DISAGREE
       - REACTED_NOT_APPLICABLE
-      - CONVERSATION_EXPIRED
       - DELIVERY_UNCONFIRMED
       - ITEM_GONE
       - ITEM_NOT_VISIBLE
@@ -41649,6 +41974,14 @@ components:
           type: string
       required:
       - etag
+    OrganizationAdminOrganizationAction:
+      type: string
+      enum:
+      - RENAME
+      - SUSPEND
+      - RESUME
+      - REQUEST_ERASURE
+      - CANCEL_ERASURE
     OrganizationAdminRequest:
       type: object
       properties:
@@ -41682,6 +42015,9 @@ components:
     OrganizationView:
       type: object
       properties:
+        eraseAfter:
+          type: string
+          format: date-time
         first:
           type: boolean
         host:
@@ -41693,12 +42029,16 @@ components:
           type: string
         state:
           $ref: "#/components/schemas/OrganizationState"
+        version:
+          type: integer
+          format: int64
       required:
       - first
       - host
       - id
       - name
       - state
+      - version
     OutcomeVector:
       type: object
       properties:
@@ -49257,12 +49597,6 @@ components:
       properties:
         asked:
           $ref: "#/components/schemas/ReviewTimingStage"
-        feedbackWithheldAsMerged:
-          type:
-          - "null"
-          - integer
-          format: int64
-          description: Null when the feedback comes from 1 to 4 reviews
         finished:
           $ref: "#/components/schemas/ReviewTimingStage"
         finishedAfterMerge:
@@ -49300,8 +49634,6 @@ components:
           $ref: "#/components/schemas/ReviewTimingStage"
         queue:
           $ref: "#/components/schemas/ReviewTimingStage"
-        read:
-          $ref: "#/components/schemas/ReviewTimingStage"
         to:
           type: string
           format: date-time
@@ -49322,7 +49654,6 @@ components:
           format: int64
       required:
       - asked
-      - feedbackWithheldAsMerged
       - finished
       - finishedAfterMerge
       - finishedAfterMergeStartedByMerge
@@ -49333,7 +49664,6 @@ components:
       - posted
       - preparation
       - queue
-      - read
       - to
       - total
       - totalShares
@@ -51083,6 +51413,15 @@ components:
       - CURRENT_REVIEWS
       - EARLIER_REVIEWS
       - EARLIER_REVIEWS_CRITERIA_UNKNOWN
+    StartEmergencyAccess:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - reason
     StartTrialRequest:
       type: object
       description: "A request to try one practice on one item: name the item by its\
@@ -51462,6 +51801,20 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
+    Target:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - id
+      - name
+      - slug
     TeamRef:
       type: object
       description: "A team, by name"
@@ -54688,6 +55041,8 @@ components:
         displayName:
           type: string
           description: Human-readable name of the workspace
+        emergencyAccess:
+          $ref: "#/components/schemas/EmergencyVisit"
         eraseAfter:
           type: string
           format: date-time
