@@ -139,7 +139,10 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
                         new InvalidInputException("This file is already included. Remove the other selection first."));
         if (result == Saved.STORED) {
             var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
-            itemText.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
+            var places = FigmaFileRepository.folder(file.scope())
+                    ? Map.of("name", file.name(), "scope", file.scope().substring("folder:".length()))
+                    : Map.of("name", file.name());
+            itemText.stored(item, "metadata", file.version(), List.of(self), places);
         }
         return result;
     }

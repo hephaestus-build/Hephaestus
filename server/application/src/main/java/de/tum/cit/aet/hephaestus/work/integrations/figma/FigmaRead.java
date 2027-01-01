@@ -65,7 +65,8 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
                 new Kind(
                         "design",
                         "Open frame for text and components. Open image with the same node ID and version for its picture.",
-                        "Match the file name or use folder: followed by a folder ID.",
+                        "Find file names and folder IDs. Use folder: followed by an ID for one folder. "
+                                + "Open the file to search frame text and comments.",
                         Map.of(
                                 "metadata",
                                 "File name and the latest version seen in Work.",
@@ -338,7 +339,8 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
                         return new Address(KIND, file.item(), "pages", Optional.empty(), Optional.of(file.version()));
                     })
                     .toList();
-            return candidates(items, page, digest.hex(), Optional.empty());
+            boolean limited = !find.filter().isBlank() && !FigmaFileRepository.folder(find.filter());
+            return candidates(items, page, digest.hex(), limited ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
         }
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         if (query instanceof Follow follow

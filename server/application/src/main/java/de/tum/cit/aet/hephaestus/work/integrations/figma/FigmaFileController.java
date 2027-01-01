@@ -109,7 +109,7 @@ public class FigmaFileController {
         long account = CurrentAccount.requireId();
         var matches = reads.find(
                 workspace.id(), "figma", account, Purpose.VIEW, new Find(FigmaSync.KIND, name, new Page(offset, size)));
-        if (matches.gap().isPresent() && matches.next().isEmpty()) {
+        if (matches.gap().filter(gap -> gap != Gap.INCOMPLETE).isPresent()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .cacheControl(CacheControl.noStore())
                     .build();

@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -203,6 +205,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         personal
                                 ? "{\"id\":\"reader\",\"handle\":\"Member\"}"
                                 : "{\"id\":\"writer\",\"handle\":\"Writer\"}";
+                    case "/v2/folders/12345/files" -> """
+                            {"name":"Payments","files":[{"key":"abc123","name":"Checkout"}]}
+                            """;
                     case "/v1/files/abc123/meta" -> """
                             {"file":{"name":"Checkout","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
                             """;
@@ -363,7 +368,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long member = accountId(other);
         var app = registration(admin);
         var opening =
-                new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
+                new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(app, "writer", true, null));
         opening.setCredentials(
                 new OAuthToken(app, "access", "refresh", Instant.now().plusSeconds(3600)), converter);
         opening.allowActions(Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY));
@@ -387,7 +392,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selection = Objects.requireNonNull(http.post()
                 .uri("/workspaces/figma-file" + setup + "/selections")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
-                .bodyValue(Map.of("scope", "file:abc123", "workspaceVisible", true))
+                .bodyValue(Map.of("scope", "folder:12345", "workspaceVisible", true))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -423,6 +428,16 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .bind()
                 .run(() -> OrganizationJobs.workspace(workspace.getId()).run(() -> {
                     var reader = reads.bind(workspace.getId(), connection.getId(), 0, Purpose.WORK);
+                    var names = reader.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10)));
+                    assertThat(names.items()).extracting(address -> address.item()).containsExactly(item);
+                    assertThat(names.gap()).contains(Gap.INCOMPLETE);
+                    var folder = reader.find(new Find(FigmaSync.KIND, "12345", new Page(0, 10)));
+                    assertThat(folder.items()).isEqualTo(names.items());
+                    assertThat(reader.find(new Find(FigmaSync.KIND, "folder:12345", new Page(0, 10))).items())
+                            .isEqualTo(names.items());
+                    var text = reader.find(new Find(FigmaSync.KIND, "Pay", new Page(0, 10)));
+                    assertThat(text.items()).isEmpty();
+                    assertThat(text.gap()).contains(Gap.INCOMPLETE);
                     var target = reader.resolve(link).orElseThrow();
                     assertThat(target.address().item()).isEqualTo(item);
                     assertThat(reader.open(target.address()))
@@ -542,7 +557,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(actions.perform(pin, client, writes::add))
                 .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("100", "6:7"))));
         var notice =
-                new FigmaNotice(selection, "file:abc123", "FILE_COMMENT", "abc123", Optional.of("101"), Instant.now());
+                new FigmaNotice(selection, "folder:12345", "FILE_COMMENT", "abc123", Optional.of("101"), Instant.now());
         var delivery = new Event("figma", "file", workspace, notice.at(), "{}", notice, connection);
         var inbound = events.refresh(receiver, delivery, new FigmaEvent(notice, List.of()), EventSteps.untracked())
                 .orElseThrow();
@@ -639,6 +654,8 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String item = directory.at("/content/0/id").asString();
         String path = files + "/" + item + "?part=frame&member=6:7";
         assertThat(get(files, admin).path("content").size()).isZero();
+        assertThat(get(files + "?name=checkout", admin).path("content").size()).isZero();
+        assertThat(get(files + "?name=checkout", member).path("content").size()).isOne();
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
         noLink(link, admin);
         assertThat(get("/work/links/resolve?url=" + link, member).path("itemId").asString())

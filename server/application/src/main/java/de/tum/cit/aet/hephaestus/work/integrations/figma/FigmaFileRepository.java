@@ -75,6 +75,7 @@ class FigmaFileRepository {
 
     private static final String SHARED_FROM = """
              FROM figma.file f
+             JOIN item_connection ic ON ic.workspace_id=f.workspace_id AND ic.connection_id=f.connection_id AND ic.item_id=f.item_id
              JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
              JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file' AND i.removed_at IS NULL
              JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
@@ -141,17 +142,20 @@ class FigmaFileRepository {
                 .optional();
     }
 
+    static boolean folder(String filter) {
+        return filter.matches("folder:[0-9]{1,30}");
+    }
+
     public List<Selected> find(ItemAccess<Access> access, String filter, int offset, int limit) {
-        if (filter.matches("folder:[0-9]{1,30}"))
-            return visible(access, COLUMNS, " AND s.scope=? ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
-                    .params(filter, offset, limit)
-                    .query(FigmaFileRepository::read)
-                    .list();
-        return visible(
-                        access,
-                        COLUMNS,
-                        " AND strpos(lower(f.name),lower(?))>0 ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
-                .params(filter, offset, limit)
+        String order = " ORDER BY f.name,f.item_id OFFSET ? LIMIT ?";
+        JdbcClient.StatementSpec query;
+        if (filter.isBlank()) query = visible(access, COLUMNS, order);
+        else if (folder(filter)) query = visible(access, COLUMNS, " AND s.scope=?" + order).param(filter);
+        else if (access.parameters().request().purpose().equals("VIEW"))
+            query = visible(access, COLUMNS, " AND strpos(lower(f.name),lower(?))>0" + order).param(filter);
+        else query = visible(access, COLUMNS, " AND ic.item_id IN (SELECT public.matching_items(?,?,?))" + order)
+                    .params(access.parameters().workspaceId(), access.parameters().connectionId(), filter);
+        return query.params(offset, limit)
                 .query(FigmaFileRepository::read)
                 .list();
     }
