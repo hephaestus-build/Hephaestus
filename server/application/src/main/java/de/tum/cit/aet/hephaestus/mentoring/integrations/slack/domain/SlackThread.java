@@ -98,14 +98,8 @@ public class SlackThread {
      * What Hephaestus wrote as an answer to a question in this thread, also outside it. No count, no version and no
      * evidence of the thread holds it. Only {@link SlackThreadRepository} and {@link SlackAccess#own} use it.
      */
-    @Column(
-            name = "own_messages",
-            columnDefinition = "jsonb",
-            nullable = false,
-            insertable = false,
-            updatable = false)
+    @Column(name = "own_messages", columnDefinition = "jsonb", nullable = false, insertable = false, updatable = false)
     @JdbcTypeCode(SqlTypes.JSON)
-    @ColumnDefault("'[]'")
     private List<Map<String, Object>> ownMessages = List.of();
 
     @CreationTimestamp
