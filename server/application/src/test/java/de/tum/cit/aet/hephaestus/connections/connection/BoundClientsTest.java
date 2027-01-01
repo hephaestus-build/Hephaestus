@@ -37,6 +37,7 @@ class BoundClientsTest {
     private final Connection row = mock();
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
+    private final ProviderTransport endpoint = mock();
     private final Receiver receiver = new Receiver(1, 2);
     private final BoundClients clients;
     private boolean inside;
@@ -73,7 +74,6 @@ class BoundClientsTest {
         ObjectProvider<Integration<?, ?, ?, ?>> providers = mock();
         when(providers.stream()).thenAnswer(call -> Stream.of(new NotebookProvider(Map.of()).integration()));
         ObjectProvider<ProviderTransport> transports = mock();
-        var endpoint = mock(ProviderTransport.class);
         when(transports.stream()).thenAnswer(call -> Stream.of(endpoint));
         when(endpoint.provider()).thenReturn("notebook");
         when(transport.principal()).thenReturn(new Principal(1, 2, 3, "notebook", "book", "bot"));
@@ -83,6 +83,25 @@ class BoundClientsTest {
                     return transport;
                 });
         clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers);
+    }
+
+    @Test
+    void bindsTheRenewedCredentialOnlyBeforeTheFirstRequest() {
+        when(row.getCredentialsGeneration()).thenReturn(0L, 1L);
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 1)).thenReturn(Optional.of(7L));
+        var next = mock(Transport.class);
+        var principal = transport.principal();
+        when(next.principal()).thenReturn(principal);
+        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 1), Set.of(),
+                Optional.of(new CredentialBundle.BearerToken("example", null)))).thenReturn(next);
+        var client = clients.open(receiver);
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+        verify(next).read(NotebookProvider.FIND, "first");
+        verify(transport, never()).read(NotebookProvider.FIND, "first");
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 1)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(next, never()).read(NotebookProvider.FIND, "second");
     }
 
     @Test

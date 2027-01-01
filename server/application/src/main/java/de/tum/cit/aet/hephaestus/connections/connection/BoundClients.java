@@ -128,6 +128,29 @@ class BoundClients implements ConnectionClients {
     private Bound bind(Receiver receiver, boolean syncing) {
         outside();
         var grant = snapshot(receiver);
+        var bound = prepare(grant, syncing);
+        if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, syncing)))) return bound;
+
+        // A token can rotate while the first client is being built. Nothing has been sent yet.
+        var next = snapshot(receiver);
+        if (next.version().lifecycle() != grant.version().lifecycle()
+                || next.version().credential() <= grant.version().credential()
+                || next.server() != grant.server()
+                || !next.team().equals(grant.team())
+                || !next.kind().equals(grant.kind())
+                || !next.origin().equals(grant.origin())
+                || !next.config().equals(grant.config())
+                || !next.operations().equals(grant.operations()))
+            throw new SecurityException("The connection grant changed");
+        var renewed = prepare(next, syncing);
+        if (!bound.client().principal().equals(renewed.client().principal()))
+            throw new SecurityException("The connection principal changed");
+        check(next, syncing);
+        return renewed;
+    }
+
+    private Bound prepare(Grant grant, boolean syncing) {
+        var receiver = grant.receiver();
         var integration = one(providers.stream()
                 .filter(p -> grant.provider().equals(p.provider()))
                 .toList());
@@ -147,7 +170,6 @@ class BoundClients implements ConnectionClients {
                 || !identity.integration().equals(grant.provider())
                 || !identity.team().equals(grant.team()))
             throw new SecurityException("Transport bound to a different connection");
-        check(grant, syncing);
         var checked = new Transport() {
             @Override
             public Principal principal() {
