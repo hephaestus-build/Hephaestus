@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import java.util.Optional;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -47,8 +47,11 @@ class StoppedPractices {
             var descriptors = practice.kind().descriptors(items.all());
             var refusal = descriptors.isEmpty()
                     ? gate.refusal(practice, null).orElse(null)
-                    : descriptors.stream().map(item -> gate.refusal(practice, item))
-                            .flatMap(Optional::stream).findFirst().orElse(null);
+                    : descriptors.stream()
+                            .map(item -> gate.refusal(practice, item))
+                            .flatMap(Optional::stream)
+                            .findFirst()
+                            .orElse(null);
             if (refusal == TrialRefusal.NOT_REVIEWED_BY_HEPHAESTUS) continue;
             reviewed.add(practice.slug());
             (gate.startsFromActivity(practice) ? fromActivity : onlyOnRequest).add(practice.slug());

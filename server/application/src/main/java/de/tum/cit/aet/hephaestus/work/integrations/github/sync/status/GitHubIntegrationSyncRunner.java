@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubScopeSync;
@@ -56,8 +56,10 @@ public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> 
     @Override
     public void sync(SyncRun<Void, Void> run) {
         var owner = run.client().principal();
-        if (!IntegrationKind.GITHUB.path().equals(owner.integration())) throw new SecurityException("Wrong sync provider");
-        var source = new WorkspaceConnectionRef(IntegrationKind.GITHUB, owner.workspace(), owner.team(), owner.connection());
+        if (!IntegrationKind.GITHUB.path().equals(owner.integration()))
+            throw new SecurityException("Wrong sync provider");
+        var source =
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, owner.workspace(), owner.team(), owner.connection());
         SyncRunFence.requireTarget(source.workspaceId(), source.connectionId());
         switch (run.pass()) {
             case FULL -> reconcile(source, run.handle());

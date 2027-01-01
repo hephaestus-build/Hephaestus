@@ -41,12 +41,7 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
         var changes = List.of(
                 new Change("name", base, rename(base, "Another name"), true, true),
                 new Change(
-                        "reviewOn",
-                        base,
-                        withReviewOn(
-                                base, new ReviewOn(List.of("merged"), Map.of())),
-                        false,
-                        false),
+                        "reviewOn", base, withReviewOn(base, new ReviewOn(List.of("merged"), Map.of())), false, false),
                 new Change(
                         "appliesWhen",
                         base,

@@ -64,8 +64,11 @@ class RuntimeProtocolTest {
     @Test
     void shouldRecognizeEachReadOperationInProgress() {
         var event = json.createObjectNode().put("kind", "progress");
-        var step = event.putObject("progress").put("node", "n").put("attempt", 1)
-                .put("at", "2027-01-01T00:00:00Z").put("state", "running");
+        var step = event.putObject("progress")
+                .put("node", "n")
+                .put("attempt", 1)
+                .put("at", "2027-01-01T00:00:00Z")
+                .put("state", "running");
         step.putArray("path").add("n");
         for (String op : new String[] {"find", "open", "search", "follow"}) {
             step.put("operation", op);

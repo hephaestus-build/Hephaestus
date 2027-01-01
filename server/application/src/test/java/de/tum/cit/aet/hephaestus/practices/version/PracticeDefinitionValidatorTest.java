@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
@@ -118,16 +118,13 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         pullRequest,
                         DefinitionTestFixtures.withReviewOn(
                                 DefinitionTestFixtures.definition(),
-                                new ReviewOn(
-                                        List.of("linked_issue_updated"),
-                                        Map.of()))))
+                                new ReviewOn(List.of("linked_issue_updated"), Map.of()))))
                 .hasMessage("Choose review events offered for this item kind.");
         assertThatThrownBy(() -> registered.validate(review, author))
                 .hasMessage("Choose an About role offered for this item kind.");
         registered.validate(review, DefinitionTestFixtures.withAbout(author, AboutRole.REVIEWER));
         assertThat(UnofferedItemCapabilities.of(new PullRequestItemDescriptor(), author))
-                .isEqualTo(new UnofferedItemCapabilities(
-                        List.of("submitted"), null));
+                .isEqualTo(new UnofferedItemCapabilities(List.of("submitted"), null));
         assertThat(UnofferedItemCapabilities.of(
                         new PullRequestItemDescriptor(),
                         DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)))

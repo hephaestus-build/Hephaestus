@@ -157,7 +157,10 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM, new ItemDescriptor.Words("merge request", "merge requests"));
+        return ScmManifest.activityWords(
+                ScmItemEvents.MERGE_REQUEST,
+                ScmItemEvents.WORK_ITEM,
+                new ItemDescriptor.Words("merge request", "merge requests"));
     }
 
     @Override
@@ -171,10 +174,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
-                Set.of(
-                        ScmItemEvents.MERGE_REQUEST,
-                        ScmItemEvents.WORK_ITEM,
-                        ScmItemEvents.PROJECT),
+                Set.of(ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM, ScmItemEvents.PROJECT),
                 Set.of(
                         ScmItemEvents.MERGE_REQUEST_OPENED,
                         ScmItemEvents.MERGE_REQUEST_READY,
@@ -186,8 +186,6 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.WORK_ITEM_OPENED,
                         ScmItemEvents.WORK_ITEM_UPDATED,
                         ScmItemEvents.WORK_ITEM_CLOSED),
-                Map.of(
-                        ScmItemEvents.MERGE_REQUEST,
-                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
+                Map.of(ScmItemEvents.MERGE_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
 }

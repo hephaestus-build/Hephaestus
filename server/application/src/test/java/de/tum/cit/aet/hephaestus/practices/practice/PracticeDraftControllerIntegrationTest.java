@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;

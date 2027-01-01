@@ -34,8 +34,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -803,7 +803,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var job = startNewProjectRead(previous);
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(monitor(first).getRepositorySyncedAt()).isNotNull();
-        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId()))).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
+                .isFalse();
 
         server(jobService).tick();
 
@@ -854,7 +855,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(partial.getIssuesSyncedAt()).isNotNull();
         assertThat(partial.getMergeRequestsSyncedAt()).isNotNull();
         assertThat(partial.getRepositorySyncedAt()).isNull();
-        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId()))).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspace.getId(), connection.getId())))
+                .isFalse();
 
         server(jobService).tick();
 
@@ -964,7 +966,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
                 .extracting(SyncTargetProvider.SyncTarget::id)
                 .containsExactlyInAnyOrder(newerMergeRequestMark.getId(), olderMonitor.getId());
-        assertThat(runner().sourcesWait(new Receiver(workspaceId, connectionId))).isFalse();
+        assertThat(runner().sourcesWait(new Receiver(workspaceId, connectionId)))
+                .isFalse();
     }
 
     @Test

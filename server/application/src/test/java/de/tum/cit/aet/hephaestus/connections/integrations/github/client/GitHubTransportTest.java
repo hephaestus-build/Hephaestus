@@ -37,17 +37,23 @@ class GitHubTransportTest extends BaseUnitTest {
 
     @BeforeEach
     void select() {
-        when(calls.ofWorkspace(1, new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5))).thenReturn(access);
+        when(calls.ofWorkspace(1, new ConnectionFencingToken(2, IntegrationKind.GITHUB, 4, 5)))
+                .thenReturn(access);
     }
 
     private Requests.Transport bind(Optional<CredentialBundle> credential) {
-        return transport.bind(OWNER, 3, URI.create("https://github.com"), "123", VERSION, Set.of(Operation.COMMENT), credential);
+        return transport.bind(
+                OWNER, 3, URI.create("https://github.com"), "123", VERSION, Set.of(Operation.COMMENT), credential);
     }
 
     @Test
     void identifiesTheInstallationBotIndependentlyOfTheRepositoryOwner() {
         when(installations.appLogin()).thenReturn("example[bot]");
-        when(access.read(any(Duration.class), eq(GitHubTransport.Account.class), eq("/users/{login}"), eq("example[bot]")))
+        when(access.read(
+                        any(Duration.class),
+                        eq(GitHubTransport.Account.class),
+                        eq("/users/{login}"),
+                        eq("example[bot]")))
                 .thenReturn(ResponseEntity.ok(new GitHubTransport.Account(7)));
         var bound = bind(Optional.of(new CredentialBundle.AppInstallationCredential(9, "example")));
         assertThat(bound.principal()).isEqualTo(new Requests.Principal(1, 2, 3, "github", "123", "7"));

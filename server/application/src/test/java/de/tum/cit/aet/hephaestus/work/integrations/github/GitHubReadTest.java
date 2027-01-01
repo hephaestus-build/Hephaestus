@@ -32,13 +32,15 @@ class GitHubReadTest extends BaseUnitTest {
     @BeforeEach
     void select() {
         when(transport.principal()).thenReturn(new Requests.Principal(1, 2, 3, "github", "", "42"));
-        when(subjects.find(1, 2, 44)).thenReturn(Optional.of(new GitHubSubjects.Subject(
-                44, "node", PULL.repository(), PULL.number(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
+        when(subjects.find(1, 2, 44))
+                .thenReturn(Optional.of(new GitHubSubjects.Subject(
+                        44, "node", PULL.repository(), PULL.number(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST))));
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
         var integration = configuration.gitHubWork(read, mock(), new GitHubObservations(), new GitHubActions(subjects));
-        var client = new Requests.ConnectionClient(OWNER, transport, integration.connect().reads());
+        var client = new Requests.ConnectionClient(
+                OWNER, transport, integration.connect().reads());
         return integration.current(client, "44", thread);
     }
 
@@ -54,7 +56,8 @@ class GitHubReadTest extends BaseUnitTest {
 
     @Test
     void followsTheHeadOfTheSelectedNode() {
-        when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "old"), revision("node", "new"));
+        when(transport.read(GitHubWorkRequests.REVISION, PULL))
+                .thenReturn(revision("node", "old"), revision("node", "new"));
         assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("old");
         assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("new");
     }
@@ -65,8 +68,10 @@ class GitHubReadTest extends BaseUnitTest {
         var root = new Message(5, new Author(42), "Check the test", null, null);
         var reply = new Message(6, new Author(7), "Why?", null, 5L);
         var edit = new Message(6, new Author(7), "Fixed", null, 5L);
-        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
-                .thenReturn(List.of(root, edit)).thenReturn(List.of(edit));
+        when(transport.read(GitHubRequests.MESSAGES, PULL))
+                .thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, edit))
+                .thenReturn(List.of(edit));
         var original = current(Optional.of("5")).orElseThrow();
         var changed = current(Optional.of("5")).orElseThrow();
         assertThat(changed).isNotEqualTo(original);

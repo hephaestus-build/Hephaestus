@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,7 +35,7 @@ public class CalibrationCleanup {
             OwnerScope owners,
             SavedCaseRepository cases,
             RuntimeClient client,
-            CaseEvidence evidence,
+            @Lazy CaseEvidence evidence,
             ApplicationEventPublisher events,
             PlatformTransactionManager transactions) {
         this.owners = owners;
