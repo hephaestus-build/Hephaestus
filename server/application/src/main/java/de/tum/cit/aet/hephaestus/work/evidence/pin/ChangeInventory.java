@@ -1,0 +1,138 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.UUID;
+
+/** A provider can stop serving a revision after a push. Keep its file order and the exact objects opened at capture. */
+record ChangeInventory(WorkReads work, SharedParts store) {
+    private record File(String path, UUID object) {
+        Address address(Address root) {
+            return new Address(root.kind(), root.item(), root.part(), Optional.of(path), root.version());
+        }
+    }
+
+    record Listing(List<File> files, Optional<Gap> gap) {}
+
+    Listing load(Read read, Address root) {
+        var reader = read.reader();
+        var visibility = reader.visibility(root).orElseThrow(SecurityException::new);
+        long workspace = reader.workspaceId();
+        var identity = new CanonicalDigest()
+                .add("files")
+                .add(ItemEvidence.identity(reader, root, visibility))
+                .hex();
+        var index = store.index();
+        var known = index.version(workspace, identity);
+        UUID id;
+        Listing listing;
+        if (known.isPresent()) {
+            id = known.orElseThrow();
+            listing = EvidenceService.JSON.readValue(store.open(workspace, identity, id), Listing.class);
+            if (read.owner() == Owner.WORK) {
+                for (var file : listing.files()) {
+                    if (work.open(read, new Reference(file.address(root), file.object())) instanceof Unread missing)
+                        return new Listing(List.of(), Optional.of(missing.reason()));
+                }
+            }
+        } else {
+            var dependencies = new TreeSet<String>();
+            dependencies.add(SourceDependencies.connection(workspace, reader.connectionId(), reader.provider()));
+            dependencies.add(SourceDependencies.item(workspace, Long.parseLong(root.item())));
+            var files = new ArrayList<File>();
+            var paths = new HashSet<String>();
+            var page = new Page(0, 100);
+            var gap = Optional.<Gap>empty();
+            while (true) {
+                var response = reader.search(new Search(root, "", page));
+                for (var address : response.items()) {
+                    var path = address.member();
+                    if (path.isEmpty() || !paths.add(path.orElseThrow()))
+                        return new Listing(files, Optional.of(Gap.INCOMPLETE));
+                    var answer = work.open(read, address);
+                    if (answer instanceof Unread missing) return new Listing(files, Optional.of(missing.reason()));
+                    var opened = (Opened) answer;
+                    if (opened.gap().isPresent()) gap = opened.gap();
+                    opened.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
+                    files.add(new File(path.orElseThrow(), opened.reference().object()));
+                }
+                if (response.next().isEmpty()) {
+                    if (!response.completeAt().equals(root.version()))
+                        return new Listing(files, response.gap().or(() -> Optional.of(Gap.INCOMPLETE)));
+                    break;
+                }
+                page = response.next().orElseThrow();
+            }
+            listing = new Listing(files, gap);
+            var text = EvidenceService.JSON.writeValueAsString(listing);
+            if (text.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY)
+                return new Listing(files, Optional.of(Gap.TOO_LARGE));
+            id = store.keep(workspace, identity, text, true, List.copyOf(dependencies), List.of(),
+                            () -> reader.visibility(root).equals(Optional.of(visibility)))
+                    .id();
+        }
+        if (!reader.visibility(root).equals(Optional.of(visibility))) throw new SecurityException();
+        var address = EvidenceService.JSON.createObjectNode();
+        boolean workOwner = read.owner() == Owner.WORK;
+        if (workOwner) address.set("address", EvidenceService.JSON.valueToTree(root));
+        else address.put("address", identity);
+        index.recordRead(workspace, id, read.owner().name(), read.cause(),
+                new CanonicalDigest().add("files").add(ItemEvidence.authority(read)).hex(),
+                address, workOwner ? reader.connectionId() : null);
+        return listing;
+    }
+
+    Candidates search(Read read, Search query) {
+        var requested = query.root();
+        var root = new Address(requested.kind(), requested.item(), requested.part(), Optional.empty(), requested.version());
+        if (root.version().isEmpty()) {
+            var current = work.open(read, root);
+            if (current instanceof Unread missing) return gap(missing.reason());
+            root = ((Opened) current).reference().address();
+        }
+        var listing = load(read, root);
+        var text = query.text().toLowerCase(Locale.ROOT);
+        var matches = new ArrayList<Address>();
+        int offset = query.page().offset();
+        while (offset < listing.files().size() && matches.size() < query.page().limit()) {
+            var file = listing.files().get(offset++);
+            if (requested.member().isPresent() && !requested.member().orElseThrow().equals(file.path())) continue;
+            var address = file.address(root);
+            if (read.reader().visibility(address).isEmpty()) return gap(Gap.REFUSED);
+            if (!file.path().toLowerCase(Locale.ROOT).contains(text)) {
+                var answer = work.open(read, new Reference(address, file.object()));
+                if (answer instanceof Unread missing) return gap(missing.reason());
+                if (((Opened) answer).content().parts().stream()
+                        .noneMatch(part -> part.content().toLowerCase(Locale.ROOT).contains(text))) continue;
+            }
+            matches.add(address);
+        }
+        if (offset < listing.files().size())
+            return new Candidates(matches, Optional.of(Gap.INCOMPLETE),
+                    Optional.of(new Page(offset, query.page().limit())), Optional.empty());
+        return new Candidates(matches, listing.gap(), Optional.empty(),
+                listing.gap().isEmpty() ? root.version() : Optional.empty());
+    }
+
+    static Candidates gap(Gap reason) {
+        return new Candidates(List.of(), Optional.of(reason), Optional.empty(), Optional.empty());
+    }
+}

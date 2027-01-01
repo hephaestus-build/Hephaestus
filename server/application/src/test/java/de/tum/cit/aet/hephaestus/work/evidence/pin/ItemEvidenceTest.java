@@ -784,11 +784,23 @@ class ItemEvidenceTest {
             context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
             assertThat(rows).isEmpty();
             var delivery = new Observation.Observed(source, Optional.of("3"), event);
+            when(index.version(eq(1L), anyString())).thenAnswer(call -> rows.values().stream()
+                    .filter(row -> row.metadata().pin().path("identity").asString().equals(call.getArgument(1)))
+                    .map(ArtifactIndex.Stored::id)
+                    .findFirst());
             context.publishEvent(delivery);
-            assertThat(rows).hasSize(1);
-            assertThat(receipts).hasSize(1);
+            assertThat(rows).hasSize(2);
+            assertThat(receipts).hasSize(2);
             context.publishEvent(delivery);
-            assertThat(receipts).hasSize(1);
+            assertThat(receipts).hasSize(2);
+            var review = read(3, "REVIEW");
+            var list = new Search(revision, "", new Page(0, 25));
+            assertThat(evidence.search(review, list).items()).containsExactly(file);
+            assertThat(evidence.search(review, new Search(revision, "CHOSEN", list.page())).items())
+                    .containsExactly(file);
+            verify(provider, times(1)).query(any(), any(Search.class));
+            blocked = 3;
+            assertThat(evidence.search(review, list).gap()).contains(Gap.REFUSED);
             verify(objects, times(1)).put(eq(1L), any(), any());
         }
     }
