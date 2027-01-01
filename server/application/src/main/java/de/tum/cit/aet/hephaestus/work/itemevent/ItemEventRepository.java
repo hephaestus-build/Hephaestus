@@ -109,7 +109,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("evidence") @Nullable String evidence);
 
     /**
-     * The evidence of exactly this occasion of this item: its record, or the reason it keeps none, with its expiry.
+     * The evidence of exactly this occasion of this item: its record, or the reason it keeps none.
      * Any other workspace, item or event reads nothing.
      */
     @Query(
@@ -122,7 +122,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     String EVIDENCE_COLUMNS = "item_version AS itemVersion, name AS name, source_key AS sourceKey, "
             + "evidence IS NOT NULL AS retained, "
             + "CASE WHEN evidence->'unretained' IS NULL THEN CAST(evidence AS text) END AS evidence, "
-            + "evidence->>'unretained' AS unretained, evidence_expires_at AS evidenceExpiresAt";
+            + "evidence->>'unretained' AS unretained";
 
     interface EvidenceRow {
         @Nullable
@@ -133,7 +133,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
         @Nullable
         String getSourceKey();
 
-        /** False for an occasion recorded before its source retained evidence, or by a source that retains none. */
+        /** False for a source that retains no evidence. */
         boolean getRetained();
 
         @Nullable
@@ -141,14 +141,10 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
 
         @Nullable
         String getUnretained();
-
-        @Nullable
-        Instant getEvidenceExpiresAt();
     }
 
     /**
-     * Replaces the retained records on an item by a statement of why they are gone; the occasions stay. Each keeps its
-     * fixed expiry, which names no person, so no copy made from the record outlives it.
+     * Replaces the retained records on an item by a statement of why they are gone; the occasions stay.
      */
     @Modifying
     @Query(
@@ -170,21 +166,6 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
           AND i.source_tool IN ('GITHUB','GITLAB') AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL
         """, nativeQuery = true)
     int forgetScmEvidence(long workspaceId, @Nullable Long connectionId, String reason);
-
-    /**
-     * Replaces expired retained records by a statement that they expired, also on an occasion a review still
-     * references; the occasion itself stays with its expiry. Only records that still keep words are selected, so a
-     * statement is never rewritten.
-     */
-    @Modifying
-    @Query(
-            value = "UPDATE item_event SET evidence = jsonb_build_object('unretained', 'EXPIRED') "
-                    + "WHERE id IN (SELECT e.id FROM item_event e WHERE e.evidence_expires_at <= :now "
-                    + "AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL "
-                    + "ORDER BY e.evidence_expires_at, e.id LIMIT :limit FOR UPDATE SKIP LOCKED)",
-            nativeQuery = true)
-    @WorkspaceAgnostic("Background reaper removes expired evidence across workspaces; each row keeps its workspace")
-    int forgetExpiredEvidence(@Param("now") Instant now, @Param("limit") int limit);
 
     /** For the removal of a workspace, after its reviews. */
     @Modifying
@@ -213,7 +194,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
 
     /**
      * Pins the version and replaces retained evidence with its completed record. Null and durable removal statements
-     * survive even when completion read an earlier record; the expiry never moves.
+     * survive even when completion read an earlier record.
      */
     @Modifying
     @Query(
@@ -230,7 +211,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("evidence") @Nullable String evidence,
             @Param("deadlineCutoff") Instant deadlineCutoff);
 
-    /** The retained record of an occasion that waits for its version, as stored, with its expiry. */
+    /** The retained record of an occasion that waits for its version, as stored. */
     @Query(
             value = "SELECT " + EVIDENCE_COLUMNS
                     + " FROM item_event WHERE workspace_id = :workspaceId AND id = :id AND item_version IS NULL",

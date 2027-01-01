@@ -285,15 +285,13 @@ public class ItemEventService {
     private RetainedEvidence retained(ItemEventRepository.EvidenceRow row) {
         var unretained = row.getUnretained();
         if (unretained != null) return RetainedEvidence.missing(unretained);
-        var expiresAt = row.getEvidenceExpiresAt();
         var record = row.getEvidence();
-        if (record == null || (expiresAt != null && !expiresAt.isAfter(clock.instant())))
-            return RetainedEvidence.missing(ItemEventInput.EXPIRED);
-        return new RetainedEvidence(record, null, expiresAt, row.getItemVersion());
+        return record == null ? RetainedEvidence.missing(RetainedEvidence.NOT_RETAINED)
+                : new RetainedEvidence(record, null, row.getItemVersion());
     }
 
     /**
-     * An event keeps its record until deletion. Honor an explicit deadline on an existing record.
+     * An event keeps its record until deletion or erasure.
      *
      * @param unretained {@link #NOT_RETAINED} for an occasion recorded without evidence, {@link #UNKNOWN} for no such
      *     pinned occasion, or the {@link ItemEventInput#unretained} reason that core or its source stated
@@ -303,18 +301,17 @@ public class ItemEventService {
     public record RetainedEvidence(
             @Nullable String record,
             @Nullable String unretained,
-            @Nullable Instant expiresAt,
             @Nullable String itemVersion) {
         public static final String NOT_RETAINED = "NOT_RETAINED";
         public static final String UNKNOWN = "UNKNOWN";
 
         public RetainedEvidence {
-            if ((record == null) == (unretained == null) || (record == null && expiresAt != null))
+            if ((record == null) == (unretained == null))
                 throw new IllegalArgumentException("Invalid retained evidence");
         }
 
         static RetainedEvidence missing(String reason) {
-            return new RetainedEvidence(null, reason, null, null);
+            return new RetainedEvidence(null, reason, null);
         }
     }
 
