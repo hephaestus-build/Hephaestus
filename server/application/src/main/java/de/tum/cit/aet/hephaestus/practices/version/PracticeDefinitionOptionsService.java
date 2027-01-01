@@ -61,22 +61,26 @@ public class PracticeDefinitionOptionsService {
         // A submission has its own reads. It neither emits events nor names an author of the work.
         var live = variants.stream().filter(d -> !d.kind().isCapturedWork()).toList();
         var descriptors = live.isEmpty() ? variants : live;
-        var submitted = variants.stream().filter(d -> d.kind().isCapturedWork())
-                .flatMap(d -> d.reviewParts().stream()).toList();
+        var submitted = variants.stream()
+                .filter(d -> d.kind().isCapturedWork())
+                .flatMap(d -> d.reviewParts().stream())
+                .toList();
         var item = descriptors.getFirst();
         var events = descriptors.stream()
                 .flatMap(d -> d.events().stream())
                 .filter(ItemEventDefinition::bindableForAuthoring)
                 .collect(Collectors.groupingBy(event -> event.name().common()));
         var capabilities = item.reviewCapabilities();
-        var readSources = Stream.concat(item.reviewParts().stream(), submitted.stream()).distinct()
-                .filter(source -> submitted.contains(source) || descriptors.stream()
-                        .allMatch(d -> d.reviewParts().contains(source)
-                                && (workspaceId == null
-                                        || d.kind().isCapturedWork()
-                                        || Objects.requireNonNull(connected.get(d.kind()))
-                                                .sources()
-                                                .contains(source.kind()))))
+        var readSources = Stream.concat(item.reviewParts().stream(), submitted.stream())
+                .distinct()
+                .filter(source -> submitted.contains(source)
+                        || descriptors.stream()
+                                .allMatch(d -> d.reviewParts().contains(source)
+                                        && (workspaceId == null
+                                                || d.kind().isCapturedWork()
+                                                || Objects.requireNonNull(connected.get(d.kind()))
+                                                        .sources()
+                                                        .contains(source.kind()))))
                 .map(source -> new ReadSourceOptionDTO(
                         source.kind().value(),
                         source.displayName(),

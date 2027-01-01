@@ -35,7 +35,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var work = mock(WorkDeclarations.class);
         var options = new PracticeDefinitionOptionsService(items, work, mock(ItemEventCoverage.class));
         var submitted = options.options(10L).itemTypes().getFirst();
-        assertThat(submitted.readSources()).extracting(source -> source.source())
+        assertThat(submitted.readSources())
+                .extracting(source -> source.source())
                 .containsExactlyInAnyOrder("design.content", "design.work.elements");
         assertThat(submitted.events()).isEmpty();
         assertThat(submitted.aboutRoles()).isEmpty();
@@ -46,7 +47,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(work.connected(10L)).thenReturn(List.of(file));
         when(work.commentsOn(FigmaFileDescriptor.FILE)).thenReturn(true);
         var connected = options.options(10L).itemTypes().getFirst();
-        assertThat(connected.readSources()).extracting(source -> source.source())
+        assertThat(connected.readSources())
+                .extracting(source -> source.source())
                 .containsExactlyInAnyOrder("design.content", "design.file.pages", "design.work.elements");
         assertThat(connected.events()).extracting(event -> event.name()).containsExactly("new_version");
         assertThat(connected.aboutRoles()).containsExactly(AboutRole.AUTHOR);

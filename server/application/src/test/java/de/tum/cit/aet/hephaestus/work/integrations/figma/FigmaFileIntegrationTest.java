@@ -246,12 +246,18 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(booleans = {false, true})
     void checkAndFirstSyncShareOneRenewalAndNeverReviveADisconnectedGrant(boolean disconnect) throws Exception {
         var owner = persistUser("testuser");
-        long workspace = createWorkspace("figma-file", "Figma", "figma-file", AccountType.ORG, owner).getId();
+        long workspace = createWorkspace("figma-file", "Figma", "figma-file", AccountType.ORG, owner)
+                .getId();
         long admin = accountId(owner);
         var app = registration(admin);
         var opening = new Connection(workspace, IntegrationKind.FIGMA, new FigmaConfig(app, "writer", false, null));
-        opening.setCredentials(new OAuthToken(app, "expired", UUID.randomUUID().toString(),
-                Instant.now().minusSeconds(60)), converter);
+        opening.setCredentials(
+                new OAuthToken(
+                        app,
+                        "expired",
+                        UUID.randomUUID().toString(),
+                        Instant.now().minusSeconds(60)),
+                converter);
         var organization = fixtureSql.first();
         organization.bind().run(() -> lifecycle.bindApp(opening));
         // Simulate restart after expiry without publishing an activation event before the two callers start.
@@ -281,7 +287,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 var sync = executor.submit(() -> organization.bind().call(() -> {
                     started.countDown();
                     try {
-                        var run = clients.<File, List<File>>sync(receiver, SyncRun.Pass.FULL, mock(),
+                        var run = clients.<File, List<File>>sync(
+                                receiver,
+                                SyncRun.Pass.FULL,
+                                mock(),
                                 family -> integration.read().coverage(receiver, family));
                         integration.read().sync(run);
                         return true;
@@ -294,7 +303,12 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 figma.release.countDown();
                 var response = check.get(20, TimeUnit.SECONDS);
                 if (disconnect) response.expectStatus().isForbidden();
-                else response.expectStatus().isOk().expectBody().jsonPath("$.name").isEqualTo("Checkout");
+                else
+                    response.expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.name")
+                            .isEqualTo("Checkout");
                 assertThat(sync.get(20, TimeUnit.SECONDS)).isEqualTo(!disconnect);
             } finally {
                 figma.release.countDown();
@@ -302,9 +316,12 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
         assertThat(figma.renewals.get()).isOne();
         assertThat(figma.renewedReads.get()).isEqualTo(disconnect ? 0 : 2);
-        var current = fixtureSql.read(jdbc -> connections.findByIdAndWorkspaceId(connection.getId(), workspace).orElseThrow());
+        var current = fixtureSql.read(jdbc -> connections
+                .findByIdAndWorkspaceId(connection.getId(), workspace)
+                .orElseThrow());
         assertThat(current.getState()).isEqualTo(disconnect ? ConnectionState.DISCONNECTED : ConnectionState.ACTIVE);
-        if (!disconnect) assertThat(current.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration() + 1);
+        if (!disconnect)
+            assertThat(current.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration() + 1);
     }
 
     @Test

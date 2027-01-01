@@ -136,7 +136,11 @@ public class TokenRenewer {
         return true;
     }
 
-    private void check(long workspaceId, long connectionId, TokenRenewal renewal, Duration wait,
+    private void check(
+            long workspaceId,
+            long connectionId,
+            TokenRenewal renewal,
+            Duration wait,
             @Nullable ConnectionFencingToken expected) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),

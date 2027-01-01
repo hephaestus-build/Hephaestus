@@ -36,7 +36,8 @@ public class PracticeDefinitionValidator {
         if (descriptors.isEmpty()) throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         if (validateSubmission(descriptors, definition)) return;
         var live = descriptors.stream().filter(d -> !d.kind().isCapturedWork()).toList();
-        if (live.isEmpty()) throw new InvalidInputException("Choose parts and events available for the submitted work.");
+        if (live.isEmpty())
+            throw new InvalidInputException("Choose parts and events available for the submitted work.");
         for (var descriptor : live) validate(descriptor, definition);
     }
 
@@ -44,7 +45,9 @@ public class PracticeDefinitionValidator {
         if (definition.about() != null || !definition.reviewOn().events().isEmpty()) return false;
         for (var descriptor : descriptors) {
             if (!descriptor.kind().isCapturedWork()
-                    || UncapturableReads.of(items, definition.reads(), descriptor.kind().value()) != null) continue;
+                    || UncapturableReads.of(
+                                    items, definition.reads(), descriptor.kind().value())
+                            != null) continue;
             validate(descriptor, definition);
             return true;
         }

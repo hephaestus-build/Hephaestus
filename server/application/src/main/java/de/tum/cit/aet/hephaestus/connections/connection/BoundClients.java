@@ -131,11 +131,15 @@ class BoundClients implements ConnectionClients {
         var grant = snapshot(receiver);
         if (grant.credential().orElse(null) instanceof CredentialBundle.OAuthToken token
                 && grant.config().renewsToken()
-                && upkeep.getObject().refreshExpired(
-                        receiver.workspaceId(),
-                        new ConnectionFencingToken(receiver.connectionId(), grant.config().kind(),
-                                grant.version().lifecycle(), grant.version().credential()),
-                        token.expiresAt())) {
+                && upkeep.getObject()
+                        .refreshExpired(
+                                receiver.workspaceId(),
+                                new ConnectionFencingToken(
+                                        receiver.connectionId(),
+                                        grant.config().kind(),
+                                        grant.version().lifecycle(),
+                                        grant.version().credential()),
+                                token.expiresAt())) {
             var next = replacement(grant);
             var renewed = prepare(next, syncing);
             check(next, syncing);
@@ -163,7 +167,9 @@ class BoundClients implements ConnectionClients {
                 || !next.origin().equals(grant.origin())
                 || !(next.config().equals(grant.config())
                         || (grant.config().renewsToken()
-                                && next.config().withNewToken().equals(grant.config().withNewToken())))
+                                && next.config()
+                                        .withNewToken()
+                                        .equals(grant.config().withNewToken())))
                 || !next.operations().equals(grant.operations()))
             throw new SecurityException("The connection grant changed");
         return next;
