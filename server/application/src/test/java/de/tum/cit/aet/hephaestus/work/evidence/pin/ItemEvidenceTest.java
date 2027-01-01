@@ -101,7 +101,7 @@ class ItemEvidenceTest {
             receipt.set("address", call.<JsonNode>getArgument(5));
             receipts.put(call.getArgument(4), receipt);
             return null;
-        }).when(index).recordRead(eq(1L), any(), anyString(), any(), anyString(), any());
+        }).when(index).recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
         when(index.reads(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(
                 receipts.get(call.<String>getArgument(1))).stream().toList());
     }

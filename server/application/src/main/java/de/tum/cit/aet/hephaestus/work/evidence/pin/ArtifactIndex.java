@@ -47,7 +47,7 @@ interface ArtifactIndex {
 
     boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
 
-    void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address);
+    void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId);
 
     void release(long workspaceId, String kind, UUID owner);
 

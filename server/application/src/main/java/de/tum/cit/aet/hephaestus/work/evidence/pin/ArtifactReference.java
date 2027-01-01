@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 @Entity
@@ -37,6 +38,14 @@ class ArtifactReference {
     @Id
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
+
+    @Nullable
+    @Column(name = "connection_id")
+    private Long connectionId;
+
+    @Nullable
+    @Column(name = "item_id")
+    private Long itemId;
 
     @Column(name = "authority", nullable = false, length = 64)
     private String authority;

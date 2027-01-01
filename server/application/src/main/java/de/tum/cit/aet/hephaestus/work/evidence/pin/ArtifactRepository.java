@@ -132,15 +132,16 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
-            VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb))
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->>'item' AS bigint) END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET authority=excluded.authority
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address=excluded.address
             """)
     int recordRead(@Param("workspaceId") long workspaceId, @Param("object") UUID object,
             @Param("kind") String kind, @Param("owner") UUID owner, @Param("authority") String authority,
-            @Param("address") String address);
+            @Param("address") String address, @Param("connectionId") @Nullable Long connectionId);
 
     @NativeQuery("""
             SELECT a.id FROM artifact a JOIN artifact_reference r
@@ -333,8 +334,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
-            SELECT workspace_id,:replacement,owner_kind,owner_id,authority,read_at,address FROM artifact_reference
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            SELECT workspace_id,:replacement,owner_kind,owner_id,authority,read_at,address,connection_id,item_id FROM artifact_reference
             WHERE workspace_id=:workspaceId AND artifact_id=:id AND owner_kind IN ('WORK','CASE')
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id) DO NOTHING
             """)
