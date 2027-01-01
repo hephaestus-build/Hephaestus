@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -157,7 +158,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
 
     /** An answer that read only these facts of the repository did not use the work of the person. */
     @Test
-    void shouldNameTheItemsWithWordsOfThePersonAndTheCodeOnlyAfterACommit(@Autowired RecordedScmWork recorded) {
+    void shouldNameTheItemsWithWordsOfThePersonAndTheCodeOnlyAfterACommit(
+            @Autowired RecordedScmWork recorded, @Autowired TransactionTemplate transactions) {
         long workspace = id();
         jdbc.update("""
                 INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
@@ -171,7 +173,10 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         long changeItem = item(workspace, "github.pull_request", "pull_request", otherChange);
         long issueItem = item(workspace, "github.issue", "issue", issue);
         var scope = new PersonScope(null, List.of(), List.of(person));
-        assertThat(recorded.showing(workspace, scope)).isEmpty();
+        // As in an erasure, the caller holds the transaction.
+        Supplier<List<RecordedScmWork.Stored>> showing =
+                () -> Objects.requireNonNull(transactions.execute(status -> recorded.showing(workspace, scope)));
+        assertThat(showing.get()).isEmpty();
         assertThat(recorded.repositoryItem(workspace, changeItem)).contains(repositoryItem);
         assertThat(recorded.repositoryItem(workspace + 1, changeItem)).isEmpty();
 
@@ -182,7 +187,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 serverId,
                 issue,
                 person);
-        assertThat(recorded.showing(workspace, scope))
+        assertThat(showing.get())
                 .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
                 .as("only the issue with their comment")
                 .containsExactly(tuple(issueItem, false));
@@ -191,7 +196,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
                     changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
                 """, id(), repository, "b".repeat(40), person);
-        assertThat(recorded.showing(workspace, scope))
+        assertThat(showing.get())
                 .extracting(RecordedScmWork.Stored::itemId, RecordedScmWork.Stored::code)
                 .containsExactlyInAnyOrder(tuple(issueItem, false), tuple(repositoryItem, true));
     }
