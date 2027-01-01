@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.integrations.gitlab;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
@@ -47,11 +49,11 @@ public final class GitLabWorkRequests {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Revision(long id, @JsonProperty("project_id") long projectId, int iid, @Nullable String state,
-            @Nullable String sha, boolean draft, boolean confidential,
-            @JsonProperty("discussion_locked") boolean locked, @JsonProperty("updated_at") @Nullable Instant updated,
+            @Nullable String sha, @JsonSetter(nulls = Nulls.AS_EMPTY) boolean draft, @Nullable Boolean confidential,
+            @JsonProperty("discussion_locked") @JsonSetter(nulls = Nulls.AS_EMPTY) boolean locked, @JsonProperty("updated_at") @Nullable Instant updated,
             @JsonProperty("changes_count") @Nullable String count, @JsonProperty("diff_refs") @Nullable Refs refs) {
         public boolean matches(Subject subject, long nativeId) {
-            return nativeId == id && projectId == subject.project() && iid == subject.iid() && !confidential;
+            return nativeId == id && projectId == subject.project() && iid == subject.iid() && (subject.mergeRequest() ? !Boolean.TRUE.equals(confidential) : Boolean.FALSE.equals(confidential));
         }
 
         public Optional<String> version(boolean mergeRequest) {
@@ -68,7 +70,8 @@ public final class GitLabWorkRequests {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Diff(@JsonProperty("new_path") String path, @JsonProperty("old_path") String oldPath, @Nullable String diff,
-            boolean collapsed, @JsonProperty("too_large") boolean tooLarge) {
+            @JsonSetter(nulls = Nulls.AS_EMPTY) boolean collapsed,
+            @JsonProperty("too_large") @JsonSetter(nulls = Nulls.AS_EMPTY) boolean tooLarge) {
         @Override
         public String toString() {
             return "GitLab diff";

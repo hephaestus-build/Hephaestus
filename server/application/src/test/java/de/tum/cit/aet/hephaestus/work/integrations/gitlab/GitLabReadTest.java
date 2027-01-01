@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class GitLabReadTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
@@ -43,6 +44,27 @@ class GitLabReadTest extends BaseUnitTest {
     private Optional<Integration.State> current(Optional<String> thread) {
         var integration = new GitLabIntegration().gitLabWork(read, selection, new GitLabObservations(), new GitLabActions(selection));
         return integration.current(new Requests.ConnectionClient(OWNER, transport, integration.connect().reads()), "4", thread);
+    }
+
+    @Test
+    void readsMergeRequestsWithoutIssueFlagsAndRequiresIssueVisibility() {
+        var mapper = JsonMapper.builder().build();
+        var merge = mapper.readValue("""
+                {"id":44,"project_id":33,"iid":12,"discussion_locked":null,"sha":"head","draft":false}
+                """, Revision.class);
+        assertThat(merge.matches(WORK.subject(), 44)).isTrue();
+        assertThat(merge.locked()).isFalse();
+        var issue = new GitLabWorkRequests.Subject(33, 12, false);
+        assertThat(merge.matches(issue, 44)).isFalse();
+        var visible = mapper.readValue("""
+                {"id":44,"project_id":33,"iid":12,"confidential":false}
+                """, Revision.class);
+        assertThat(visible.matches(issue, 44)).isTrue();
+        var diff = mapper.readValue("""
+                {"old_path":"file","new_path":"file","diff":"+new"}
+                """, GitLabWorkRequests.Diff.class);
+        assertThat(diff.collapsed()).isFalse();
+        assertThat(diff.tooLarge()).isFalse();
     }
 
     private static Revision revision(long id, boolean hidden) {
