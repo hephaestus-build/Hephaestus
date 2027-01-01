@@ -17,6 +17,7 @@ export { BACKGROUND_CONTEXT as cx } from "@earendil-works/chord/context";
 export async function openSession(
 	storage: DurableObjectStorage,
 	options: Omit<HarnessOptions, "settings"> & { settings?: HarnessSettings },
+	resume = true,
 ) {
 	const session = await Harness.open(
 		await openDurableObjectSqliteStorage(storage, { prefix: "pi_" }),
@@ -30,7 +31,9 @@ export async function openSession(
 		},
 		cx,
 	);
-	session.resume();
+	if (resume) {
+		session.resume();
+	}
 	return session;
 }
 

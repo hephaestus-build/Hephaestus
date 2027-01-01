@@ -103,6 +103,7 @@ const always = new Map<string, object>([
 	],
 	["dispatch", { state: "send" }],
 	["settle", { recorded: true }],
+	["decided", { recorded: true }],
 	[
 		"offers",
 		{

@@ -483,6 +483,33 @@ export class Journal {
 			return told === undefined || told === callId;
 		});
 	}
+	// Until the read returns, the set of items that can appear in the transcript is unknown.
+	async questionRead<T>(call: string, fetch: () => Promise<T>, items: (result: T) => string[]) {
+		const marker = `pi:question:${call}`;
+		const from = this.kv.get<string>(marker) ?? new Date().toISOString();
+		this.kv.put(marker, from);
+		try {
+			const result = await fetch();
+			if (this.kv.get<string>(marker) === undefined) {
+				throw new Error("Source removed");
+			}
+			const shown = items(result);
+			if (shown.length > 0) {
+				const name = "pi:copied:question";
+				this.kv.put(
+					name,
+					both(this.kv.get<Copied>(name), {
+						from,
+						to: new Date().toISOString(),
+						items: shown,
+					}),
+				);
+			}
+			return result;
+		} finally {
+			this.kv.delete(marker);
+		}
+	}
 	// A call of this turn starts to look at other work. What it shows is known when it ends.
 	looks(position: number, call: string) {
 		this.kv.put(`${looking(position)}${call}`, new Date().toISOString());
@@ -1063,9 +1090,11 @@ export class Journal {
 			(items === undefined ||
 				copied.items === undefined ||
 				copied.items.some((item) => items.includes(item)));
-		let told = [...this.kv.list<Copied>({ prefix: "pi:copied:" })].some(([, copied]) =>
-			during(copied),
-		);
+		let told =
+			[...this.kv.list<Copied>({ prefix: "pi:copied:" })].some(([, copied]) => during(copied)) ||
+			[...this.kv.list<string>({ prefix: "pi:question:" })].some(
+				([, from]) => Date.parse(from) <= Date.parse(gone.to),
+			);
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");

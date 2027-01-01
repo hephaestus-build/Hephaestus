@@ -50,6 +50,11 @@ async function request(body?: string) {
 	assert.ok(r.ok);
 	return r.json();
 }
+async function control(op: "status" | "erase" | "remembers") {
+	const response = await fetch(`http://127.0.0.1:${host.port}/${op}`);
+	assert.ok(response.ok);
+	return response.json();
+}
 const attempts = z.array(z.object({ details: z.string(), key: z.string() })).default([]);
 const state = z.object({
 	question: attempts,
@@ -57,6 +62,7 @@ const state = z.object({
 	checking: attempts,
 	queued: attempts,
 	stopConfirm: attempts,
+	removalConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
 	provider: attempts,
@@ -117,6 +123,7 @@ assert.equal(typeof first, "number");
 assert.equal(first, second);
 for (const kind of ["question", "open", "receipt", "reply", "done"] as const) {
 	await wait(kind, 1);
+	assert.deepEqual(await control("status"), { ok: true, value: { state: "running" } });
 	await restart();
 	// Only the independently committed receiver is polled. The room must resume by alarm.
 }
@@ -169,16 +176,12 @@ assert.equal(
 	await request(JSON.stringify({ ...wake, body: { ...wake.body, version: "v2" } })),
 	"conflict",
 );
-assert.equal(
-	await request(
-		JSON.stringify({
-			...wake,
-			cause: { ...cause, id: crypto.randomUUID() },
-			body: { ...wake.body, effect: "NOTE" },
-		}),
-	),
-	"invalid",
-);
+for (const body of [
+	{ ...wake.body, effect: "NOTE" },
+	{ kind: "uncopy", from: at, to: at, items: ["42"] },
+]) {
+	assert.equal(await request(JSON.stringify({ ...wake, body })), "conflict");
+}
 const followUps = [
 	{
 		id: crypto.randomUUID(),
@@ -274,6 +277,8 @@ for (const version of [
 	"image",
 	"ambiguous",
 	"misnamed",
+	"revoked",
+	"unavailable",
 	"blocked",
 ]) {
 	const previous = state.parse(await request());
@@ -372,3 +377,56 @@ for (const version of [
 	assert.deepEqual(after.open, previous.open);
 	assert.deepEqual(after.reply, previous.reply);
 }
+const removeCopies = async (item: string, kill = false) => {
+	const now = new Date().toISOString();
+	const input = JSON.stringify({
+		to: wake.to,
+		at: now,
+		cause: { source: "system", id: crypto.randomUUID(), at: now },
+		body: { kind: "uncopy", from: at, to: now, items: [item] },
+	});
+	if (kill) {
+		const interrupted = assert.rejects(request(input), TypeError);
+		await wait("removalConfirm", 1);
+		await restart();
+		await interrupted;
+	}
+	assert.equal(typeof (await request(input)), "number");
+};
+await restart();
+assert.equal(await control("remembers"), true);
+await removeCopies("77");
+assert.equal(await control("remembers"), true);
+await restart();
+await removeCopies("42");
+await restart();
+assert.equal(await control("remembers"), false);
+assert.equal(await request(question), first);
+assert.equal(
+	await request(JSON.stringify({ ...wake, body: { ...wake.body, effect: "NOTE" } })),
+	"conflict",
+);
+assert.equal(await control("remembers"), false);
+const erasing = crypto.randomUUID();
+const whileSending = JSON.stringify({
+	...wake,
+	cause: { ...cause, id: erasing },
+	body: { ...wake.body, messageVersion: "remove-copy" },
+});
+const beforeRemoval = state.parse(await request());
+const admission = await request(whileSending);
+await wait("checking", beforeRemoval.checking.length + 1);
+await removeCopies("42", true);
+await restart();
+const afterRemoval = state.parse(await request());
+assert.deepEqual(afterRemoval.reply, beforeRemoval.reply);
+assert.equal(afterRemoval.done.at(-1)?.key, erasing);
+assert.deepEqual(
+	afterRemoval.removalConfirm.map((row) => row.key),
+	[erasing, erasing],
+);
+assert.equal(await request(whileSending), admission);
+assert.deepEqual(await control("erase"), { ok: true, value: { state: "canceled" } });
+await restart();
+assert.equal(await request(question), "gone");
+assert.deepEqual(await control("status"), { ok: false, reason: "gone" });
