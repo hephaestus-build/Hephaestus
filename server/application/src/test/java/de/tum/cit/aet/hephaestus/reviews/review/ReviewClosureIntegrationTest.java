@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 
@@ -225,15 +227,13 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     private void inARepository(long workspace, long itemId) {
-        // An item never changes its parent, so the test sets it past the guard.
-        transactions.executeWithoutResult(ignored -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
-                  VALUES (?,'github.repository','GITHUB',4242,now()) RETURNING id)
-                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
-                """, workspace, workspace, itemId);
-        });
+        var kind = new ItemKind(ItemKind.GITHUB_REPOSITORY);
+        long connection = WorkFixtures.active(workspace, kind);
+        var repository = WorkFixtures.supply(workspace, connection, kind, "4242", null);
+        jdbc.update("""
+                UPDATE item_connection SET parent_item_id=?
+                WHERE workspace_id=? AND connection_id=? AND item_id=?
+                """, repository.itemId(), workspace, connection, itemId);
     }
 
     @Test

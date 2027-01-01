@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -1293,9 +1295,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "feedback-org/feedback",
                 123L,
                 "PRIVATE");
-        long local =
-                StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null).id();
-        reviewPullRequest(type, place.id(), local);
+        var work = StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null);
+        long local = work.id();
+        reviewPullRequest(work);
         prepare(false);
         sender.send(first, feedbackId);
         UUID firstFeedback = feedbackId;
@@ -1304,7 +1306,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "also-monitoring", "Also monitoring", "another-org", AccountType.ORG, persistUser("another-owner"));
         long ws = workspace.getId();
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        reviewPullRequest(type, place.id(), local);
+        reviewPullRequest(work);
         prepare(true);
         var summary = children().getFirst();
         var note = children().getLast();
@@ -1367,26 +1369,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly("PRESENT");
     }
 
-    private void reviewPullRequest(IdentityProviderType tool, long repositoryId, long sourceId) {
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.repository',?,?,now()) ON CONFLICT DO NOTHING",
-                workspace.getId(),
-                tool.name(),
-                repositoryId);
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,parent_id,created_at)"
-                        + " SELECT workspace_id,'github.pull_request',source_tool,?,id,now() FROM item"
-                        + " WHERE workspace_id=? AND kind='github.repository' AND source_tool=? AND source_id=?"
-                        + " ON CONFLICT DO NOTHING",
-                sourceId,
-                workspace.getId(),
-                tool.name(),
-                repositoryId);
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND kind='github.pull_request' AND source_id=?",
-                Long.class,
-                workspace.getId(),
-                sourceId)));
+    private void reviewPullRequest(StoredWorkFixtures.Work work) {
+        var kind = new ItemKind(work.place().gitHub() ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
+        long connection = WorkFixtures.active(workspace.getId(), kind);
+        createReviewOn(work.select(workspace.getId(), connection).itemId());
         workIs(itemId, "github:123#31");
         prepareDelivery();
     }

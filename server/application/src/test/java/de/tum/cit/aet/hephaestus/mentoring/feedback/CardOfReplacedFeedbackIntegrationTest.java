@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -966,13 +968,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     private long nextSourceId = 43;
 
     private long otherItem() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',?,?)"
-                        + " RETURNING id",
-                Long.class,
-                workspace.getId(),
-                nextSourceId++,
-                Timestamp.from(AT)));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        return WorkFixtures.supply(workspace.getId(), WorkFixtures.active(workspace.getId(), selectedKind), selectedKind, Long.toString(nextSourceId++), null).itemId();
     }
 
     private UUID review(long item) {

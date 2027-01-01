@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -115,7 +117,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @ParameterizedTest(name = "{0}, marker from before delivery keys: {1}")
-    @CsvSource({"scm.issue,false", "scm.issue,true", "scm.pull_request_review,false", "scm.pull_request_review,true"})
+    @CsvSource({"scm.issue,false", "scm.issue,true", "github.pull_request_review,false", "github.pull_request_review,true"})
     void shouldSettleARecheckWhenTheLegacyReaderRecordedTheSummaryReceipt(String kind, boolean releasedMarker) {
         long workspaceId = workspace.getId();
         prepare(false);
@@ -456,16 +458,12 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldReleaseTheWorkWhenAnErasureDeletesTheFeedbackBeforeItsRecheckSettles() {
         long workspaceId = workspace.getId();
         var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        var ended = connections.saveAndFlush(connection).toRef();
-        createReviewOn(Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                .queryForObject("""
-                WITH added AS (
-                    INSERT INTO item(workspace_id,source_tool,kind,source_id,created_at)
-                    VALUES (?,'GITHUB','github.pull_request',43,now()) RETURNING id,workspace_id,source_tool)
-                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
-                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
-                """, Long.class, workspaceId, ended.connectionId())));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        var selected = connections.saveAndFlush(connection);
+        var work = WorkFixtures.supply(workspaceId, selected.getId(), new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "43", null);
+        ConnectionFixtures.reachState(selected, ConnectionState.DISCONNECTED);
+        var ended = connections.saveAndFlush(selected).toRef();
+        createReviewOn(work.itemId());
         workIs(itemId, TARGET);
         prepareDelivery();
         prepare(true);
