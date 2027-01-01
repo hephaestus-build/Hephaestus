@@ -142,6 +142,7 @@ export const adminUsers: AdminAccountView[] = [
 		primaryEmail: "octocat@example.com",
 		organizationAdmin: false,
 		appRole: "APP_ADMIN",
+		organizationAdmin: false,
 		status: "ACTIVE",
 	},
 	{
@@ -150,6 +151,7 @@ export const adminUsers: AdminAccountView[] = [
 		primaryEmail: "ada@example.com",
 		organizationAdmin: false,
 		appRole: "USER",
+		organizationAdmin: false,
 		status: "ACTIVE",
 	},
 	{
@@ -158,6 +160,7 @@ export const adminUsers: AdminAccountView[] = [
 		primaryEmail: "sam@example.com",
 		organizationAdmin: false,
 		appRole: "USER",
+		organizationAdmin: false,
 		status: "BLOCKED",
 	},
 ];

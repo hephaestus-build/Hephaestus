@@ -12,6 +12,7 @@ const regularUser: AdminAccountView = {
 	displayName: "Bob User",
 	primaryEmail: "bob@example.com",
 	appRole: "USER",
+	organizationAdmin: false,
 	status: "ACTIVE",
 };
 const adminUser: AdminAccountView = {
