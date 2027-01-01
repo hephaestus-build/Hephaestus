@@ -250,7 +250,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
-        Connection slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, null, null));
+        Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
@@ -467,7 +467,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveAndEraseOnlyThisWorkspacesSlackDataDuringAPause() {
         BoundConversation conversation = seedConversation();
         Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
-        var other = new Connection(neighbour.getId(), IntegrationKind.SLACK, new SlackConfig("TOTHER", null, null));
+        var other = ConnectionFixtures.slack(neighbour.getId(), new SlackConfig("TOTHER", null, null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -93,8 +92,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace) {
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + workspace.getId(), null, null));
+        var connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + workspace.getId(), null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }

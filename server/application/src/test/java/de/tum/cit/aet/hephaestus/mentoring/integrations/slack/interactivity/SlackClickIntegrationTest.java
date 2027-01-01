@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -89,8 +87,8 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-click"))
                 .getId());
-        var connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        var connection =
+                ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         if (providers

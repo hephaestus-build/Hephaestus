@@ -783,7 +783,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureAdminMembership(workspace);
         Workspace other = createWorkspace("other-team", "Other", "other-team", AccountType.ORG, persistUser("other"));
         Connection foreign = seedActiveOutlineConnection(other);
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", "Acme", null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", "Acme", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
 
         tokenRequest(foreign.getId()).expectStatus().isNotFound().expectBody(Void.class);

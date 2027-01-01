@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -131,8 +130,8 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         String suffix = UUID.randomUUID().toString();
         Workspace workspace = createWorkspace(
                 "gauge-" + suffix, "Gauge test", "gauge-org", AccountType.ORG, persistUser("gauge-" + suffix));
-        Connection connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Gauge test", null));
+        Connection connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + suffix, "Gauge test", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);
     }

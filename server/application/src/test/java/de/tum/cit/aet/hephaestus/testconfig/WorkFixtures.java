@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,14 +47,19 @@ public final class WorkFixtures {
                 }));
     }
 
-    private static long connectSlack(JdbcClient jdbc, long workspaceId) {
+    public record SlackApp(UUID id, long serverId) {}
+
+    public static SlackApp slackApp(long workspaceId) {
+        return write(jdbc -> slackApp(jdbc, workspaceId));
+    }
+
+    private static SlackApp slackApp(JdbcClient jdbc, long workspaceId) {
         jdbc.sql("""
                 INSERT INTO integration_server (organization_id,type,server_url)
                 SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=?
                 ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
                 """).param(workspaceId).update();
         return jdbc.sql("""
-                WITH registration AS (
                     INSERT INTO integration_app (id, organization_id, workspace_id, server_id, native_app_id,
                                                  signing_secret, client_id, client_secret, scopes, version)
                     SELECT gen_random_uuid(), w.organization_id, w.id, s.id, 'A' || s.id || 'W' || w.id,
@@ -61,13 +67,24 @@ public final class WorkFixtures {
                     FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
                     WHERE w.id=? AND s.workspace_id IS NULL AND s.type='SLACK' AND s.server_url='https://slack.com'
                     ON CONFLICT ON CONSTRAINT uk_native_app DO UPDATE SET scopes=EXCLUDED.scopes
-                    RETURNING id, workspace_id, server_id
-                )
+                    RETURNING id, server_id
+                """)
+                .param(workspaceId)
+                .query((row, index) -> new SlackApp(row.getObject(1, UUID.class), row.getLong(2)))
+                .single();
+    }
+
+    private static long connectSlack(JdbcClient jdbc, long workspaceId) {
+        var app = slackApp(jdbc, workspaceId);
+        return jdbc.sql("""
                 INSERT INTO connection (workspace_id,kind,credentials_associated_data,state,config,origin,
                                         server_id,app_id,provider_team_id)
-                SELECT workspace_id,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}','https://slack.com',
-                       server_id,id,'T' || workspace_id FROM registration RETURNING id
-                """).param(workspaceId).query(Long.class).single();
+                VALUES (?,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}','https://slack.com',?,?,?)
+                RETURNING id
+                """)
+                .params(workspaceId, app.serverId(), app.id(), "T" + workspaceId)
+                .query(Long.class)
+                .single();
     }
 
     public static ItemRef supply(

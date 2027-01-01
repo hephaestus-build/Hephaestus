@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
@@ -87,7 +86,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connection(Workspace workspace, String team, ConnectionState state) {
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team, null));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

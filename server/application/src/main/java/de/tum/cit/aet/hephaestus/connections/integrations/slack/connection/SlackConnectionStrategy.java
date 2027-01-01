@@ -178,7 +178,8 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                 fresh.botTokenFingerprint(),
                 fresh.teamName(),
                 held.retentionDays(),
-                fresh.teamUrl());
+                fresh.teamUrl(),
+                fresh.oauthAppId());
     }
 
     /** {@link SlackResourceAdapter} revokes the token, but it does not remove the app from the Slack workspace. */

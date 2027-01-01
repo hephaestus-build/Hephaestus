@@ -618,10 +618,8 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         String fingerprint = SlackHeldResources.tokenFingerprint("test-token-" + seed);
         long connectionId = Objects.requireNonNull(transactions.execute(status -> {
             String team = "T-" + seed;
-            var owner = new Connection(
-                    workspace.getId(),
-                    IntegrationKind.SLACK,
-                    new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
+            var owner = ConnectionFixtures.slack(
+                    workspace.getId(), new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             ConnectionFixtures.reachState(owner, ConnectionState.DISCONNECTED);
             owner = connections.saveAndFlush(owner);
             var record = rows.save(new ProviderResourceOperation(

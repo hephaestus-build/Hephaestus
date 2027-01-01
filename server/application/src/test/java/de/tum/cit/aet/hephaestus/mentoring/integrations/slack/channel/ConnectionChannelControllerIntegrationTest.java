@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -145,7 +144,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void connect(String teamId) {
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionId = connections.saveAndFlush(connection).getId();
     }

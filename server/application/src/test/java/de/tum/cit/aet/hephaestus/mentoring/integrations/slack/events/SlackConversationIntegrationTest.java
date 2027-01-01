@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -212,8 +211,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         workspace = space.getId();
         owner = accountId(admin);
         account = accountId(person);
-        var connection =
-                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         ConnectionFixtures.storeToken(tokens, connections, workspace, IntegrationKind.SLACK, "xoxb-not-real");

@@ -263,7 +263,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
-        Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
+        Connection slack = ConnectionFixtures.slack(ws, new SlackConfig("T-PURGED", null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);

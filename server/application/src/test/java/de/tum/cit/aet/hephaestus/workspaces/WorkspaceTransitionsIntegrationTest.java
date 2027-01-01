@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -166,8 +164,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private long slack(long workspaceId, ConnectionState state) {
-        var connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T" + workspaceId, null, null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, null, null));
         ConnectionFixtures.reachState(connection, state);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }

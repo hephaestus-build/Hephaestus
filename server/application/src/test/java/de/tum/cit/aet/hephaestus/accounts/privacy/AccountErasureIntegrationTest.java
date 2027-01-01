@@ -595,10 +595,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long workspace = workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-choices"))
                 .getId();
-        var ended = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TA", null, null));
+        var ended = ConnectionFixtures.slack(workspace, new SlackConfig("TA", null, null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(ended);
-        var current = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TB", null, null));
+        var current = ConnectionFixtures.slack(workspace, new SlackConfig("TB", null, null));
         ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
         connections.saveAndFlush(current);
         jdbc.update("""
@@ -668,7 +668,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-erasure"))
                 .getId();
         long connection = Objects.requireNonNull(connections
-                .saveAndFlush(new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("T1", null, null)))
+                .saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("T1", null, null)))
                 .getId());
         jdbc.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
@@ -2395,7 +2395,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
-            var reader = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+            var reader = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
             ConnectionFixtures.reachState(reader, ConnectionState.ACTIVE);
             long connection = connections.saveAndFlush(reader).getId();
             link(targetAccount, slack, "UTARGET", team);

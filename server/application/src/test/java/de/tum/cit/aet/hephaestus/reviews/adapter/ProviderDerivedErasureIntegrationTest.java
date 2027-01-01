@@ -98,7 +98,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        slack = ended(new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T99", "Notes", null)));
+        slack = ended(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
         github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         derived = Map.of(
                 PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
@@ -107,7 +107,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, slack.thread"})
+    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, slack.thread"
+    })
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
         if (ended.equals(IntegrationKind.GITLAB)) {
             var gitlab = ended(new Connection(

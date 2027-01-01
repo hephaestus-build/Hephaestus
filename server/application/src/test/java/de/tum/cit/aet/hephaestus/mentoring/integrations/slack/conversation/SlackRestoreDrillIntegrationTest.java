@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -138,8 +137,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         workspace = space.getId();
         account = accountId(person);
         question = SlackTs.ofInstant(Instant.now().minusSeconds(30));
-        var connection =
-                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         ConnectionFixtures.storeToken(tokens, connections, workspace, IntegrationKind.SLACK, "xoxb-not-real");

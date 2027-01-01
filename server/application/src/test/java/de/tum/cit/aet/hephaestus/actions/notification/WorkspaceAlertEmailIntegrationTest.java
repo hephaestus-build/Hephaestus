@@ -83,8 +83,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);
         owner = verified(accountId(user));
-        connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Alerts", null));
+        connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + suffix, "Alerts", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.save(connection);
     }

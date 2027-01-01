@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -480,8 +479,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
             var old = connectionRows.findById(connection.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
             connectionRows.saveAndFlush(old);
-            var replacement =
-                    new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(OTHER_TEAM, "Slack", null));
+            var replacement = ConnectionFixtures.slack(workspaceId, new SlackConfig(OTHER_TEAM, "Slack", null));
             ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
             connectionRows.saveAndFlush(replacement);
             return new ConversationLookup.Found(new SlackConversationInfo(CHANNEL, "replacement", false, true, true));

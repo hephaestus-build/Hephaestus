@@ -115,7 +115,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         token = "test-bot-token-" + suffix;
         workspace = freshWorkspace("connecting");
         owner = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(null, null, null)));
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(null, null, null)));
         when(client.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -213,7 +213,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 : workspace;
         Connection holder;
         if (otherWorkspace) {
-            holder = new Connection(heldWorkspace.getId(), IntegrationKind.SLACK, heldConfig);
+            holder = ConnectionFixtures.slack(heldWorkspace.getId(), heldConfig);
         } else {
             holder = owner;
             holder.setConfig(heldConfig);
@@ -298,8 +298,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("ended-" + UUID.randomUUID()));
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
-        var other = new Connection(
-                fresh.getId(), IntegrationKind.SLACK, new SlackConfig(team, "U-BOT", null, "Team", null));
+        var other = ConnectionFixtures.slack(fresh.getId(), new SlackConfig(team, "U-BOT", null, "Team", null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         ConnectionFixtures.reachState(other, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(other);

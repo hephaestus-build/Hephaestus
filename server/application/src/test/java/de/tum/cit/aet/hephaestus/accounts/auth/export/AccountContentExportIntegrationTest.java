@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
@@ -85,8 +84,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         long account = Objects.requireNonNull(scenario.account().getId());
         long workspace = scenario.workspace().getId();
         var plan = UUID.randomUUID();
-        var connection = connections.saveAndFlush(
-                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TGRANT", null, null)));
+        var connection =
+                connections.saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("TGRANT", null, null)));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)

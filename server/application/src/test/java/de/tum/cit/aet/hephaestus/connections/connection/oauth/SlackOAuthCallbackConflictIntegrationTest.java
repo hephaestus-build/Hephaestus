@@ -708,8 +708,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection removedSlack(Workspace workspace, String removedTeam) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(removedTeam, null, 90));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(removedTeam, null, 90));
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(7)));
         return connectionRepository.save(connection);
     }
@@ -719,8 +718,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection connectSlack(Workspace workspace, ConnectionState state, @Nullable Integer retentionDays) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, retentionDays));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, retentionDays));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

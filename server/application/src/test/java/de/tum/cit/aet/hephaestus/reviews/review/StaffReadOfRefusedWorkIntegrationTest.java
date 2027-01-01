@@ -364,7 +364,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var scenario = scenario(ThreadEvents.THREAD);
         long workspace = scenario.workspace().getId();
         String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
