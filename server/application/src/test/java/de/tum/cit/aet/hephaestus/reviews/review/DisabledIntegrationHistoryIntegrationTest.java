@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -142,7 +141,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     }
 
     private void merged(ItemRef ref, @Nullable Instant at) {
-        long work = Objects.requireNonNull(ref.sourceId());
+        long work = StoredWorkFixtures.mirrorId(jdbc, ref.workspaceId(), ref.itemId());
         String table = StoredWorkFixtures.workTable(jdbc, work);
         jdbc.update(
                 "UPDATE " + table + " SET " + (table.startsWith("github.") ? "merged = true" : "state = 'merged'")
@@ -170,8 +169,9 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                 .isEmpty();
     }
 
-    private ItemRef historyItem(ItemKind kind, long sourceId) {
-        return ItemIndexService.ref(data.onOtherWork(scenario, kind, sourceId).item());
+    private ItemRef historyItem(ItemKind kind, long nativeId) {
+        var item = data.onOtherWork(scenario, kind, nativeId).item();
+        return new ItemRef(item.getWorkspaceId(), item.getId(), item.getKind(), item.getActingConnectionId());
     }
 
     private Scenario history(ItemRef ref) {
