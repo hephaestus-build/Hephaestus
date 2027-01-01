@@ -23,6 +23,14 @@ class RelationRows {
     @Transactional(propagation = Propagation.MANDATORY)
     boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         long item = Long.parseLong(source.item());
+        if (relation.equals("parent")) {
+            if (targets.size() > 1 || !source.part().equals("description") || source.member().isPresent())
+                throw new IllegalArgumentException("Expected one issue parent");
+            if (!targets.isEmpty()) {
+                long parent = Long.parseLong(targets.getFirst().address().item());
+                if (wouldCycle(workspaceId, connectionId, item, parent)) return false;
+            }
+        }
         // Lock even for the first observation, when there are no edges to lock.
         jdbc.sql("""
                 SELECT c.item_id FROM item_connection c JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
@@ -43,6 +51,9 @@ class RelationRows {
                 SELECT i.workspace_id,?,?,?,?,?,?,t.source_place,i.id,t.part,t.member,t.place,t.version
                 FROM unnest(?,?,?,?,?,?,?) AS t(item_id,kind,part,member,place,version,source_place)
                 JOIN item i ON i.workspace_id=? AND i.id=t.item_id AND i.kind=t.kind AND i.removed_at IS NULL
+                WHERE ?='mentions' OR EXISTS (
+                    SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id
+                        AND c.connection_id=?)
                 """).params(connectionId, item, relation, source.part())
                 .param(source.member().orElse(null))
                 .params(source.version().orElseThrow(),
@@ -51,9 +62,24 @@ class RelationRows {
                         text(targets, t -> t.address().member().orElse(null)),
                         text(targets, t -> t.place().orElse(null)),
                         text(targets, t -> t.address().version().orElse(null)),
-                        text(targets, Target::sourcePlace), workspaceId).update();
+                        text(targets, Target::sourcePlace), workspaceId, relation, connectionId).update();
         if (written != targets.size()) throw new IllegalStateException("Relation target changed");
         return !previous.equals(Set.copyOf(ids));
+    }
+
+    private boolean wouldCycle(long workspace, long connection, long child, long parent) {
+        // Concurrent moves of different children can together form a cycle. Check after both use the same lock.
+        jdbc.sql("SELECT count(pg_advisory_xact_lock(hashtextextended('issue-parent:' || CAST(? AS text), ?)))")
+                .params(workspace, connection).query(Long.class).single();
+        return jdbc.sql("""
+                WITH RECURSIVE ancestors(id) AS (
+                    SELECT CAST(? AS bigint)
+                    UNION
+                    SELECT r.to_item_id FROM item_relation r JOIN ancestors a ON a.id=r.from_item_id
+                    WHERE r.workspace_id=? AND r.connection_id=? AND r.kind='parent'
+                )
+                SELECT EXISTS(SELECT 1 FROM ancestors WHERE id=?)
+                """).params(parent, workspace, connection, child).query(Boolean.class).single();
     }
 
     private static SqlArrayValue text(List<Target> targets, Function<Target, @Nullable String> value) {

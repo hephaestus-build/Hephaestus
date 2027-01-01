@@ -199,6 +199,34 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void movingAnIssueCannotCreateAHierarchyCycle(@Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 55);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issues = List.of("1", "2", "3").stream().map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(kind.value(), Long.toString(item.itemId()), "description",
+                        Optional.empty(), Optional.of("v1")))
+                .toList();
+        var first = issues.getFirst();
+        var second = issues.get(1);
+        var third = issues.getLast();
+        var toFirst = new ItemRelations.Target(first, Optional.empty(), "parent");
+        var toSecond = new ItemRelations.Target(second, Optional.empty(), "parent");
+        var toThird = new ItemRelations.Target(third, Optional.empty(), "parent");
+        long connection = github.getId();
+        OrganizationJobs.workspace(ws).run(() -> {
+            assertThat(writer.replace(ws, connection, first, "parent", List.of(toSecond))).isTrue();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird))).isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst))).isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toSecond))).isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird))).isFalse();
+            assertThat(writer.replace(ws, connection, first, "parent", List.of())).isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst))).isTrue();
+        });
+    }
+
+    @Test
     void followsOnlyVisibleRelationsAndReplacesOneCompleteSourceAtATime(
             @Autowired RelationRows rows, @Autowired ItemRelations writer) {
         long ws = workspace();

@@ -37,6 +37,8 @@ public class ItemRelations {
     @Transactional
     public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         if (relation.isBlank() || source.version().isEmpty()) throw new IllegalArgumentException("Missing relation or version");
+        if (relation.equals("parent") && targets.stream().anyMatch(t -> t.address().item().equals(source.item())))
+            return false;
         return rows.replace(workspaceId, connectionId, source, relation, targets.stream()
                 .filter(target -> !target.address().item().equals(source.item()))
                 .distinct()
