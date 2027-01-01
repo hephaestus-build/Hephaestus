@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import type { SyncJob } from "@/api/types.gen";
 import { hoursBefore, secondsAfter } from "@/stories/story-clock";
 
-import { WorkspaceJobHistoryCard } from "./WorkspaceJobHistoryCard";
+import { WorkspaceSyncHistory } from "./WorkspaceSyncHistory";
 
 const succeeded: SyncJob = {
 	id: 2,
@@ -20,12 +20,11 @@ const succeeded: SyncJob = {
 };
 
 /**
- * The card around a connection's sync history, the same on the GitHub, GitLab, Slack and Outline
- * pages. The table's own states live in `WorkspaceSyncJobsTable`; these stories show that the card keeps its
- * heading around each of them.
+ * The sync history of a connection, as a place of its level. The states of the table are in
+ * `WorkspaceSyncJobsTable`. These stories show that the heading stands around each of them.
  */
 const meta = preview.meta({
-	component: WorkspaceJobHistoryCard,
+	component: WorkspaceSyncHistory,
 	parameters: { layout: "padded" },
 	args: { state: { status: "ready" }, jobs: [succeeded] },
 	argTypes: { jobs: { control: false } },

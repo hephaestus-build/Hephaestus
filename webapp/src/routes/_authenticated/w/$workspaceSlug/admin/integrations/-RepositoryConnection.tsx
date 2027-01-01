@@ -1,32 +1,21 @@
-import { PlusIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { ReviewSetup } from "./-ReviewSetup";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
-import { AddEntryForm } from "@/areas/connections/admin/integrations/AddEntryForm";
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
-import { AddProjectsDialog } from "@/areas/connections/admin/integrations/gitlab-projects/AddProjectsDialog";
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
-import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
-import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
-import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
-import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
-import { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/integrations/WorkspaceRepositoryDisconnect";
+import { WorkspaceGitHubConnection } from "@/areas/connections/admin/integrations/WorkspaceGitHubConnection";
+import { WorkspaceGitLabConnection } from "@/areas/connections/admin/integrations/WorkspaceGitLabConnection";
+import { SYNC_HISTORY_ID } from "@/areas/connections/admin/integrations/WorkspaceRepositoryConnection";
 import {
 	SCM_CONNECTION_HEADING_ID,
 	WorkspaceRepositoryTokenSettings,
 } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useRepositoryConnection } from "@/areas/connections/hooks/use-repository-connection";
-import {
-	LevelHeader,
-	type LevelHeaderProps,
-} from "@/components/patterns/details/drawer/LevelHeader";
-import { Button } from "@/components/ui/button";
-import { DrawerBody } from "@/components/ui/drawer";
+import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
+import { toolSource } from "@/integrations/tools";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
 import {
@@ -36,10 +25,6 @@ import {
 
 import type { IntegrationsSearch } from "./-integrations-search";
 import { MissingConnection } from "./-MissingConnection";
-
-const SYNC_HISTORY_ID = "scm-sync-history";
-
-const REPOSITORY = { one: "repository", many: "repositories" };
 
 // The status and history reads can arrive in either order. The same run cannot go backwards.
 function runStage(job: SyncJob) {
@@ -112,98 +97,12 @@ function ConnectionToken({
 	);
 }
 
-/** An installation of the GitHub App chooses its repositories in GitHub; a token connection here. */
-function GitHubRepositories({
-	repositories,
-	installationUrl,
-}: {
-	repositories: NonNullable<ReturnType<typeof useRepositoryConnection>["gitHubRepositories"]>;
-	installationUrl: string | undefined;
-}) {
-	return (
-		<div className="space-y-4">
-			<WorkspaceConnectionEntries
-				noun={REPOSITORY}
-				tool="GitHub"
-				state={repositories.state}
-				entries={repositories.entries}
-				chosenInTool={repositories.chosenInGitHub ? { manageUrl: installationUrl } : undefined}
-				pendingId={repositories.pendingId}
-				onAct={repositories.onAct}
-				ending={
-					repositories.endingId === undefined
-						? undefined
-						: { nativeId: repositories.endingId, state: repositories.ending }
-				}
-				onEndingChange={repositories.onEndingChange}
-				onEnd={repositories.onEnd}
-			/>
-			{!repositories.chosenInGitHub && repositories.state.status === "ready" && (
-				<AddEntryForm
-					noun={REPOSITORY.one}
-					example="octocat/hello-world"
-					onAdd={repositories.onAdd}
-				/>
-			)}
-		</div>
-	);
-}
-
-const PROJECT = { one: "project", many: "projects" };
-
-/** Before Hephaestus reads each new project of the group, the admin says so. */
-const FOLLOW_NEW = {
-	title: "Add new projects from the group?",
-	description:
-		"From now on, Hephaestus adds the projects that it finds in the group, also projects created later. A project that you paused or removed is not added again. Members of the new projects join the workspace after the next sync.",
-	action: "Add new projects",
-};
-
-function GitLabProjects({
-	projects,
-}: {
-	projects: NonNullable<ReturnType<typeof useRepositoryConnection>["gitLabProjects"]>;
-}) {
-	return (
-		<>
-			<WorkspaceConnectionEntries
-				noun={PROJECT}
-				tool="GitLab"
-				state={projects.state}
-				entries={projects.entries}
-				newEntries={projects.newProjects && { ...projects.newProjects, confirm: FOLLOW_NEW }}
-				add={
-					<Button size="sm" onClick={() => projects.onAddOpenChange(true)}>
-						<PlusIcon data-icon="inline-start" />
-						Add projects
-					</Button>
-				}
-				pendingId={projects.pendingId}
-				onPause={projects.onPause}
-				onResume={projects.onResume}
-				onAct={projects.onAct}
-				ending={
-					projects.endingId === undefined
-						? undefined
-						: { nativeId: projects.endingId, state: projects.ending }
-				}
-				onEndingChange={projects.onEndingChange}
-				onEnd={projects.onEnd}
-			/>
-			<AddProjectsDialog
-				candidates={projects.available}
-				open={projects.addOpen}
-				onOpenChange={projects.onAddOpenChange}
-				onInclude={projects.onInclude}
-			/>
-		</>
-	);
-}
-
 export interface ConnectionLevelProps {
 	workspaceSlug: string;
 	/** Absent while a tool with one connection has none yet. */
 	connectionId?: number;
+	/** The tool of the level. It stays the same while the level is open, also when the connection goes. */
+	kind: string;
 	/** The tool's name. */
 	name: string;
 	search: IntegrationsSearch;
@@ -216,6 +115,7 @@ export interface ConnectionLevelProps {
 export function RepositoryConnection({
 	workspaceSlug: slug,
 	connectionId: selectedId,
+	kind: tool,
 	header: level,
 }: ConnectionLevelProps) {
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
@@ -254,7 +154,7 @@ export function RepositoryConnection({
 		}
 	}
 	const cleanupId = scm.cleanupConnectionId ?? selectedId;
-	const { label, hasConnection, gitHubRepositories, gitLabProjects } = scm;
+	const { label, kind, hasConnection, gitHubRepositories, gitLabProjects } = scm;
 	// A token that must be replaced stands under the message that says so. A healthy one is a row
 	// after what the connection reads.
 	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
@@ -266,61 +166,53 @@ export function RepositoryConnection({
 		return <MissingConnection workspaceSlug={slug} connectionId={selectedId} header={level} />;
 	}
 
-	return (
-		<>
-			<LevelHeader
-				{...level}
-				current={label}
-				title={scm.entry && connectionName(scm.entry.reference)}
+	const shared = {
+		level,
+		tool: kind === undefined ? { name: label } : toolSource(kind),
+		account: scm.entry && connectionName(scm.entry.reference),
+		notice: hasConnection && scm.entry ? { problem: scm.problem, entry: scm.entry } : undefined,
+		status: {
+			label,
+			...header,
+			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
+		},
+		erasing: scm.isErasing,
+		token,
+		tokenRequired,
+		reviews: scm.reviewSetup && (
+			<ReviewSetup
+				key={connectionId}
+				{...scm.reviewSetup}
+				// The list of entries is the last one read. A refused token confirms none of it.
+				reading={tokenRequired ? "unavailable" : scm.reviewSetup.reading}
 			/>
-			<DrawerBody className="space-y-6">
-				{hasConnection && scm.entry && (
-					<WorkspaceConnectionStateNotice problem={scm.problem} entry={scm.entry} />
-				)}
-				{tokenRequired && token}
-
-				<WorkspaceSyncStatusHeader
-					label={label}
-					{...header}
-					syncRun={{ job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` }}
-				/>
-
-				{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
-
-				{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
-
-				<Fragment key={connectionId}>
-					{gitHubRepositories && (
-						<GitHubRepositories
-							repositories={gitHubRepositories}
-							installationUrl={scm.installationUrl}
-						/>
-					)}
-
-					{gitLabProjects && <GitLabProjects projects={gitLabProjects} />}
-					{scm.reviewSetup && <ReviewSetup {...scm.reviewSetup} />}
-				</Fragment>
-
-				{!tokenRequired && token}
-
-				{hasConnection && (
-					<section id={SYNC_HISTORY_ID} aria-label="Sync history">
-						<WorkspaceJobHistoryCard
-							{...history}
-							jobs={history.jobs.map((job) => (job.id === followedJob?.id ? followedJob : job))}
-							followedJobId={followedJob?.id}
-						/>
-					</section>
-				)}
-				{scm.disconnectProps && <WorkspaceRepositoryDisconnect {...scm.disconnectProps} />}
-				{typeof cleanupId === "number" && (
-					<WorkspaceProviderResourceCleanups
-						key={`${slug}/${cleanupId}`}
-						workspaceSlug={slug}
-						connectionId={cleanupId}
-					/>
-				)}
-			</DrawerBody>
-		</>
+		),
+		history: hasConnection
+			? {
+					...history,
+					jobs: history.jobs.map((job) => (job.id === followedJob?.id ? followedJob : job)),
+					followedJobId: followedJob?.id,
+				}
+			: undefined,
+		disconnect: scm.disconnectProps,
+		cleanup: typeof cleanupId === "number" && (
+			<WorkspaceProviderResourceCleanups
+				key={`${slug}/${cleanupId}`}
+				workspaceSlug={slug}
+				connectionId={cleanupId}
+			/>
+		),
+	};
+	// The tool of the level decides, not what has loaded: a level that changed its component would
+	// lose the focus and what the admin typed.
+	return tool === "GITLAB" ? (
+		<WorkspaceGitLabConnection {...shared} projects={gitLabProjects} />
+	) : (
+		<WorkspaceGitHubConnection
+			{...shared}
+			repositories={gitHubRepositories}
+			installationUrl={scm.installationUrl}
+			reconnect={scm.gitHubReconnectProps}
+		/>
 	);
 }

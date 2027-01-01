@@ -22,7 +22,7 @@ import {
 } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
+import { WorkspaceSyncHistory } from "@/areas/connections/admin/integrations/WorkspaceSyncHistory";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -170,7 +170,7 @@ export function OutlineConnection({
 					</>
 				)}
 
-				{hasConnection && <WorkspaceJobHistoryCard {...outline.jobHistoryProps} />}
+				{hasConnection && <WorkspaceSyncHistory {...outline.jobHistoryProps} />}
 				{typeof cleanupId === "number" && (
 					<WorkspaceProviderResourceCleanups
 						key={`${slug}/${cleanupId}`}

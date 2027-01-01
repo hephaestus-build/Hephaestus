@@ -18,8 +18,8 @@ import {
 import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
 import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSlackConnectionSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
+import { WorkspaceSyncHistory } from "@/areas/connections/admin/integrations/WorkspaceSyncHistory";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -187,7 +187,7 @@ export function SlackConnection({
 
 				{manageable && slack.optOutsProps && <SlackOptOutsCard {...slack.optOutsProps} />}
 
-				{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
+				{hasConnection && <WorkspaceSyncHistory {...slack.jobHistoryProps} />}
 				{appWorks && appCard}
 				{typeof cleanupId === "number" && (
 					<WorkspaceProviderResourceCleanups

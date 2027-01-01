@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionScope, scmSettings } from "@/areas/connections/lib/settings";
+import { Section } from "@/components/patterns/page/Section";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { capitalise } from "@/lib/text";
@@ -9,14 +10,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardAction,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import {
 	PasswordInput,
@@ -26,8 +19,10 @@ import {
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { problemDetailOf } from "@/lib/problem-detail";
 
-/** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
-export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
+/** The section where a code tool connects again, or what the level shows until the data is erased. */
+export const SCM_CONNECTION_ID = "scm-connection";
+/** Takes focus when the tool is disconnected. */
+export const SCM_CONNECTION_HEADING_ID = `${SCM_CONNECTION_ID}-title`;
 
 interface WorkspaceRepositoryTokenSettingsProps {
 	entry:
@@ -61,6 +56,7 @@ export function WorkspaceRepositoryTokenSettings({
 	const [asked, setAsked] = useState(pending || error != null);
 	// The form leaves when the replacement is stored, and focus goes back to the button that opened it.
 	const toggle = useRef<HTMLButtonElement>(null);
+	const heading = useRef<HTMLHeadingElement>(null);
 	const inputLeaves = useFocusOnLeave(toggle);
 	const submitLeaves = useFocusOnLeave(toggle);
 	const settings = scmSettings(entry?.kind);
@@ -107,54 +103,53 @@ export function WorkspaceRepositoryTokenSettings({
 		purpose = expiryDescription;
 	}
 
+	let description: ReactNode = purpose;
+	if (reconnect) {
+		description = (
+			<>
+				Reconnect this workspace to{" "}
+				{isAvailableReference(account) ? (
+					<>
+						the {providerLabel} {settings.accountName}{" "}
+						<ItemReference to={account} level="short" interactive={false} />
+					</>
+				) : (
+					providerLabel
+				)}{" "}
+				with a new token. {settings.afterReconnect}
+			</>
+		);
+	} else if (isLoadingTokenMetadata && !open) {
+		description = <Skeleton className="h-4 w-52" />;
+	}
+
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle
-					id={SCM_CONNECTION_HEADING_ID}
-					tabIndex={-1}
-					render={<h2>{capitalise(tokenName)}</h2>}
-				/>
-				{!required && (
-					<CardAction>
-						{/* One button, so that focus stays on it while the form opens and closes. */}
-						<Button
-							ref={toggle}
-							variant="outline"
-							size="sm"
-							disabled={pending}
-							onClick={() => {
-								setToken("");
-								setAsked(!open);
-							}}
-						>
-							{open ? "Cancel" : "Replace token"}
-						</Button>
-					</CardAction>
-				)}
-				{reconnect && (
-					<CardDescription>
-						Reconnect this workspace to{" "}
-						{isAvailableReference(account) ? (
-							<>
-								the {providerLabel} {settings.accountName}{" "}
-								<ItemReference to={account} level="short" interactive={false} />
-							</>
-						) : (
-							providerLabel
-						)}{" "}
-						with a new token. {settings.afterReconnect}
-					</CardDescription>
-				)}
-				{!reconnect &&
-					(isLoadingTokenMetadata && !open ? (
-						<Skeleton className="h-4 w-52" />
-					) : (
-						<CardDescription>{purpose}</CardDescription>
-					))}
-			</CardHeader>
+		<Section
+			id={SCM_CONNECTION_ID}
+			level={3}
+			headingRef={heading}
+			title={capitalise(tokenName)}
+			description={description}
+			actions={
+				required ? undefined : (
+					// One button, so that focus stays on it while the form opens and closes.
+					<Button
+						ref={toggle}
+						variant="outline"
+						size="sm"
+						disabled={pending}
+						onClick={() => {
+							setToken("");
+							setAsked(!open);
+						}}
+					>
+						{open ? "Cancel" : "Replace token"}
+					</Button>
+				)
+			}
+		>
 			{open && (
-				<CardContent className="space-y-4">
+				<div className="max-w-2xl space-y-4">
 					{!reconnect &&
 						(isLoadingTokenMetadata ? (
 							<Skeleton className="h-4 w-52" />
@@ -206,8 +201,8 @@ export function WorkspaceRepositoryTokenSettings({
 							{buttonLabel}
 						</Button>
 					</form>
-				</CardContent>
+				</div>
 			)}
-		</Card>
+		</Section>
 	);
 }

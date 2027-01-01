@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { disconnectSettings, type ScmDisconnectTool } from "@/areas/connections/lib/settings";
@@ -29,28 +29,28 @@ export function WorkspaceRepositoryDisconnect({
 }: WorkspaceRepositoryDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const { name, alternative } = disconnectSettings(tool);
-	// Once the tool is disconnected, this card leaves with its button.
+	// Once the tool is disconnected, this section leaves with its button.
 	const keepFocusOnPage = useFocusOnLeave(SCM_CONNECTION_HEADING_ID);
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle render={<h2>Disconnect {name}</h2>} />
-				<CardDescription>
+		<Section
+			level={3}
+			title={`Disconnect ${name}`}
+			description={
+				<>
 					Stop syncing this {name} connection and erase the work that Hephaestus synced through it.
 					The workspace, its members and other connections stay. {alternative}
-				</CardDescription>
-			</CardHeader>
-			<CardFooter className="justify-end">
-				<Button
-					ref={keepFocusOnPage}
-					variant="destructive-outline"
-					onClick={() => setConfirming(target)}
-					pending={pending}
-				>
-					{pending ? "Disconnecting…" : `Disconnect ${name}…`}
-				</Button>
-			</CardFooter>
+				</>
+			}
+		>
+			<Button
+				ref={keepFocusOnPage}
+				variant="destructive-outline"
+				onClick={() => setConfirming(target)}
+				pending={pending}
+			>
+				{pending ? "Disconnecting…" : `Disconnect ${name}…`}
+			</Button>
 
 			<DisconnectDialog
 				target={confirming}
@@ -59,6 +59,6 @@ export function WorkspaceRepositoryDisconnect({
 				onConfirm={onDisconnect}
 				onClose={() => setConfirming(null)}
 			/>
-		</Card>
+		</Section>
 	);
 }

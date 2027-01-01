@@ -670,6 +670,9 @@ describe("GitLab", () => {
 		await level.findByText(warning, undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 5 December 2026.");
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+		// The projects were read before GitLab refused the token, so they prove nothing now.
+		await level.findByText("We could not confirm what Hephaestus can read.");
+		expect(level.queryByText("Ready to read")).toBeNull();
 
 		const user = userEvent.setup();
 		const input = screen.getByLabelText("New access token");

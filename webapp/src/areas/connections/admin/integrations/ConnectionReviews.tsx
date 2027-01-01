@@ -60,7 +60,7 @@ export function ConnectionReviews({
 		unavailable: "We could not confirm what Hephaestus can read.",
 	};
 	return (
-		<Section title="Reviews">
+		<Section level={3} title="Reviews">
 			<div className="space-y-4">
 				<p className="text-sm" role="status">
 					{readingStatus[reading]}

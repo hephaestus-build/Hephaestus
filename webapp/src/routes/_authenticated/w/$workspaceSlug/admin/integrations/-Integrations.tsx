@@ -284,12 +284,17 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 								}}
 							/>
 						);
-					} else if (Level && (connectionId !== undefined || entry.kind === "add")) {
+					} else if (
+						kind !== undefined &&
+						Level &&
+						(connectionId !== undefined || entry.kind === "add")
+					) {
 						body = (
 							<Level
 								key={`${workspaceSlug}/${entry.kind}/${entry.id}`}
 								workspaceSlug={workspaceSlug}
 								connectionId={connectionId}
+								kind={kind}
 								name={name}
 								search={search}
 								header={header}
