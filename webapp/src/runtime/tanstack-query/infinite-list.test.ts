@@ -1,6 +1,12 @@
+import { QueryClient, QueryClientProvider, useInfiniteQuery } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { type InfiniteQueryLike, pagedListState } from "./infinite-list";
+import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { deferred } from "@/test/async";
+
+import { type InfiniteQueryLike, pagedListState, useEarlierRows } from "./infinite-list";
 import type { OffsetPage } from "./list-pages";
 
 interface Row {
@@ -142,5 +148,81 @@ describe("pagedListState", () => {
 				{ id: "b", status: "COMPLETED" },
 			],
 		});
+	});
+});
+
+function list(workspaceSlug: string, filters: { status?: string[]; sort?: "NEWEST" | "OLDEST" }) {
+	return listReviewsInfiniteOptions({ path: { workspaceSlug }, query: filters });
+}
+
+function provider(client: QueryClient) {
+	return function Provider({ children }: { children: ReactNode }) {
+		return createElement(QueryClientProvider, { client }, children);
+	};
+}
+
+function rule(client: QueryClient, now: ReturnType<typeof list>) {
+	return renderHook(() => useEarlierRows(now.queryKey), { wrapper: provider(client) }).result
+		.current;
+}
+
+function noNextPage() {
+	return null;
+}
+
+describe("useEarlierRows", () => {
+	const page = { content: [{ id: "a" }] };
+	const rows = { pages: [page], pageParams: [0] };
+
+	it("keeps the rows while a filter of the same list changes", () => {
+		const keep = rule(new QueryClient(), list("acme", { status: ["FAILED"] }));
+		expect(keep(rows, list("acme", {}))).toBe(rows);
+	});
+
+	it("keeps no rows of another workspace or of another order", () => {
+		const keep = rule(new QueryClient(), list("acme", { sort: "NEWEST" }));
+		expect(keep(rows, list("tutors", { sort: "NEWEST" }))).toBeUndefined();
+		expect(keep(rows, list("acme", { sort: "OLDEST" }))).toBeUndefined();
+		expect(keep(rows, list("acme", {}))).toBeUndefined();
+	});
+
+	it("keeps no empty list, whose empty state would speak about the new filters", () => {
+		const keep = rule(new QueryClient(), list("acme", {}));
+		expect(keep({ pages: [{ content: [] }], pageParams: [0] }, list("acme", {}))).toBeUndefined();
+	});
+
+	it("does not bring the earlier rows back when a refused read starts again", async () => {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const second = deferred<typeof page>();
+		const read = vi
+			.fn<() => Promise<typeof page>>()
+			.mockResolvedValueOnce(page)
+			.mockRejectedValueOnce(new Error("refused"))
+			.mockReturnValueOnce(second.promise);
+		const { result, rerender } = renderHook(
+			(filters: Parameters<typeof list>[1]) => {
+				const { queryKey } = list("acme", filters);
+				return useInfiniteQuery({
+					queryKey,
+					queryFn: read,
+					initialPageParam: 0,
+					getNextPageParam: noNextPage,
+					placeholderData: useEarlierRows(queryKey),
+				});
+			},
+			{ wrapper: provider(client), initialProps: {} },
+		);
+		await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+		rerender({ status: ["FAILED"] });
+		expect(result.current.isPlaceholderData).toBe(true);
+		await waitFor(() => expect(result.current.isError).toBe(true));
+
+		const again = result.current.refetch();
+		await waitFor(() => expect(result.current.isFetching).toBe(true));
+		expect(result.current.data).toBeUndefined();
+
+		second.resolve(page);
+		await again;
 	});
 });

@@ -22,8 +22,12 @@ import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
-import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { keepSameSubject, keepSameWorkspace } from "@/runtime/tanstack-query/keep-same-subject";
+import {
+	pagedListState,
+	useEarlierRows,
+	usePausedNextPage,
+} from "@/runtime/tanstack-query/infinite-list";
+import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -47,10 +51,11 @@ function ResultsListRoute() {
 		path: { workspaceSlug },
 		query: checksQuery(search, REVIEW_PAGE_SIZE),
 	});
+	const earlierRows = useEarlierRows(listOptions.queryKey);
 	const checksQueryResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
-		placeholderData: keepSameWorkspace(workspaceSlug),
+		placeholderData: earlierRows,
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, checksQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, checksQueryResult.isError, checksQueryResult.error);

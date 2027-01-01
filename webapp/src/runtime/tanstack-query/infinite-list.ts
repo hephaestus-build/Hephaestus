@@ -1,5 +1,6 @@
 import { type InfiniteData, type QueryKey, useQueryClient } from "@tanstack/react-query";
 
+import { isRecord } from "@/lib/is-record";
 import { type LoadState, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
@@ -63,6 +64,54 @@ export function usePausedNextPage(
 			.getQueryCache()
 			.findAll({ queryKey, exact: true })
 			.some(({ state }) => state.fetchMeta?.fetchMore?.direction === "forward")
+	);
+}
+
+/** What decides whether the rows of one list can stand in for another: whose they are and how they are ordered. */
+function listOf(queryKey: QueryKey) {
+	const [part] = queryKey;
+	const path = isRecord(part) && isRecord(part.path) ? part.path : {};
+	const query = isRecord(part) && isRecord(part.query) ? part.query : {};
+	return { workspaceSlug: path.workspaceSlug, sort: query.sort };
+}
+
+/**
+ * The earlier rows of a paged list, for `placeholderData`: they stay, and `isStale` marks them, while
+ * the list reads for new filters, so the row that gave a command keeps the focus. Three cases show
+ * the skeleton instead:
+ *
+ * - Another workspace or another order. The page lays rows out by the order that the address names.
+ * - An earlier list without rows. Its empty state would speak about filters that nobody has read.
+ * - A read of these filters that failed. Rows that the server refused must not come back.
+ */
+export function useEarlierRows(queryKey: QueryKey) {
+	const queryClient = useQueryClient();
+	return <TData>(
+		previous: TData | undefined,
+		previousQuery: { queryKey: QueryKey } | undefined,
+	) => {
+		if (previousQuery === undefined || !hasRows(previous)) {
+			return;
+		}
+		const now = listOf(queryKey);
+		const earlier = listOf(previousQuery.queryKey);
+		const failed = queryClient
+			.getQueryCache()
+			.findAll({ queryKey, exact: true })
+			.some(({ state }) => state.errorUpdatedAt > 0);
+		return !failed && earlier.workspaceSlug === now.workspaceSlug && earlier.sort === now.sort
+			? previous
+			: undefined;
+	};
+}
+
+function hasRows(data: unknown) {
+	return (
+		isRecord(data) &&
+		Array.isArray(data.pages) &&
+		data.pages.some(
+			(page) => isRecord(page) && Array.isArray(page.content) && page.content.length > 0,
+		)
 	);
 }
 

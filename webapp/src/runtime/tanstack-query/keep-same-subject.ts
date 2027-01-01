@@ -49,15 +49,6 @@ export function keepSameSubject({
 	};
 }
 
-/**
- * A list keeps its rows, marked stale, while its filters change. The rows are records of the same
- * workspace that were on screen, and the row that gave a command keeps the focus.
- */
-export function keepSameWorkspace(workspaceSlug: string) {
-	return <TData>(previous: TData | undefined, previousQuery: SubjectKey | undefined) =>
-		previousQuery?.queryKey[0].path?.workspaceSlug === workspaceSlug ? previous : undefined;
-}
-
 function listOf(value: unknown): string {
 	return Array.isArray(value) ? value.join(",") : "";
 }

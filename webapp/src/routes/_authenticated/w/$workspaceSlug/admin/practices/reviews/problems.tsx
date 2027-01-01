@@ -14,8 +14,11 @@ import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-so
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
-import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { keepSameWorkspace } from "@/runtime/tanstack-query/keep-same-subject";
+import {
+	pagedListState,
+	useEarlierRows,
+	usePausedNextPage,
+} from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -39,10 +42,11 @@ function ProblemsListRoute() {
 		path: { workspaceSlug },
 		query: problemsQuery(search, REVIEW_PAGE_SIZE),
 	});
+	const earlierRows = useEarlierRows(listOptions.queryKey);
 	const problemsQueryResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
-		placeholderData: keepSameWorkspace(workspaceSlug),
+		placeholderData: earlierRows,
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, problemsQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, problemsQueryResult.isError, problemsQueryResult.error);

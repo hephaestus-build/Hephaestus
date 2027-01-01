@@ -21,6 +21,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -162,6 +163,33 @@ function serveTwoFlatPages(tab: string, [first, second, third]: readonly unknown
 		}),
 	);
 	return pageReads;
+}
+
+/** Checks that answer with rows for "Most actionable first" and wait for `answer` in every other order. */
+function serveChecksRankedOnly(answer: Promise<void>) {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks", async ({ request }) => {
+			if (new URL(request.url).searchParams.get("sort") === "ACTIONABILITY") {
+				return HttpResponse.json(pageOf(reviewChecks));
+			}
+			await answer;
+			return HttpResponse.json(emptyPage);
+		}),
+	);
+}
+
+/** Reviews that are empty under a status filter and wait for `answer` without one. */
+function serveReviewsOnlyUnfiltered(answer: Promise<void>) {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices/reviews", async ({ request }) => {
+			const url = new URL(request.url);
+			if (!isListPage(url) || url.searchParams.has("status")) {
+				return HttpResponse.json(emptyPage);
+			}
+			await answer;
+			return HttpResponse.json(pageOf([FIRST_PAGE]));
+		}),
+	);
 }
 
 describe("practice review list routes", () => {
@@ -692,6 +720,41 @@ describe("practice review list routes", () => {
 	 * The list loads the next page at its end, under the same filters: a next page that lost a filter
 	 * would append rows that do not match it. The observer never fires here, so the press is what asks.
 	 */
+	/** The kept rows stand in the order in which they were read. Another order lays them out in its own way. */
+	it("does not keep the rows of Checks when the order changes", async () => {
+		recordRequests();
+		const answer = deferred();
+		serveChecksRankedOnly(answer.promise);
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/checks?order=ACTIONABILITY");
+		await screen.findAllByRole("button", { name: /^Actions for check/u }, ROUTE_RENDER_WAIT);
+
+		const scope = screen.getByRole("group", { name: "Applies to every list" });
+		await userEvent.click(within(scope).getByRole("combobox", { name: "Sort" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Newest first" }));
+
+		await waitFor(() =>
+			expect(screen.queryAllByRole("button", { name: /^Actions for check/u })).toHaveLength(0),
+		);
+		answer.resolve();
+		await screen.findByText(/^No checks/u, undefined, ROUTE_RENDER_WAIT);
+	});
+
+	/** An empty list speaks only about the filters that were read. */
+	it("shows no empty list for filters that nobody has read yet", async () => {
+		recordRequests();
+		const answer = deferred();
+		serveReviewsOnlyUnfiltered(answer.promise);
+		renderRouteAtWithRouter('/w/acme/admin/practices/reviews?status=["FAILED"]');
+		await screen.findByText("No reviews match these filters", undefined, ROUTE_RENDER_WAIT);
+
+		await userEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+		await waitFor(() => expect(screen.queryByText("No reviews match these filters")).toBeNull());
+		expect(screen.queryByText("No reviews yet")).toBeNull();
+
+		answer.resolve();
+		await screen.findByRole("link", { name: reviewLinkName(FIRST_PAGE) }, ROUTE_RENDER_WAIT);
+	});
+
 	it("asks for the next page of reviews under the same filters, and shows each review once", async () => {
 		vi.stubGlobal("IntersectionObserver", ObserverStub);
 		const { reviewUrls } = recordRequests();
