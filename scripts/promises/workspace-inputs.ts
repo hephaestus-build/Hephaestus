@@ -199,6 +199,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"text",
 		"title",
 		"words",
+		"PATCH /practices/reviews/disputes/{disputeId} statement",
 		"POST /llm/connections slug",
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /learning/entries key",
@@ -228,6 +229,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"state",
 		"event",
 		"rule",
+		"PATCH /practices/reviews/disputes/{disputeId} optionKey",
 		"zone",
 		"followed",
 		"itemKind",
@@ -334,6 +336,13 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
+	"No workflow here asks questions, so no review has an answer, a finding or a dispute about one.":
+		[
+			"disputeId",
+			"POST /practices/reviews/disputes target",
+			"PATCH /practices/reviews/disputes/{disputeId} people",
+			"PATCH /practices/reviews/disputes/{disputeId} withdrawnFindings",
+		],
 	"No test connects a Slack channel yet.": ["channel", "channelId", "nativeIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
