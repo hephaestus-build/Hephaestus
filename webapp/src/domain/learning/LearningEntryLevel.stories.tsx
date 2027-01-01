@@ -246,50 +246,57 @@ export const Loading = meta.story({
 	},
 });
 
+/**
+ * The level knows no name after a failed read: it says that it could not load, not that nothing is
+ * there.
+ */
 export const LoadFailed = meta.story({
 	args: {
+		entry: undefined,
 		questions: [],
-		state: {
-			status: "error",
-			pending: false,
-			error: null,
-			onRetry: fn(),
-		},
+		state: { status: "error", pending: false, error: null, onRetry: fn() },
 	},
 	play: async ({ args: { state } }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText(`We could not load ${packaging.name}`)).toBeVisible();
+		await expect(panel.getByText("We could not load this page")).toBeVisible();
+		await expect(panel.queryByText(/not found|could not find/iu)).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: /retry/iu }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
 /**
- * A read that fails while the page still holds the questions of an earlier read, such as after the
- * reader lost access. The counts are the reader's own, so they do not stay above a failure.
+ * The reader lost access, and the page still holds the entry and the questions of an earlier read.
+ * Nothing of that read stays beside the refusal: not the name, the summary or the archive notice,
+ * and not the counts, which are the reader's own.
  */
-export const AFailedReadShowsNoCounts = meta.story({
-	args: { state: { status: "error", pending: false, error: null, onRetry: fn() } },
+export const ARefusedReadShowsNothingOfTheEntry = meta.story({
+	args: {
+		entry: { ...packaging, archived: true },
+		state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() },
+	},
 	play: async ({ args }) => {
 		await expect(args.questions).toHaveLength(5);
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText(`We could not load ${packaging.name}`)).toBeVisible();
+		await expect(panel.getByText("You do not have access to this page")).toBeVisible();
+		await expect(panel.queryByText(new RegExp(packaging.name, "u"))).toBeNull();
+		await expect(panel.queryByText(packaging.summary)).toBeNull();
+		await expect(panel.queryByText(/archived/iu)).toBeNull();
 		await expect(panel.queryByText("5 questions")).toBeNull();
 		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
 	},
 });
 
-/** The first read failed, so the level knows no name. It says that it could not load, not that nothing is there. */
-export const FirstReadFailed = meta.story({
-	args: {
-		entry: undefined,
-		questions: [],
-		state: { status: "error", pending: false, error: null, onRetry: fn() },
-	},
+/** A read that runs shows nothing of an earlier read, which can be of another workspace. */
+export const ARunningReadShowsNothingOfTheEntry = meta.story({
+	args: { state: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load this page")).toBeVisible();
-		await expect(panel.queryByText(/not found|could not find/iu)).toBeNull();
+		await waitFor(async () =>
+			expect(panel.getByRole("status")).toHaveTextContent("Loading questions and Findings"),
+		);
+		await expect(panel.queryByText(packaging.summary)).toBeNull();
+		await expect(panel.queryByText(new RegExp(packaging.name, "u"))).toBeNull();
 	},
 });
 
