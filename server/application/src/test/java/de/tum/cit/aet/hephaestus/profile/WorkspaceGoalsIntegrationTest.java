@@ -151,8 +151,8 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var member = joined("goals-member");
         var foreign = workspace("goals-foreign");
 
-        send(HttpMethod.GET, foreign, "", null, HttpStatus.FORBIDDEN);
-        send(HttpMethod.POST, foreign, "", new AddLearningGoalDTO("Mine", null), HttpStatus.FORBIDDEN);
+        send(HttpMethod.GET, foreign, "", null, HttpStatus.NOT_FOUND);
+        send(HttpMethod.POST, foreign, "", new AddLearningGoalDTO("Mine", null), HttpStatus.NOT_FOUND);
         send(HttpMethod.POST, member, "", new AddLearningGoalDTO(" ", null), HttpStatus.BAD_REQUEST);
         assertThat(goals(member)).isEmpty();
     }
@@ -248,8 +248,9 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         refused("ck_learning_goal_named", account, null, null, null);
         refused("ck_learning_goal_competency", account, "Words", id(workspace), null);
         refused("sfk_learning_goal_competency", account, null, id(workspace), practice);
-        refused("sfk_learning_goal_competency", account, null, id(other), testing);
         refused("uk_learning_goal_active", account, "Words", id(workspace), testing);
+        owner.update("UPDATE learning_goal SET state = 'ENDED'");
+        refused("sfk_learning_goal_competency", account, null, id(other), testing);
         assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_id = NULL, workspace_id = NULL"))
                 .hasMessageContaining("ck_learning_goal_named");
         assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_kind = 'PRACTICE'"))
