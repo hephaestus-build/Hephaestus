@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -8,10 +9,12 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +42,7 @@ class SessionCalls {
     private final FeedbackPractices practices;
     private final Workspaces workspaces;
     private final SessionTurns turns;
+    private final WorkTools tools;
 
     /**
      * @param hold locks what the session's access rests on until the transaction ends, or refuses
@@ -47,6 +51,7 @@ class SessionCalls {
     record Caller(
             long workspace,
             String session,
+            long account,
             Supplier<ServingAnswer.Go> hold,
             Function<ServingAnswer.Go, Optional<ModelRoute>> route) {}
 
@@ -72,6 +77,7 @@ class SessionCalls {
 
     JsonNode invoke(Caller caller, String op, JsonNode body) {
         return switch (op) {
+            case "find", "open", "search", "follow" -> read(caller, op, body);
             case "model" ->
                 held(caller, go -> {
                     var model = models.describe(caller.route().apply(go).orElseThrow(SessionModel::unbound));
@@ -114,6 +120,22 @@ class SessionCalls {
                 });
             default -> throw new IllegalArgumentException("unsupported");
         };
+    }
+
+    private JsonNode read(Caller caller, String op, JsonNode body) {
+        var input = body.required("input");
+        if (!input.isObject()) throw new IllegalArgumentException("invalid");
+        var turn = UUID.fromString(text(body, "turn"));
+        // Versions stay fixed for one turn, even if a different session was given the same turn ID.
+        var cause = UUID.nameUUIDFromBytes(
+                (caller.workspace() + "/" + caller.session() + "/" + turn).getBytes(StandardCharsets.UTF_8));
+        // A provider can take time. Release the locks while it answers, then check access again.
+        held(caller, Function.identity());
+        var answer = caller.account() > 0
+                ? tools.personal(caller.workspace(), caller.account(), cause, op, input)
+                : tools.shared(caller.workspace(), Long.parseLong(caller.session().substring("shared:".length())),
+                        cause, op, input);
+        return held(caller, go -> answer);
     }
 
     /** The practices that people of the workspace see, whole and in catalog order. */
