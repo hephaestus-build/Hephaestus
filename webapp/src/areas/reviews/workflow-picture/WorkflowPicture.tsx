@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { RepeatIcon, ScanSearchIcon, SplitIcon, ThumbsUpIcon, WrenchIcon } from "lucide-react";
-import { useId, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { RepeatIcon, ScanSearchIcon, SplitIcon } from "lucide-react";
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import { stepName, type WorkflowNode } from "@/areas/reviews/admin/workflows/workflow-graph";
 import { ShareBar } from "@/components/patterns/metrics/ShareBar";
@@ -27,16 +27,18 @@ import {
 	type PictureWorkflow,
 	type ReadFacts,
 	type ReviewFacts,
-	type SubjectKind,
 } from "./picture";
-import { ANSWER_FORM_DEFS, EVALUATOR_DEFS, NO_READING_FILLS, READING_DEFS } from "./picture-defs";
-
-type Level = 2 | 3 | 4 | 5;
-const BELOW: Record<Level, Level> = { 2: 3, 3: 4, 4: 5, 5: 5 };
-function Heading({ level, ...props }: { level: Level } & ComponentProps<"h2">) {
-	const Tag = `h${level}` as const;
-	return <Tag {...props} />;
-}
+import { ANSWER_FORM_DEFS, EVALUATOR_DEFS, READING_DEFS } from "./picture-defs";
+import {
+	BELOW,
+	basisText,
+	FindingList,
+	Heading,
+	OptionLine,
+	optionParts,
+	WHOLE,
+	type Level,
+} from "./picture-parts";
 
 export interface WorkflowPictureProps {
 	/** One Workflow on its own page, or each Workflow of one Review. */
@@ -136,7 +138,11 @@ export function WorkflowPicture({
 					{review?.findings === undefined ? (
 						<FindingRules criteria={criteria} waiting={review !== undefined} />
 					) : (
-						<Findings findings={review.findings} findingLink={findingLink} />
+						<FindingList
+							findings={review.findings}
+							findingLink={findingLink}
+							empty="This review recorded no Finding."
+						/>
 					)}
 				</Stage>
 			</ol>
@@ -322,24 +328,6 @@ function CheckStep({
 }
 const QUEUED = { state: "queued" } satisfies CriterionFacts;
 
-/** The kinds of subject that are the piece of work itself, so a Review has one of them. */
-const WHOLE: ReadonlySet<SubjectKind> = new Set(["PULL_REQUEST", "ISSUE", "DOCUMENT", "DESIGN"]);
-
-function basisText(basis: Criterion["basis"]) {
-	if (basis.kind === "WORK") {
-		return "A requirement of the work itself, such as a condition that its issue sets.";
-	}
-	return basis.kind === "PRACTICE" ? (
-		<>
-			The practice “{basis.name}”: {basis.text}
-		</>
-	) : (
-		<>
-			“{basis.text}” · {basis.source}
-		</>
-	);
-}
-
 /** What a Check asks and how it can be answered: the part of the picture that needs no run. */
 function Asked({ criterion }: { criterion: Criterion }) {
 	const form = definitionFor(ANSWER_FORM_DEFS, criterion.form, undefined);
@@ -370,7 +358,7 @@ function Asked({ criterion }: { criterion: Criterion }) {
 					<ul className="mt-1 space-y-1">
 						{criterion.options.map((option) => (
 							<li key={option.key}>
-								<Option option={option} />
+								<OptionLine option={option} />
 							</li>
 						))}
 					</ul>
@@ -378,43 +366,6 @@ function Asked({ criterion }: { criterion: Criterion }) {
 			</DescriptionListRow>
 		</DescriptionList>
 	);
-}
-
-function Option({ option }: { option: CriterionOption }) {
-	const reading = option.readsAs && definitionFor(READING_DEFS, option.readsAs, undefined);
-	return (
-		<>
-			<span className="font-medium text-foreground">{option.label}</span>: {option.anchor}
-			{reading && (
-				<span className="ms-1 inline-flex items-center gap-1 whitespace-nowrap">
-					<reading.icon aria-hidden className={cn("size-3", reading.tone)} />
-					{reading.label}
-				</span>
-			)}
-		</>
-	);
-}
-
-/** One fill for each option: the reading gives the colour, and the place among its reading the strength. */
-function optionParts(
-	options: readonly CriterionOption[],
-	answers: Readonly<Record<string, number>>,
-) {
-	const seen = new Map<string, number>();
-	return options.map((option) => {
-		const reading = option.readsAs ?? "NONE";
-		const place = seen.get(reading) ?? 0;
-		seen.set(reading, place + 1);
-		const def = option.readsAs && definitionFor(READING_DEFS, option.readsAs, undefined);
-		const fills = def?.fills ?? NO_READING_FILLS;
-		return {
-			key: option.key,
-			label: option.label,
-			value: answers[option.key] ?? 0,
-			fill: fills[Math.min(place, fills.length - 1)] ?? "bg-muted-foreground",
-			icon: def && <def.icon aria-hidden className={cn("size-3 shrink-0", def.tone)} />,
-		};
-	});
 }
 
 function Facts({ criterion, facts }: { criterion: Criterion; facts: CriterionFacts }) {
@@ -550,49 +501,5 @@ function FindingRules({ criteria, waiting }: { criteria: readonly Criterion[]; w
 				<li>A run can also report a Finding that explains no answer.</li>
 			</ul>
 		</div>
-	);
-}
-
-const FINDING_KINDS = {
-	STRENGTH: { label: "Strength", icon: ThumbsUpIcon, tone: "text-success" },
-	PROBLEM: { label: "Problem", icon: WrenchIcon, tone: "text-warning" },
-} as const;
-
-function Findings({
-	findings,
-	findingLink,
-}: {
-	findings: readonly PictureFinding[];
-	findingLink?: WorkflowPictureProps["findingLink"];
-}) {
-	if (findings.length === 0) {
-		return <p className="text-sm text-muted-foreground">This review recorded no Finding.</p>;
-	}
-	return (
-		<ul className="space-y-2">
-			{findings.map((finding) => {
-				const kind = definitionFor(FINDING_KINDS, finding.kind, undefined);
-				return (
-					<li key={finding.id} className="space-y-1 rounded-lg border bg-card p-3 text-sm">
-						{kind && (
-							<p className="flex items-center gap-1 text-xs text-muted-foreground">
-								<kind.icon aria-hidden className={cn("size-3.5", kind.tone)} />
-								{kind.label}
-							</p>
-						)}
-						<p className="font-medium">
-							<InlineLink tone="inherit" render={findingLink?.(finding)}>
-								{finding.statement}
-							</InlineLink>
-						</p>
-						<p className="text-xs text-muted-foreground">
-							{finding.explains === 0 && "Explains no answer"}
-							{finding.explains === 1 && "Explains 1 answer"}
-							{finding.explains > 1 && `Explains ${formatNumber(finding.explains)} answers`}
-						</p>
-					</li>
-				);
-			})}
-		</ul>
 	);
 }

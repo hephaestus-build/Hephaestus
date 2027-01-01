@@ -105,6 +105,49 @@ export interface ReviewFacts {
 	findings?: readonly PictureFinding[];
 }
 
+/** How the answer of a Check came to stand. */
+export type AcceptedBy =
+	| "ONE_EVALUATOR"
+	| "SECOND_LOOK_AGREED"
+	| "SECOND_LOOK_CHANGED"
+	| "RULE"
+	| "EVIDENCE_MISSING";
+/** What one rule, tool or model returned for a Check, in the order of the calls. */
+export interface Evaluation {
+	by: Exclude<Evaluator, "PERSON">;
+	/** The rule or the tool by its name, or the model as its response named it. */
+	name?: string;
+	version?: string;
+	status: "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE";
+	/** The key of an option. */
+	answer?: string;
+	measured?: Measured;
+	/** The share that a model gave each option, by the key of the option. Few evaluators return one. */
+	estimate?: Readonly<Record<string, number>>;
+}
+export type CheckOutcome =
+	| { status: "ANSWERED"; answer: string }
+	| { status: "ANSWERED"; measured: Measured }
+	| { status: "NOT_APPLICABLE" }
+	| { status: "INCONCLUSIVE"; missing: string };
+/** One Check: one answer to one question about one subject. */
+export interface PictureCheck {
+	criterion: Criterion;
+	/** What the answer is about, worded by the caller: "the comment of lane on overnight.ts". */
+	subject: string;
+	outcome: CheckOutcome;
+	/** What the evaluator stated. The evidence is the proof, not this sentence. */
+	explanation?: string;
+	acceptedBy: AcceptedBy;
+	/** Empty when nothing answered, because something required was not read. */
+	evaluations: readonly Evaluation[];
+	/** What the step read for this answer, each by its name. */
+	read: readonly string[];
+	notRead: readonly { name: string; reason: string }[];
+	/** The Findings that explain this answer. */
+	findings: readonly Pick<PictureFinding, "id" | "kind" | "statement">[];
+}
+
 const SUBJECT_WORDS: Record<SubjectKind, readonly [one: string, many: string]> = {
 	PULL_REQUEST: ["pull request", "pull requests"],
 	REVIEW: ["review", "reviews"],
