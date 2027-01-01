@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -34,6 +36,12 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
+    static OrganizationJobs organizations() {
+        var jobs = mock(OrganizationJobs.class);
+        OrganizationContext.current()
+                .ifPresent(org -> lenient().when(jobs.active()).thenReturn(List.of(org)));
+        return jobs;
+    }
 
     private static final byte[] EMPTY = "{}".getBytes(StandardCharsets.UTF_8);
 
@@ -224,8 +232,11 @@ public final class StoredEventHandling {
     /** Starts two claimer threads, as a server runs them, for a test that receives over HTTP. The caller stops them. */
     public static ProviderEventClaimers runningClaimers(
             ProviderEventConsumer consumer, ProviderEventNotifications notifications) {
-        var claimers =
-                new ProviderEventClaimers(consumer, notifications, ProviderEventConsumerPropertiesFixture.defaults());
+        var claimers = new ProviderEventClaimers(
+                consumer,
+                notifications,
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                StoredEventHandling.organizations());
         claimers.start();
         return claimers;
     }
