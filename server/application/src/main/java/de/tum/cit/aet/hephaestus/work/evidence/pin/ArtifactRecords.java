@@ -256,4 +256,27 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         bind(address.workspaceId());
         rows.removed(address.workspaceId(), address.id());
     }
+
+    record Copy(UUID id, String request) {}
+
+    public List<Copy> page(long workspaceId, UUID after) {
+        bind(workspaceId);
+        return rows.page(workspaceId, after).stream()
+                .map(row -> new Copy(row.getId(), row.getRequestKey())).toList();
+    }
+
+    /** The replacement has already been published. Move references and destroy the old key in one commit. */
+    public void redact(long workspaceId, UUID id, @Nullable UUID replacement) {
+        bind(workspaceId);
+        var family = rows.family(workspaceId, id);
+        for (var trace : rows.owners(workspaceId, id, "TRACE")) {
+            retireDetails(workspaceId, List.of(trace));
+            release(workspaceId, "TRACE", trace);
+        }
+        if (replacement != null) {
+            if (replacement.equals(id) || rows.retain(workspaceId, replacement) != 1) throw new SecurityException();
+            if (rows.move(workspaceId, id, replacement) == 0) rows.unreferenced(workspaceId, new UUID[]{replacement});
+        }
+        retire(workspaceId, family, Reason.WITHDRAWN);
+    }
 }
