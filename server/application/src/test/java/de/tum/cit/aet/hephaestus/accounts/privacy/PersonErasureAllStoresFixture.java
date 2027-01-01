@@ -390,6 +390,12 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "confirmed_by_account_id",
                 account);
+        var moment = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
+                moment,
+                workspace,
+                later);
         row(
                 "review_schedule",
                 "workspace_id",
@@ -398,8 +404,8 @@ final class PersonErasureAllStoresFixture {
                 "chat.thread",
                 "lookback_days",
                 1,
-                "next_run_at",
-                later,
+                "moment_id",
+                moment,
                 "created_by_account_id",
                 account);
         jdbc.update(
@@ -408,7 +414,10 @@ final class PersonErasureAllStoresFixture {
                 person.review(),
                 workspace);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
+                Long.class,
+                person.result(),
+                workspace));
         var event = UUID.randomUUID();
         row(
                 "item_event",
@@ -1092,10 +1101,11 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
                 """, item, workspace, account, name, entry, mentor);
-        owner.update(
-                "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
-                workspace,
-                account);
+        owner.update("""
+                WITH m AS (INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered)
+                    VALUES(gen_random_uuid(),?,'session','quiet',now()+interval '1 day',false) RETURNING id,workspace_id)
+                INSERT INTO person_quiet(workspace_id,account_id,moment_id) SELECT workspace_id,?,id FROM m
+                """, workspace, account);
         owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
         owner.update(
                 "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",

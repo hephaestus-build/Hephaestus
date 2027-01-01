@@ -66,7 +66,7 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
         return """
                 SELECT i.subject, i."teamId", lower(p.type) AS provider, p.server_url AS origin
                 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint, subject text, "teamId" text)
-                JOIN identity_provider p ON p.id = i."providerId"
+                JOIN integration_server p ON p.id = i."providerId"
                 """;
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,11 +11,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceSecurityExpressions;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -33,7 +34,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.validation.beanvalidation.SpringConstraintValidatorFactory;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
@@ -41,7 +41,9 @@ class GitLabTokenValidationControllerTest {
 
     private final GitLabTokenValidationService service = mock(GitLabTokenValidationService.class);
     private final GitLabTokenValidationController controller = new GitLabTokenValidationController(
-            service, new WorkspaceProperties(WorkspaceProperties.CreationPolicy.ADMIN_ONLY));
+            service,
+            new WorkspaceSecurityExpressions(
+                    mock(), new WorkspaceProperties(WorkspaceProperties.CreationPolicy.ADMIN_ONLY)));
 
     @AfterEach
     void clearSecurityContext() {
@@ -71,7 +73,8 @@ class GitLabTokenValidationControllerTest {
                 new GitLabTokenValidationService(
                         gitLab,
                         new GitLabServers(new GitLabInstanceProperties("https://gitlab.lrz.de", List.of()), true)),
-                new WorkspaceProperties(WorkspaceProperties.CreationPolicy.SELF_SERVICE));
+                new WorkspaceSecurityExpressions(
+                        mock(), new WorkspaceProperties(WorkspaceProperties.CreationPolicy.SELF_SERVICE)));
 
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("endpoints", endpoints);
@@ -94,9 +97,6 @@ class GitLabTokenValidationControllerTest {
     }
 
     private static void assertForbidden(Runnable call) {
-        assertThatThrownBy(call::run)
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(call::run).isInstanceOf(AccessForbiddenException.class);
     }
 }

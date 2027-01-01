@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceSecurityExpressions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,7 +11,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /** GitLab-specific REST endpoints used during the workspace creation wizard. */
 @RestController
@@ -38,21 +35,12 @@ public class GitLabTokenValidationController {
     private static final String GITLAB_LIMITS_REQUESTS = "GitLab limits requests; Retry-After says when to try again";
 
     private final GitLabTokenValidationService gitLabTokenValidationService;
-    private final WorkspaceProperties workspaceProperties;
+    private final WorkspaceSecurityExpressions workspaces;
 
     public GitLabTokenValidationController(
-            GitLabTokenValidationService gitLabTokenValidationService, WorkspaceProperties workspaceProperties) {
+            GitLabTokenValidationService gitLabTokenValidationService, WorkspaceSecurityExpressions workspaces) {
         this.gitLabTokenValidationService = gitLabTokenValidationService;
-        this.workspaceProperties = workspaceProperties;
-    }
-
-    /** The wizard's provider checks follow the same actor gate as workspace creation. */
-    private void requireWorkspaceCreator() {
-        if (workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY
-                && !SecurityUtils.isSuperAdmin()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "An instance admin must create workspaces on this deployment.");
-        }
+        this.workspaces = workspaces;
     }
 
     @RateLimited(RateLimit.GITLAB_TOKEN_VALIDATION)
@@ -80,7 +68,7 @@ public class GitLabTokenValidationController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<GitLabTokenValidationResponseDTO> validateGitLabToken(
             @Valid @RequestBody GitLabTokenValidationRequestDTO request) {
-        requireWorkspaceCreator();
+        workspaces.canCreate();
         return ResponseEntity.ok(
                 gitLabTokenValidationService.validateToken(request.accessToken(), request.serverUrl()));
     }
@@ -111,7 +99,7 @@ public class GitLabTokenValidationController {
             @Valid @RequestBody GitLabTokenValidationRequestDTO request,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(required = false) @Size(max = 255) @Nullable String search) {
-        requireWorkspaceCreator();
+        workspaces.canCreate();
         return ResponseEntity.ok(gitLabTokenValidationService.listAccessibleGroups(
                 request.accessToken(), request.serverUrl(), cursor, search));
     }
@@ -144,7 +132,7 @@ public class GitLabTokenValidationController {
             @Valid @RequestBody GitLabTokenValidationRequestDTO request,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(required = false) @Size(max = 255) @Nullable String search) {
-        requireWorkspaceCreator();
+        workspaces.canCreate();
         return ResponseEntity.ok(gitLabTokenValidationService.listGroupProjects(
                 request.accessToken(), request.serverUrl(), request.groupFullPath(), cursor, search));
     }
