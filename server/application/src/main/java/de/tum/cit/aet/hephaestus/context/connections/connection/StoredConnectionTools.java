@@ -15,6 +15,10 @@ class StoredConnectionTools implements ConnectionTools {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> find(long workspaceId, long connectionId) {
+        return active(workspaceId, connectionId);
+    }
+
+    private Optional<String> active(long workspaceId, long connectionId) {
         return connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .filter(row -> row.getState() == ConnectionState.ACTIVE)
@@ -27,7 +31,7 @@ class StoredConnectionTools implements ConnectionTools {
         return connections
                         .shareActive(principal.workspace(), principal.connection())
                         .isPresent()
-                && find(principal.workspace(), principal.connection())
+                && active(principal.workspace(), principal.connection())
                         .filter(principal.integration()::equals)
                         .isPresent();
     }
