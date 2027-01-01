@@ -57,7 +57,7 @@ public interface AppRegistrations {
             @Nullable @Size(max = 12) Set<@NotBlank @Size(max = 128) String> optionalScopes) {
         @Override
         public String toString() {
-            return "App registration";
+            return "RegisterAppDTO";
         }
     }
 
@@ -74,7 +74,7 @@ public interface AppRegistrations {
             @Nullable @Size(max = 12) Set<@NotBlank @Size(max = 128) String> optionalScopes) {
         @Override
         public String toString() {
-            return "App registration change";
+            return "UpdateAppDTO";
         }
     }
 
