@@ -150,6 +150,17 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
             @Param("exceptSessionId") UUID exceptSessionId,
             @Param("now") Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+        UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = :through
+        WHERE account_id = :accountId AND status IN ('PENDING', 'APPROVED', 'ACTIVE') AND created_at <= :through
+          AND (CAST(:keep AS uuid) IS NULL OR client_session_id IS NULL OR client_session_id <> :keep)
+        """, nativeQuery = true)
+    @WorkspaceAgnostic("Restore the account's revocation in every workspace up to its original cutoff")
+    void revokeForRecovery(
+            @Param("accountId") long accountId, @Param("through") Instant through, @Param("keep") @Nullable UUID keep);
+
     /** An ended client session revokes its grant in the same transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
