@@ -1203,7 +1203,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
         long issue = Objects.requireNonNull(
-                eventJdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, item));
+                StoredWorkFixtures.mirrorId(eventJdbc, connected.getId(), item));
         long own = connectionId(connected);
         var hook = registeredHooks.getLast();
         var second = new Connection(
@@ -1301,7 +1301,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         long item = Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND source_id=? AND kind='scm.issue'",
+                "SELECT i.id FROM item i JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.workspace_id=? AND w.id=? AND i.kind='gitlab.work_item'",
                 Long.class,
                 connected.getId(),
                 issue));
@@ -2077,11 +2077,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private Optional<Long> shownItem(Workspace target, Project project) {
         return jdbc
                 .query(
-                        "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
+                        "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND native_id=? AND kind='gitlab.project' AND removed_at IS NULL",
                         (row, number) -> row.getLong(1),
                         target.getId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        project.getId())
+                        project.getProviderId(),
+                        Long.toString(project.getNativeId()))
                 .stream()
                 .findFirst();
     }
