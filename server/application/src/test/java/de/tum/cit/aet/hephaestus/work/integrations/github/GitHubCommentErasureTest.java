@@ -32,7 +32,8 @@ class GitHubCommentErasureTest extends BaseUnitTest {
     private final ScmItemRows items = mock(ScmItemRows.class);
     private final List<Object> events = new ArrayList<>();
     private final DeletedComments deleted = mock(DeletedComments.class);
-    private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add), deleted);
+    private final GitHubCommentErasure listener =
+            new GitHubCommentErasure(new CommentErasure(items, events::add), deleted);
 
     @Test
     void withdrawsOnlyTheReceivingWorkspaceCopyOfADeletedLineComment() {

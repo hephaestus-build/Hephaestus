@@ -593,7 +593,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var item = imported(kind);
         UUID first = writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-1"));
 
-        assertThat(writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-2"))).isEqualTo(first);
+        assertThat(writer.record(keyed(item, "edited", FoundBy.WEBHOOK, "edit-2")))
+                .isEqualTo(first);
         assertThat(writer.record(keyed(item, "edited", FoundBy.SYNC, "sync"))).isEqualTo(first);
         assertThat(rows(item, "edited")).isEqualTo(1);
     }
@@ -638,7 +639,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private int rows(ItemRef item, String name) {
-        return fixtureRows.queryForList(
+        return fixtureRows
+                .queryForList(
                         "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
                         UUID.class,
                         item.workspaceId(),

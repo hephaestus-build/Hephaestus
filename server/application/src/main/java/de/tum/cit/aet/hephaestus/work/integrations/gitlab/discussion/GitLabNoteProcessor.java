@@ -109,11 +109,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     public Result storeRead(
-            NoteData data,
-            GitLabWork parent,
-            @Nullable GitLabUserLookup from,
-            EventContext context,
-            CommentRead read) {
+            NoteData data, GitLabWork parent, @Nullable GitLabUserLookup from, EventContext context, CommentRead read) {
         User author = from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getProviderId());
         return store(data, parent, author, context, read);
     }
@@ -134,11 +130,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     private Result store(
-            NoteData data,
-            GitLabWork parent,
-            @Nullable User author,
-            EventContext context,
-            CommentRead read) {
+            NoteData data, GitLabWork parent, @Nullable User author, EventContext context, CommentRead read) {
         if (isDeleted(parent.getProject(), data.nativeId())) return new Result(Outcome.DELETED, null);
         // The row lock comes first, so the check of the author sees an erasure that blanked the row before this write.
         // A later erasure waits for this write. The database blanks a new note of an erased person.

@@ -139,11 +139,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             parents.recordInternalNote(parent);
             return;
         }
-        var stored = notes.storeDelivered(
-                        noteData(note),
-                        parent,
-                        event.user(),
-                        context)
+        var stored = notes.storeDelivered(noteData(note), parent, event.user(), context)
                 .note();
         // The note can belong to other work, or a later edit may already have removed the command.
         if (stored != null
