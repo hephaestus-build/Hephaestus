@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ChevronRight, MinusIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { CheckIcon, MinusIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { ConversationIcon, ReviewIcon, WorkIcon } from "@/components/icons/concept-icons";
 import { Section } from "@/components/patterns/page/Section";
 
@@ -15,6 +15,8 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+
+import { SettingsRowLink } from "./SettingsRowLink";
 
 export interface WorkspaceCapabilitiesSettingsProps {
 	workspaceSlug: string;
@@ -97,13 +99,13 @@ export function WorkspaceCapabilitiesSettings({
 							: "Choose practices and set up a review model before you turn on reviews."
 					}
 					action={
-						<CapabilityLink
+						<SettingsRowLink
 							link={
 								<Link to="/w/$workspaceSlug/admin/practices/review" params={{ workspaceSlug }} />
 							}
 						>
 							Review settings
-						</CapabilityLink>
+						</SettingsRowLink>
 					}
 				/>
 				<Capability
@@ -111,11 +113,11 @@ export function WorkspaceCapabilitiesSettings({
 					title="Ask Hephaestus"
 					description="Set up a conversation model so members can ask Hephaestus for help. Each member’s AI choice still applies."
 					action={
-						<CapabilityLink
+						<SettingsRowLink
 							link={<Link to="/w/$workspaceSlug/admin/models" params={{ workspaceSlug }} />}
 						>
 							AI models
-						</CapabilityLink>
+						</SettingsRowLink>
 					}
 				/>
 			</ItemGroup>
@@ -153,17 +155,5 @@ function Capability({
 			</ItemContent>
 			{action !== undefined && <ItemActions>{action}</ItemActions>}
 		</Item>
-	);
-}
-
-function CapabilityLink({ link, children }: { link: ReactElement; children: string }) {
-	return (
-		<InlineLink render={link} tone="action" size="sm" className="group/capability min-h-6">
-			{children}
-			<ChevronRight
-				className="size-3.5 shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/capability:translate-x-0.5 rtl:rotate-180 rtl:motion-safe:group-hover/capability:-translate-x-0.5"
-				aria-hidden
-			/>
-		</InlineLink>
 	);
 }

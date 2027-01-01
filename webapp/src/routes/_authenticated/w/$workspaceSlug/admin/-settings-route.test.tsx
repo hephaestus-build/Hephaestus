@@ -157,7 +157,7 @@ describe("workspace settings route", () => {
 		expect(
 			within(screen.getByRole("region", { name: "Capabilities" })).queryByRole("switch"),
 		).toBeNull();
-		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
+		expect(capabilityLink(/Review settings/u).getAttribute("href")).toBe(
 			"/w/acme/admin/practices/review",
 		);
 	});
@@ -291,11 +291,18 @@ function serveSetupReads(workspaceSlug: string) {
 	return reads;
 }
 
-/** The row of the setup summary that a title link opens from. */
+/** A link of the Capabilities section. The setup summary names some of the same pages. */
+function capabilityLink(name: RegExp) {
+	return within(screen.getByRole("region", { name: "Capabilities" })).getByRole("link", { name });
+}
+
+/** The row of the setup summary whose title this is. A row starts with its title. */
 function setupRow(title: string) {
 	const summary = screen.getByRole("list", { name: "Setup summary" });
-	const row = within(summary).getByRole("link", { name: title }).closest("li");
-	if (row === null) {
+	const row = within(summary)
+		.getAllByRole("listitem")
+		.find((candidate) => candidate.textContent.startsWith(title));
+	if (row === undefined) {
 		throw new Error(`No setup row for ${title}`);
 	}
 	return row;
@@ -643,7 +650,9 @@ describe("the setup summary", () => {
 		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(reads).toContain("/workspaces/tutors/practices/reviews"));
 		expect(
-			within(setupRow("Practices")).getByRole("link", { name: "Practices" }).getAttribute("href"),
+			within(setupRow("Practices"))
+				.getByRole("link", { name: "Practice setup" })
+				.getAttribute("href"),
 		).toBe("/w/tutors/admin/practices");
 	});
 });
@@ -968,8 +977,10 @@ describe("instance administrator workspace settings", () => {
 		renderRouteAtWithRouter("/w/~52/admin/settings");
 		const bar = await screen.findByRole("region", { name: "Emergency access" }, ROUTE_RENDER_WAIT);
 		within(bar).getByText("North College · Tutors");
-		const review = await screen.findByRole("link", { name: /Review settings/u });
-		expect(review.getAttribute("href")).toBe("/w/~52/admin/practices/review");
+		await screen.findByRole("heading", { name: "Capabilities" });
+		expect(capabilityLink(/Review settings/u).getAttribute("href")).toBe(
+			"/w/~52/admin/practices/review",
+		);
 		await user.click(within(bar).getByRole("button", { name: "End emergency access" }));
 		await within(bar).findByRole("alert");
 		expect(stops).toHaveLength(1);
@@ -1004,7 +1015,7 @@ describe("instance administrator workspace settings", () => {
 		const target = serveTarget();
 		const { queryClient } = renderRouteAtWithRouter("/w/tutors/admin/settings");
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		expect(screen.getByRole("link", { name: /Review settings/u }).getAttribute("href")).toBe(
+		expect(capabilityLink(/Review settings/u).getAttribute("href")).toBe(
 			"/w/tutors/admin/practices/review",
 		);
 		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();

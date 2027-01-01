@@ -1,14 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
-import { ItemReference, ItemScope, useRefScope } from "@/integrations/items/ItemReference";
-import { describeText } from "@/integrations/items/ladder";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { isVisibleReference, refKey } from "@/lib/item-reference";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
 	Item,
@@ -20,6 +18,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 
+import { SettingsRowLink } from "./SettingsRowLink";
 import {
 	type WorkspaceSetupFacts,
 	type WorkspaceSetupRow,
@@ -33,44 +32,77 @@ export interface WorkspaceSetupSummaryProps {
 	state: WorkspaceSetupSummaryState;
 }
 
-/** The page that changes each fact. */
-function rowLink({ id }: WorkspaceSetupRow, workspaceSlug: string): ReactElement {
+/** The page that changes each fact, and the words of its link. */
+function rowDestination(
+	{ id, status }: WorkspaceSetupRow,
+	workspaceSlug: string,
+): { link: ReactElement; label: string } {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "sources": {
-			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
+			return {
+				link: <Link to="/w/$workspaceSlug/admin/integrations" params={params} />,
+				label: "Integrations",
+			};
 		}
 		case "practiceReviews": {
-			return (
-				<Link
-					to="/w/$workspaceSlug/admin/practices/review"
-					params={params}
-					search={{ section: "automated-review" }}
-				/>
-			);
+			return {
+				link: (
+					<Link
+						to="/w/$workspaceSlug/admin/practices/review"
+						params={params}
+						search={{ section: "automated-review" }}
+					/>
+				),
+				label: "Review settings",
+			};
 		}
 		case "practices": {
-			return <Link to="/w/$workspaceSlug/admin/practices" params={params} />;
+			return {
+				link: <Link to="/w/$workspaceSlug/admin/practices" params={params} />,
+				label: "Practice setup",
+			};
 		}
 		case "reviewModel": {
-			return (
-				<Link
-					to="/w/$workspaceSlug/admin/models"
-					params={params}
-					search={{ purpose: "PRACTICE_REVIEW" }}
-				/>
-			);
+			return {
+				link: (
+					<Link
+						to="/w/$workspaceSlug/admin/models"
+						params={params}
+						search={{ purpose: "PRACTICE_REVIEW" }}
+					/>
+				),
+				label: "AI models",
+			};
 		}
 		case "feedbackMode": {
-			return <Link to="/w/$workspaceSlug/admin/practices/review" params={params} />;
+			return {
+				link: <Link to="/w/$workspaceSlug/admin/practices/review" params={params} />,
+				label: "Review settings",
+			};
 		}
 		case "firstReview": {
-			return <Link to="/w/$workspaceSlug/admin/practices/reviews/overview" params={params} />;
+			// Before the first review, the one next step is to start one on recent work.
+			return status === "to-do"
+				? {
+						link: (
+							<Link
+								to="/w/$workspaceSlug/admin/practices/review"
+								params={params}
+								search={{ section: "past-work" }}
+							/>
+						),
+						label: "Review recent work",
+					}
+				: {
+						link: <Link to="/w/$workspaceSlug/admin/practices/reviews/overview" params={params} />,
+						label: "Review overview",
+					};
 		}
 	}
 }
 
-/** Links each setup step to its settings. The server state determines which steps are complete. */
+/** Each setup step with the page that changes it. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
 	const id = useId();
 	const peers =
@@ -117,73 +149,45 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 const SETUP_ROW_COUNT = 6;
 
 function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlug: string }) {
-	const scope = useRefScope();
-	const label = row.reference
-		? [describeText(row.reference, "named", undefined, scope), row.title].filter(Boolean).join(" ")
-		: undefined;
-	const summaryId = useId();
-	const statusId = useId();
+	const { link, label } = rowDestination(row, workspaceSlug);
 	return (
 		<Item render={<li />} variant="row">
-			<ItemContent>
+			<ItemContent measure="sentence">
 				<ItemTitle>
-					<InlineLink
-						render={rowLink(row, workspaceSlug)}
-						aria-label={label}
-						className="inline-flex min-h-6 flex-wrap items-center"
-						aria-describedby={`${summaryId} ${statusId}`}
-					>
+					<span className="inline-flex min-h-6 flex-wrap items-center">
 						{row.reference && (
 							<ItemReference to={row.reference} level="named" interactive={false} />
 						)}
 						{/* A flex container drops a bare space between its items. */}
 						{row.reference && row.title && <span className="whitespace-pre"> </span>}
 						{row.title}
-					</InlineLink>
+					</span>
+					<StatusBadge def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />
 				</ItemTitle>
-				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
+				<ItemDescription>{row.summary}</ItemDescription>
 				{row.id === "firstReview" && row.status === "to-do" && (
-					<RecentWorkNote workspaceSlug={workspaceSlug} />
+					<ItemDescription>
+						Only an admin can start a review of recent work. Members see results on their Practices
+						pages. Hephaestus withholds feedback on merged work.
+					</ItemDescription>
 				)}
 			</ItemContent>
 			<ItemActions>
-				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />
+				<SettingsRowLink link={link}>{label}</SettingsRowLink>
 			</ItemActions>
 		</Item>
-	);
-}
-
-/** The one next step before the first review, and what it does and does not do. */
-function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
-	return (
-		<ItemDescription>
-			Only an admin can start{" "}
-			<InlineLink
-				render={
-					<Link
-						to="/w/$workspaceSlug/admin/practices/review"
-						params={{ workspaceSlug }}
-						search={{ section: "past-work" }}
-					/>
-				}
-				tone="prose"
-			>
-				Review recent work
-			</InlineLink>
-			. Members see results on their Practices pages. Hephaestus withholds feedback on merged work.
-		</ItemDescription>
 	);
 }
 
 function SetupRowSkeleton() {
 	return (
 		<Item render={<li />} variant="row">
-			<ItemContent>
-				<Skeleton className="h-4 w-32" />
+			<ItemContent measure="sentence">
+				<Skeleton className="h-4 w-44" />
 				<Skeleton className="h-4 w-64 max-w-full" />
 			</ItemContent>
 			<ItemActions>
-				<Skeleton className="h-5 w-20 rounded-full" />
+				<Skeleton className="h-4 w-24" />
 			</ItemActions>
 		</Item>
 	);

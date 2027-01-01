@@ -1,4 +1,5 @@
-import { expect, fn } from "storybook/test";
+import type { StoryContext } from "@storybook/react-vite";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -58,13 +59,19 @@ const fresh: WorkspaceSetupFacts = {
 	firstReview: { status: "none" },
 };
 
-/** The task-list row a title link opens from. */
-function rowOf(link: HTMLElement): HTMLElement {
-	const row = link.closest("li");
-	if (row === null) {
-		throw new Error("The link is not inside a row");
+/** The row of the task list whose title this is. A row starts with its title. */
+function rowOf(canvas: StoryContext["canvas"], title: string): HTMLElement {
+	const rows = within(canvas.getByRole("list", { name: "Setup summary" })).getAllByRole("listitem");
+	const row = rows.find((candidate) => candidate.textContent.startsWith(title));
+	if (row === undefined) {
+		throw new Error(`No row starts with ${title}`);
 	}
 	return row;
+}
+
+/** The link at the end of a row, to the page that changes it. */
+function linkOf(canvas: StoryContext["canvas"], title: string): HTMLElement {
+	return within(rowOf(canvas, title)).getByRole("link");
 }
 
 const meta = preview.meta({
@@ -74,31 +81,46 @@ const meta = preview.meta({
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
 });
 
-/** Everything a member needs is in place. Each row links to the page that changes it. */
+/** Everything a member needs is in place. Each row ends with the page that changes it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
-		const repositories = canvas.getByRole("link", { name: "GitHub repositories" });
-		await expect(repositories).toHaveAttribute("href", "/w/ase/admin/integrations");
+		await expect(linkOf(canvas, "GitHub repositories")).toHaveAccessibleName("Integrations");
+		await expect(linkOf(canvas, "GitHub repositories")).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations",
+		);
 		// A space stands between the tool and the word, also for a reader who sees the page.
-		const tool = repositories.firstElementChild;
-		const word = repositories.lastChild;
+		const title = canvas.getByText("repositories");
+		const tool = title.firstElementChild;
+		const word = title.lastChild;
 		if (!tool || !word) {
-			throw new Error("The link has no tool or no word.");
+			throw new Error("The title has no tool or no word.");
 		}
 		const words = document.createRange();
 		words.selectNodeContents(word);
 		await expect(words.getBoundingClientRect().left).toBeGreaterThan(
 			tool.getBoundingClientRect().right,
 		);
-		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
+		await expect(linkOf(canvas, "Review model")).toHaveAccessibleName("AI models");
+		await expect(linkOf(canvas, "Review model")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/models?purpose=PRACTICE_REVIEW",
 		);
-		await expect(canvas.getByRole("link", { name: "Practice reviews" })).toHaveAttribute(
+		// Two rows end with Review settings. Each opens its own part of that page.
+		await expect(linkOf(canvas, "Practice reviews")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=automated-review",
+		);
+		await expect(linkOf(canvas, "Feedback mode")).toHaveAttribute(
+			"href",
+			"/w/ase/admin/practices/review",
+		);
+		await expect(linkOf(canvas, "Practices")).toHaveAccessibleName("Practice setup");
+		await expect(linkOf(canvas, "First review")).toHaveAttribute(
+			"href",
+			"/w/ase/admin/practices/reviews/overview",
 		);
 		await expect(canvas.getByText("12 repositories synced.")).toBeVisible();
 	},
@@ -108,10 +130,10 @@ export const Default = meta.story({
 export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Tools" }))).toHaveTextContent("To do");
+		await expect(rowOf(canvas, "Tools")).toHaveTextContent("To do");
 		await expect(canvas.getByText(/^Connect a tool/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
-		const feedbackMode = rowOf(canvas.getByRole("link", { name: "Feedback mode" }));
+		const feedbackMode = rowOf(canvas, "Feedback mode");
 		await expect(feedbackMode).toHaveTextContent("Done");
 		await expect(feedbackMode).toHaveTextContent(
 			"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
@@ -121,7 +143,9 @@ export const FreshWorkspace = meta.story({
 				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
 			),
 		).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
+		// Before the first review, the row ends with the one next step.
+		await expect(linkOf(canvas, "First review")).toHaveAccessibleName("Review recent work");
+		await expect(linkOf(canvas, "First review")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=past-work",
 		);
@@ -162,9 +186,7 @@ export const Syncing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			rowOf(canvas.getByRole("link", { name: "GitHub repositories" })),
-		).toHaveTextContent("In progress");
+		await expect(rowOf(canvas, "GitHub repositories")).toHaveTextContent("In progress");
 		await expect(
 			canvas.getByText("Syncing · 40%. Work appears after the first sync."),
 		).toBeVisible();
@@ -175,9 +197,7 @@ export const Syncing = meta.story({
 export const ReviewsOff = meta.story({
 	args: { state: { status: "ready", facts: { ...ready, practiceReviews: { status: "off" } } } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
-			"To do",
-		);
+		await expect(rowOf(canvas, "Practice reviews")).toHaveTextContent("To do");
 		await expect(
 			canvas.getByText("Off. Turn on practice reviews to review members’ work."),
 		).toBeVisible();
@@ -193,9 +213,7 @@ export const OnRequestOnly = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
-			"Incomplete",
-		);
+		await expect(rowOf(canvas, "Practice reviews")).toHaveTextContent("Incomplete");
 	},
 });
 
@@ -208,9 +226,7 @@ export const NoReviewModel = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
-			"To do",
-		);
+		await expect(rowOf(canvas, "Review model")).toHaveTextContent("To do");
 		await expect(
 			canvas.getByText(
 				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
@@ -260,9 +276,7 @@ export const ConnectedWithoutRepositories = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			rowOf(canvas.getByRole("link", { name: "GitHub repositories" })),
-		).toHaveTextContent("To do");
+		await expect(rowOf(canvas, "GitHub repositories")).toHaveTextContent("To do");
 		await expect(canvas.getByText(/^Add a repository to GitHub/u)).toBeVisible();
 	},
 });
@@ -276,9 +290,7 @@ export const NoReviewTrigger = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
-			"To do",
-		);
+		await expect(rowOf(canvas, "Practice reviews")).toHaveTextContent("To do");
 		await expect(canvas.getByText(/^No review trigger is active\./u)).toBeVisible();
 	},
 });
@@ -304,9 +316,7 @@ export const FeedbackOff = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Done",
-		);
+		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
 		await expect(canvas.getByText(/^Off\. Reviews still record checks/u)).toBeVisible();
 	},
 });
@@ -332,9 +342,7 @@ export const FeedbackAutomatic = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Done",
-		);
+		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
 		await expect(
 			canvas.getByText(
 				"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
@@ -364,9 +372,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
-			"Done",
-		);
+		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
 		await expect(canvas.getByText(/posts no copies on the work\.$/u)).toBeVisible();
 	},
 });
@@ -377,9 +383,7 @@ export const UnknownRow = meta.story({
 		state: { status: "ready", facts: { ...ready, reviewModel: { status: "unknown" } } },
 	},
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
-			"Unknown",
-		);
+		await expect(rowOf(canvas, "Review model")).toHaveTextContent("Unknown");
 		await expect(canvas.getByText("We could not check the status.")).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(5);
 	},
@@ -502,14 +506,29 @@ export const SeparateProjects = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const readyProject = rowOf(canvas.getByRole("link", { name: /code\.example\.org projects$/u }));
+		const readyProject = rowOf(canvas, "GitLab · code.example.org projects");
 		await expect(readyProject).toHaveTextContent("3 projects synced.");
-		const openProject = rowOf(canvas.getByRole("link", { name: /git\.example\.org projects$/u }));
+		const openProject = rowOf(canvas, "GitLab · git.example.org projects");
 		await expect(openProject).toHaveTextContent("Add a project");
 		await expect(openProject).not.toHaveTextContent("3 projects synced.");
-		await expect(canvas.getByRole("link", { name: "Unavailable connection" })).toHaveAttribute(
+		await expect(linkOf(canvas, "Unavailable connection")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/integrations",
+		);
+	},
+});
+
+/** On a phone, the status stays beside the title and the link stands below the sentence. */
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		const row = within(rowOf(canvas, "Review model"));
+		const sentence = row.getByText(/^Ready\./u);
+		await expect(row.getByRole("link").getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			sentence.getBoundingClientRect().bottom,
+		);
+		await expect(row.getByText("Done").getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			sentence.getBoundingClientRect().top,
 		);
 	},
 });
