@@ -97,6 +97,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
@@ -585,7 +586,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long erased = linkedAccount("OIDC person", school, subject);
         long kept = linkedAccount("Same subject at another issuer", other, subject);
 
-        assertThat(freshAccountExport(erased)).contains("OIDC");
+        var portable = mapper.readTree(freshAccountExport(erased));
+        assertThat(portable.path("schemaVersion").asString()).isEqualTo("3.0");
+        assertThat(portable.toString()).contains("OIDC").doesNotContain("Same subject at another issuer");
+        PersonDataParity.sameFile(portable, asJob(erased, () -> exportRunner.render(new Current(erased), null)));
 
         var preview = personData.preview(administratorId, erased, List.of());
         personData.requestErasure(preview.request().getId(), administratorId, true, false);
@@ -2933,13 +2937,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // Compare every field and the order of the rows against that projection on the populated inventory.
         transactions.executeWithoutResult(status -> {
             var request = personData.previewRecords(requestId);
+            var file =
+                    mapper.createObjectNode().put("schemaVersion", "1.0").put("generatedAt", Instant.EPOCH.toString());
+            file.set("scope", mapper.valueToTree(request.scope()));
+            var expected = file.putObject("stores");
             for (var store : TestDataOwner.contributors(catalogs)) {
                 var keys = Objects.requireNonNull(request.selections().get(store.store()));
-                var expected = PersonDataBundles.records(store, keys, request.scope());
+                var rows = PersonDataBundles.records(store, keys, request.scope());
+                expected.set(store.store(), mapper.valueToTree(rows));
                 assertThat(export.path("stores").path(store.store()).toString())
                         .as(store.store())
-                        .isEqualTo(mapper.writeValueAsString(expected));
+                        .isEqualTo(mapper.writeValueAsString(rows));
             }
+            PersonDataParity.sameFile(file, export);
         });
         var calibration = export.path("stores").path("workflow_conversation");
         assertThat(calibration)
@@ -3288,9 +3298,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .as("Another person's %s rows", contributor.store())
                     .isEqualTo(otherRows.get(contributor.store()));
         }
+        var completedEffects = PersonDataParity.Effects.read(receipt, allStores, otherSourceRows);
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
-        assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo(receipt.getCompletedJson());
+        completedEffects.assertUnchanged(
+                PersonDataParity.Effects.read(personData.get(requestId).request(), allStores, otherSourceRows));
     }
 
     @Test
