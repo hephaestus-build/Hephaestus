@@ -59,7 +59,7 @@ class GitHubObjectionTest {
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
         var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L);
         var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null);
-        when(client.send(GitHubRequests.MESSAGES, conversation)).thenReturn(List.of(parent), List.of(parent, reply));
+        when(client.send(GitHubRequests.MESSAGES, conversation)).thenReturn(List.of(parent)).thenReturn(List.of(parent, reply));
         var state = Optional.of(new Integration.State("head", "readers", "review:9", "open"));
         when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
         var finding = new EventRouter.Finding("check", "finding", "previous");
