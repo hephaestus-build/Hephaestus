@@ -22,44 +22,44 @@ import org.springframework.data.repository.query.Param;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
-    record Binding(long id,long itemId,long connectionId) {}
+    record Binding(long id, long itemId, long connectionId) {}
 
     @NativeQuery("""
             SELECT id,item_id,connection_id FROM outline.document
             WHERE workspace_id=:workspaceId AND item_id=ANY(CAST(:items AS bigint[]))
             """)
-    List<Binding> bindings(long workspaceId,Long[] items);
+    List<Binding> bindings(long workspaceId, Long[] items);
 
     @NativeQuery("""
             SELECT id FROM outline.document
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND item_id=:itemId
             """)
-    Optional<Long> document(long workspaceId,long connectionId,long itemId);
+    Optional<Long> document(long workspaceId, long connectionId, long itemId);
 
     default @Nullable Long mirrorId(ItemRef item) {
-        if (!item.kind().isDocument() || item.connectionId()==null) return null;
-        return document(item.workspaceId(),item.connectionId(),item.itemId()).orElse(null);
+        if (!item.kind().isDocument() || item.connectionId() == null) return null;
+        return document(item.workspaceId(), item.connectionId(), item.itemId()).orElse(null);
     }
 
     @NativeQuery("""
             SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
               AND connection_id=:connectionId AND id=:id AND deleted_at IS NULL FOR SHARE
             """)
-    Optional<Long> selected(long workspaceId,long connectionId,long id);
+    Optional<Long> selected(long workspaceId, long connectionId, long id);
 
     @NativeQuery("""
             SELECT item_id FROM outline.document WHERE workspace_id=:workspaceId
               AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND item_id IS NOT NULL
               ORDER BY item_id
             """)
-    List<Long> itemIds(long workspaceId,long connectionId, Long[] ids);
+    List<Long> itemIds(long workspaceId, long connectionId, Long[] ids);
 
     @Modifying
     @NativeQuery("""
             UPDATE outline.document SET item_id=NULL WHERE workspace_id=:workspaceId
               AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[])) AND deleted_at IS NOT NULL
             """)
-    void detachDeleted(long workspaceId,long connectionId, Long[] ids);
+    void detachDeleted(long workspaceId, long connectionId, Long[] ids);
 
     Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
@@ -165,7 +165,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
 
-    String SELECTED = """
+    String CURRENT_DOCUMENT = """
         AND d.connection_id=:#{#source.connectionId()}
         AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
         AND d.published_at <= :#{#reader.now()}
@@ -176,8 +176,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND c.archived_at IS NULL
               AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
               AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
-        AND EXISTS (SELECT 1
-        """ + DOCUMENT_USER + ") ";
+        """;
+
+    String SELECTED = CURRENT_DOCUMENT + " AND EXISTS (SELECT 1 " + DOCUMENT_USER + ") ";
 
     /** A direct document share discloses neither the collection name nor its members. */
     String COLLECTION = """

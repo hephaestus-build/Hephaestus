@@ -19,7 +19,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** A revision identifies the text. A comment can change without changing that revision. */
-record OutlinePage(String item, String revision, Set<PersonIdentity> writers, long provider, String team) {
+record OutlinePage(
+        String item, String revision, Set<PersonIdentity> writers, long provider, String team, boolean shared) {
     private static Part text(String place, String value) {
         return new Part(place, ItemContent.Kind.TEXT, value, List.of());
     }
@@ -72,7 +73,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
             parts.add(text(row.id(), body.toString()));
         }
         // A missing author or a partial refresh can hide a thread.
-        return select(address, digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
+        return select(address, shared ? revision : digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
     }
 
     Answer revisions(Address address, List<Occurrence> rows) {
@@ -88,7 +89,7 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
             authors.add(PersonIdentity.of(provider, row.actor(), team));
             parts.add(text(row.eventId(), row.occurred().toString()));
         }
-        return select(address, digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
+        return select(address, shared ? revision : digest.hex(), parts, authors, Optional.of(Gap.INCOMPLETE));
     }
 
     private Answer select(

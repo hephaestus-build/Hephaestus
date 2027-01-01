@@ -17,9 +17,12 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND i.removed_at IS NULL
         """;
 
-    String SELECTED = """
+    String SELECTED =
+            """
         WHERE d.workspace_id=:workspaceId AND (:item=0 OR i.id=:item)
-        """ + OutlineDocumentRepository.SELECTED;
+        """ + OutlineDocumentRepository.CURRENT_DOCUMENT + """
+        AND (i.id=:#{#reader.sharedItem()} OR EXISTS (SELECT 1
+        """ + OutlineDocumentRepository.DOCUMENT_USER + ")) ";
 
     String WRITERS = """
         SELECT d.connection_id, d.created_by_subject AS subject

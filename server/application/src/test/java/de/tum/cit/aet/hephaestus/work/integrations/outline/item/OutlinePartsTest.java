@@ -52,6 +52,7 @@ class OutlinePartsTest {
     private final Occurrence first =
             new Occurrence(41, 19, 1, 77, 2, NOW, "writer", null, NOW, "PUBLISHED", null, null, "");
     private Authorized reads;
+    private OutlineIntegration reader;
 
     @BeforeEach
     void bind() {
@@ -72,9 +73,47 @@ class OutlinePartsTest {
                         19, "[Plan](/doc/plan)\n![Diagram](/api/attachments.redirect?id=" + FILE + ")", null, null)));
         var parts = new OutlineParts(
                 new OutlineAccess(sources, viewers, documents), documents, viewers, permissions, providers);
-        var integration =
-                new OutlineIntegration(sources, mock(), mock(), parts, mock()).outline(new OutlineActions(mock()));
+        reader = new OutlineIntegration(sources, mock(), mock(), parts, mock());
+        var integration = reader.outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
+    }
+
+    @Test
+    void conversationReadsOnlyItsSelectedDocumentRevisionAndCannotSeeItsCollection() {
+        var selected = new OutlineReaders.Reader(List.of(), List.of(), NOW.minusSeconds(60), NOW, 3, 4, 41);
+        when(grants.check(any())).thenReturn(new Reader(7, 21, 0, ORIGIN, new ConnectionVersion(3, 4), Set.of()));
+        when(viewers.shared(7, server, 41)).thenReturn(Optional.of(selected));
+        when(viewers.permittedSubjects(eq(server), any())).thenReturn(Set.of("writer"));
+        when(documents.entries(eq(7L), eq(server), eq(selected), eq(41L), any(), isNull(), isNull()))
+                .thenReturn(List.of(new Entry(41, 19, 2, "A road map", "plan", "Private plans")));
+        when(documents.occurrences(eq(7L), eq(server), eq(selected), eq(41L), any(), any()))
+                .thenReturn(List.of(first));
+        when(documents.content(7, server, selected, 41, first))
+                .thenReturn(Optional.of(new OutlineWorkRepository.Content(19, "Review", null, null)));
+        when(documents.comments(7, server, selected, 41, first))
+                .thenReturn(List.of(new Comment(COMMENT, null, "writer", NOW, NOW, "Why?", null, null, null)));
+        var integration = reader.outline(new OutlineActions(mock()));
+        var origin = new PartReads<>(integration, grants, "SHARED");
+        var destination = BODY.at("2");
+        Shared audience = (connection, target, projection, workspace, members) ->
+                destination.item().equals(target.item())
+                        && destination.version().equals(target.version())
+                        && origin.visibleToItemReaders(destination, target, projection);
+        var shared = new PartReads<>(integration, grants, "SHARED", Optional.of(audience));
+        assertThat(shared.open(destination)).isInstanceOf(Content.class);
+        var discussion = (Content) shared.open(COMMENTS.at("2"));
+        assertThat(discussion.value().parts())
+                .singleElement()
+                .extracting(ItemContent.Part::content)
+                .isEqualTo("Why?");
+        assertThat(shared.open(new Address(KIND, "41", "collection", Optional.empty(), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(COMMENTS.at("1"))).isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(COMMENTS)).isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(new Address(KIND, "42", "body", Optional.empty(), Optional.of("2"))))
+                .isEqualTo(Gap.REFUSED);
+        when(viewers.shared(7, server, 41)).thenReturn(Optional.empty());
+        assertThat(shared.open(destination)).isEqualTo(Gap.REFUSED);
     }
 
     @Test

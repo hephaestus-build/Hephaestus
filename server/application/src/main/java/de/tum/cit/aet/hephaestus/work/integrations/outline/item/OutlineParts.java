@@ -78,9 +78,34 @@ class OutlineParts implements ItemParts<Scope> {
         return true;
     }
 
+    @Override
+    public boolean restricted(ItemAccess<Scope> access, Address address) {
+        return "collection".equals(address.part());
+    }
+
     private Optional<Access> grant(ItemAccess<Scope> access) {
+        return grant(access, null);
+    }
+
+    private Optional<Access> grant(ItemAccess<Scope> access, @Nullable Address address) {
         var reader = access.parameters().reader();
-        return reading.of(reader.workspaceId(), reader.accountId(), Long.toString(reader.connectionId())).stream()
+        Stream<Access> candidates;
+        if (reader.accountId() == 0) {
+            if (!"SHARED".equals(access.parameters().request().purpose())
+                    || address == null
+                    || address.version().isEmpty()
+                    || restricted(access, address)) return Optional.empty();
+            candidates = reading.servers(reader.workspaceId())
+                    .filter(server -> server.connectionId() == reader.connectionId())
+                    .flatMap(server -> viewers
+                            .shared(reader.workspaceId(), server, Long.parseLong(address.item()))
+                            .map(grant -> new Access(server, grant, OutlineAccess.origin(server)))
+                            .stream());
+        } else {
+            candidates =
+                    reading.of(reader.workspaceId(), reader.accountId(), Long.toString(reader.connectionId())).stream();
+        }
+        return candidates
                 .filter(a -> reader.origin().equals(a.server().origin())
                         && reader.version().lifecycle() == a.reader().lifecycle()
                         && reader.version().credential() == a.reader().credential()
@@ -149,7 +174,7 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
-        var grant = grant(access).orElse(null);
+        var grant = grant(access, address).orElse(null);
         if (grant == null) return Gap.REFUSED;
         var entry = one(access, grant, address).orElse(null);
         if (entry == null) return Gap.REFUSED;
@@ -166,7 +191,8 @@ class OutlineParts implements ItemParts<Scope> {
                 Long.toString(entry.revision()),
                 Set.copyOf(writers),
                 provider.get(),
-                server.providerTeamId());
+                server.providerTeamId(),
+                grant.reader().sharedItem() != 0);
         return switch (address.part()) {
             case "collection" -> page.collection(address, entry.collection());
             case "comments" -> page.comments(address, reading.comments(grant, first));
