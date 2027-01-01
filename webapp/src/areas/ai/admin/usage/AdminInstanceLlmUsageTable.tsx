@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { ChevronDown, ChevronRight, CircleDollarSign, Info } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -175,6 +175,7 @@ export function AdminInstanceLlmUsageTable({
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
 	const [detailHost, setDetailHost] = useState<HTMLDivElement | null>(null);
+	const searchId = useId();
 	const rows = usage.status === "ready" ? usage.rows : NO_WORKSPACES;
 	const loading = usage.status === "loading";
 	const purses = pursesOf({ ownProviderInUse: rows.some((row) => row.ownProviderInUse) });
@@ -341,11 +342,11 @@ export function AdminInstanceLlmUsageTable({
 		<div className="space-y-8">
 			<div className="space-y-4">
 				<FilterToolbar hasFilter={hasFilter} onReset={() => onViewChange({ q: "", page: 0 })}>
-					<Label htmlFor="instance-usage-search" className="sr-only">
+					<Label htmlFor={searchId} className="sr-only">
 						Search workspaces
 					</Label>
 					<SearchInput
-						id="instance-usage-search"
+						id={searchId}
 						className="w-full sm:w-72"
 						placeholder="Search by name…"
 						maxLength={INSTANCE_USAGE_SEARCH_MAX_LENGTH}

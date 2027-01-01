@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { ChevronDown, EyeIcon, EyeOffIcon, Filter, Users } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ReactElement, useMemo, useState } from "react";
+import { type ReactElement, useId, useMemo, useState } from "react";
 import { refText } from "@/integrations/items/ladder";
 import { isVisibleReference, refKey } from "@/lib/item-reference";
 import { useSpinDelay } from "@/lib/use-spin-delay";
@@ -144,6 +144,9 @@ export function WorkspaceMembersTable({
 	pageLinks,
 }: WorkspaceMembersTableProps) {
 	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
+	const searchId = useId();
+	const rowsPerPageId = useId();
+	const rowsPerPageLabelId = useId();
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
@@ -366,12 +369,12 @@ export function WorkspaceMembersTable({
 		<div className="w-full space-y-4">
 			<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:flex-wrap sm:items-center">
 				<div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-					<Label htmlFor="member-search" className="sr-only">
+					<Label htmlFor={searchId} className="sr-only">
 						Search members
 					</Label>
 					<SearchInput
 						className="w-full sm:w-[300px]"
-						id="member-search"
+						id={searchId}
 						placeholder="Search by name or username…"
 						value={view.q}
 						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
@@ -382,11 +385,7 @@ export function WorkspaceMembersTable({
 							onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
 							items={teamFilterItems}
 						>
-							<SelectTrigger
-								id="member-team-filter"
-								className="w-full sm:w-[200px]"
-								aria-label="Filter members by team"
-							>
+							<SelectTrigger className="w-full sm:w-[200px]" aria-label="Filter members by team">
 								{view.team === "all" && <Filter />}
 								<SelectValue placeholder="Filter by team" />
 							</SelectTrigger>
@@ -464,11 +463,7 @@ export function WorkspaceMembersTable({
 				</div>
 				<div className="order-1 flex flex-col items-center gap-4 sm:order-2 sm:flex-row sm:gap-6">
 					<div className="flex items-center gap-2">
-						<Label
-							id="member-rows-per-page-label"
-							htmlFor="member-rows-per-page"
-							className="whitespace-nowrap"
-						>
+						<Label id={rowsPerPageLabelId} htmlFor={rowsPerPageId} className="whitespace-nowrap">
 							Rows per page
 						</Label>
 						<Select
@@ -476,10 +471,10 @@ export function WorkspaceMembersTable({
 							onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
 							items={pageSizeItems}
 						>
-							<SelectTrigger id="member-rows-per-page" className="w-[70px]">
+							<SelectTrigger id={rowsPerPageId} className="w-[70px]">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent side="top" aria-labelledby="member-rows-per-page-label" />
+							<SelectContent side="top" aria-labelledby={rowsPerPageLabelId} />
 						</Select>
 					</div>
 

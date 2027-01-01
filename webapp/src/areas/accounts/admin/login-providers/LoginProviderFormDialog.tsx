@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { hasText } from "@/lib/text";
 
 import type {
@@ -87,6 +87,7 @@ interface ProviderFormProps {
 
 function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: ProviderFormProps) {
 	const isEdit = editing !== null;
+	const typeLabelId = useId();
 	const [registrationId, setRegistrationId] = useState(editing?.registrationId ?? "");
 	const [type, setType] = useState(editing?.type ?? initialLoginProvider);
 	const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
@@ -183,7 +184,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 				</Field>
 
 				<Field>
-					<FieldLabel id="lp-type-label">Provider type</FieldLabel>
+					<FieldLabel id={typeLabelId}>Provider type</FieldLabel>
 					<Select
 						items={providerTypes}
 						value={type}
@@ -198,7 +199,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						<SelectTrigger>
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby="lp-type-label" />
+						<SelectContent aria-labelledby={typeLabelId} />
 					</Select>
 					{hasText(registration.initialUrl) && (
 						<FieldDescription>
