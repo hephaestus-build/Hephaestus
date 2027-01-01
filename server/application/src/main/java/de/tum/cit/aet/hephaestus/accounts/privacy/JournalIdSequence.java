@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * {@code CACHE 1}. Every other ID that a fact names is a UUID, a provider's ID or a day.
  */
 enum JournalIdSequence {
+    ORGANIZATION("organization", "organizationId"),
     ACCOUNT("account", "accountId"),
     WORKSPACE("workspace", "workspaceId"),
     CONNECTION("connection", "connectionId"),

@@ -9,6 +9,7 @@ public enum PrivacyJournalKind {
     /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
     SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
+    ORGANIZATION_ERASED("organizationId"),
     /** An owner asked for the workspace's deletion. {@code WORKSPACE_PURGED} follows when it ends. */
     WORKSPACE_DELETION_REQUESTED("workspaceId"),
     /**
