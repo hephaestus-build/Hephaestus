@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
@@ -28,6 +29,16 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork, ItemDescriptor.Child {
+    @Override
+    public String readRevision(String reviewVersion) {
+        // The occasion also tracks the base and description. File addresses use the head alone.
+        String[] parts = reviewVersion.split(":", 4);
+        if (parts.length != 4 || !parts[0].equals("change")) return reviewVersion;
+        return ScmVersion.parse(new ItemVersion(reviewVersion, parts[2]))
+                .map(ScmVersion.Parsed::head)
+                .orElseThrow(SecurityException::new);
+    }
+
     @Override
     public List<ItemKind> ancestors() {
         return List.of(ScmItemEvents.REPOSITORY);
