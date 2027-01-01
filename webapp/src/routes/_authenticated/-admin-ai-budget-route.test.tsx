@@ -143,7 +143,8 @@ describe("organization AI budget route", () => {
 			http.put<PathParams, { monthlyBudgetUsd: number }>(
 				"*/admin/llm/organization-budget",
 				async ({ request }) => {
-					limit = (await request.json()).monthlyBudgetUsd;
+					const body = await request.json();
+					limit = body.monthlyBudgetUsd;
 					return HttpResponse.json({ ...NO_LIMIT, monthlyBudgetUsd: limit });
 				},
 			),

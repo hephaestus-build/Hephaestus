@@ -16,7 +16,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/llm/organization-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/login-providers/{registrationId}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /admin/settings/public-usage",
 		"access": "internal"
 	},
 	{
@@ -311,6 +319,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/organization-budget",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/llm/organization-usage",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/personal",
 		"access": "internal"
 	},
@@ -320,6 +336,10 @@
 	},
 	{
 		"operation": "GET /admin/llm/usage",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/{workspaceSlug}/llm/usage",
 		"access": "internal"
 	},
 	{
@@ -2052,6 +2072,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /admin/llm/organization-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /admin/llm/personal",
 		"access": "internal"
 	},
@@ -2642,6 +2666,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/instance/integration-apps/{id}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/installation-apps",
 		"access": "internal"
 	},
@@ -2667,6 +2695,14 @@
 	},
 	{
 		"operation": "POST /admin/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/integration-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /admin/integration-apps/{id}",
 		"access": "internal"
 	},
 	{

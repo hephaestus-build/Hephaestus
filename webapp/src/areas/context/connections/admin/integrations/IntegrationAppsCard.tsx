@@ -434,7 +434,9 @@ export function IntegrationAppsCard({
 								`${app.serverUrl} · ${app.clientId}. Hephaestus deletes its credentials.${relinking(app)} To use the app again, register it again.`
 							}
 							confirmLabel="Remove app"
-							onConfirm={(app) => void onSave({ mode: "remove", id: app.id })}
+							onConfirm={(app) => {
+								void onSave({ mode: "remove", id: app.id });
+							}}
 							onClose={() => setRemoval(null)}
 							agentHidden
 						/>
