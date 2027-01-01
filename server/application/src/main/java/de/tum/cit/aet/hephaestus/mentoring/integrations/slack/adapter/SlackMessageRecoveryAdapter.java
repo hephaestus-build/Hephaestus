@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChange
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -22,14 +23,17 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
 
     private final SlackThreadRepository threads;
     private final ToolDisconnects sources;
+    private final PersonalMessagePlaces places;
 
     SlackMessageRecoveryAdapter(
             SlackMessageRepository messages,
             SlackThreadRepository threads,
             ToolDisconnects sources,
+            PersonalMessagePlaces places,
             ApplicationEventPublisher events) {
         this.events = events;
         this.sources = sources;
+        this.places = places;
         this.threads = threads;
         this.messages = messages;
     }
@@ -76,6 +80,7 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
     @Override
     @Transactional
     public void forgetAgain(long workspaceId, String slackTeamId, String channelId, String message, Instant at) {
+        places.withdraw(workspaceId, slackTeamId, channelId, message);
         sources.forgetMessage(workspaceId, slackTeamId, channelId, message, at);
     }
 }

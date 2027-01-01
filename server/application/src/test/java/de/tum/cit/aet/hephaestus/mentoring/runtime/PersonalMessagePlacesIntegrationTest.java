@@ -99,6 +99,16 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(places.claim(removed, answer, "retry", false).send()).isFalse();
         assertThat(places.remember(first)).isEmpty();
         assertThat(places.find(workspace.getId(), owner, elsewhere.id())).contains(elsewhere);
+        places.withdraw(workspace.getId(), "T2", "D2", "1790000000.000001");
+        assertThat(places.find(workspace.getId(), owner, elsewhere.id())).contains(elsewhere);
+        places.withdraw(workspace.getId(), "T1", "D2", "1790000000.000001");
+        assertThat(places.find(workspace.getId(), owner, elsewhere.id())
+                        .orElseThrow()
+                        .removed())
+                .isTrue();
+        places.erase(receiver);
+        assertThat(places.find(workspace.getId(), owner, original.id())).isEmpty();
+        assertThat(places.find(workspace.getId(), owner, elsewhere.id())).isEmpty();
     }
 
     @Autowired

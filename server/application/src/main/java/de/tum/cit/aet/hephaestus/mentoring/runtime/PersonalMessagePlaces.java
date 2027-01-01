@@ -37,6 +37,18 @@ public class PersonalMessagePlaces {
                 (conversation(workspace, team) + "/" + channel + "/" + stamp).getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Deleting a place also deletes its delivery receipts. */
+    public void erase(Receiver receiver) {
+        owners.keepWorkspaceJob(receiver.workspaceId());
+        jdbc.sql("""
+                DELETE FROM personal_message_place
+                WHERE organization_id=current_organization() AND workspace_id=? AND connection_id=?
+                """)
+                .param(receiver.workspaceId())
+                .param(receiver.connectionId())
+                .update();
+    }
+
     /** A deletion without a sender still closes the address before a delayed answer can leave. */
     public void withdraw(long workspace, String team, String channel, String stamp) {
         owners.keepWorkspaceJob(workspace);
