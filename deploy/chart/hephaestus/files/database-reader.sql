@@ -191,7 +191,7 @@ DECLARE
     allowed CONSTANT jsonb := $allowed$ {
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
-            "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
+            "status", "stop_reason", "cancel_requested", "feedback_approved", "rollout_revision",
             "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at"],
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
             "sealed_feedback_mode"],

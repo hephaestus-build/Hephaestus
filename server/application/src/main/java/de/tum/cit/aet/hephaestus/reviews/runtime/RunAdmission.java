@@ -100,11 +100,8 @@ class RunAdmission {
                 && review.getOrigin() != ReviewOrigin.BACKFILL
                 && review.getRequestedById() != null
                 && admitted.lapsed() == null
-                && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
-            var producer = reviews.findFeedbackProducer(ws, review.getId());
-            if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");
-            else require(producer.get().equals("BOARD"), "denied");
-        }
+                && practice.getSealedFeedbackMode() != FeedbackMode.OFF)
+            require(reviews.approveFeedback(ws, review.getId()) == 1, "stale");
         return check.getId();
     }
 }

@@ -422,7 +422,6 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var scenario = data.scenario();
         var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         var review = pending.review();
-        jdbc.update("UPDATE review SET feedback_producer='LEGACY' WHERE id=?", review.getId());
         data.withheldAtCreation(scenario, review);
         data.freeze(
                 review.getWorkspaceId(),

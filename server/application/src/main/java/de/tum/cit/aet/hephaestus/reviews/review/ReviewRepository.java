@@ -33,11 +33,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** A saved trial belongs to its comparison, whose routes check the access to the case: Review.isSavedTrial. */
     String IN_REVIEW_HISTORY = "q.checks->>'savedTrial' IS DISTINCT FROM 'true'";
 
-    /** The review's pinned producer, NULL until its first seal chooses one. */
+    /** Whether Hephaestus may give feedback on this review of a board. */
     @Query(
-            value = "SELECT feedback_producer FROM review WHERE workspace_id = :workspaceId AND id = :reviewId",
+            value = "SELECT EXISTS (SELECT 1 FROM review WHERE workspace_id = :workspaceId AND id = :reviewId"
+                    + " AND feedback_approved)",
             nativeQuery = true)
-    Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    boolean isFeedbackApproved(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
@@ -63,14 +64,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Pins the board writer. The entity never writes the column. */
+    /** The entity never writes the column. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        UPDATE review SET feedback_producer = 'BOARD'
-        WHERE workspace_id = :workspaceId AND id = :reviewId AND feedback_producer IS NULL
+        UPDATE review SET feedback_approved = true
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND audience = 'BOARD'
         """, nativeQuery = true)
-    int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    int approveFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it

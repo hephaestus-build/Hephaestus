@@ -140,10 +140,10 @@ public class Review {
     @Column(name = "engine_build", length = 64)
     private @Nullable String engineBuild;
 
-    /** The board writer's pin or a value from a release that chose between feedback writers. */
-    @Column(name = "feedback_producer", length = 16, insertable = false, updatable = false)
+    /** Whether Hephaestus may give feedback on this review of a board. The first accepted check decides it. */
+    @Column(name = "feedback_approved", nullable = false, insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
-    private @Nullable String feedbackProducer;
+    private boolean feedbackApproved;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 48)

@@ -185,10 +185,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var target = command(kind);
         var check = commandedReview(target, CheckOutcome.NOT_MET);
         PracticeSettingsFixtures.workCopyOff(check.getWorkspaceId());
-        fixtureRows.update(
-                "UPDATE review SET feedback_producer = 'LEGACY' WHERE workspace_id = ? AND id = ?",
-                check.getWorkspaceId(),
-                check.getReviewId());
         var now = Instant.now();
 
         transactions.executeWithoutResult(transaction -> termination.complete(

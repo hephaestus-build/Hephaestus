@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackPort {
     private final ReviewFeedbackRepository records;
     private final Removals removals;
-    private final ReviewProducerPin producers;
+    private final ApprovedBoardReviews boards;
     private final FeedbackOutcomes outcomes;
     private final ReviewSnapshotQuery snapshots;
     private final FeedbackReviews reviews;
@@ -69,7 +69,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         if (end.forBoard()) {
             // The shared session of the board ends the record, also when the review did not complete. The results of a
             // board name no person, so its plan has no entry of them.
-            var board = producers.boardPinned(workspace, review)
+            var board = boards.isApproved(workspace, review)
                     ? snapshots.audienceFacts(workspace, review).orElse(null)
                     : null;
             if (board != null) {

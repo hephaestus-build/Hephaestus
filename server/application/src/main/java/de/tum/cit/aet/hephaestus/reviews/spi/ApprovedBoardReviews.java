@@ -4,13 +4,13 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** The board's writer is pinned once, while the caller holds the review's write lock. */
-public interface ReviewProducerPin {
+/** The reviews of boards on which Hephaestus may give feedback. */
+public interface ApprovedBoardReviews {
     /**
-     * Takes the review's write lock until the caller's transaction ends. Empty when the review is gone or has no
-     * writer for its board.
+     * Takes the review's write lock until the caller's transaction ends. Empty when the review is gone or its
+     * feedback is not approved.
      */
-    Optional<BoardReview> holdBoardReview(long workspaceId, UUID reviewId);
+    Optional<BoardReview> hold(long workspaceId, UUID reviewId);
 
     /**
      * @param requestedBy null after the account was removed
@@ -18,5 +18,5 @@ public interface ReviewProducerPin {
      */
     record BoardReview(@Nullable Long requestedBy, @Nullable Long board) {}
 
-    boolean boardPinned(long workspaceId, UUID reviewId);
+    boolean isApproved(long workspaceId, UUID reviewId);
 }

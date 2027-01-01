@@ -423,8 +423,8 @@ class RunOutcomesTest {
     }
 
     @Test
-    void shouldPinTheBoardWriterWithTheFirstAcceptedCheck() {
-        when(reviews.pinBoardFeedback(7, review.getId())).thenReturn(1);
+    void shouldApproveFeedbackOnABoardWithTheFirstAcceptedCheck() {
+        when(reviews.approveFeedback(7, review.getId())).thenReturn(1);
         review.setAudience(ReviewAudience.BOARD);
         var check = ReviewCheck.builder().id(UUID.randomUUID()).build();
         when(admission.admit(eq(7L), eq(review), any(), any()))
@@ -432,7 +432,7 @@ class RunOutcomesTest {
         var locked = selected();
         outcomes.close(locked, answer(), evidence);
         outcomes.close(locked, answer(), evidence);
-        verify(reviews).pinBoardFeedback(7, review.getId());
+        verify(reviews).approveFeedback(7, review.getId());
     }
 
     @Test

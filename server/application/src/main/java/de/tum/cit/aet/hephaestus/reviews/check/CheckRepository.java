@@ -281,7 +281,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         SELECT r.* FROM review_check r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.item_id = :itemId AND r.review_id = :reviewId
-          AND r.about_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
+          AND r.about_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_approved AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<ReviewCheck> findOfBoardReview(
@@ -295,7 +295,7 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         SELECT v.id FROM review c
           JOIN review v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id AND v.id <> c.id
         WHERE c.workspace_id = :workspaceId AND c.item_id = :itemId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
+          AND v.audience = 'BOARD' AND v.feedback_approved AND v.kind = 'ITEM'
           AND v.sealed_at < c.sealed_at
         ORDER BY v.sealed_at DESC, v.id DESC
         LIMIT 1

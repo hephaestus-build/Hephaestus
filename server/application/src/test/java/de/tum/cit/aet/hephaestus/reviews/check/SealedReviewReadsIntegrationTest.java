@@ -105,7 +105,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnTheResultsAndProblemsOfTheBoardReview() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         UUID notMet = check(review, null, true);
 
         assertThat(reads.forBoard(id(course), board, review)).singleElement().satisfies(row -> {
@@ -132,7 +132,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnNothingForAnotherBoardWorkspaceOrReview() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         check(review, null, false);
         long another = BoardRows.board(id(course));
         boards.item(course, another);
@@ -140,12 +140,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.forBoard(id(course), another, review)).isEmpty();
         assertThat(reads.forBoard(id(data.scenario().workspace()), board, review))
                 .isEmpty();
-        assertThat(reads.forBoard(id(course), board, review("BOARD"))).isEmpty();
+        assertThat(reads.forBoard(id(course), board, review(true))).isEmpty();
     }
 
     @Test
     void shouldNeverReturnAPersonsResultOnTheBoardReview() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         UUID boardsOwn = check(review, null, false);
         UUID persons = check(review, student, false);
 
@@ -155,10 +155,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(persons);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"LEGACY", "MENTOR", "WORK_PLACE", "CHECKS"})
-    void shouldReturnNothingWhenTheBoardProducerDoesNotTakeTheReview(String producer) {
-        UUID review = review(producer);
+    @Test
+    void shouldReturnNothingWhenTheFeedbackIsNotApproved() {
+        UUID review = review(false);
         check(review, null, false);
 
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
@@ -166,7 +165,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnNothingWhenTheVersionWasDeleted() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         check(review, null, false);
 
         delete(version);
@@ -178,7 +177,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"ERASING", "FAILED"})
     void shouldReturnNothingWhileAnActiveErasureFrozeOneOfTheChecks(String state) {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         UUID frozen = check(review, null, true);
         UUID request = UUID.randomUUID();
         fixtureRows.update(
@@ -201,7 +200,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdSealedProofWhileTheSubmitterIsRestricted() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         UUID check = check(review, null, true);
         assertThat(reads.forBoard(id(course), board, review))
                 .extracting(row -> row.check().id())
@@ -221,7 +220,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnNothingWhenTheVersionIsPastItsExpiryDate() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         check(review, null, false);
 
         boards.expire(version);
@@ -232,10 +231,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadThePreviousReviewOfTheBoard() {
         Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
+        UUID previous = review(true, version, first);
         UUID previousCheck = check(previous, null, true);
         UUID next = version();
-        UUID current = review("BOARD", next, first.plus(1, ChronoUnit.HOURS));
+        UUID current = review(true, next, first.plus(1, ChronoUnit.HOURS));
         check(current, null, false);
 
         assertThat(reads.previousForBoard(id(course), board, current)).hasValueSatisfying(read -> {
@@ -254,9 +253,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
         Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
+        UUID previous = review(true, version, first);
         check(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(1, ChronoUnit.HOURS));
+        UUID current = review(true, version(), first.plus(1, ChronoUnit.HOURS));
         check(current, null, false);
         assertThat(reads.previousForBoard(id(course), board, current)).isPresent();
 
@@ -271,10 +270,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNoOlderReviewWhenThePreviousOneReadsNothing() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        check(review("BOARD", version, first), null, false);
+        check(review(true, version, first), null, false);
         UUID middle = version();
-        check(review("BOARD", middle, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
+        check(review(true, middle, first.plus(1, ChronoUnit.HOURS)), null, false);
+        UUID current = review(true, version(), first.plus(2, ChronoUnit.HOURS));
         delete(middle);
 
         assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
@@ -284,11 +283,11 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipAReviewOfAnotherProducerBetween() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
+        UUID previous = review(true, version, first);
         check(previous, null, false);
         UUID between = version();
-        check(review("CHECKS", between, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
+        check(review(false, between, first.plus(1, ChronoUnit.HOURS)), null, false);
+        UUID current = review(true, version(), first.plus(2, ChronoUnit.HOURS));
 
         assertThat(reads.previousForBoard(id(course), board, current))
                 .map(SealedReviewReads.PreviousBoardReview::reviewId)
@@ -298,8 +297,8 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNoPreviousReviewOfAnotherBoard() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        check(review("BOARD", version, first), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
+        check(review(true, version, first), null, false);
+        UUID current = review(true, version(), first.plus(2, ChronoUnit.HOURS));
 
         long another = BoardRows.board(id(course));
         boards.item(course, another);
@@ -312,9 +311,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadNoPreviousReviewWhileAnErasureFrozeOneOfItsChecks() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
+        UUID previous = review(true, version, first);
         UUID frozen = check(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
+        UUID current = review(true, version(), first.plus(2, ChronoUnit.HOURS));
         fixtureRows.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
                         + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
@@ -326,13 +325,13 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
     }
 
-    /** A board review of the version, copied from the scenario's personal review, with this producer. */
-    private UUID review(String producer) {
-        return review(producer, version, Instant.now());
+    /** A board review of the version, copied from the scenario's personal review. */
+    private UUID review(boolean approved) {
+        return review(approved, version, Instant.now());
     }
 
-    /** A board review of {@code reviewed} by {@code producer} that recorded its first check at {@code sealedAt}. */
-    private UUID review(String producer, UUID reviewed, Instant sealedAt) {
+    /** A board review of {@code reviewed} that recorded its first check at {@code sealedAt}. */
+    private UUID review(boolean approved, UUID reviewed, Instant sealedAt) {
         ReviewCheck base = data.check(scenario, CheckOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, reviewed.toString());
         UUID review = UUID.randomUUID();
         fixtureRows.update(
@@ -340,9 +339,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'item_kind', 'design.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
-                  'feedback_producer', ?::text, 'sealed_at', ?::timestamptz))).*
+                  'feedback_approved', ?::boolean, 'sealed_at', ?::timestamptz))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """, review.toString(), item, producer, Timestamp.from(sealedAt), base.getReviewId(), id(course));
+                """, review.toString(), item, approved, Timestamp.from(sealedAt), base.getReviewId(), id(course));
         fixtureRows.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*

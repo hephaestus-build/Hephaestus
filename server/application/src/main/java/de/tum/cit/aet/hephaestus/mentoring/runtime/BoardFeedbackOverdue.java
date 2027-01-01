@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Duration;
@@ -35,7 +35,7 @@ class BoardFeedbackOverdue {
 
     private final OwnerScope owners;
     private final Workspaces workspaces;
-    private final ReviewProducerPin reviews;
+    private final ApprovedBoardReviews reviews;
     private final OpenBoardFeedback open;
     private final BoardFeedbackPort records;
     private final TransactionTemplate transactions;
@@ -55,7 +55,7 @@ class BoardFeedbackOverdue {
             for (var review : overdue)
                 transactions.executeWithoutResult(_ -> {
                     owners.ofWorkspaceJob(workspace);
-                    if (reviews.holdBoardReview(workspace, review).isEmpty()
+                    if (reviews.hold(workspace, review).isEmpty()
                             || open.among(workspace, Set.of(review)).isEmpty()) return;
                     records.withheld(workspace, review, BoardSilence.TIMED_OUT);
                     LOG.warn(

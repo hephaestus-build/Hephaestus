@@ -1393,9 +1393,9 @@ BEGIN
     IF NEW.audience = 'BOARD' THEN
         PERFORM 1 FROM public.review r
             WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id AND r.audience = 'BOARD'
-            AND (r.feedback_producer = 'BOARD' OR NEW.state = 'SILENT');
+            AND (r.feedback_approved OR NEW.state = 'SILENT');
         IF NOT FOUND THEN
-            RAISE EXCEPTION 'a board has a feedback record only for its own review, and feedback only from its producer' USING ERRCODE = '23514';
+            RAISE EXCEPTION 'a board has a feedback record only for its own review, and feedback only when it is approved' USING ERRCODE = '23514';
         END IF;
     END IF;
     RETURN NULL;
@@ -7702,7 +7702,7 @@ CREATE TABLE public.review (
     cancel_requested boolean DEFAULT false NOT NULL,
     version_kind character varying(24),
     audience character varying(16),
-    feedback_producer character varying(16),
+    feedback_approved boolean DEFAULT false NOT NULL,
     sealed_at timestamp(6) with time zone,
     item_kind character varying(64) NOT NULL,
     engine_build character varying(64),
@@ -7721,7 +7721,6 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_cause CHECK ((((cause_source IS NULL) = (cause_id IS NULL)) AND ((cause_source)::text = ANY ((ARRAY['EVENT'::character varying, 'SCHEDULE'::character varying, 'PERSON'::character varying, 'SESSION'::character varying, 'TASK'::character varying, 'MESSAGE'::character varying, 'VERSION'::character varying, 'RELEASE'::character varying])::text[])))),
     CONSTRAINT ck_review_checks CHECK ((jsonb_typeof(checks) = 'object'::text)),
     CONSTRAINT ck_review_completed CHECK ((((status)::text = ANY (ARRAY[('COMPLETE'::character varying)::text, ('PARTIAL'::character varying)::text, ('FAILED'::character varying)::text, ('CANCELLED'::character varying)::text])) = (completed_at IS NOT NULL))),
-    CONSTRAINT ck_review_feedback_producer CHECK (((feedback_producer)::text = ANY ((ARRAY['LEGACY'::character varying, 'MENTOR'::character varying, 'WORK_PLACE'::character varying, 'BOARD'::character varying, 'OBSERVATIONS'::character varying])::text[]))),
     CONSTRAINT ck_review_kind CHECK (((kind)::text = ANY ((ARRAY['ITEM'::character varying, 'TRIAL'::character varying])::text[]))),
     CONSTRAINT ck_review_origin CHECK (((origin)::text = ANY (ARRAY[('EVENT'::character varying)::text, ('REQUEST'::character varying)::text, ('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text, ('TRIAL'::character varying)::text]))),
     CONSTRAINT ck_review_origin_links CHECK ((((event_id IS NULL) OR ((origin)::text = 'EVENT'::text)) AND ((batch_id IS NULL) OR ((origin)::text = ANY (ARRAY[('BACKFILL'::character varying)::text, ('SCHEDULE'::character varying)::text]))) AND ((requested_by_id IS NULL) OR ((origin)::text = ANY (ARRAY[('REQUEST'::character varying)::text, ('TRIAL'::character varying)::text]))))),

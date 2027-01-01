@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardFeedbackReply;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -49,7 +49,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
     private final OwnerScope owners;
     private final ConversationContextShare context;
     private final Members members;
-    private final ReviewProducerPin reviews;
+    private final ApprovedBoardReviews reviews;
     private final BoardReviewRequesters requesters;
     private final OpenBoardFeedback open;
     private final BoardFeedbackPort records;
@@ -147,7 +147,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
      * @return null when the workspace, or the person who asked, no longer permits it
      * @throws IllegalStateException when this cannot be told now, so the caller asks again
      */
-    private ReviewProducerPin.@Nullable BoardReview hold(long workspace, UUID review) {
+    private ApprovedBoardReviews.@Nullable BoardReview hold(long workspace, UUID review) {
         if (!context.tryShare(workspace)) throw new IllegalStateException("The workspace is busy");
         owners.ofWorkspaceJob(workspace);
         var requester = requesters
@@ -160,7 +160,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
                 : members.mayServeHeld(new Members.Work(
                         workspace, new Members.Board(requester), ServingUse.STARTED_REVIEW, clock.instant()));
         if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("The workspace is busy or paused");
-        var held = reviews.holdBoardReview(workspace, review).orElse(null);
+        var held = reviews.hold(workspace, review).orElse(null);
         if (held == null || requester == null || !(answer instanceof ServingAnswer.Go)) return null;
         if (!requester.equals(held.requestedBy())) throw new IllegalStateException("The person who asked changed");
         return held;
@@ -170,7 +170,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
         return !open.among(workspace, Set.of(review)).isEmpty();
     }
 
-    private BoardFeedbackRead.Read read(long workspace, UUID review, ReviewProducerPin.@Nullable BoardReview held) {
+    private BoardFeedbackRead.Read read(long workspace, UUID review, ApprovedBoardReviews.@Nullable BoardReview held) {
         if (held == null) return new BoardFeedbackRead.Silent(BoardSilence.NOT_ADMITTED);
         // The board was removed, and its checks go with it.
         if (held.board() == null) return new BoardFeedbackRead.Silent(BoardSilence.NOTHING_TO_SAY);

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -30,7 +29,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,9 +95,9 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldRecordTheOutcomeOfABoardReviewOnceAndAcceptTheSameCallAgain() {
-        UUID delivered = review("BOARD");
-        UUID withheld = review("BOARD");
-        UUID checks = review("CHECKS");
+        UUID delivered = review(true);
+        UUID withheld = review(true);
+        UUID checks = review(false);
 
         for (int call = 0; call < 2; call++) {
             record(port -> port.delivered(workspace, delivered));
@@ -114,7 +112,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldRefuseAnotherOutcomeAndKeepTheFirst() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         record(port -> port.withheld(workspace, review, Cause.NOT_ADMITTED));
 
         assertThatThrownBy(() -> record(port -> port.delivered(workspace, review)))
@@ -127,7 +125,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldEndAnOpenRecordOnceAndKeepItsEndWhenTheReviewsEndIsToldAgain() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         var end = new ReviewEnded.End(
                 workspace,
                 review,
@@ -167,8 +165,8 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldMakeASecondWriterWaitForTheFirstAndThenCompare() throws Exception {
-        UUID same = review("BOARD");
-        UUID other = review("BOARD");
+        UUID same = review(true);
+        UUID other = review(true);
         var written = new CountDownLatch(1);
         var commit = new CountDownLatch(1);
 
@@ -202,7 +200,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldWriteOnlyWithTheCallersTransaction() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
 
         transactions.executeWithoutResult(status -> {
             feedback.delivered(workspace, review);
@@ -215,29 +213,26 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
     }
 
     @Test
-    void shouldTakeFeedbackOnlyFromTheBoardProducerAndAReasonOnlyForABoardReview() {
+    void shouldTakeFeedbackOnlyWhenApprovedAndAReasonOnlyForABoardReview() {
         UUID personal = admissions
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
                 .getId();
         fixtureRows
-                .sql("UPDATE review SET feedback_producer = 'BOARD' WHERE id = :id")
+                .sql("UPDATE review SET feedback_approved = true WHERE id = :id")
                 .param("id", personal)
                 .update();
         for (UUID review : List.of(personal, UUID.randomUUID())) {
             assertThatThrownBy(() -> record(port -> port.withheld(workspace, review, Cause.NOT_ADMITTED)))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
-        for (@Nullable String producer : Arrays.asList("CHECKS", "LEGACY", "MENTOR", "WORK_PLACE", null)) {
-            UUID other = review(producer);
-            assertThatThrownBy(() -> record(port -> port.delivered(workspace, other)))
-                    .as("feedback from %s", producer)
-                    .isInstanceOf(DataIntegrityViolationException.class);
-            record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED));
-            assertThat(recorded(other)).as("%s", producer).containsExactly("SILENT:NOT_ADMITTED");
-        }
+        UUID other = review(false);
+        assertThatThrownBy(() -> record(port -> port.delivered(workspace, other)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED));
+        assertThat(recorded(other)).containsExactly("SILENT:NOT_ADMITTED");
         long elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
-        UUID admitted = review("BOARD");
+        UUID admitted = review(true);
         assertThatThrownBy(() -> record(port -> port.delivered(elsewhere, admitted)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
@@ -247,7 +242,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldRefuseARecordThatSaysMoreThanItsStateAndACode() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
 
         for (String values : List.of(
                 "'BOARD', NULL, 'SILENT', 'lower_case'",
@@ -274,7 +269,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldNeverChangeARecordOrDeleteItWhileItsReviewStays() {
-        UUID review = review("BOARD");
+        UUID review = review(true);
         record(port -> port.delivered(workspace, review));
 
         for (String statement : List.of(
@@ -292,8 +287,8 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Test
     void shouldGoOnlyWithItsReviewAndItsWorkspace() {
-        UUID deleted = review("BOARD");
-        UUID purged = review("BOARD");
+        UUID deleted = review(true);
+        UUID purged = review(true);
         record(port -> {
             port.delivered(workspace, deleted);
             port.delivered(workspace, purged);
@@ -316,16 +311,16 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
         assertThat(recorded(purged)).isEmpty();
     }
 
-    /** A running board review whose seal pinned {@code producer}. */
-    private UUID review(@Nullable String producer) {
+    /** A running board review whose feedback is approved or not. */
+    private UUID review(boolean approved) {
         UUID review = admissions
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
                 .getId();
         new BoardReviewRows(jdbc).asBoardReview(review);
         fixtureRows
-                .sql("UPDATE review SET feedback_producer = CAST(:producer AS varchar) WHERE id = :id")
-                .param("producer", producer)
+                .sql("UPDATE review SET feedback_approved = :approved WHERE id = :id")
+                .param("approved", approved)
                 .param("id", review)
                 .update();
         return review;

@@ -25,11 +25,11 @@ import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.reviews.spi.ApprovedBoardReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
@@ -76,7 +76,7 @@ class BoardFeedbackDeskTest {
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final ConversationContextShare context = mock(ConversationContextShare.class);
-    private final ReviewProducerPin reviews = mock(ReviewProducerPin.class);
+    private final ApprovedBoardReviews reviews = mock(ApprovedBoardReviews.class);
     private final BoardReviewRequesters requesters = mock(BoardReviewRequesters.class);
     private final OpenBoardFeedback waiting = mock(OpenBoardFeedback.class);
     private final BoardFeedbackPort records = mock(BoardFeedbackPort.class);
@@ -131,8 +131,7 @@ class BoardFeedbackDeskTest {
     private void reviewed(UUID one, long requester, SealedBoardCheck check) {
         when(requesters.requesterOf(WS, one))
                 .thenReturn(Optional.of(new BoardReviewRequesters.Requester(requester, true)));
-        when(reviews.holdBoardReview(WS, one))
-                .thenReturn(Optional.of(new ReviewProducerPin.BoardReview(requester, BOARD)));
+        when(reviews.hold(WS, one)).thenReturn(Optional.of(new ApprovedBoardReviews.BoardReview(requester, BOARD)));
         when(sealed.forBoard(WS, BOARD, one)).thenReturn(List.of(check));
     }
 
