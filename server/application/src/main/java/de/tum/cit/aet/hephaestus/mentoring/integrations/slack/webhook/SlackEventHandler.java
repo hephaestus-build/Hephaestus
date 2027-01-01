@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import java.util.Objects;
 import tools.jackson.databind.JsonNode;
 
 /** Handles one type of Slack event with one call. */
@@ -17,7 +19,7 @@ final class SlackEventHandler extends MentorEventHandling<JsonNode> {
 
     @FunctionalInterface
     interface Handling {
-        void handle(String teamId, JsonNode root, EventSteps attempt);
+        void handle(Receiver receiver, String teamId, JsonNode root, EventSteps attempt);
     }
 
     @Override
@@ -37,7 +39,11 @@ final class SlackEventHandler extends MentorEventHandling<JsonNode> {
 
     @Override
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
-        handling.handle(teamId(root), root, attempt);
+        handling.handle(receiver(delivery), teamId(root), root, attempt);
+    }
+
+    static Receiver receiver(Event event) {
+        return new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
     }
 
     static String teamId(JsonNode root) {

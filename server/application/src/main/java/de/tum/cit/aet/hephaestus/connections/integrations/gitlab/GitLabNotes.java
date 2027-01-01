@@ -33,7 +33,12 @@ public final class GitLabNotes {
     public record Author(long id, @Nullable Boolean bot) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Note(long id, Author author, @Nullable String body, boolean internal, boolean system,
+    public record Note(
+            long id,
+            Author author,
+            @Nullable String body,
+            boolean internal,
+            boolean system,
             @JsonProperty("noteable_id") long noteableId) {
         public boolean by(String account) {
             return author != null && account.equals(Long.toString(author.id()));
@@ -57,8 +62,14 @@ public final class GitLabNotes {
         }
 
         public boolean visible(long nativeId) {
-            return !notes.isEmpty() && notes.stream().allMatch(n -> n.id() > 0 && !n.internal()
-                    && !n.system() && n.noteableId() == nativeId && n.author() != null && n.author().id() > 0);
+            return !notes.isEmpty()
+                    && notes.stream()
+                            .allMatch(n -> n.id() > 0
+                                    && !n.internal()
+                                    && !n.system()
+                                    && n.noteableId() == nativeId
+                                    && n.author() != null
+                                    && n.author().id() > 0);
         }
     }
 
@@ -88,8 +99,13 @@ public final class GitLabNotes {
         }
     }
 
-    public record Write(Subject subject, Optional<String> thread, Optional<Location> message,
-            String text, Optional<Position> position, ProviderWriteGuard guard) {
+    public record Write(
+            Subject subject,
+            Optional<String> thread,
+            Optional<Location> message,
+            String text,
+            Optional<Position> position,
+            ProviderWriteGuard guard) {
         public Write {
             thread.ifPresent(GitLabNotes::requireDiscussion);
         }
@@ -130,8 +146,7 @@ public final class GitLabNotes {
     public static <Q, R> R read(GitLabCalls.Access access, Read<Q, R> operation, Q request) {
         if (operation == DISCUSSIONS && request instanceof Subject subject)
             return (R) pages(access, Discussion[].class, subject.path() + "/discussions");
-        if (operation == AWARDS && request instanceof OnNote note)
-            return (R) pages(access, Award[].class, note.path());
+        if (operation == AWARDS && request instanceof OnNote note) return (R) pages(access, Award[].class, note.path());
         throw new SecurityException("Unknown GitLab read");
     }
 
@@ -151,11 +166,23 @@ public final class GitLabNotes {
         }
         if (operation == REACT) {
             var note = new OnNote(subject, write.message().orElseThrow().object());
-            var award = access.send(TIMEOUT, write.guard(), action, HttpMethod.POST, Map.of("name", write.text()),
-                    Award.class, note.path()).getBody();
-            return (R) (award != null && award.id() > 0 && award.user() != null
-                    && account.equals(Long.toString(award.user().id())) && write.text().equals(award.name())
-                    ? Optional.of(award.location(note.note())) : Optional.empty());
+            var award = access.send(
+                            TIMEOUT,
+                            write.guard(),
+                            action,
+                            HttpMethod.POST,
+                            Map.of("name", write.text()),
+                            Award.class,
+                            note.path())
+                    .getBody();
+            return (R)
+                    (award != null
+                                    && award.id() > 0
+                                    && award.user() != null
+                                    && account.equals(Long.toString(award.user().id()))
+                                    && write.text().equals(award.name())
+                            ? Optional.of(award.location(note.note()))
+                            : Optional.empty());
         }
         Map<String, Object> body = write.position()
                 .map(position -> Map.<String, Object>of("body", write.text(), "position", position))
@@ -163,19 +190,33 @@ public final class GitLabNotes {
         Note note;
         String thread;
         if (operation == COMMENT) {
-            var discussion = access.send(TIMEOUT, write.guard(), action, HttpMethod.POST, body, Discussion.class,
-                    discussions).getBody();
+            var discussion = access.send(
+                            TIMEOUT, write.guard(), action, HttpMethod.POST, body, Discussion.class, discussions)
+                    .getBody();
             if (discussion == null || discussion.notes().size() != 1) return (R) Optional.empty();
             thread = discussion.id();
             note = discussion.notes().getFirst();
         } else if (operation == EDIT || operation == REPLY) {
             thread = write.thread().orElseThrow();
             String path = discussions + "/" + thread + "/notes";
-            if (operation == EDIT) path += "/" + number(write.message().orElseThrow().object(), "note:");
-            note = access.send(TIMEOUT, write.guard(), action, operation == EDIT ? HttpMethod.PUT : HttpMethod.POST,
-                    body, Note.class, path).getBody();
+            if (operation == EDIT)
+                path += "/" + number(write.message().orElseThrow().object(), "note:");
+            note = access.send(
+                            TIMEOUT,
+                            write.guard(),
+                            action,
+                            operation == EDIT ? HttpMethod.PUT : HttpMethod.POST,
+                            body,
+                            Note.class,
+                            path)
+                    .getBody();
         } else throw new SecurityException("Unknown GitLab action");
-        return (R) (note != null && note.id() > 0 && note.by(account) && write.text().equals(note.body())
-                ? Optional.of(note.location(thread)) : Optional.empty());
+        return (R)
+                (note != null
+                                && note.id() > 0
+                                && note.by(account)
+                                && write.text().equals(note.body())
+                        ? Optional.of(note.location(thread))
+                        : Optional.empty());
     }
 }

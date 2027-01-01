@@ -362,7 +362,8 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveOtherItemKindsToTheirCaptureAdapters() {
-        assertThat(evaluator.evaluate(new ItemKind("github.issue"), conditions(dependencySubject()), List.of(), Map.of()))
+        assertThat(evaluator.evaluate(
+                        new ItemKind("github.issue"), conditions(dependencySubject()), List.of(), Map.of()))
                 .isEmpty();
     }
 

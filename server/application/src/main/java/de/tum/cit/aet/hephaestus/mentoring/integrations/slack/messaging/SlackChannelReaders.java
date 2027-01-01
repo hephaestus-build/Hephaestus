@@ -371,7 +371,17 @@ class SlackChannelReaders implements ChannelReaders {
         var grant = grant(team.workspaceId(), team);
         if (grant == null) return Map.of();
         var root = discussion.threadTs();
-        var page = slack.currentPage(grant, channel, root).orElse(null);
+        var turns = discussion.messages();
+        if (turns.isEmpty()) return Map.of();
+        // Slack returns the opening message with the replies. Start at the first reply on the displayed page.
+        String oldest = turns.stream()
+                .filter(ThreadDiscussion.Message::reply)
+                .findFirst()
+                .map(ThreadDiscussion.Message::ts)
+                .orElse(root);
+        var page = slack.currentPage(
+                        grant, channel, root, oldest, turns.getLast().ts())
+                .orElse(null);
         if (page == null) return Map.of();
         var confirmed = new HashMap<String, SlackMessageDetails>();
         var seen = new HashSet<String>();

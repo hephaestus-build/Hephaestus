@@ -23,7 +23,7 @@ record ErasedWork(
         @Nullable WorkspaceConnectionRef origin) {
     static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null, null);
     static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null, null);
-    static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null, null);
+    static final ErasedWork THREADS = new ErasedWork("slack.thread", null, null, null, null);
 
     static ErasedWork of(ItemKind kind, Collection<Long> sources) {
         if (kind.isDocument()) throw new IllegalArgumentException("A document needs its connection");

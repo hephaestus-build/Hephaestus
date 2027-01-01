@@ -568,7 +568,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         var review = modelFixtures
-                .work(workspace, "waiting-work-" + workspace.getId(), "chat.thread", 1L)
+                .work(workspace, "waiting-work-" + workspace.getId(), "slack.thread", 1L)
                 .review();
         handle(installations, installationEvent("installation.deleted", installationId));
         Instant eraseAfter = scheduleErasure(workspace);

@@ -1,0 +1,66 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
+
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+class SlackQuestions {
+    private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
+    private final IntegrationEvents.Routing routing;
+    private final TransactionTemplate transactions;
+    private final SlackAccess access;
+
+    /** A replay can reach this point after a newer edit, a deletion or a change of consent. */
+    void channel(Event delivery, JsonNode envelope, EventSteps steps) {
+        Long workspace = delivery.workspaceId();
+        Long connection = delivery.connectionId();
+        if (workspace == null || connection == null) return;
+        var event = envelope.path("event");
+        var channel = event.path("channel").asString("");
+        boolean deletion = "message_deleted".equals(event.path("subtype").asString(""));
+        var source = deletion ? event.path("previous_message") : SlackChannelEvents.message(event);
+        String stamp = deletion
+                ? event.path("deleted_ts").asString("")
+                : source.path("ts").asString("");
+        String root = source.path("thread_ts").asString(stamp);
+        var client = routing.client(new Receiver(workspace, connection));
+        var principal = client.principal();
+        if (!principal.team().equals(SlackEventHandler.teamId(envelope))) return;
+        var selected = access.addressed(principal, 0, channel, root).orElse(null);
+        if (selected == null) return;
+        var item = Long.toString(selected.item());
+        var state = integration.current(client, item, Optional.of(root)).orElse(null);
+        if (state == null) return;
+        if (!deletion
+                && !access.stored(
+                        principal,
+                        selected,
+                        stamp,
+                        SlackChannelEvents.author(event),
+                        source.path("text").asString(""),
+                        SlackTs.toInstant(source.path("edited").path("ts").asString("")))) return;
+        IntegrationEvents.deliver(
+                integration,
+                new SlackMessageEvents.Channel(event, principal.account(), selected.item(), state.version()),
+                delivery,
+                steps,
+                transactions,
+                routing);
+    }
+}

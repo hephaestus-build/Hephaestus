@@ -64,6 +64,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                 .thenReturn(messageUse(new WorkspaceConnectionRef(
                         connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
+        when(threads.threadId(any())).thenReturn(SOURCE);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(thread.getConnectionId()).thenReturn(connection.getId());
         when(thread.getSlackTeamId()).thenReturn("T1");

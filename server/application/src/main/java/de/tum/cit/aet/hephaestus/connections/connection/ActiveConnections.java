@@ -61,9 +61,6 @@ public interface ActiveConnections {
         /** It is read from the connection each time, so every server knows a new bot as soon as the workspace reconnects. */
         Optional<MessageTeam> findActive(long workspaceId);
 
-        /** A team names a workspace only while exactly one active connection owns it. */
-        Optional<Long> findWorkspaceId(String teamId);
-
         /**
          * Whether a sync, a review or an answer may use the stored messages now. {@link #findActive} also names the team
          * when the answer here is no.

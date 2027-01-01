@@ -453,7 +453,7 @@ it("opens a matching personal review over the current workspace page", async () 
 	const reviewId = "6c2a1585-8d81-46d4-b8f4-224736b680d7";
 	const reference = exampleReference({
 		provider: "GITHUB",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		id: "42",
 		title: "Retry a timed out payment",
 		path: "acme/api",

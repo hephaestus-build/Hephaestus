@@ -103,7 +103,8 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         var change = mergeRequest(7, null);
 
         var captured = capture(
-                sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null), Set.of(PullRequestContentSource.COMMENTS));
+                sources.pin(item(ScmItemEvents.MERGE_REQUEST, change), null),
+                Set.of(PullRequestContentSource.COMMENTS));
 
         assertThat(captured.completeness())
                 .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);

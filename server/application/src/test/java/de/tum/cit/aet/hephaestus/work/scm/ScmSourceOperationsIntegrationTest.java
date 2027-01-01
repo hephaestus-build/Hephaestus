@@ -352,7 +352,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private User person(IdentityProvider provider, long id, String login) {
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(id, login, provider));
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
         return user;
     }

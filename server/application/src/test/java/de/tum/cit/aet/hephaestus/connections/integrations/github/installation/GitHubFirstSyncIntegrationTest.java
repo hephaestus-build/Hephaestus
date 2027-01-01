@@ -570,7 +570,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private User member(Workspace workspace, String name) {
         User member = persistUser(name);
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, member);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         return member;
     }
@@ -635,7 +635,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Workspace workspace() {
         User owner = persistUser("owner-" + accountId);
         // Only an active account may connect a tool, so the owner has signed in.
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, owner);
         return createWorkspace(login, login, login, AccountType.ORG, owner);
     }
 

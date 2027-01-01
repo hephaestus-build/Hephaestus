@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.servlet.http.Cookie;
 import java.security.SecureRandom;
@@ -56,6 +57,33 @@ class CookieOAuth2AuthorizationRequestRepositoryTest extends BaseUnitTest {
         Cookie cookie = res.getCookie(CookieOAuth2AuthorizationRequestRepository.COOKIE_NAME);
         assertThat(cookie).as("a state cookie must be written").isNotNull();
         return cookie;
+    }
+
+    @Test
+    void onlyTheInitiatingHostAndTheSameSignInAttemptCanReadTheRequest() {
+        var issuing = new OrganizationContext(1, "a.example.test", true);
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var intent = new Cookie(AuthIntentCookie.COOKIE_NAME, "first");
+        request.setCookies(intent);
+        issuing.bind().run(() -> repo.saveAuthorizationRequest(sampleRequest(), request, response));
+        var state = response.getCookie(CookieOAuth2AuthorizationRequestRepository.COOKIE_NAME);
+        assertThat(state).isNotNull();
+        request.setCookies(state, intent);
+        issuing.bind()
+                .run(() -> assertThat(repo.loadAuthorizationRequest(request)).isNotNull());
+        new OrganizationContext(2, "a.example.test", false)
+                .bind()
+                .run(() -> assertThat(repo.loadAuthorizationRequest(request)).isNull());
+        new OrganizationContext(1, "b.example.test", true)
+                .bind()
+                .run(() -> assertThat(repo.loadAuthorizationRequest(request)).isNull());
+        request.setCookies(state, new Cookie(AuthIntentCookie.COOKIE_NAME, "later"));
+        issuing.bind()
+                .run(() -> assertThat(repo.loadAuthorizationRequest(request)).isNull());
+        request.setCookies(state);
+        issuing.bind()
+                .run(() -> assertThat(repo.loadAuthorizationRequest(request)).isNull());
     }
 
     @Test

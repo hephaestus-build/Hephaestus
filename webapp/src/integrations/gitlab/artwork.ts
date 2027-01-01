@@ -37,12 +37,11 @@ const workKinds = new Map([
 ]);
 const workIcons = new Map<string, Glyph>([
 	["connection", icon.Tanuki],
-	["scm.pull_request", kinds.mergeRequest.icon],
-	["scm.issue", kinds.issue.icon],
-	["scm.pull_request_review", GitLabReviewListIcon],
+	["gitlab.merge_request", kinds.mergeRequest.icon],
+	["gitlab.work_item", kinds.issue.icon],
+	["gitlab.approval", GitLabReviewListIcon],
 	["scm.file", icon.DocCode],
-	["scm.repository", icon.Repository],
-	["scm.project", icon.Project],
+	["gitlab.project", icon.Project],
 	["scm.branch", icon.Branch],
 	["scm.commit", icon.Commit],
 	["scm.label", icon.Label],
@@ -74,27 +73,27 @@ const workIcons = new Map<string, Glyph>([
 	["scm.team", GitLabGroupIcon],
 	["monitor", icon.Project],
 	["scm.check_rollup", icon.Pipeline],
-	["scm.pull_request.opened", mergeRequest.OPEN.icon],
-	["scm.pull_request.ready", GitLabReviewListIcon],
-	["scm.pull_request.synchronized", icon.Commit],
-	["scm.pull_request.checks_completed", icon.Pipeline],
-	["scm.pull_request.edited", icon.Pencil],
-	["scm.pull_request.linked_issue_updated", icon.Related],
-	["scm.pull_request.merged", mergeRequest.MERGED.icon],
-	["scm.pull_request.closed", mergeRequest.CLOSED.icon],
-	["scm.pull_request_review.submitted", GitLabReviewListIcon],
-	["scm.issue.opened", issue.OPEN.icon],
-	["scm.issue.updated", icon.Pencil],
-	["scm.issue.closed", issue.CLOSED.icon],
+	["gitlab.merge_request.opened", mergeRequest.OPEN.icon],
+	["gitlab.merge_request.ready", GitLabReviewListIcon],
+	["gitlab.merge_request.synchronized", icon.Commit],
+	["gitlab.merge_request.checks_completed", icon.Pipeline],
+	["gitlab.merge_request.edited", icon.Pencil],
+	["gitlab.merge_request.linked_issue_updated", icon.Related],
+	["gitlab.merge_request.merged", mergeRequest.MERGED.icon],
+	["gitlab.merge_request.closed", mergeRequest.CLOSED.icon],
+	["gitlab.approval.submitted", GitLabReviewListIcon],
+	["gitlab.work_item.opened", issue.OPEN.icon],
+	["gitlab.work_item.updated", icon.Pencil],
+	["gitlab.work_item.closed", issue.CLOSED.icon],
 	["account", icon.User],
 	["person", icon.User],
 ]);
 
 const work = new Map<string, ReadonlyMap<string, NativeState>>([
-	["scm.pull_request", new Map(Object.entries(mergeRequest))],
-	["scm.issue", new Map(Object.entries(issue))],
+	["gitlab.merge_request", new Map(Object.entries(mergeRequest))],
+	["gitlab.work_item", new Map(Object.entries(issue))],
 	["scm.epic", new Map(Object.entries(epic))],
-	["scm.pull_request_review", new Map(Object.entries(review))],
+	["gitlab.approval", new Map(Object.entries(review))],
 	[
 		"scm.review_decision",
 		new Map([
@@ -150,7 +149,7 @@ export const adapter = {
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
-		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true
+		return kind === "gitlab.merge_request" && traits?.some((t) => t.code === "DRAFT") === true
 			? mergeRequest.DRAFT.icon
 			: (workKinds.get(kind)?.icon ?? workIcons.get(kind));
 	},

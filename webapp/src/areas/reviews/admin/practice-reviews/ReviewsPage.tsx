@@ -50,7 +50,9 @@ function rowReviewRequest(
 		return {
 			work,
 			blocked:
-				item.kind === ITEM_KIND.repository ? REQUEST_BLOCKED.repository : REQUEST_BLOCKED.kind,
+				item.kind === ITEM_KIND.repository || item.kind === ITEM_KIND.project
+					? REQUEST_BLOCKED.repository
+					: REQUEST_BLOCKED.kind,
 		};
 	}
 	return {

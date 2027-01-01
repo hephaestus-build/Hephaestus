@@ -205,11 +205,12 @@ const ITEM_URLS: Record<
 	WorldItem["kind"],
 	(host: string, place: WorldPlace, item: WorldItem) => string
 > = {
-	"scm.pull_request": (host, place, item) =>
-		`${host}/${place.path}/${item.tool === "GITLAB" ? "-/merge_requests" : "pull"}/${item.number ?? 0}`,
-	"scm.issue": (host, place, item) =>
-		`${host}/${place.path}/${item.tool === "GITLAB" ? "-/issues" : "issues"}/${item.number ?? 0}`,
-	"chat.thread": (host, place, item) =>
+	"github.pull_request": (host, place, item) => `${host}/${place.path}/pull/${item.number ?? 0}`,
+	"gitlab.merge_request": (host, place, item) =>
+		`${host}/${place.path}/-/merge_requests/${item.number ?? 0}`,
+	"gitlab.work_item": (host, place, item) => `${host}/${place.path}/-/issues/${item.number ?? 0}`,
+	"github.issue": (host, place, item) => `${host}/${place.path}/issues/${item.number ?? 0}`,
+	"slack.thread": (host, place, item) =>
 		`${host}/archives/${slug(place.name)}/p${item.createdAt.getTime()}`,
 	"docs.document": (host, _place, item) => `${host}/doc/${slug(item.title)}-${item.sequence}`,
 	"design.board": (host, _place, item) => `${host}/board/${item.sequence}/${slug(item.title)}`,
@@ -230,7 +231,7 @@ function visibleItemReference(world: World, item: WorldItem): VisibleReference {
 	const place = findPlace(world, item.placeId);
 	const draft = item.isDraft && item.state === "OPEN";
 	const code = draft ? "DRAFT" : item.state;
-	const mark = item.kind === "scm.pull_request" && item.tool === "GITLAB" ? "!" : "#";
+	const mark = item.kind === "gitlab.merge_request" && item.tool === "GITLAB" ? "!" : "#";
 	return exampleReference({
 		provider: item.tool,
 		host: HOSTS[item.tool],
@@ -283,7 +284,8 @@ export function workItem(world: World, item: WorldItem): WorldWorkItem {
 		id: item.sequence,
 		milestone: item.milestone,
 		assignees: item.assigneeIds.map((id) => userInfo(world, id, item.tool)),
-		type: item.kind === "scm.issue" ? "ISSUE" : "PULL_REQUEST",
+		type:
+			item.kind === "github.issue" || item.kind === "gitlab.work_item" ? "ISSUE" : "PULL_REQUEST",
 		state: item.scmState ?? "OPEN",
 		isDraft: item.isDraft,
 		author: item.authorId === undefined ? undefined : userInfo(world, item.authorId, item.tool),
@@ -552,7 +554,7 @@ function reviewThreads(world: World, item: WorldItem): WorkDiscussions {
 
 function scmDetail(world: World, item: WorldItem): GitHubDetail {
 	const random = createRandom(world.seed).fork(`detail:${item.id}`);
-	const change = item.kind === "scm.pull_request";
+	const change = item.kind === "github.pull_request" || item.kind === "gitlab.merge_request";
 	const text = item.hasBody
 		? paragraph(random, Math.max(1, Math.round(random.logNormal(4, 0.9))))
 		: undefined;
@@ -743,7 +745,11 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 			kind: link.kind === "CLOSES" ? "CLOSES" : "CLOSED_BY",
 			item: admittedItem(world, link.item),
 		}));
-	const scm = item.kind === "scm.pull_request" || item.kind === "scm.issue";
+	const scm =
+		item.kind === "github.pull_request" ||
+		item.kind === "gitlab.merge_request" ||
+		item.kind === "github.issue" ||
+		item.kind === "gitlab.work_item";
 	return {
 		asOf: world.now,
 		item: admittedItem(world, item),
@@ -839,7 +845,9 @@ function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 			event.at >= world.from &&
 			(scope.personId === undefined || event.actorId === scope.personId),
 	);
-	const changes = items.filter((item) => item.kind === "scm.pull_request");
+	const changes = items.filter(
+		(item) => item.kind === "github.pull_request" || item.kind === "gitlab.merge_request",
+	);
 	return byWeek(world, events).map((week, index) => {
 		const start = need(world.weekStarts[index], "week");
 		const end = Math.min(world.now.getTime(), start.getTime() + WEEK);
@@ -857,7 +865,7 @@ function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 			closed: count("PULL_REQUEST_CLOSED", "ISSUE_CLOSED"),
 			reviews: count("REVIEW_APPROVED", "REVIEW_CHANGES_REQUESTED", "REVIEW_COMMENTED"),
 			comments: count("COMMENTED", "CODE_COMMENTED"),
-			messages: on("chat.thread"),
+			messages: on("slack.thread"),
 			documentEdits: on("docs.document", "CREATED", "REVISED", "PUBLISHED"),
 			boardSubmissions: on("design.board"),
 			activePeople: new Set(week.map((event) => event.actorId).filter((id) => id !== undefined))
@@ -900,7 +908,9 @@ interface WorldTotals {
 
 function totals(world: World, items: WorldItem[]): WorldTotals {
 	const now = world.now.getTime();
-	const changes = items.filter((item) => item.kind === "scm.pull_request");
+	const changes = items.filter(
+		(item) => item.kind === "github.pull_request" || item.kind === "gitlab.merge_request",
+	);
 	const open = items.filter((item) => item.state === "OPEN" && item.kind.startsWith("scm."));
 	const mergedIn = (fromDay: number, toDay: number) =>
 		changes.filter(
@@ -1056,12 +1066,16 @@ export function selectPerson(world: World, personId: number) {
 		openWork: {
 			viewerId: personId,
 			pullRequests: list(
-				open.filter((item) => item.kind === "scm.pull_request" && item.authorId === personId),
+				open.filter(
+					(item) =>
+						(item.kind === "github.pull_request" || item.kind === "gitlab.merge_request") &&
+						item.authorId === personId,
+				),
 			),
 			issues: list(
 				open.filter(
 					(item) =>
-						item.kind === "scm.issue" &&
+						(item.kind === "github.issue" || item.kind === "gitlab.work_item") &&
 						(item.authorId === personId || item.assigneeIds.includes(personId)),
 				),
 			),
@@ -1211,7 +1225,7 @@ const middle = (values: number[]) => {
 /** What a lead reads before the weekly meeting: the open work of a team, and this period against the one before. */
 function teamTotals(world: World, placeId: string, days = 7) {
 	const items = itemsIn(world, { placeId, readableOnly: true }).filter(
-		(item) => item.kind === "scm.pull_request",
+		(item) => item.kind === "github.pull_request" || item.kind === "gitlab.merge_request",
 	);
 	const now = world.now.getTime();
 	const open = items.filter((item) => item.state === "OPEN");

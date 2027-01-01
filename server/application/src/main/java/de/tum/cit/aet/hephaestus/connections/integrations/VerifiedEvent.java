@@ -59,7 +59,8 @@ public record VerifiedEvent(
      *
      * @param serverUrl the server of the tool, as the identities of the tool name it
      */
-    public record Team(String serverUrl, String id) implements Sender {}
+    public record Team(
+            String serverUrl, String id, @Nullable UUID appId) implements Sender {}
 
     /**
      * An installation of our app. Its events about work also reach the other connections that read the same work.

@@ -43,9 +43,11 @@ MENTORING slack_personal_context_grant
 MENTORING slack_channel_consent_event
 MENTORING slack_participant_consent
 MENTORING slack_channel_member
+MENTORING slack_team_member
 ACCOUNTS identity_restriction
 WORK figma.file_access
 WORK figma.member_grant
+WORK figma_file_author
 WORK outline.document_user
 WORK outline.group_membership
 WORK outline.collection_membership
@@ -156,7 +158,6 @@ ACCOUNTS passkey_credential
 ACCOUNTS passkey_recovery_code
 ACCOUNTS person_data_request_administration
 ACCOUNTS person_data_store_administration
-MENTORING feedback_copied_identity
 WORKSPACES workspace
 ACCOUNTS account
 MENTORING review_item_copied_identity

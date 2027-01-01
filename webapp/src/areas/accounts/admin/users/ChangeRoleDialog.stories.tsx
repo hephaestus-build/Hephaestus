@@ -1,4 +1,3 @@
-import { ShieldCheck, ShieldOff } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DialogExample } from "@/stories/DialogExample";
@@ -23,8 +22,7 @@ const adminUser: AdminAccountView = {
 };
 
 /**
- * Confirms toggling a single account between User and Instance admin. Granting is an elevation, so it is
- * surfaced as a destructive-styled confirmation; revoking is neutral.
+ * The scope stays visible while the admin confirms a change.
  */
 const meta = preview.meta({
 	component: ChangeRoleDialog,
@@ -39,9 +37,9 @@ const meta = preview.meta({
 	args: { onOpenChange: fn(), onConfirm: fn(), pending: false },
 });
 
-/** Granting Instance admin — destructive-styled "Grant instance admin" action; confirming reports the next role. */
+/** Granting Instance admin — destructive-styled "Grant instance admin" action. */
 export const GrantAdmin = meta.story({
-	args: { user: regularUser, icon: ShieldCheck },
+	args: { user: regularUser, scope: "instance" },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
 		screen.getByText("Grant instance admin?");
@@ -49,23 +47,23 @@ export const GrantAdmin = meta.story({
 			/gets the Instance admin role/u,
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Grant instance admin" }));
-		await expect(args.onConfirm).toHaveBeenCalledWith(regularUser, "APP_ADMIN");
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
 });
 
-/** Revoking Instance admin — neutral confirmation; confirming downgrades to USER. */
+/** Revoking Instance admin — neutral confirmation. */
 export const RevokeAdmin = meta.story({
-	args: { user: adminUser, icon: ShieldOff },
+	args: { user: adminUser, scope: "instance" },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
 		await userEvent.click(screen.getByRole("button", { name: "Revoke instance admin" }));
-		await expect(args.onConfirm).toHaveBeenCalledWith(adminUser, "USER");
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
 });
 
 /** In flight: the confirm action blocks a double-submit, and Cancel still lets the reader leave (ADR 0027). */
 export const Pending = meta.story({
-	args: { user: regularUser, icon: ShieldCheck, pending: true },
+	args: { user: regularUser, scope: "instance", pending: true },
 	play: async ({ args }) => {
 		await screen.findByRole("alertdialog");
 		await expect(screen.getByRole("button", { name: /grant instance admin/iu })).toHaveAttribute(
@@ -81,7 +79,7 @@ export const Pending = meta.story({
 export const Refused = meta.story({
 	args: {
 		user: adminUser,
-		icon: ShieldOff,
+		scope: "instance",
 		errorMessage: "At least one instance admin must remain.",
 	},
 	play: async () => {
@@ -94,10 +92,34 @@ export const Refused = meta.story({
 
 /** Restored accounts can have only an ID until the next sign-in. */
 export const NoName = meta.story({
-	args: { user: { ...regularUser, displayName: "", primaryEmail: undefined }, icon: ShieldCheck },
+	args: { user: { ...regularUser, displayName: "", primaryEmail: undefined }, scope: "instance" },
 	play: async () => {
 		await expect(await screen.findByRole("alertdialog")).toHaveTextContent(
 			"account 2 gets the Instance admin role",
 		);
+	},
+});
+
+export const GrantOrganizationAdmin = meta.story({
+	args: { user: regularUser, scope: "organization" },
+	play: async ({ args }) => {
+		const dialog = within(
+			await screen.findByRole("alertdialog", { name: "Grant organization admin?" }),
+		);
+		dialog.getByText(/can manage people/u);
+		await userEvent.click(dialog.getByRole("button", { name: "Grant organization admin" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+	},
+});
+
+export const RevokeOrganizationAdmin = meta.story({
+	args: { user: { ...adminUser, organizationAdmin: true }, scope: "organization" },
+	play: async ({ args }) => {
+		const dialog = within(
+			await screen.findByRole("alertdialog", { name: "Revoke organization admin?" }),
+		);
+		dialog.getByText(/must sign in again/u);
+		await userEvent.click(dialog.getByRole("button", { name: "Revoke organization admin" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
 });

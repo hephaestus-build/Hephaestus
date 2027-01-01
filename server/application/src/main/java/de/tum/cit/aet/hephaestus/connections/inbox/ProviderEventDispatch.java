@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedJson;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.List;
 import java.util.OptionalLong;
@@ -187,7 +188,10 @@ public class ProviderEventDispatch {
         CURRENT.set(context);
         boolean handled = false;
         try {
-            handled = handle(handler, context, claimed.workspaceId(), connection);
+            Long workspace = claimed.workspaceId();
+            handled = workspace == null
+                    ? handle(handler, context, null, connection)
+                    : OrganizationJobs.workspace(workspace).call(() -> handle(handler, context, workspace, connection));
         } catch (RejectedWriteException refused) {
             // The check below also catches a handler that contained the refusal.
             if (context.status().rejectedWrite == null) throw refused;

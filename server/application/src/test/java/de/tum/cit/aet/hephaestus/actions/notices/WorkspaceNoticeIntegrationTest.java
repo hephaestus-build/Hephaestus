@@ -507,7 +507,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSkipPersonalSpacesForEventsAndTheRegularCheck() {
         long space = PersonalSpaceFixtures.insert(jdbc, accountId(persistUser("notice-person")));
-        var connection = new Connection(space, IntegrationKind.SLACK, new SlackConfig("TP", "Personal", null));
+        var connection = ConnectionFixtures.slack(space, new SlackConfig("TP", "Personal", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var stored = connections.save(connection);
         problems.report(stored.getId(), space, CREDENTIAL_REFUSED, false);
@@ -543,7 +543,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Connection connectSlack(String team) {
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);
     }

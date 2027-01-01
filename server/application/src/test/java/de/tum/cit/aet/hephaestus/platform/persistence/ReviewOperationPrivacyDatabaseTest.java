@@ -43,15 +43,15 @@ class ReviewOperationPrivacyDatabaseTest {
               question='Is the new helper used?',question_sources='[{"id":"diff","digest":"d"}]'::jsonb
             WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_batch(id,workspace_id,kind,from_at,to_at,requested_by_account_id,confirmed_by_account_id)
-            VALUES('00000000-0000-0000-0000-000000979201',978001,'scm.pull_request',now()-interval '1 day',now(),978003,979200),
-                  ('00000000-0000-0000-0000-000000979202',978001,'scm.pull_request',now()-interval '1 day',now(),979200,978003),
-                  ('00000000-0000-0000-0000-000000979203',978001,'scm.pull_request',now()-interval '1 day',now(),979200,979200);
+            VALUES('00000000-0000-0000-0000-000000979201',978001,'github.pull_request',now()-interval '1 day',now(),978003,979200),
+                  ('00000000-0000-0000-0000-000000979202',978001,'github.pull_request',now()-interval '1 day',now(),979200,978003),
+                  ('00000000-0000-0000-0000-000000979203',978001,'github.pull_request',now()-interval '1 day',now(),979200,979200);
             INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered)
             VALUES ('00000000-0000-0000-0000-000000979204',978001,'review','schedule1',now(),false),
                    ('00000000-0000-0000-0000-000000979205',978001,'review','schedule2',now(),false);
             INSERT INTO review_schedule(id,workspace_id,kind,lookback_days,moment_id,created_by_account_id)
-            VALUES('00000000-0000-0000-0000-000000979204',978001,'scm.pull_request',1,'00000000-0000-0000-0000-000000979204',978003),
-                  ('00000000-0000-0000-0000-000000979205',978001,'scm.issue',1,'00000000-0000-0000-0000-000000979205',979200);
+            VALUES('00000000-0000-0000-0000-000000979204',978001,'github.pull_request',1,'00000000-0000-0000-0000-000000979204',978003),
+                  ('00000000-0000-0000-0000-000000979205',978001,'github.issue',1,'00000000-0000-0000-0000-000000979205',979200);
             """);
         var scope = new PersonScope(978003L, List.of(), List.of());
         var catalog = new PracticesPersonDataCatalog(

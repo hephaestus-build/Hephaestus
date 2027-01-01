@@ -6,26 +6,26 @@ const github = { provider: "GITHUB", host: "git.harbor.example" };
 const gitlab = { provider: "GITLAB", host: "forge.harbor.example" };
 const repository = exampleReference({
 	...github,
-	kind: "scm.repository",
+	kind: "github.repository",
 	id: "4",
 	title: "harbor/timetable",
 });
 const project = exampleReference({
 	...gitlab,
-	kind: "scm.repository",
+	kind: "gitlab.project",
 	id: "5",
 	title: "harbor/stations",
 });
 const pull = exampleReference({
 	...github,
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	id: "93",
 	nativeLabel: "#93",
 	place: repository,
 });
 const merge = exampleReference({
 	...gitlab,
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	id: "28",
 	nativeLabel: "!28",
 	place: project,
@@ -129,7 +129,7 @@ function message(id: string, person: string, text: string, minutes: number) {
 
 export const messages = {
 	kind: "MESSAGE",
-	source: exampleReference({ provider: "SLACK", kind: "chat.thread", id: "T1", place: channel }),
+	source: exampleReference({ provider: "SLACK", kind: "slack.thread", id: "T1", place: channel }),
 	observedAt,
 	selected: 1,
 	turns: [

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
@@ -12,6 +13,15 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class SlackConnectConfiguration {
+    @Bean
+    AppRegistration slackRegistration() {
+        return new AppRegistration(
+                IntegrationKind.SLACK,
+                Set.of("https://slack.com"),
+                SlackConnectionStrategy.DEFAULT_SCOPES,
+                Set.of(),
+                true);
+    }
 
     /** One Slack workspace for each workspace is a decision about the product, not a missing part. */
     @Bean
@@ -19,7 +29,7 @@ class SlackConnectConfiguration {
         return new ConnectableTool(
                 IntegrationKind.SLACK,
                 turnedOn,
-                Set.of("/webhooks/slack", "/webhooks/slack/interactivity"),
+                Set.of("/webhooks/slack/{app}", "/webhooks/slack/{app}/interactivity"),
                 new ConnectableTool.ScopeWordsDTO("channel", "channels"));
     }
 

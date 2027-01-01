@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
 import { asArray, asRecord, asString, parseJson } from "../lib/json.ts";
+import { registerSlackApp } from "../lib/slack-turn.ts";
 import { AiClient } from "./ai-client.ts";
 import {
 	boardReviews,
@@ -316,6 +317,11 @@ export async function everyRecordWithClient() {
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	// Nobody finishes this one at Slack.
+	await registerSlackApp(
+		async (method, path, body) => owner.json(method, path, body),
+		base.place,
+		`A${randomBytes(6).toString("hex").toUpperCase()}`,
+	);
 	await owner.json("POST", `${base.place}/connections`, { kind: "SLACK" });
 	const [setup] = asArray(
 		await owner.json("GET", `${base.place}/connections/setups`),

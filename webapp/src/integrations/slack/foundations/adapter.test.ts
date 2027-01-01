@@ -22,7 +22,7 @@ describe("Slack reference glyphs", () => {
 		expect(adapter.kind("chat.channel", traits)).toBe(Private);
 	});
 	it("separates a thread from a message and leaves unknown kinds to the caller", () => {
-		expect(adapter.kind("chat.thread")).toBe(Thread);
+		expect(adapter.kind("slack.thread")).toBe(Thread);
 		expect(adapter.kind("chat.message")).toBe(Message);
 		expect(adapter.kind("chat.unknown")).toBeUndefined();
 	});
@@ -30,8 +30,8 @@ describe("Slack reference glyphs", () => {
 		expect(adapter.state("chat.message", "EDITED")).toBe(messageState.edited);
 		expect(adapter.state("chat.message", "DELETED")).toBe(messageState.deleted);
 		expect(adapter.state("chat.channel", "ARCHIVED")).toBe(channelState.archived);
-		expect(adapter.state("chat.thread", "EDITED")).toBeUndefined();
-		expect(adapter.state("chat.thread", "SETTLED")).toBeUndefined();
+		expect(adapter.state("slack.thread", "EDITED")).toBeUndefined();
+		expect(adapter.state("slack.thread", "SETTLED")).toBeUndefined();
 	});
 });
 

@@ -15,16 +15,16 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Author;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Discussion;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,12 +45,13 @@ class GitLabCommentActionsTest implements Requests.Transport {
             new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, new GitLabIntegration().reads());
     private final Integration.State current = new Integration.State("head", "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
-    private final List<Note> messages = new ArrayList<>(List.of(new Note(7, new Author(11, false), "Why?", false, false, 44)));
+    private final List<Note> messages =
+            new ArrayList<>(List.of(new Note(7, new Author(11, false), "Why?", false, false, 44)));
     private final GitLabCalls.Access gitlab = mock(GitLabCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
                     .isEqualTo("/projects/33/merge_requests/12/discussions?per_page=100&page={page}");
-            return ResponseEntity.ok(new Discussion[]{new Discussion("7", messages)});
+            return ResponseEntity.ok(new Discussion[] {new Discussion("7", messages)});
         }
         if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
         call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
@@ -81,11 +82,22 @@ class GitLabCommentActionsTest implements Requests.Transport {
     public <Q, R> R read(Requests.Read<Q, R> op, Q request) {
         if (op == GitLabWorkRequests.REVISION) {
             String head = moved ? "later" : "head";
-            return (R) new GitLabWorkRequests.Revision(44, 33, 12, "opened", head,
-                    false, false, false, Instant.EPOCH, "1", new GitLabWorkRequests.Refs("base", "start", head));
+            return (R) new GitLabWorkRequests.Revision(
+                    44,
+                    33,
+                    12,
+                    "opened",
+                    head,
+                    false,
+                    false,
+                    false,
+                    Instant.EPOCH,
+                    "1",
+                    new GitLabWorkRequests.Refs("base", "start", head));
         }
         if (op == GitLabWorkRequests.DIFFS)
-            return (R) List.of(new GitLabWorkRequests.Diff("limit.ts", "old.ts", "@@ -0,0 +1 @@\n+limit();", false, false));
+            return (R) List.of(
+                    new GitLabWorkRequests.Diff("limit.ts", "old.ts", "@@ -0,0 +1 @@\n+limit();", false, false));
         return GitLabNotes.read(gitlab, op, request);
     }
 
@@ -97,8 +109,27 @@ class GitLabCommentActionsTest implements Requests.Transport {
     @BeforeEach
     void select() {
         when(subjects.current(new Requests.Receiver(1, 2), 4))
-                .thenReturn(Optional.of(new GitLabSelection.Work(new Requests.Receiver(1, 2), "4",
-                        "gitlab.merge_request", 44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base")));
+                .thenReturn(Optional.of(new GitLabSelection.Work(
+                        new Requests.Receiver(1, 2),
+                        "4",
+                        "gitlab.merge_request",
+                        44,
+                        33,
+                        "org/repo",
+                        12,
+                        88,
+                        77,
+                        "head",
+                        "now",
+                        "Fix",
+                        "",
+                        Set.of(),
+                        "OPEN",
+                        Instant.EPOCH,
+                        null,
+                        null,
+                        null,
+                        "base")));
     }
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
@@ -112,7 +143,8 @@ class GitLabCommentActionsTest implements Requests.Transport {
         var input = new ActionInput.Comment(address, Optional.of("limit.ts#L1"), "Explain the fallback.");
         var posted = (ActionHandler.Performed) dispatcher.perform(action("comment", "one", input), client, guards::add);
         assertThat(posted.locations()).containsExactly(new ActionHandler.Location("note:8", "8"));
-        assertThat(positions).containsExactly(new GitLabNotes.Position("base", "start", "head", "old.ts", "limit.ts", 1));
+        assertThat(positions)
+                .containsExactly(new GitLabNotes.Position("base", "start", "head", "old.ts", "limit.ts", 1));
         var absent = new ActionInput.Comment(address, Optional.of("other.ts#L1"), "Explain it.");
         assertThat(dispatcher.perform(action("comment", "absent", absent), client, guards::add))
                 .isEqualTo(ActionHandler.Failure.REFUSED);

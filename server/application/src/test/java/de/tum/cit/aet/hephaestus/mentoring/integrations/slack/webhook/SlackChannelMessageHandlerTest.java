@@ -15,9 +15,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
@@ -123,7 +125,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 true, // conversation-ingest capability on
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        handler = new SlackChannelMessageHandler(ingestService);
+        handler = new SlackChannelMessageHandler(ingestService, mock(SlackQuestions.class));
     }
 
     /** A handler whose ingest service has the conversation-ingest kill switch OFF (fail-closed layer 1). */
@@ -155,11 +157,11 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 false, // conversation-ingest capability OFF
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        return new SlackChannelMessageHandler(ingestService);
+        return new SlackChannelMessageHandler(ingestService, mock(SlackQuestions.class));
     }
 
     private static Event inboxMessage(String body) {
-        return new Event("slack", "message", WORKSPACE, Instant.now(), body, null, null);
+        return new Event("slack", "message", WORKSPACE, Instant.now(), body, null, 1L);
     }
 
     private static void handle(SlackChannelMessageHandler handler, Event event) {
@@ -174,7 +176,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         """;
 
     private void stubActiveConsentedChannel() {
-        when(consentGate.ingestWorkspaceId("T1", "C1")).thenReturn(Optional.of(WORKSPACE));
+        when(consentGate.ingestAllowed(new Receiver(WORKSPACE, 1L), "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(WORKSPACE, "C1")).thenReturn(Optional.of(INGEST_AFTER_BEFORE));
         when(participantConsentGate.ingestionAllowed(WORKSPACE, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(WORKSPACE, "T1", "U1")).thenReturn(Optional.of("A person"));
@@ -236,7 +238,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void nonActiveChannel_failsClosed_storesNothing() {
-        when(consentGate.ingestWorkspaceId("T1", "C1")).thenReturn(Optional.empty()); // PENDING/PAUSED/REVOKED
+        when(consentGate.ingestAllowed(new Receiver(WORKSPACE, 1L), "T1", "C1"))
+                .thenReturn(false); // PENDING/PAUSED/REVOKED
 
         handle(handler, inboxMessage(PLAIN_MESSAGE));
 
@@ -273,7 +276,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void messageChanged_editsStoredText() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         // Row-exists happy path: the scoped UPDATE touches 1 row, so editMessage returns without re-ingesting.
         when(messageRepository.applyEdit(
                         eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), eq("edited body"), any(Instant.class)))
@@ -306,7 +309,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void messageChanged_beforeBaseInsert_isDurable() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         stubActiveConsentedChannel();
         // The base insert has not arrived: the scoped UPDATE touches 0 rows and the row is genuinely absent, so the
         // edited body is routed back through the full consent stack (re-ingest), storing the EDITED text durably.
@@ -331,7 +334,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void messageChanged_afterTombstone_staysTombstoned() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         // The row exists but is tombstoned: applyEdit no-ops (deleted_at IS NULL guard) AND existsBy is true, so the
         // edit must NOT re-ingest — a tombstone is never resurrected by a late edit.
         when(messageRepository.applyEdit(eq(WORKSPACE), eq("T1"), eq("C1"), eq("100.1"), any(), any(Instant.class)))
@@ -383,7 +386,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
      * channel is now PAUSED); only a channel that was never announced holds nothing. No participant gate.
      */
     private void stubAnnouncedChannelForTombstone() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
                 .thenReturn(Optional.of(ANNOUNCED_BEFORE));
     }
@@ -429,7 +432,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void shouldTombstoneAMessageFromBeforeTheAnnouncement() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
                 .thenReturn(Optional.of(Instant.ofEpochSecond(1_000L)));
 
@@ -443,7 +446,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void messageDeleted_onNeverAnnouncedChannel_tombstonesNothing() {
-        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
+        when(history.findStored(WORKSPACE)).thenReturn(List.of(new StoredTeam(WORKSPACE, 1L, "T1", null, false)));
         when(monitoredChannelRepository.findConsentAnnouncedAt(WORKSPACE, "T1", "C1"))
                 .thenReturn(Optional.empty());
 

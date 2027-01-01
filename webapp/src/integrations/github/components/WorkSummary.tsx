@@ -19,7 +19,7 @@ const reasons = {
 } satisfies Record<WorkReason, GitHubSignal>;
 
 function rowState({ item, reference }: NativeWorkProps) {
-	const pull = reference.kind === "scm.pull_request";
+	const pull = reference.kind === "github.pull_request";
 
 	const phase = reference.state?.code;
 	const draft = pull && phase === "OPEN" && item.draft === true;

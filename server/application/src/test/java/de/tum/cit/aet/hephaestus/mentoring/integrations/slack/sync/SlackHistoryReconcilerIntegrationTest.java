@@ -20,11 +20,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -230,7 +230,6 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.SLACK, workspaceId, TEAM, connection.connectionId())));
         active(otherWorkspaceId, OTHER_TEAM);
         MessageHistory storedMessages = mock(MessageHistory.class);
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(teams.findActive(workspaceId))
                 .thenReturn(ConnectionFixtures.messageUse(new WorkspaceConnectionRef(
                                 IntegrationKind.SLACK,
@@ -238,7 +237,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                                 TEAM,
                                 Objects.requireNonNull(channel.getConnectionId())))
                         .allowed());
-        when(storedMessages.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(storedMessages.findStored(workspaceId))
+                .thenReturn(List.of(new StoredTeam(
+                        workspaceId, Objects.requireNonNull(channel.getConnectionId()), TEAM, null, false)));
         var ingest = new SlackIngestService(
                 storedMessages,
                 workspaceLocks,
@@ -482,8 +483,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
             var old = connectionRows.findById(connection.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
             connectionRows.saveAndFlush(old);
-            var replacement =
-                    new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(OTHER_TEAM, "Slack", null));
+            var replacement = ConnectionFixtures.slack(workspaceId, new SlackConfig(OTHER_TEAM, "Slack", null));
             ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
             connectionRows.saveAndFlush(replacement);
             return new ConversationLookup.Found(new SlackConversationInfo(CHANNEL, "replacement", false, true, true));

@@ -71,7 +71,7 @@ export const preview = {
 	to: {
 		availability: "AVAILABLE",
 		origin,
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		id: "change-42",
 		noun: { one: "merge request", many: "merge requests" },
 		title: change.title,
@@ -80,7 +80,7 @@ export const preview = {
 		place: {
 			availability: "AVAILABLE",
 			origin,
-			kind: "scm.repository",
+			kind: "gitlab.project",
 			id: "catalog",
 			noun: { one: "project", many: "projects" },
 			nativeLabel: path,

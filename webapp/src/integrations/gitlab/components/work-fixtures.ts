@@ -233,7 +233,7 @@ export const issueDetail = {
 		type: "ISSUE",
 		reference: exampleReference({
 			...merge.origin,
-			kind: "scm.issue",
+			kind: "gitlab.work_item",
 			id: "42",
 			nativeLabel: "#42",
 			place: merge.place,

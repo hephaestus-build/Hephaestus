@@ -19,11 +19,11 @@ import { exampleReference } from "@/stories/integrations/test-data";
  */
 
 const EVENT_LABELS: Record<string, string> = {
-	"scm.pull_request.opened": "Opened",
-	"scm.pull_request.ready": "Marked ready for review",
-	"scm.pull_request.synchronized": "New commits pushed",
-	"scm.pull_request.edited": "Edited",
-	"scm.issue.opened": "Opened",
+	"github.pull_request.opened": "Opened",
+	"github.pull_request.ready": "Marked ready for review",
+	"github.pull_request.synchronized": "New commits pushed",
+	"github.pull_request.edited": "Edited",
+	"github.issue.opened": "Opened",
 };
 
 export function eventLabel(name: string): string {
@@ -57,7 +57,7 @@ export const reviewItem = itemRef({
 	title: "Cache the workspace member lookup on the review path",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -66,13 +66,13 @@ export const reviewItem = itemRef({
 
 export const gitlabMergeRequest = itemRef({
 	id: "43",
-	kind: ITEM_KIND.pullRequest,
+	kind: ITEM_KIND.mergeRequest,
 	provider: "GITLAB",
 	nativeLabel: "!88",
 	title: "Move invoice numbering behind the billing boundary",
 	place: exampleReference({
 		provider: "GITLAB",
-		kind: "scm.repository",
+		kind: "gitlab.project",
 		id: "platform/billing-service",
 		path: "platform/billing-service",
 	}),
@@ -104,7 +104,7 @@ export const trackerIssue = itemRef({
 	title: "Reviews of documents do not record which version they read",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -113,14 +113,14 @@ export const trackerIssue = itemRef({
 
 const PULL_REQUEST_1423 = itemRef({
 	id: "1423",
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	provider: "GITHUB",
 	nativeLabel: "#1423",
 	title: "Member-facing review activity: say why a practice stayed quiet",
 	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -128,14 +128,14 @@ const PULL_REQUEST_1423 = itemRef({
 
 const ISSUE_1430 = itemRef({
 	id: "1430",
-	kind: "scm.issue",
+	kind: "github.issue",
 	provider: "GITHUB",
 	nativeLabel: "#1430",
 	title: "Define the practice-binding contract",
 	url: "https://github.com/ls1intum/Hephaestus/issues/1430",
 	place: exampleReference({
 		provider: "GITHUB",
-		kind: "scm.repository",
+		kind: "github.repository",
 		id: "ls1intum/Hephaestus",
 		path: "ls1intum/Hephaestus",
 	}),
@@ -145,14 +145,14 @@ export const tracedItems: ItemRef[] = [
 	PULL_REQUEST_1423,
 	itemRef({
 		id: "1418",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
 		nativeLabel: "#1418",
 		title: "Scope review to the branches and repositories a workspace picks",
 		url: "https://github.com/ls1intum/Hephaestus/pull/1418",
 		place: exampleReference({
 			provider: "GITHUB",
-			kind: "scm.repository",
+			kind: "github.repository",
 			id: "ls1intum/Hephaestus",
 			path: "ls1intum/Hephaestus",
 		}),
@@ -160,7 +160,7 @@ export const tracedItems: ItemRef[] = [
 	ISSUE_1430,
 	itemRef({
 		id: "88",
-		kind: "chat.thread",
+		kind: "slack.thread",
 		provider: "SLACK",
 		availability: "REMOVED",
 		nativeLabel: "Conversation",
@@ -211,7 +211,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-opened",
 		itemId: "1423",
-		name: "scm.pull_request.opened",
+		name: "github.pull_request.opened",
 		itemVersion: "27f4e88c",
 		occurredAt: new Date("2026-08-05T08:02:00Z"),
 		foundBy: "WEBHOOK",
@@ -223,7 +223,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-ready",
 		itemId: "1423",
-		name: "scm.pull_request.ready",
+		name: "github.pull_request.ready",
 		itemVersion: "27f4e88c",
 		occurredAt: new Date("2026-08-06T10:15:00Z"),
 		foundBy: "WEBHOOK",
@@ -235,7 +235,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-sync-9ab3c410",
 		itemId: "1423",
-		name: "scm.pull_request.synchronized",
+		name: "github.pull_request.synchronized",
 		itemVersion: "9ab3c410",
 		occurredAt: new Date("2026-08-06T14:48:00Z"),
 		foundBy: "SYNC",
@@ -247,7 +247,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-sync-b71d0a52",
 		itemId: "1423",
-		name: "scm.pull_request.synchronized",
+		name: "github.pull_request.synchronized",
 		itemVersion: "b71d0a52",
 		occurredAt: new Date("2026-08-07T08:30:00Z"),
 		foundBy: "WEBHOOK",
@@ -259,7 +259,7 @@ export const itemEvents: ItemEvent[] = [
 	{
 		id: "event-edited",
 		itemId: "1423",
-		name: "scm.pull_request.edited",
+		name: "github.pull_request.edited",
 		itemVersion: "b71d0a52",
 		occurredAt: new Date("2026-08-07T09:12:00Z"),
 		foundBy: "BACKFILL",
@@ -275,7 +275,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		practiceSlug: "thin-controllers",
 		feedbackMode: "AUTOMATIC",
 		reviewOn: {
-			events: ["scm.pull_request.ready", "scm.pull_request.synchronized"],
+			events: ["github.pull_request.ready", "github.pull_request.synchronized"],
 			state: {},
 		},
 		about: "AUTHOR",
@@ -292,7 +292,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "product-language",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["scm.pull_request.ready"], state: {} },
+		reviewOn: { events: ["github.pull_request.ready"], state: {} },
 		about: "AUTHOR",
 		review: readyReview,
 		checks: { ...NO_CHECKS, notMet: 2 },
@@ -307,7 +307,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "meaningful-commits",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["scm.pull_request.synchronized"], state: {} },
+		reviewOn: { events: ["github.pull_request.synchronized"], state: {} },
 		about: "AUTHOR",
 		review: pushReview,
 		checks: NO_CHECKS,
@@ -316,7 +316,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "descriptive-pull-requests",
 		feedbackMode: "OFF",
-		reviewOn: { events: ["scm.pull_request.ready"], state: {} },
+		reviewOn: { events: ["github.pull_request.ready"], state: {} },
 		about: null,
 		review: readyReview,
 		checks: { ...NO_CHECKS, met: 1 },
@@ -325,7 +325,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "timely-review-response",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
+		reviewOn: { events: ["github.pull_request_review.submitted"], state: {} },
 		about: "REVIEWER",
 		review: null,
 		checks: NO_CHECKS,
@@ -334,7 +334,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 	{
 		practiceSlug: "discussion-hygiene",
 		feedbackMode: "AUTOMATIC",
-		reviewOn: { events: ["chat.thread.settled"], state: {} },
+		reviewOn: { events: ["settled"], state: {} },
 		about: "AUTHOR",
 		review: null,
 		checks: NO_CHECKS,
@@ -372,7 +372,7 @@ export const untouchedItemTrace: ItemTrace = {
 		{
 			id: "event-issue-opened",
 			itemId: "1430",
-			name: "scm.issue.opened",
+			name: "github.issue.opened",
 			itemVersion: "1",
 			occurredAt: new Date("2026-08-05T11:02:00Z"),
 			foundBy: "SYNC",
@@ -387,7 +387,7 @@ export const untouchedItemTrace: ItemTrace = {
 		{
 			practiceSlug: "issue-hygiene",
 			feedbackMode: "OFF",
-			reviewOn: { events: ["scm.issue.opened"], state: {} },
+			reviewOn: { events: ["github.issue.opened"], state: {} },
 			about: "AUTHOR",
 			review: null,
 			checks: NO_CHECKS,
@@ -451,12 +451,12 @@ export const ownItemTrace: OwnItemTrace = {
 	review: readyReview,
 	events: [
 		{
-			name: "scm.pull_request.opened",
+			name: "github.pull_request.opened",
 			displayName: "Opened",
 			occurredAt: new Date("2026-08-05T08:02:00Z"),
 		},
 		{
-			name: "scm.pull_request.ready",
+			name: "github.pull_request.ready",
 			displayName: "Marked ready for review",
 			occurredAt: new Date("2026-08-06T10:15:00Z"),
 		},

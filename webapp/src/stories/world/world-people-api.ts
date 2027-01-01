@@ -50,17 +50,20 @@ const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 		name: "GitHub",
 		activities: [
 			word("PULL_REQUEST_OPENED", "opened", "pull request opened", "pull requests opened", [
-				"scm.pull_request",
+				"github.pull_request",
 			]),
 			word("PULL_REQUEST_MERGED", "merged", "pull request merged", "pull requests merged", [
-				"scm.pull_request",
+				"github.pull_request",
 			]),
-			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["scm.pull_request"]),
+			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["github.pull_request"]),
 			word("REVIEW_CHANGES_REQUESTED", "requested changes", "change request", "change requests", [
-				"scm.pull_request",
+				"github.pull_request",
 			]),
-			word("COMMENTED", "commented", "comment", "comments", ["scm.pull_request", "scm.issue"]),
-			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["scm.issue"]),
+			word("COMMENTED", "commented", "comment", "comments", [
+				"github.pull_request",
+				"github.issue",
+			]),
+			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["github.issue"]),
 		],
 	},
 	{
@@ -68,22 +71,25 @@ const TOOL_WORDS: Pick<WorkspaceTool, "key" | "name" | "activities">[] = [
 		name: "GitLab",
 		activities: [
 			word("PULL_REQUEST_OPENED", "opened", "merge request opened", "merge requests opened", [
-				"scm.pull_request",
+				"gitlab.merge_request",
 			]),
 			word("PULL_REQUEST_MERGED", "merged", "merge request merged", "merge requests merged", [
-				"scm.pull_request",
+				"gitlab.merge_request",
 			]),
-			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["scm.pull_request"]),
-			word("COMMENTED", "commented", "comment", "comments", ["scm.pull_request", "scm.issue"]),
-			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["scm.issue"]),
+			word("REVIEW_APPROVED", "approved", "approval", "approvals", ["gitlab.merge_request"]),
+			word("COMMENTED", "commented", "comment", "comments", [
+				"gitlab.merge_request",
+				"gitlab.work_item",
+			]),
+			word("ISSUE_OPENED", "opened", "issue opened", "issues opened", ["gitlab.work_item"]),
 		],
 	},
 	{
 		key: "SLACK",
 		name: "Slack",
 		activities: [
-			word("CREATED", "started", "thread started", "threads started", ["chat.thread"]),
-			word("REPLIED", "replied", "reply", "replies", ["chat.thread"]),
+			word("CREATED", "started", "thread started", "threads started", ["slack.thread"]),
+			word("REPLIED", "replied", "reply", "replies", ["slack.thread"]),
 		],
 	},
 	{
@@ -154,7 +160,7 @@ function gitHubStructure(world: World): Omit<GitHubStructure, "repositories"> & 
 			parentTeamId: place.parentId?.includes("@") === true ? place.parentId : undefined,
 			membersVisible: true,
 		})),
-		repositories: open(world, "GITHUB", "scm.repository").map(({ place, listed }) => ({
+		repositories: open(world, "GITHUB", "github.repository").map(({ place, listed }) => ({
 			...listed,
 			organizationId: place.parentId,
 			teamIds: teams
@@ -175,7 +181,7 @@ function gitLabStructure(world: World): GitLabStructure {
 			avatarUrl,
 			membersVisible: true,
 		})),
-		projects: open(world, "GITLAB", "scm.repository").map(({ place, listed }) => ({
+		projects: open(world, "GITLAB", "gitlab.project").map(({ place, listed }) => ({
 			...listed,
 			path: place.path,
 			groupId: place.parentId,

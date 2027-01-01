@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Slack bot identity and message-retention configuration. */
@@ -16,10 +17,21 @@ public record SlackConfig(
         @Nullable String botTokenFingerprint,
         @Nullable String teamName,
         @Nullable Integer retentionDays,
-        @Nullable String teamUrl)
+        @Nullable String teamUrl,
+        @Nullable UUID oauthAppId)
         implements ConnectionConfig {
     public SlackConfig {
         if (teamUrl != null && !teamUrl.matches("https://[a-z0-9][a-z0-9-]{0,62}\\.slack\\.com/")) teamUrl = null;
+    }
+
+    public SlackConfig(
+            @Nullable String teamId,
+            @Nullable String botUserId,
+            @Nullable String botTokenFingerprint,
+            @Nullable String teamName,
+            @Nullable Integer retentionDays,
+            @Nullable String teamUrl) {
+        this(teamId, botUserId, botTokenFingerprint, teamName, retentionDays, teamUrl, null);
     }
 
     public SlackConfig(

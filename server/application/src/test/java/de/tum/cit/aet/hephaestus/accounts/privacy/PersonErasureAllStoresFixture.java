@@ -42,6 +42,9 @@ final class PersonErasureAllStoresFixture {
             "account_export",
             "card_command",
             "github.repository_access",
+            "figma.file",
+            "figma.member_grant",
+            "figma.file_access",
             "gitlab.project_access",
             "calibration_capture",
             "calibration_session",
@@ -49,6 +52,7 @@ final class PersonErasureAllStoresFixture {
             "captured_work",
             "captured_version",
             "slack.channel_member",
+            "slack.team_member",
             "board_feedback",
             "workflow_decision",
             "item_news_head",
@@ -175,8 +179,11 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        singletonAttribution("silent_mode", "changed_by_account_id", account);
-        jdbc.update("UPDATE silent_mode SET reason=? WHERE id=1", CANARY);
+        jdbc.update("""
+                INSERT INTO silent_mode(organization_id,changed_by_account_id,reason)
+                SELECT organization_id,id,? FROM account WHERE id=?
+                ON CONFLICT (organization_id) DO UPDATE SET changed_by_account_id=EXCLUDED.changed_by_account_id, reason=EXCLUDED.reason
+                """, CANARY, account);
         row(
                 "event_publication",
                 "event_type",
@@ -304,6 +311,18 @@ final class PersonErasureAllStoresFixture {
                 "slack_user_id",
                 "UTARGET");
         row(
+                "slack.team_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_user_id",
+                "UTARGET",
+                "guest",
+                false);
+        row(
                 "slack.personal_context_grant",
                 "workspace_id",
                 workspace,
@@ -379,7 +398,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "kind",
-                "chat.thread",
+                "slack.thread",
                 "from_at",
                 now,
                 "to_at",
@@ -399,7 +418,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "kind",
-                "chat.thread",
+                "slack.thread",
                 "lookback_days",
                 1,
                 "moment_id",
@@ -426,7 +445,7 @@ final class PersonErasureAllStoresFixture {
                 "item_id",
                 item,
                 "name",
-                "chat.thread.completed",
+                "slack.thread.completed",
                 "found_by",
                 "REQUEST",
                 "item_version",
@@ -518,17 +537,6 @@ final class PersonErasureAllStoresFixture {
                 RETURNING id
                 """, Long.class, person.result(), workspace, workspace, account);
         seeded.add(new SeededRow("review_item_copied_identity", Map.of("id", Objects.requireNonNull(copiedIdentity))));
-        Long feedbackCopiedIdentity = jdbc.queryForObject("""
-                INSERT INTO feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject,
-                    team_id)
-                SELECT f.workspace_id, f.id, p.type, p.server_url, i.provider_user_key, NULL
-                FROM feedback f, identity i JOIN integration_server p ON p.id=i.provider_id
-                WHERE f.id=? AND f.workspace_id=? AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
-                ORDER BY i.id LIMIT 1
-                RETURNING id
-                """, Long.class, person.feedback(), workspace, account);
-        seeded.add(new SeededRow(
-                "feedback_copied_identity", Map.of("id", Objects.requireNonNull(feedbackCopiedIdentity))));
         // An earlier result of the person saw the same problem: a copy of the subject's result, with a review of its
         // own.
         UUID priorReview = UUID.randomUUID();
@@ -1630,6 +1638,44 @@ final class PersonErasureAllStoresFixture {
                 Timestamp.from(Instant.now().plusSeconds(300)));
     }
 
+    void seedFigma(long workspace, long provider, long identity, String subject) {
+        UUID app = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO integration_app(id,type,server_url,client_id,client_secret,scopes,version)
+                VALUES (?,'FIGMA','https://www.figma.com',?,'sealed','file_metadata:read',1)
+                """, app, app.toString());
+        long connection = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,origin,server_id,app_id)
+                VALUES (?,'FIGMA',gen_random_uuid()::text,'ACTIVE',
+                        jsonb_build_object('mode','FIGMA','oauthAppId',?::uuid,'providerAccountId','writer','folders',false),
+                        'https://www.figma.com',?,?) RETURNING id
+                """, Long.class, workspace, app, provider, app));
+        long item = WorkFixtures.supply(workspace, connection, new ItemKind("figma.file"), "checkout", null)
+                .itemId();
+        UUID selection = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible)
+                VALUES (?,?,?,'file:checkout',false)
+                """, selection, workspace, connection);
+        owner.update("""
+                INSERT INTO figma.file(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,
+                                       reported_version,version_author_subject,comments_checked_at,last_touched_at,revision)
+                VALUES (?,?,?,?,'Checkout','figma','native-version','native-version',?,now(),now(),1)
+                """, workspace, connection, item, selection, subject);
+        owner.update("""
+                INSERT INTO figma.member_grant(id,workspace_id,connection_id,identity_id,app_id,lifecycle,revision,
+                                               credentials_encrypted,key_version,state_hash)
+                VALUES (gen_random_uuid(),?,?,?,?,1,1,decode('cafe','hex'),1,?)
+                """, workspace, connection, identity, app, CANARY);
+        owner.update("""
+                INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,figma_user_id,expires_at)
+                VALUES (?,?,?,?,?,now()+interval '15 minutes')
+                """, workspace, connection, item, identity, subject);
+        seeded.add(new SeededRow("figma.file", Map.of("item_id", item)));
+        seeded.add(new SeededRow("figma.member_grant", Map.of("connection_id", connection)));
+        seeded.add(new SeededRow("figma.file_access", Map.of("item_id", item)));
+    }
+
     void seedOutline(long workspace, long connection, String subject) {
         seedOutline(workspace, connection, subject, 999000L);
     }
@@ -1927,6 +1973,13 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(long account, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (row.table().equals("figma.member_grant") || row.table().equals("figma.file_access"))
+                assertThat(remaining).as("erased %s", row.table()).isEmpty();
+            if (row.table().equals("figma.file")) {
+                var file = mapper.readTree(remaining.getFirst());
+                assertThat(file.path("version_author_subject").isNull()).isTrue();
+                assertThat(file.path("version").asString()).isEqualTo("native-version");
+            }
             if (Set.of("review_target", "run_event", "artifact_dependency").contains(row.table()))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
             if (row.table().equals("artifact")) {

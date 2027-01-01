@@ -32,8 +32,13 @@ class GitLabIntegration implements Integration.Connect {
 
     @Override
     public Set<Requests.Read<?, ?>> reads() {
-        return Set.of(GitLabWorkRequests.INSPECT, GitLabWorkRequests.REVISION, GitLabWorkRequests.DIFFS,
-                GitLabWorkRequests.JOB_VISIBILITY, GitLabWorkRequests.TESTS,
-                GitLabNotes.DISCUSSIONS, GitLabNotes.AWARDS);
+        return Set.of(
+                GitLabWorkRequests.INSPECT,
+                GitLabWorkRequests.REVISION,
+                GitLabWorkRequests.DIFFS,
+                GitLabWorkRequests.JOB_VISIBILITY,
+                GitLabWorkRequests.TESTS,
+                GitLabNotes.DISCUSSIONS,
+                GitLabNotes.AWARDS);
     }
 }

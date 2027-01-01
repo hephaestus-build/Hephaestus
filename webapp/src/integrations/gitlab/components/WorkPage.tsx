@@ -129,7 +129,7 @@ function Header({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
 	const project = groups.pop();
 	const number = reference.nativeLabel;
 	const commit =
-		reference.kind === "scm.pull_request" &&
+		reference.kind === "gitlab.merge_request" &&
 		revision !== undefined &&
 		/^[a-f0-9]{7,64}$/iu.test(revision);
 	const updated =

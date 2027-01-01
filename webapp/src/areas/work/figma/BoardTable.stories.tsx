@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { boards, longBoard, manyBoards } from "@/stories/figjam-boards";
@@ -77,4 +78,68 @@ export const LongTitles = meta.story({
 });
 export const LongTitlesOnPhone = LongTitles.extend({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
+});
+
+export const ConnectedAndSent = meta.story({
+	args: {
+		files: {
+			status: "ready",
+			...paging,
+			hasMore: true,
+			items: [
+				{
+					id: "99",
+					kind: "figma.file",
+					reference: exampleReference({
+						provider: "FIGMA",
+						sourceKey: "17",
+						id: "99",
+						itemId: "99",
+						kind: "figma.file",
+						title: "Payment",
+						path: "Project 362",
+					}),
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("link", { name: /Payment/u })).toHaveAttribute(
+			"href",
+			"#item-99",
+		);
+		await expect(canvas.getAllByText(/Sent by you/u).length).toBeGreaterThan(0);
+	},
+});
+export const LoadingFiles = meta.story({ args: { files: { status: "loading" } } });
+export const FilesUnavailable = meta.story({
+	args: {
+		files: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
+	},
+});
+export const RefreshFailed = meta.story({
+	args: {
+		files: {
+			status: "ready",
+			...paging,
+			items: [],
+			refreshFailure: { error: new Error("Unavailable"), onRetry: fn(), pending: false },
+		},
+	},
+});
+export const Empty = meta.story({
+	args: {
+		state: { status: "ready", boards: [], ...paging },
+		files: { status: "ready", ...paging, items: [] },
+	},
+});
+
+export const SubmissionsUnavailable = ConnectedAndSent.extend({
+	args: {
+		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Payment/u })).toBeVisible();
+		await expect(canvas.getByText("We could not load the boards")).toBeVisible();
+	},
 });

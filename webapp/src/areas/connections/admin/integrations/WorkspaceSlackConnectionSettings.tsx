@@ -100,9 +100,10 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 				{/* The invitation is for a workspace that has not installed the app. */}
 				{props.state !== "connected" && (
 					<CardDescription>
-						Install Hephaestus in Slack to talk with Hephaestus in direct messages, manage privacy
-						controls in App Home, and monitor channels you choose. Hephaestus stores no channel
-						messages until an admin activates a channel.
+						Direct messages continue your personal conversation in Hephaestus. In channels you
+						activate, start a message with @Hephaestus to get an answer in the thread.{" "}
+						<DocLink doc="slackPermissions">Set up the Slack app for your team</DocLink> before you
+						connect.
 					</CardDescription>
 				)}
 			</CardHeader>

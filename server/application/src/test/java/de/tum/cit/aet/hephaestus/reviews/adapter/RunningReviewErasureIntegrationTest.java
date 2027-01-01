@@ -167,9 +167,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"scm.pull_request", "slack.thread", "docs.document"})
     void shouldKeepNoResultOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
-        var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
+        var other = running(kind.equals("slack.thread") ? "scm.pull_request" : "slack.thread");
         var current = new AtomicReference<>(running(kind));
         var refused = new AtomicReference<@Nullable RuntimeException>();
 
@@ -202,7 +202,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     @CsvSource({"REMOVED_HERE, true", "REMOVED_HERE, false", "TOO_OLD, true", "TOO_OLD, false"})
     void shouldKeepNoResultWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
         var review = reviewOfOldThread();
-        var kept = running("chat.thread");
+        var kept = running("slack.thread");
         var refused = new AtomicReference<@Nullable RuntimeException>();
         var erase = Tx.stopping(
                 () -> {
@@ -256,10 +256,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @Test
     void shouldStopOnlyTheReviewsOfTheErasedThreadsAndOfTheErasedPerson() {
-        var erasedThread = running("chat.thread");
-        var keptThread = running("chat.thread");
+        var erasedThread = running("slack.thread");
+        var keptThread = running("slack.thread");
 
-        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(itemId(erasedThread))), () -> {});
+        erase(ErasedWork.of(new ItemKind("slack.thread"), List.of(itemId(erasedThread))), () -> {});
 
         assertThat(state(erasedThread)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
@@ -463,14 +463,14 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     /** The steps and the closures of a run can quote the work that it read. */
     @Test
     void shouldDeleteTheStepsAndTheClosuresOfTheErasedThreadOnly() {
-        var erased = running("chat.thread");
-        var kept = running("chat.thread");
+        var erased = running("slack.thread");
+        var kept = running("slack.thread");
         for (var review : List.of(erased, kept)) readAndClosed(review);
 
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             modules.forEach(module -> module.erase(
-                    workspace, new ItemKind("chat.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
+                    workspace, new ItemKind("slack.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
         });
 
         assertThat(copies(erased)).isEqualTo(tuple(0, 0, 0, "deleted"));

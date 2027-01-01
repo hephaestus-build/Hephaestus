@@ -77,6 +77,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
@@ -463,7 +464,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A removal closes the connection and keeps the data; its erasure comes later, on the date. */
     @Test
     void shouldEndAgainARemovedConnectionAndKeepTheDateAndTheErasureThatFollowed() throws Exception {
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
@@ -517,7 +518,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An admin connected the same Slack workspace again before the date, so recovery must not end it. */
     @Test
     void shouldLeaveAConnectionThatAnAdminConnectedAgainBeforeTheDate() throws Exception {
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-kept", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
@@ -548,7 +549,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The backup is from the days between the removal and the reconnect, so it holds the connection as ended. */
     @Test
     void shouldGiveAnAdminTimeToConnectAgainWhenTheRestoreHoldsAKeptConnectionAsEnded() throws Exception {
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         ConnectionFixtures.removeAndKeepData(slack, Instant.now().minus(1, ChronoUnit.DAYS));
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long message = slackMessage("1700000203.000100", "Words that an admin kept");
@@ -1061,7 +1062,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEndWhatLookedAtAThreadThatTheRetentionRemovedAndEndItAgainAfterARestore() throws Exception {
         long ws = workspace.getId();
-        var slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(ws, new SlackConfig("T-restore", null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.save(slack);
         String root = "1700000010.000100";
@@ -1087,7 +1088,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(told).isEmpty();
         beans.getBean(SlackIngestService.class)
                 .tombstoneMessage(
-                        "T-restore", "C-restore", new SlackIngestService.Deletion(reply, root), EventSteps.untracked());
+                        new Receiver(ws, Objects.requireNonNull(slack.getId())),
+                        "T-restore",
+                        "C-restore",
+                        new SlackIngestService.Deletion(reply, root),
+                        EventSteps.untracked());
 
         String end = "uncopy 2023-11-14T22:13:31.000100Z [\"" + item + "\"]";
         assertThat(told).containsExactly(end);
@@ -3055,7 +3060,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
         long grant = Objects.requireNonNull(
                 jdbc.queryForObject("""

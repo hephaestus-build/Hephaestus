@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -32,10 +33,14 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
     private final EventSteps attempt = mock(EventSteps.class);
 
     private static Stream<Arguments> routing() {
-        Decision left = (channels, event, attempt) -> channels.onBotRemoved("T1", event, attempt);
-        Decision archived = (channels, event, attempt) -> channels.onArchived("T1", event, attempt);
-        Decision deleted = (channels, event, attempt) -> channels.onDeleted("T1", event, DELETED_AT, attempt);
-        Decision renamed = (channels, event, attempt) -> channels.onRenamed("T1", event, attempt);
+        Decision left =
+                (channels, event, attempt) -> channels.onBotRemoved(new Receiver(42L, 1L), "T1", event, attempt);
+        Decision archived =
+                (channels, event, attempt) -> channels.onArchived(new Receiver(42L, 1L), "T1", event, attempt);
+        Decision deleted = (channels, event, attempt) ->
+                channels.onDeleted(new Receiver(42L, 1L), "T1", event, DELETED_AT, attempt);
+        Decision renamed =
+                (channels, event, attempt) -> channels.onRenamed(new Receiver(42L, 1L), "T1", event, attempt);
         return Stream.of(
                 route("channel_left", HANDLERS::slackChannelLeft, left),
                 route("group_left", HANDLERS::slackGroupLeft, left),
@@ -62,7 +67,7 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
                 {"team_id":"T1","event_time":1700000000,"event":{"type":"%s","channel":"C1"}}
                 """.formatted(eventType));
 
-        TestEventAttempt.handle(handler, root, attempt);
+        TestEventAttempt.handleIn(42L, 1L, handler, root, attempt);
 
         decision.ask(verify(channels), root.path("event"), attempt);
         verifyNoMoreInteractions(channels);
@@ -75,16 +80,23 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
                  "event":{"type":"channel_deleted","channel":"C1","event_ts":"1699999990.250000"}}
                 """);
 
-        TestEventAttempt.handle(HANDLERS.slackChannelDeleted(channels), root, attempt);
+        TestEventAttempt.handleIn(42L, 1L, HANDLERS.slackChannelDeleted(channels), root, attempt);
 
-        verify(channels).onDeleted("T1", root.path("event"), Instant.parse("2023-11-14T22:13:10.250Z"), attempt);
+        verify(channels)
+                .onDeleted(
+                        new Receiver(42L, 1L),
+                        "T1",
+                        root.path("event"),
+                        Instant.parse("2023-11-14T22:13:10.250Z"),
+                        attempt);
     }
 
     @Test
     void shouldLeaveADeletionWithoutATimeForAReplay() {
         var root = json("{\"team_id\":\"T1\",\"event\":{\"type\":\"channel_deleted\",\"channel\":\"C1\"}}");
 
-        assertThatThrownBy(() -> TestEventAttempt.handle(HANDLERS.slackChannelDeleted(channels), root, attempt))
+        assertThatThrownBy(
+                        () -> TestEventAttempt.handleIn(42L, 1L, HANDLERS.slackChannelDeleted(channels), root, attempt))
                 .isInstanceOf(PayloadParsingException.class);
 
         verifyNoInteractions(channels);

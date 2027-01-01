@@ -28,7 +28,7 @@ export const savedMergeRequest: SavedCase = {
 	itemId: "87",
 	reference: exampleReference({
 		id: "87",
-		kind: ITEM_KIND.pullRequest,
+		kind: ITEM_KIND.mergeRequest,
 		provider: "GITLAB",
 		nativeLabel: "!14",
 		host: "git.example.org",

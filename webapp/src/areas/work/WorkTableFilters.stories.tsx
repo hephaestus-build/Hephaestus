@@ -11,7 +11,7 @@ import { WorkTableFilters } from "./WorkTableFilters";
 const status = (code: string, label: string, open = true) => ({ code, label, open });
 const issues = (tool: string): WorkTypeTool["types"][number] => ({
 	key: `${tool}.issue`,
-	kind: "scm.issue",
+	kind: "github.issue",
 	name: { one: "issue", many: "issues" },
 	statuses: [status("open", "Open"), status("closed", "Closed", false)],
 });
@@ -23,7 +23,7 @@ const tools: WorkTypeTool[] = [
 		types: [
 			{
 				key: "github.pull_request",
-				kind: "scm.pull_request",
+				kind: "github.pull_request",
 				name: { one: "pull request", many: "pull requests" },
 				statuses: [
 					status("review", "Review requested"),
@@ -42,7 +42,7 @@ const tools: WorkTypeTool[] = [
 		types: [
 			{
 				key: "slack.thread",
-				kind: "chat.thread",
+				kind: "slack.thread",
 				name: { one: "thread", many: "threads" },
 				statuses: [],
 			},

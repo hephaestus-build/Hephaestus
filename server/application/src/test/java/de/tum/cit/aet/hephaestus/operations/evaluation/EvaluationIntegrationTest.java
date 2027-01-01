@@ -32,11 +32,13 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -80,17 +82,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-            "hephaestus.evaluation.controlled-clock.enabled=true",
-            "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
-            "hephaestus.integration.slack.signing-secret-previous="
+        properties = {"hephaestus.evaluation.controlled-clock.enabled=true", "hephaestus.auth.assurance-enforced=false"
         })
 @ActiveProfiles("test")
 @AutoConfigureWebTestClient(timeout = "30s")
@@ -116,6 +115,9 @@ class EvaluationIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -484,10 +486,11 @@ class EvaluationIntegrationTest {
     }
 
     private long newItem(long workspace) {
-        return jdbc.sql("""
-                    INSERT INTO item (workspace_id, kind, source_tool, source_id)
-                    VALUES (:workspace, 'scm.pull_request', 'GITHUB', :workspace) RETURNING id
-                    """).param("workspace", workspace).query(Long.class).single();
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        // The evaluation installation has its own database. Use its connection for both fixture writes.
+        return Objects.requireNonNull(transactions.execute(status -> WorkFixtures.supply(
+                        workspace, WorkFixtures.active(workspace, kind), kind, Long.toString(workspace), null)
+                .itemId()));
     }
 
     private long newWorkspace() {

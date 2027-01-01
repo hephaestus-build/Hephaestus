@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -22,9 +24,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthException;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -38,6 +42,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
@@ -48,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -87,7 +93,16 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private ConnectionProblemRecorder recorder;
 
+    @Autowired
+    private SystemSecrets secrets;
+
     private String team;
+
+    private UUID register(Workspace workspace) {
+        var app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(secrets, "test");
+        return app.id();
+    }
 
     @Autowired
     private PublicApiUrls publicApiUrls;
@@ -98,7 +113,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         team = "T" + System.nanoTime();
         when(slackOAuthClient.botIdentity(any()))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
-        when(slackOAuthClient.exchangeCode(any(), any())).thenReturn(access());
+        when(slackOAuthClient.exchangeCode(any(), any(), any())).thenAnswer(this::access);
     }
 
     @AfterEach
@@ -240,7 +255,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(refreshed.getConfig())
                 .isEqualTo(new SlackConfig(
-                        team, "U-BOT", SlackHeldResources.tokenFingerprint("xoxb-test"), "Intro Course", 90));
+                        team,
+                        "U-BOT",
+                        SlackHeldResources.tokenFingerprint("xoxb-test"),
+                        "Intro Course",
+                        90,
+                        null,
+                        existing.getAppId()));
     }
 
     @Test
@@ -304,7 +325,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(revived.getConfig())
                 .isEqualTo(new SlackConfig(
-                        team, "U-BOT", SlackHeldResources.tokenFingerprint("xoxb-test"), "Intro Course", null));
+                        team,
+                        "U-BOT",
+                        SlackHeldResources.tokenFingerprint("xoxb-test"),
+                        "Intro Course",
+                        null,
+                        null,
+                        existing.getAppId()));
     }
 
     @Test
@@ -398,7 +425,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         connectSlack(source, ConnectionState.ACTIVE);
         User stranger = accountHolder("hint-target");
         Workspace target = workspaceOwnedBy(stranger, "Target");
-        when(slackOAuthClient.exchangeCode(any(), any())).thenThrow(new SlackOAuthException("invalid_code"));
+        reset(slackOAuthClient);
+        when(slackOAuthClient.exchangeCode(any(), any(), any())).thenThrow(new SlackOAuthException("invalid_code"));
         String issued = state(target, stranger);
         webTestClient
                 .get()
@@ -449,10 +477,12 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     void shouldConnectNothingWhenThePersonLosesTheRightWhileSlackAnswers(Ending ending) {
         User admin = accountHolder("during-exchange");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
-            end(ending, workspace, admin);
-            return access();
-        });
+        doAnswer(call -> {
+                    end(ending, workspace, admin);
+                    return access(call);
+                })
+                .when(slackOAuthClient)
+                .exchangeCode(any(), any(), any());
 
         assertNotAllowed(jsonCallback(state(workspace, admin), 403));
 
@@ -464,10 +494,12 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         User admin = accountHolder("reconnect");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
         Connection existing = connectSlack(workspace, ConnectionState.ACTIVE);
-        when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
-            end(Ending.ROLE_REMOVED, workspace, admin);
-            return access();
-        });
+        doAnswer(call -> {
+                    end(Ending.ROLE_REMOVED, workspace, admin);
+                    return access(call);
+                })
+                .when(slackOAuthClient)
+                .exchangeCode(any(), any(), any());
 
         assertNotAllowed(jsonCallback(state(workspace, admin), 403));
 
@@ -507,16 +539,18 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         try (java.sql.Connection change = dataSource.getConnection()) {
             change.setAutoCommit(false);
             var changing = new CompletableFuture<String>();
-            when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
-                try (var statement = change.createStatement()) {
-                    for (String sql : statements) statement.execute(sql);
-                    try (var xid = statement.executeQuery("SELECT pg_current_xact_id()::xid::text")) {
-                        xid.next();
-                        changing.complete(xid.getString(1));
-                    }
-                }
-                return access();
-            });
+            doAnswer(call -> {
+                        try (var statement = change.createStatement()) {
+                            for (String sql : statements) statement.execute(sql);
+                            try (var xid = statement.executeQuery("SELECT pg_current_xact_id()::xid::text")) {
+                                xid.next();
+                                changing.complete(xid.getString(1));
+                            }
+                        }
+                        return access(call);
+                    })
+                    .when(slackOAuthClient)
+                    .exchangeCode(any(), any(), any());
 
             CompletableFuture<ProblemDetail> callback = CompletableFuture.supplyAsync(() -> jsonCallback(issued, 403));
             awaitBlockedOn(changing.get(30, TimeUnit.SECONDS), callback);
@@ -535,13 +569,15 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         String issued = state(workspace, admin);
         try (java.sql.Connection holder = dataSource.getConnection()) {
             holder.setAutoCommit(false);
-            when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
-                try (var statement = holder.createStatement()) {
-                    statement.execute(
-                            "SELECT id FROM workspace WHERE id = " + workspace.getId() + " FOR NO KEY UPDATE");
-                }
-                return access();
-            });
+            doAnswer(call -> {
+                        try (var statement = holder.createStatement()) {
+                            statement.execute(
+                                    "SELECT id FROM workspace WHERE id = " + workspace.getId() + " FOR NO KEY UPDATE");
+                        }
+                        return access(call);
+                    })
+                    .when(slackOAuthClient)
+                    .exchangeCode(any(), any(), any());
 
             URI location = webTestClient
                     .get()
@@ -576,7 +612,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         long instanceAdmin = Objects.requireNonNull(
                 persistInstanceAdmin("instance-admin-" + System.nanoTime()).getId());
         String issued = oauthStateService
-                .issue(workspace.getId(), IntegrationKind.SLACK, instanceAdmin)
+                .issue(workspace.getId(), IntegrationKind.SLACK, instanceAdmin, register(workspace))
                 .value();
 
         webTestClient
@@ -613,8 +649,17 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         }
     }
 
-    private OAuthV2Access access() {
-        return new OAuthV2Access(true, null, "xoxb-test", new OAuthV2Access.Team(team, "Intro Course"), null, null);
+    private OAuthV2Access access(InvocationOnMock call) {
+        Registration app = call.getArgument(0);
+        return new OAuthV2Access(
+                true,
+                null,
+                "xoxb-test",
+                new OAuthV2Access.Team(team, "Intro Course"),
+                null,
+                null,
+                null,
+                app.nativeAppId());
     }
 
     private static void assertNotAllowed(ProblemDetail problem) {
@@ -692,13 +737,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     private String state(Workspace workspace, User caller) {
         return oauthStateService
-                .issue(workspace.getId(), IntegrationKind.SLACK, accountId(caller))
+                .issue(workspace.getId(), IntegrationKind.SLACK, accountId(caller), register(workspace))
                 .value();
     }
 
     private User accountHolder(String prefix) {
         User user = persistUser(prefix + "-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identityLinks, user);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identityLinks, user);
         return user;
     }
 
@@ -708,8 +753,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection removedSlack(Workspace workspace, String removedTeam) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(removedTeam, null, 90));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(removedTeam, null, 90));
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(7)));
         return connectionRepository.save(connection);
     }
@@ -719,8 +763,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection connectSlack(Workspace workspace, ConnectionState state, @Nullable Integer retentionDays) {
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, retentionDays));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, retentionDays));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

@@ -68,12 +68,12 @@ export function useArtwork(provider?: string) {
 }
 
 const icons = new Map<string, Glyph>([
-	["scm.pull_request", GitPullRequestIcon],
-	["scm.issue", CircleDotIcon],
-	["scm.pull_request_review", MessageSquareTextIcon],
+	["github.pull_request", GitPullRequestIcon],
+	["github.issue", CircleDotIcon],
+	["github.pull_request_review", MessageSquareTextIcon],
 	["scm.file", FileCodeIcon],
-	["scm.repository", FolderGit2Icon],
-	["chat.thread", MessagesSquareIcon],
+	["github.repository", FolderGit2Icon],
+	["slack.thread", MessagesSquareIcon],
 	["docs.document", FileTextIcon],
 	["design.board", LayoutDashboardIcon],
 ]);

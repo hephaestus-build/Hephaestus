@@ -61,7 +61,9 @@ export function workFilterChoices(
 	const shown = search.type === undefined ? offered : chosen;
 	// Only stored work has a status, and only it says who has which role.
 	const stored = shown.filter(({ statuses }) => statuses.length > 0);
-	const reviewed = stored.some(({ kind }) => kind === ITEM_KIND.pullRequest);
+	const reviewed = stored.some(
+		({ kind }) => kind === ITEM_KIND.pullRequest || kind === ITEM_KIND.mergeRequest,
+	);
 	const [one, ...more] = shown;
 	return {
 		types: offered.map(({ key, kind, label, tool }) => ({

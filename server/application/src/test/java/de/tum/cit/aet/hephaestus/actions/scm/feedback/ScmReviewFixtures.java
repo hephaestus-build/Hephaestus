@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -303,7 +304,12 @@ public final class ScmReviewFixtures {
 
     /** The author of the issue that {@link #deliveredToBoth} records feedback for. */
     public static User author(ApplicationContext context, IdentityProvider provider) {
-        return TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider);
+        return TestUserFactory.ensureUser(
+                context.getBean(FixtureSql.class),
+                context.getBean(UserRepository.class),
+                "issue-author",
+                7312345L,
+                provider);
     }
 
     public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {

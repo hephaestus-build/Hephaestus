@@ -1,0 +1,378 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Part;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Scope;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Selection;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion.Discussion;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion.Message;
+import java.net.URI;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class SlackParts implements ItemParts<Scope> {
+    private static final String KIND = ThreadEvents.THREAD.value();
+    private static final String MESSAGES = "messages";
+    private static final String FILES = "files";
+    private static final Pattern PERMALINK = Pattern.compile("/archives/([CG][A-Z0-9]{1,31})/p([0-9]{10})([0-9]{6})");
+    private static final Pattern URL = Pattern.compile("https://[^<>|\\s]+");
+    private final SlackAccess selections;
+    private final MessageTeams teams;
+    private final ThreadProjection projection;
+    private final ObjectMapper json;
+    private final ChannelReaders readers;
+    private final Clock clock;
+    private final SlackFiles files;
+
+    public static Address message(String item, String stamp, String revision) {
+        return new Address(KIND, item, MESSAGES, Optional.of(stamp), Optional.of(revision));
+    }
+
+    @Override
+    public Map<String, Kind> kinds() {
+        return Map.of(
+                KIND,
+                new Kind(
+                        "conversation",
+                        "Read the opening message and replies in order. Attribute each decision to its author and link to that message.",
+                        "Find threads by a phrase in a message.",
+                        Map.of(
+                                MESSAGES,
+                                "Read the messages or one message by its Slack timestamp.",
+                                FILES,
+                                "Read a shared file by message timestamp and file ID."),
+                        Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
+                        Set.of(FILES)));
+    }
+
+    @Override
+    public Optional<String> sharedPart(String kind) {
+        return KIND.equals(kind) ? Optional.of(MESSAGES) : Optional.empty();
+    }
+
+    @Override
+    public boolean shareWithMembers() {
+        return true;
+    }
+
+    record View(MessageTeam team, Selection row, Discussion discussion, String version) {}
+
+    private Optional<View> view(long workspace, long connection, Selection row) {
+        var team = teams.findUse(workspace, connection)
+                .allowed()
+                .filter(active -> active.teamId().equals(row.team()))
+                .orElse(null);
+        if (team == null
+                || projection.threadReadability(workspace, row.team(), row.channel(), row.root())
+                        != ThreadProjection.ThreadReadability.READABLE) return Optional.empty();
+        var payload = projection.threadPayload(workspace, row.team(), row.channel(), row.root());
+        var turns = new ArrayList<Message>();
+        for (var node : payload.path("messages")) {
+            String stamp = node.path("ts").asString("");
+            var at = SlackTs.toInstant(stamp);
+            if (at == null || at.isAfter(clock.instant())) continue;
+            turns.add(new Message(
+                    stamp,
+                    at,
+                    !row.root().equals(stamp),
+                    node.path("edited").asBoolean(false),
+                    node.path("author").asString(""),
+                    node.path("text").asString(""),
+                    null,
+                    node.path("authorName").asString(null),
+                    SlackLinks.message(team, row.channel(), row.root(), stamp)));
+        }
+        if (turns.isEmpty()) return Optional.empty();
+        String revision = ThreadEvents.version(json.writeValueAsBytes(payload), row.latest())
+                .value();
+        return Optional.of(new View(
+                team,
+                row,
+                new Discussion(row.root(), turns, payload.path("truncated").asBoolean(false)),
+                revision));
+    }
+
+    public Optional<State> current(Principal principal, long item, String root) {
+        return selections
+                .addressed(principal, item, "", root)
+                .flatMap(row -> view(principal.workspace(), principal.connection(), row))
+                .map(v -> new State(
+                        v.version(),
+                        selections
+                                .audience(principal.workspace(), principal.connection(), v.row(), principal.account())
+                                .version(),
+                        v.discussion().messages().getLast().ts(),
+                        "open"));
+    }
+
+    private Optional<View> read(ItemAccess<Scope> access, String item) {
+        var scope = access.parameters();
+        return selections.list(access, Long.parseLong(item), 0, 1).stream()
+                .findFirst()
+                .flatMap(row -> view(scope.workspaceId(), scope.connectionId(), row));
+    }
+
+    private Optional<View> checked(ItemAccess<Scope> access, String item) {
+        var before = read(access, item).orElse(null);
+        if (before == null) return Optional.empty();
+        if (SlackTs.isAfter(before.row().root(), clock.instant().minus(SlackHistory.VISIBLE_HISTORY)))
+            return Optional.of(before);
+        var confirmed = readers.confirm(before.team(), before.row().channel(), before.discussion());
+        if (!before.discussion().messages().stream().allMatch(m -> confirmed.containsKey(m.ts())))
+            return Optional.empty();
+        return read(access, item).filter(before::equals);
+    }
+
+    @Override
+    public Optional<Set<Long>> audience(ItemAccess<Scope> access, Address destination) {
+        var scope = access.parameters();
+        return read(access, destination.item())
+                .filter(v -> destination.version().equals(Optional.of(v.version())))
+                .flatMap(v -> selections
+                        .audience(
+                                scope.workspaceId(),
+                                scope.connectionId(),
+                                v.row(),
+                                Objects.requireNonNull(v.team().botUserId()))
+                        .accounts());
+    }
+
+    @Override
+    public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
+        if (!KIND.equals(address.kind())) return Optional.empty();
+        var view = read(access, address.item()).orElse(null);
+        if (view == null) return Optional.empty();
+        if (FILES.equals(address.part())) return files.visibility(view, address);
+        if (!MESSAGES.equals(address.part())
+                || address.version().filter(v -> !v.equals(view.version())).isPresent()
+                || address.member()
+                        .filter(m -> view.discussion().messages().stream().noneMatch(turn -> m.equals(turn.ts())))
+                        .isPresent()) return Optional.empty();
+        return Optional.of(new CanonicalDigest()
+                .add(view.version())
+                .add(address.member().orElse(""))
+                .hex());
+    }
+
+    @Override
+    public Answer open(ItemAccess<Scope> access, Address address) {
+        if (!KIND.equals(address.kind())) return Gap.UNSUPPORTED;
+        var view = checked(access, address.item()).orElse(null);
+        if (view == null) return Gap.REFUSED;
+        if (FILES.equals(address.part())) return files.open(view, address);
+        if (!MESSAGES.equals(address.part())
+                || address.version().filter(v -> !v.equals(view.version())).isPresent()) return Gap.UNAVAILABLE;
+        var parts = new ArrayList<Part>();
+        var writers = new LinkedHashSet<PersonIdentity>();
+        for (var message : view.discussion().messages()) {
+            if (address.member().filter(member -> !member.equals(message.ts())).isPresent()) continue;
+            writers.add(new PersonIdentity(
+                    view.row().server(), message.author(), view.row().team()));
+            String who = message.authorName() == null ? message.author() : message.authorName();
+            parts.add(new Part(
+                    message.ts(),
+                    ItemContent.Kind.TEXT,
+                    who + " (" + message.sentAt() + ")\n" + message.text(),
+                    links(message.text())));
+        }
+        if (parts.isEmpty()) return Gap.UNAVAILABLE;
+        return new Content(
+                new ItemContent(address.item(), view.version(), parts),
+                writers,
+                view.discussion().partial() && address.member().isEmpty()
+                        ? Optional.of(Gap.INCOMPLETE)
+                        : Optional.empty());
+    }
+
+    @Override
+    public ImageRead image(ItemAccess<Scope> access, Address address) {
+        if (!FILES.equals(address.part())
+                || address.version().isEmpty()
+                || address.member().isEmpty()) return Gap.UNSUPPORTED;
+        return checked(access, address.item())
+                .<ImageRead>map(v -> files.image(v, address))
+                .orElse(Gap.REFUSED);
+    }
+
+    static List<URI> links(String text) {
+        var links = new LinkedHashSet<URI>();
+        var match = URL.matcher(text);
+        while (match.find() && links.size() < 80) {
+            try {
+                URI uri = URI.create(match.group());
+                String host = uri.getHost();
+                if (host != null
+                        && uri.getUserInfo() == null
+                        && !host.equalsIgnoreCase("files.slack.com")
+                        && !host.toLowerCase(Locale.ROOT).endsWith(".slack-files.com")) links.add(uri);
+            } catch (IllegalArgumentException ignored) {
+                // Slack text can contain a partial URL.
+            }
+        }
+        return List.copyOf(links);
+    }
+
+    private static Address root(String item) {
+        return new Address(KIND, item, MESSAGES, Optional.empty(), Optional.empty());
+    }
+
+    Optional<ItemContent> get(ItemAccess<Scope> access, String item) {
+        return open(access, root(item)) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+    }
+
+    List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+        return selections.list(access, 0, offset, limit).stream()
+                .flatMap(row -> get(access, Long.toString(row.item())).stream())
+                .toList();
+    }
+
+    long count(ItemAccess<Scope> access) {
+        return selections.count(access);
+    }
+
+    @Override
+    public Candidates query(ItemAccess<Scope> access, Query query) {
+        var page = query.page();
+        var items = new LinkedHashSet<Address>();
+        Optional<String> complete = Optional.empty();
+        if (query instanceof Find find) {
+            if (!KIND.equals(find.kind())) return gap(Gap.UNSUPPORTED);
+            return candidates(access, find.filter(), page, Optional.empty());
+        } else {
+            var address = query instanceof Search search ? search.root() : ((Follow) query).root();
+            if (!(open(access, address) instanceof Content content)) return gap(Gap.REFUSED);
+            if (query instanceof Search search) {
+                for (var part : content.value().parts())
+                    if (matches(part.content(), search.text()))
+                        items.add(new Address(
+                                KIND,
+                                address.item(),
+                                address.part(),
+                                Optional.of(part.place()),
+                                Optional.of(content.value().version())));
+                if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
+                    complete = Optional.of(content.value().version());
+            } else if (query instanceof Follow follow && "links".equals(follow.relation())) {
+                if (follow.incoming()) {
+                    return candidates(access, "/archives/", page, Optional.of(address.item()));
+                } else items.addAll(targets(access, content.value()));
+            } else return gap(Gap.UNSUPPORTED);
+        }
+        var next = items.size() > page.offset() + page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.<Page>empty();
+        return new Candidates(
+                items.stream().skip(page.offset()).limit(page.limit()).toList(),
+                complete.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE),
+                next,
+                complete);
+    }
+
+    /** Page over SQL matches. A live recheck can remove a candidate without moving the next page. */
+    private Candidates candidates(ItemAccess<Scope> access, String filter, Page page, Optional<String> linked) {
+        var rows = selections.find(access, 0, filter, page.offset(), page.limit() + 1);
+        var items = new ArrayList<Address>();
+        for (var row : rows.stream().limit(page.limit()).toList()) {
+            var item = Long.toString(row.item());
+            var view = checked(access, item).orElse(null);
+            if (view == null) continue;
+            if (linked.isPresent()) {
+                boolean pointsHere = view.discussion().messages().stream()
+                        .flatMap(m -> links(m.text()).stream())
+                        .flatMap(uri -> parse(access, uri).stream())
+                        .anyMatch(target -> target.address().item().equals(linked.orElseThrow()));
+                if (!pointsHere) continue;
+            } else if (view.discussion().messages().stream().noneMatch(m -> matches(m.text(), filter))) continue;
+            items.add(root(item).at(view.version()));
+        }
+        var next = rows.size() > page.limit() && page.offset() <= Integer.MAX_VALUE - 2 * page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.<Page>empty();
+        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next, Optional.empty());
+    }
+
+    private static boolean matches(String value, String text) {
+        return value.toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT));
+    }
+
+    private static Candidates gap(Gap gap) {
+        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+    }
+
+    private Set<Address> targets(ItemAccess<Scope> access, ItemContent current) {
+        return current.parts().stream()
+                .flatMap(part -> part.links().stream())
+                .flatMap(uri -> parse(access, uri).stream())
+                .map(Target::address)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    Optional<Target> parse(ItemAccess<Scope> access, URI link) {
+        var scope = access.parameters();
+        if (!"https".equals(link.getScheme())
+                || link.getRawUserInfo() != null
+                || link.getHost() == null
+                || link.getPort() != -1) return Optional.empty();
+        var match = PERMALINK.matcher(link.getRawPath());
+        if (!match.matches()) return Optional.empty();
+        var team = teams.findUse(scope.workspaceId(), scope.connectionId())
+                .allowed()
+                .orElse(null);
+        if (team == null || !("https://" + link.getHost() + "/").equals(team.teamUrl())) return Optional.empty();
+        String stamp = match.group(2) + "." + match.group(3);
+        return selections
+                .linkedItem(scope.workspaceId(), scope.connectionId(), match.group(1), stamp)
+                .flatMap(id -> checked(access, Long.toString(id)))
+                .filter(v -> v.discussion().messages().stream().anyMatch(m -> stamp.equals(m.ts())))
+                .map(v -> new Target(root(Long.toString(v.row().item())).at(v.version()), Optional.of(stamp)));
+    }
+
+    URI link(ItemAccess<Scope> access, Target target) {
+        var address = target.address();
+        var view = checked(access, address.item()).orElseThrow(SecurityException::new);
+        if (visibility(access, address).isEmpty()) throw new SecurityException();
+        var stamp = target.place()
+                .or(() -> address.member())
+                .orElse(view.row().root())
+                .split("/", 2)[0];
+        return view.discussion().messages().stream()
+                .filter(m -> stamp.equals(m.ts()))
+                .map(Message::url)
+                .filter(Objects::nonNull)
+                .map(URI::create)
+                .findFirst()
+                .orElseThrow(SecurityException::new);
+    }
+}

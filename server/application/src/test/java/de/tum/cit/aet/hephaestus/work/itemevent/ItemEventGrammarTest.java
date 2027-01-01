@@ -33,7 +33,8 @@ class ItemEventGrammarTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAdditionalKindSegments() {
-        assertThatThrownBy(() -> new ItemKind("github.pull_request.extra")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ItemKind("github.pull_request.extra"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

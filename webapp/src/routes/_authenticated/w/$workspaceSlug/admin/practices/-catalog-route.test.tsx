@@ -238,12 +238,12 @@ describe("practice catalog route", () => {
 				}),
 				wirePractice({
 					slug: "clear-issue",
-					kind: "scm.issue",
+					kind: "issue",
 					definition: definitionOf({ name: "Clear issue" }),
 				}),
 			]),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices?focus=scm.issue");
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices?focus=issue");
 
 		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: "Clear issue" });
@@ -253,7 +253,7 @@ describe("practice catalog route", () => {
 		fireEvent.click(kinds.getByRole("radio", { name: /^Code changes/u }));
 		await screen.findByRole("link", { name: "Small changes" });
 		expect(screen.queryByRole("link", { name: "Clear issue" })).toBeNull();
-		expect(router.state.location.search.focus).toBe("scm.pull_request");
+		expect(router.state.location.search.focus).toBe("change");
 
 		fireEvent.click(kinds.getByRole("radio", { name: /^All/u }));
 		await screen.findByRole("link", { name: "Clear issue" });

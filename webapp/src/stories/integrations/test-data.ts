@@ -11,14 +11,16 @@ const names = new Map([
 	["FIGMA", "Figma"],
 ]);
 const nouns = new Map([
-	["scm.issue", "issue"],
-	["scm.pull_request_review", "review"],
+	["github.issue", "issue"],
+	["gitlab.work_item", "issue"],
+	["gitlab.approval", "approval"],
+	["github.pull_request_review", "review"],
 	["scm.file", "file"],
 	["scm.check", "check"],
 	["scm.label", "label"],
 	["scm.branch", "branch"],
 	["scm.commit", "commit"],
-	["chat.thread", "thread"],
+	["slack.thread", "thread"],
 	["chat.message", "message"],
 	["chat.channel", "channel"],
 	["docs.document", "document"],
@@ -35,12 +37,12 @@ const nouns = new Map([
 	["connection", "connection"],
 ]);
 function exampleNoun(kind: string, provider: string) {
-	if (kind === "scm.pull_request") {
+	if (kind === "github.pull_request" || kind === "gitlab.merge_request") {
 		return provider === "GITLAB"
 			? { one: "merge request", many: "merge requests" }
 			: { one: "pull request", many: "pull requests" };
 	}
-	if (kind === "scm.repository") {
+	if (kind === "github.repository" || kind === "gitlab.project") {
 		return provider === "GITLAB"
 			? { one: "project", many: "projects" }
 			: { one: "repository", many: "repositories" };

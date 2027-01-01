@@ -66,7 +66,7 @@ export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		// An installed app is not invited to install.
 		await expect(canvas.getByRole("heading", { name: "Slack app" })).toBeVisible();
-		await expect(canvas.queryByText(/^Install Hephaestus in Slack/u)).toBeNull();
+		await expect(canvas.queryByText(/^Direct messages continue/u)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Slack…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
 		await expectSettledVisible(dialog);
@@ -161,7 +161,20 @@ export const WithoutConnectionId = meta.story({
 });
 
 export const NotConnected = meta.story({
-	args: { state: "disconnected", onConnect: fn(), pending: false },
+	args: { state: "disconnected", onConnect, pending: false },
+	play: async ({ canvas, userEvent }) => {
+		await expect(
+			canvas.getByText(/^Direct messages continue your personal conversation/u),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: /Set up the Slack app for your team/u }),
+		).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/admin\/connect-slack#create-the-slack-app$/u),
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Slack workspace" }));
+		await expect(onConnect).toHaveBeenCalledOnce();
+	},
 });
 
 /**

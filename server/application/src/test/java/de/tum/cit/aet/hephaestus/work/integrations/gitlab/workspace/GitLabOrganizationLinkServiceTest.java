@@ -74,7 +74,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void setUp() {
         service = new GitLabOrganizationLinkService(
                 workspaces, groups, workspaceGroups, repositorySources, sources, locks, sourceLocks, mock(), mock());
-        writeAccess = new GitLabProjectWriteAccess(sources, repositorySources, groups, workspaceGroups, connected, mock());
+        writeAccess =
+                new GitLabProjectWriteAccess(sources, repositorySources, groups, workspaceGroups, connected, mock());
         var source = withAccountPath(gitLab(7L, 42L, "https://gitlab.example.test"), GROUP);
         lenient().when(sources.findActive(OWNER, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
         lenient().when(sources.findActive(SECOND, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));

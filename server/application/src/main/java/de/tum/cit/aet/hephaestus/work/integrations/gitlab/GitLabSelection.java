@@ -3,35 +3,35 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.work.ItemMembers;
-import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
+import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import java.time.Instant;
-import java.util.stream.Collectors;
-import java.util.ArrayList;
-import java.sql.SQLException;
-import java.sql.ResultSet;
 import java.net.URI;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -45,14 +45,24 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
 
-    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features, URI origin, boolean internalChecks)
+    record Scope(
+            long workspaceId,
+            long connectionId,
+            boolean system,
+            Map<Source, Set<Feature>> features,
+            URI origin,
+            boolean internalChecks)
             implements AccessRule.AccessParameters {
         SqlArrayValue repositories(Feature feature) {
-            return new SqlArrayValue("bigint", features.entrySet().stream()
-                    .filter(entry -> entry.getKey().connectionId() == connectionId
-                            && entry.getValue().contains(feature)
-                            && (feature != Feature.FILES || entry.getValue().contains(Feature.CHANGES)))
-                    .map(entry -> entry.getKey().repositoryId()).toArray());
+            return new SqlArrayValue(
+                    "bigint",
+                    features.entrySet().stream()
+                            .filter(entry -> entry.getKey().connectionId() == connectionId
+                                    && entry.getValue().contains(feature)
+                                    && (feature != Feature.FILES
+                                            || entry.getValue().contains(Feature.CHANGES)))
+                            .map(entry -> entry.getKey().repositoryId())
+                            .toArray());
         }
     }
 
@@ -61,16 +71,36 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         boolean system = reader.accountId() == 0;
         if (system && !Set.of("WORK", "SHARED", "REVIEW").contains(request.purpose()))
             throw new SecurityException("No GitLab reader");
-        return new Scope(reader.workspaceId(), reader.connectionId(), system,
-                system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()), URI.create(reader.origin()),
+        return new Scope(
+                reader.workspaceId(),
+                reader.connectionId(),
+                system,
+                system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()),
+                URI.create(reader.origin()),
                 system && request.purpose().equals("WORK"));
     }
 
-    record Work(Receiver receiver, String id, String kind, long nativeId, long projectId, String path, int iid, long row,
-            long repositoryId, String version, String updated, String title, String body,
+    record Work(
+            Receiver receiver,
+            String id,
+            String kind,
+            long nativeId,
+            long projectId,
+            String path,
+            int iid,
+            long row,
+            long repositoryId,
+            String version,
+            String updated,
+            String title,
+            String body,
             Set<PersonIdentity> writers,
-            @Nullable String state, @Nullable Instant createdAt, @Nullable Instant closedAt,
-            @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor, @Nullable String base) {
+            @Nullable String state,
+            @Nullable Instant createdAt,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            @Nullable Boolean mergedByAuthor,
+            @Nullable String base) {
         Address address() {
             return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
         }
@@ -128,11 +158,20 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return bind(jdbc.sql(VISIBLE + filter), grant, files);
     }
 
-    private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
+    private static JdbcClient.StatementSpec bind(
+            JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
         var scope = grant.parameters();
-        return query.params(scope.workspaceId(), scope.connectionId(), grant.permitted().isEmpty(),
-                new SqlArrayValue("bigint", grant.permitted().orElse(Set.of()).stream().map(Long::valueOf).toArray()),
-                scope.system(), scope.repositories(Feature.ISSUES),
+        return query.params(
+                scope.workspaceId(),
+                scope.connectionId(),
+                grant.permitted().isEmpty(),
+                new SqlArrayValue(
+                        "bigint",
+                        grant.permitted().orElse(Set.of()).stream()
+                                .map(Long::valueOf)
+                                .toArray()),
+                scope.system(),
+                scope.repositories(Feature.ISSUES),
                 scope.repositories(files ? Feature.FILES : Feature.CHANGES));
     }
 
@@ -147,27 +186,51 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     private static List<Work> rows(Receiver receiver, JdbcClient.StatementSpec query) {
         return query.query((row, index) -> {
-            String updated = row.getTimestamp("updated_at").toInstant().toString();
-            String author = row.getString("author");
-            return new Work(receiver, row.getString("id"), row.getString("kind"), row.getLong("native_id"), row.getLong("native_project_id"),
-                    row.getString("path_with_namespace"), row.getInt("iid"), row.getLong("row_id"),
-                    row.getLong("project_id"), Objects.requireNonNullElse(row.getString("head_sha"), updated),
-                    updated, row.getString("title"), Objects.requireNonNullElse(row.getString("description"), ""),
-                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
-                            row.getString("state"), instant(row, "created_at"), instant(row, "closed_at"),
-                            instant(row, "merged_at"), row.getObject("merged_by_author", Boolean.class), row.getString("base_sha"));
-        }).list();
+                    String updated = row.getTimestamp("updated_at").toInstant().toString();
+                    String author = row.getString("author");
+                    return new Work(
+                            receiver,
+                            row.getString("id"),
+                            row.getString("kind"),
+                            row.getLong("native_id"),
+                            row.getLong("native_project_id"),
+                            row.getString("path_with_namespace"),
+                            row.getInt("iid"),
+                            row.getLong("row_id"),
+                            row.getLong("project_id"),
+                            Objects.requireNonNullElse(row.getString("head_sha"), updated),
+                            updated,
+                            row.getString("title"),
+                            Objects.requireNonNullElse(row.getString("description"), ""),
+                            author == null
+                                    ? Set.of()
+                                    : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)),
+                            row.getString("state"),
+                            instant(row, "created_at"),
+                            instant(row, "closed_at"),
+                            instant(row, "merged_at"),
+                            row.getObject("merged_by_author", Boolean.class),
+                            row.getString("base_sha"));
+                })
+                .list();
     }
 
     Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
-        return rows(receiver(access), visible(access, files, " AND CAST(i.id AS text)=?").param(id))
-                .stream().findFirst();
+        return rows(
+                        receiver(access),
+                        visible(access, files, " AND CAST(i.id AS text)=?").param(id))
+                .stream()
+                .findFirst();
     }
 
     Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
-        return rows(receiver(grant), visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
-                .params(path, iid, kind)).stream().findFirst();
+        return rows(
+                        receiver(grant),
+                        visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
+                                .params(path, iid, kind))
+                .stream()
+                .findFirst();
     }
 
     record Merge(long id, Actor actor) {}
@@ -175,16 +238,22 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
         return jdbc.sql(SUBJECTS + """
                 AND i.kind='gitlab.merge_request' AND r.native_id=? AND w.native_id=? AND a.native_id=?
-                """).params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
-                .query((row, index) -> new Merge(row.getLong("id"), switch (row.getString("author_type")) {
-                    case "BOT" -> Actor.BOT;
-                    case "USER" -> Actor.PERSON;
-                    case null, default -> Actor.UNKNOWN;
-                })).optional();
+                """)
+                .params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
+                .query((row, index) -> new Merge(
+                        row.getLong("id"),
+                        switch (row.getString("author_type")) {
+                            case "BOT" -> Actor.BOT;
+                            case "USER" -> Actor.PERSON;
+                            case null, default -> Actor.UNKNOWN;
+                        }))
+                .optional();
     }
 
     Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
-        return rows(receiver, jdbc.sql(SUBJECTS + """
+        return rows(
+                        receiver,
+                        jdbc.sql(SUBJECTS + """
                 AND r.native_id=? AND w.native_id=? AND i.kind=? AND EXISTS (
                     SELECT FROM gitlab.note n JOIN public."user" writer
                         ON writer.id=n.author_id AND writer.provider_id=n.provider_id
@@ -193,22 +262,38 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                       AND NOT public.person_identity_erased(writer.provider_id,CAST(writer.native_id AS text),'')
                       AND ((i.kind='gitlab.merge_request' AND n.merge_request_id=w.id)
                         OR (i.kind='gitlab.work_item' AND n.issue_id=w.id)))
-                """).params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, kind, note, author))
-                .stream().findFirst();
+                """)
+                                .params(
+                                        receiver.workspaceId(),
+                                        receiver.connectionId(),
+                                        project,
+                                        nativeId,
+                                        kind,
+                                        note,
+                                        author))
+                .stream()
+                .findFirst();
     }
 
     Optional<Work> current(Receiver receiver, long item) {
-        return rows(receiver, jdbc.sql(SUBJECTS + " AND i.id=?")
-                .params(receiver.workspaceId(), receiver.connectionId(), item)).stream().findFirst();
+        return rows(
+                        receiver,
+                        jdbc.sql(SUBJECTS + " AND i.id=?")
+                                .params(receiver.workspaceId(), receiver.connectionId(), item))
+                .stream()
+                .findFirst();
     }
 
     List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
-        return rows(receiver(access), visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
+        return rows(
+                receiver(access),
+                visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
     long count(ItemAccess<Scope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
-                .query(Long.class).single();
+                .query(Long.class)
+                .single();
     }
 
     List<Located> find(List<ItemAccess<Scope>> access, Find find) {
@@ -227,20 +312,34 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 ORDER BY id LIMIT ? OFFSET ?
                 """);
         for (var grant : access) bind(query, grant, false);
-        return query.params(find.kind(), find.filter().strip(), find.page().limit() + 1, find.page().offset())
-                .query((row, index) -> new Located(row.getLong("connection_id"),
-                        new Address(row.getString("kind"), row.getString("id"), "description",
-                                Optional.empty(), Optional.of(row.getTimestamp("updated_at").toInstant().toString())),
+        return query.params(
+                        find.kind(),
+                        find.filter().strip(),
+                        find.page().limit() + 1,
+                        find.page().offset())
+                .query((row, index) -> new Located(
+                        row.getLong("connection_id"),
+                        new Address(
+                                row.getString("kind"),
+                                row.getString("id"),
+                                "description",
+                                Optional.empty(),
+                                Optional.of(row.getTimestamp("updated_at")
+                                        .toInstant()
+                                        .toString())),
                         Optional.empty()))
                 .list();
     }
 
     List<Work> mentions(ItemAccess<Scope> access, Work source, Set<String> keys, int offset, int limit) {
         if (keys.isEmpty()) return List.of();
-        return rows(receiver(access), visible(access, false, """
+        return rows(
+                receiver(access),
+                visible(access, false, """
                 AND i.id<>? AND (r.path_with_namespace || CASE WHEN i.kind='gitlab.work_item' THEN '#' ELSE '!' END || w.iid)=ANY(?)
                 ORDER BY i.id LIMIT ? OFFSET ?
-                """).params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
+                """)
+                        .params(Long.parseLong(source.id()), new SqlArrayValue("text", keys.toArray()), limit, offset));
     }
 
     List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
@@ -248,8 +347,10 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         String linked = incoming
                 ? " AND i.kind='gitlab.merge_request' AND w.id IN (SELECT merge_request_id FROM gitlab.merge_request_closing_issue WHERE issue_id=?)"
                 : " AND i.kind='gitlab.work_item' AND w.id IN (SELECT issue_id FROM gitlab.merge_request_closing_issue WHERE merge_request_id=?)";
-        return rows(receiver(access), visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
-                .params(source.row(), limit, offset));
+        return rows(
+                receiver(access),
+                visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
+                        .params(source.row(), limit, offset));
     }
 
     ItemMembers reviews(Work work) {
@@ -271,7 +372,9 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                  WHERE p.id=? AND p.head_sha=?
                    AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
                  ORDER BY submitted_at NULLS LAST, a.native_id LIMIT 501
-                 """).params(work.row(), work.version()).query((row, index) -> {
+                 """)
+                .params(work.row(), work.version())
+                .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
                     var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
                     Member.field(fields, "state", row.getString("state"));
@@ -283,7 +386,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                     Member.field(fields, "submittedAt", submitted);
                     Member.field(fields, "observedAt", instant(row, "observed_at"));
                     return new Member(row.getString("member"), fields, Set.of(author)).authored(author, submitted);
-                }).list();
+                })
+                .list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
         return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
     }
@@ -291,17 +395,22 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     Map<String, Times> times(Work work) {
-        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind()) ? jdbc.sql("""
+        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
+                ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 WHERE c.merge_request_id=? AND t.merge_request_id=?
-                """).params(work.row(), work.row()) : jdbc.sql("""
+                """).params(work.row(), work.row())
+                : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 WHERE c.issue_id=? AND t.issue_id=c.issue_id
                 """).param(work.row());
-        return query.query((row, index) -> Map.entry(row.getString("member"),
-                        new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
-                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return query
+                .query((row, index) -> Map.entry(
+                        row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 }

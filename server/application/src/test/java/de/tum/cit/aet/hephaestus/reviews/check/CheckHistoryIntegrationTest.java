@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResponseService;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
@@ -39,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
@@ -130,12 +127,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     CheckMarkService marks;
-
-    @Autowired
-    FeedbackResponseService responses;
-
-    @Autowired
-    FeedbackHistoryQuery feedbackHistory;
 
     @Autowired
     IdentityRepository identities;
@@ -282,7 +273,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"ABSENT", "QUEUED", "RUNNING"})
-    void shouldKeepAnAddressedResponseSeparateFromANewAssessmentUntilANewResultIsRecorded(String recheck) {
+    void shouldKeepAnAddressedResponseSeparateFromANewAssessmentUntilANewCheckIsRecorded(String recheck) {
         var provider = identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviders.saveAndFlush(
@@ -298,30 +289,14 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         var original = history.find(
                         workspace, negative.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                 .orElseThrow();
-        var feedbackId = UUID.randomUUID();
-        fixtureRows.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
-                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED','Explain the purpose.',?,?)",
-                feedbackId,
-                workspace,
-                negative.getReviewId(),
-                negative.getItemId(),
-                negative.getItemId(),
-                workspace,
-                scenarioAccountId,
-                Timestamp.from(at),
-                Timestamp.from(at));
-        fixtureRows.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal) VALUES(?,?,?,?,?,0)",
-                UUID.randomUUID(),
-                workspace,
-                feedbackId,
-                negative.getId(),
-                scenarioAccountId);
-        var response = responses.respond(
-                workspace, feedbackId, scenarioAccountId, FeedbackResolution.ADDRESSED, null, "Added the purpose.");
-        assertThat(response.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
-        var responseAt = Objects.requireNonNull(response.createdAt()).truncatedTo(ChronoUnit.MICROS);
+        var responseAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var inserted =
+                fixtureRows.update("""
+            INSERT INTO feedback_response (id,workspace_id,feedback_id,resolution,comment,created_at)
+            SELECT ?,workspace_id,id,'ADDRESSED','Added the purpose.',?
+              FROM finding WHERE workspace_id=? AND check_id=?
+            """, UUID.randomUUID(), Timestamp.from(responseAt), workspace, negative.getId());
+        assertThat(inserted).isOne();
         assertThat(responseAt).isAfter(original.recordedAt());
         var recheckAt = responseAt.plusMillis(1);
 
@@ -339,10 +314,6 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
         }
 
-        var visibleResponse =
-                feedbackHistory.find(workspace, feedbackId, scenarioAccountId).orElseThrow();
-        assertThat(visibleResponse.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
-        assertThat(visibleResponse.checkIds()).containsExactly(negative.getId());
         assertThat(history.forDeveloper(workspace, scenarioAccountId, Instant.EPOCH, 20))
                 .singleElement()
                 .satisfies(recorded -> {
@@ -626,7 +597,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportAnUnknownStoredWorkVersionWhenTheKindHasNoComparableVersion() {
-        var kind = new ItemKind("chat.thread");
+        var kind = new ItemKind("slack.thread");
         long workspace = scenario.workspace().getId();
         var ref = WorkFixtures.supply(
                 workspace,

@@ -582,11 +582,13 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
         assertThat(plans.held(ws, item, personal)).containsExactly(new ItemPlans.Held(own, "turn-1"));
 
-        plans.spoken(ws, item, personal, "turn-1", "An answer.");
+        var message = UUID.randomUUID();
+        plans.spoken(ws, item, personal, "turn-1", "An answer.", message);
+        plans.spoken(ws, item, personal, "turn-1", "An answer.", UUID.randomUUID());
 
         assertThat(entry(P1, maya, Place.PRIVATE))
                 .extracting(Entry::state, Entry::held, Entry::receipt)
-                .containsExactly(Entry.State.SAID, null, "turn-1");
+                .containsExactly(Entry.State.SAID, null, message.toString());
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::elsewhere, Entry::reason)
                 .containsExactly(Entry.State.PLANNED, false, null);
@@ -598,7 +600,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String personal = Sessions.personal(ws, maya);
         plans.take(ws, item, personal, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
 
-        plans.spoken(ws, item, personal, "turn-1", null);
+        plans.spoken(ws, item, personal, "turn-1", null, null);
 
         assertThat(entry(P1, maya, Place.PRIVATE))
                 .extracting(Entry::state, Entry::held)
@@ -646,7 +648,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String personal = Sessions.personal(ws, maya);
 
         plans.take(ws, item, personal, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
-        plans.spoken(ws, item, personal, "turn-1", "An answer.");
+        plans.spoken(ws, item, personal, "turn-1", "An answer.", null);
 
         assertThat(plans.picture(ws, item).problems())
                 .extracting(Problem::serious)
@@ -807,7 +809,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 List.of(key(P1, maya, Place.PRIVATE), key(P2, maya, Place.PRIVATE)),
                 false);
 
-        plans.spoken(ws, item, personal, "turn-1", "What does `nightly` do if the upload fails?");
+        plans.spoken(ws, item, personal, "turn-1", "What does `nightly` do if the upload fails?", null);
 
         assertThat(entry(P1, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.SAID);
         assertThat(entry(P2, maya, Place.PRIVATE))
@@ -818,7 +820,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // A correction is owed in words that no name can prove, and it is not said again.
         plans.checkChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
         plans.take(ws, item, personal, "turn-2", List.of(key(P1, maya, Place.PRIVATE)), false);
-        plans.spoken(ws, item, personal, "turn-2", "I was wrong about that.");
+        plans.spoken(ws, item, personal, "turn-2", "I was wrong about that.", null);
         assertThat(entry(P1, maya, Place.PRIVATE))
                 .extracting(Entry::state, Entry::owes, Entry::tookBack)
                 .containsExactly(Entry.State.SAID, false, true);

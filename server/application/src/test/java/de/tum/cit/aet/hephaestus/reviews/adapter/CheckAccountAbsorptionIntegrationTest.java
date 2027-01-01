@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -159,9 +161,10 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         // An unclaimed account cannot sign in. Plant an old row to check the foreign key before deletion.
-        long item = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'github.pull_request','GITHUB',1) RETURNING id
-            """, Long.class, link.workspace()));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        link.workspace(), WorkFixtures.active(link.workspace(), selectedKind), selectedKind, "1", null)
+                .itemId();
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
                 INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
@@ -204,7 +207,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         long target = Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.withStatus("Owner", targetStatus))
                 .getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
-        var work = fixtures.work(workspace, "check-links", "chat.thread", 1L);
+        var work = fixtures.work(workspace, "check-links", "slack.thread", 1L);
         var result = fixtures.check(work, source, "Before the accounts were joined");
         var roster = accounts.findById(source).orElseThrow();
         AccountFixtures.moveTo(roster, sourceStatus);

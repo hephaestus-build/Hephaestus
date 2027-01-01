@@ -116,6 +116,7 @@ public class AuthEvent {
         APP_ROLE_CHANGED,
         ORGANIZATION_ROLE_CHANGED,
         ORGANIZATION_CREATED,
+        FIRST_ADMIN_ASSIGNED,
         // An instance admin blocked or unblocked an account; details carry the status before and after.
         ACCOUNT_STATUS_CHANGED,
         RESEARCH_CONSENT_REVOKED,
@@ -152,6 +153,7 @@ public class AuthEvent {
         LLM_MODEL_SHARING_CHANGED,
         LLM_SETTINGS_CHANGED,
         // Instance login providers: GLOBAL, and they change how everyone signs in to this instance.
+        INTEGRATION_APP_CHANGED,
         LOGIN_PROVIDER_CREATED,
         LOGIN_PROVIDER_UPDATED,
         LOGIN_PROVIDER_DELETED,

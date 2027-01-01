@@ -11,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -66,6 +67,20 @@ public class IntegrationApp {
     @Column(nullable = false, length = 512)
     private String scopes;
 
+    @Column(name = "client_secret_set_at", nullable = false)
+    private Instant clientSecretSetAt = Instant.now();
+
+    @Column(name = "signing_secret_set_at")
+    private @Nullable Instant signingSecretSetAt;
+
+    @Column(name = "disabled_at")
+    private @Nullable Instant disabledAt;
+
+    void enable(boolean enabled, Instant now) {
+        if (enabled) disabledAt = null;
+        else if (disabledAt == null) disabledAt = now;
+    }
+
     @Version
     private long version;
 
@@ -113,6 +128,7 @@ public class IntegrationApp {
 
     public void replaceClientSecret(String value, SystemSecrets secrets) {
         this.sealedClientSecret = secrets.sealText(value, secretBinding(id));
+        clientSecretSetAt = Instant.now();
     }
 
     public void configureSigning(String nativeId, String secret, SystemSecrets secrets) {
@@ -124,12 +140,13 @@ public class IntegrationApp {
         }
         sealedSigningSecret = secrets.sealText(secret, signingBinding(id));
         nativeAppId = nativeId;
+        signingSecretSetAt = Instant.now();
     }
 
     boolean resealWithActiveKey(SystemSecrets secrets) {
         boolean changed = false;
         if (!secrets.isSealedWithActiveKey(sealedClientSecret)) {
-            replaceClientSecret(clientSecret(secrets), secrets);
+            sealedClientSecret = secrets.sealText(clientSecret(secrets), secretBinding(id));
             changed = true;
         }
         String signing = sealedSigningSecret;

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
@@ -49,10 +50,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -63,6 +65,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -76,7 +79,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
@@ -98,8 +100,11 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     private static final String ACTOR = "UASKER";
     private static final String CHANNEL = "DMENTOR";
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String signingSecret;
+    @Autowired
+    private SystemSecrets signingKeys;
+
+    private static final String signingSecret = "test-signing-key";
+    private WorkFixtures.SlackApp app;
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
@@ -192,8 +197,10 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void install() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-personal-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        var connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionId =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
@@ -222,6 +229,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         return new SlackMessageAdmission(
                 mapper,
                 context.getBean(SlackAnswerDeletions.class),
+                context.getBean(SlackChannelMembers.class),
                 slack,
                 channels,
                 context.getBean(SlackMessageRepository.class),
@@ -315,6 +323,36 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldKeepOneSignedThreadQuestionOnItsConnectionAndIgnoreTheBot() throws Exception {
+        seedChannel("CDECISIONS", ConsentState.ACTIVE);
+        String root = SlackTs.ofInstant(Instant.now().minusSeconds(1));
+        String ts = SlackTs.ofInstant(Instant.now());
+        var reply = message(ts).put("thread_ts", root).put("text", "<@UHEPHAESTUS> Why did we choose this approach?");
+        var question = channelDelivery("EvDecision", "CDECISIONS", reply);
+        send(question, signingSecret).expectStatus().isAccepted();
+        send(question, signingSecret).expectStatus().isAccepted();
+
+        assertThat(deliveries("EvDecision")).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT connection_id FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        Long.class,
+                        workspaceId,
+                        rowId("EvDecision")))
+                .isEqualTo(connectionId);
+        var stored =
+                mapper.readTree(Objects.requireNonNull(payload("EvDecision"))).path("event");
+        assertThat(stored.path("thread_ts").asString()).isEqualTo(root);
+        assertThat(stored.path("ts").asString()).isEqualTo(ts);
+        assertThat(stored.path("text").asString()).isEqualTo(reply.path("text").asString());
+
+        var echo = reply.deepCopy().put("user", "UHEPHAESTUS").put("ts", SlackTs.ofInstant(Instant.now()));
+        send(channelDelivery("EvBotReply", "CDECISIONS", echo), signingSecret)
+                .expectStatus()
+                .isAccepted();
+        assertThat(deliveries("EvBotReply")).isZero();
+    }
+
+    @Test
     void shouldQueueASignedDmAndItsDeletion() throws Exception {
         String source = SlackTs.ofInstant(Instant.now());
         var question = delivery("EvOwnQuestion", message(source));
@@ -347,7 +385,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldRollBackTheReceiptWhenTheMessageCannotBeRead() {
         var signed = delivery("EvMalformed", message(SlackTs.ofInstant(Instant.now())));
-        var event = new SlackSubjectKeyDeriver().read(mapper.readTree(signed));
+        var event = new SlackSubjectKeyDeriver().read(app.id(), mapper.readTree(signed));
         byte[] malformed = "{".getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> receiver.receive(IntegrationKind.SLACK, event, "slack-EvMalformed", malformed))
                 .isInstanceOf(JacksonException.class);
@@ -515,7 +553,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         "slack." + TEAM + "." + channelId + ".message",
                         "slack-" + eventId,
                         false,
-                        ProviderEvents.from("https://slack.com"),
+                        new ProviderEvent.Details("https://slack.com", null, List.of(), Map.of(), connectionId),
                         event),
                 handoff(true));
     }
@@ -611,10 +649,12 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(delivery("EvAsked", message(ts)));
         for (String channelId : List.of("CKEPT", "CGONE")) {
             seedChannel(channelId, ConsentState.ACTIVE);
-            new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
+            new SlackThreadTestSupport(fixtureRows)
+                    .seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
         }
         String root = SlackTs.ofInstant(Instant.now().minusSeconds(1));
-        new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, "CKEPT", root, null, "private words of a root");
+        new SlackThreadTestSupport(fixtureRows)
+                .seedMessage(workspaceId, TEAM, "CKEPT", root, null, "private words of a root");
         fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         accept(channelDelivery("EvWaitsForTheResume", "CGONE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(state("EvWaitsForTheResume")).isEqualTo("QUEUED");
@@ -715,7 +755,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void seedChannel(String channelId, ConsentState state) {
-        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
+        new SlackThreadTestSupport(fixtureRows, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
     }
 
     private byte[] channelDelivery(String eventId, String channelId, ObjectNode event) {
@@ -765,13 +805,15 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         return mapper.writeValueAsBytes(envelope);
     }
 
-    private WebTestClient.ResponseSpec send(byte[] body, String secret) throws GeneralSecurityException {
+    private WebTestClient.ResponseSpec send(byte[] original, String secret) throws GeneralSecurityException {
+        var envelope = (ObjectNode) mapper.readTree(original);
+        byte[] body = mapper.writeValueAsBytes(envelope.put("api_app_id", app.nativeId()));
         String ts = Long.toString(Instant.now().getEpochSecond());
         var mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         mac.update(("v0:" + ts + ":").getBytes(StandardCharsets.UTF_8));
         return http.post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .uri(ApiWebTestClient.root(context, app.path()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Slack-Request-Timestamp", ts)
                 .header("X-Slack-Signature", "v0=" + HexFormat.of().formatHex(mac.doFinal(body)))
@@ -795,7 +837,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     private Reception receive(ProviderEventReceiver receiver, byte[] body) {
         var subjects = new SlackSubjectKeyDeriver();
         var payload = mapper.readTree(body);
-        return receiver.receive(IntegrationKind.SLACK, subjects.read(payload), subjects.deriveDedupKey(body), body);
+        return receiver.receive(
+                IntegrationKind.SLACK, subjects.read(app.id(), payload), subjects.deriveDedupKey(body), body);
     }
 
     private long deliveries(String eventId) {

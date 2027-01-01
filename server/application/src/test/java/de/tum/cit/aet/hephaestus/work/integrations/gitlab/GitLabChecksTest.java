@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestSuite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestSuiteSummary;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestSuiteSummaryConnection;
-import java.time.Instant;
 import java.net.URI;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +38,26 @@ import org.junit.jupiter.api.Test;
 class GitLabChecksTest extends BaseUnitTest {
     private static final URI ORIGIN = URI.create("https://gitlab.example.org");
     private static final GitLabSelection.Work WORK = new GitLabSelection.Work(
-            new Requests.Receiver(1, 2), "3", "gitlab.merge_request", 4, 5, "group/project", 9, 6, 7,
-            "source-sha", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
+            new Requests.Receiver(1, 2),
+            "3",
+            "gitlab.merge_request",
+            4,
+            5,
+            "group/project",
+            9,
+            6,
+            7,
+            "source-sha",
+            "now",
+            "Fix",
+            "",
+            Set.of(),
+            "OPEN",
+            Instant.EPOCH,
+            null,
+            null,
+            null,
+            "base");
     private static final Report FIRST = new Report(WORK.path(), WORK.iid(), Optional.empty(), Optional.empty());
     private static final Report JOB = new Report(WORK.path(), WORK.iid(), Optional.of("88"), Optional.empty());
     private final Requests.ConnectionClient client = mock();
@@ -56,23 +74,35 @@ class GitLabChecksTest extends BaseUnitTest {
         merge.setId("gid://gitlab/MergeRequest/4");
         merge.setDiffHeadSha(WORK.version());
         merge.setHeadPipeline(pipeline);
-        var response = ScriptedGraphQlClient.respond(Map.of(
-                "project.id", "gid://gitlab/Project/5", "project.mergeRequest", merge)).blockOptional().orElseThrow();
+        var response = ScriptedGraphQlClient.respond(
+                        Map.of("project.id", "gid://gitlab/Project/5", "project.mergeRequest", merge))
+                .blockOptional()
+                .orElseThrow();
         when(response.isValid()).thenReturn(true);
         when(client.send(GitLabWorkRequests.TESTS, request)).thenReturn(response);
     }
 
     @Test
     void checksJobVisibilityAgainAndRejectsAnotherProjectAtTheSamePath() {
-        var visible = ScriptedGraphQlClient.respond(Map.of(
-                "project.id", "gid://gitlab/Project/5", "project.publicJobs", true)).blockOptional().orElseThrow();
-        var hidden = ScriptedGraphQlClient.respond(Map.of(
-                "project.id", "gid://gitlab/Project/5", "project.publicJobs", false)).blockOptional().orElseThrow();
-        var other = ScriptedGraphQlClient.respond(Map.of(
-                "project.id", "gid://gitlab/Project/55", "project.publicJobs", true)).blockOptional().orElseThrow();
-        for (var response : List.of(visible, hidden, other)) when(response.isValid()).thenReturn(true);
+        var visible = ScriptedGraphQlClient.respond(
+                        Map.of("project.id", "gid://gitlab/Project/5", "project.publicJobs", true))
+                .blockOptional()
+                .orElseThrow();
+        var hidden = ScriptedGraphQlClient.respond(
+                        Map.of("project.id", "gid://gitlab/Project/5", "project.publicJobs", false))
+                .blockOptional()
+                .orElseThrow();
+        var other = ScriptedGraphQlClient.respond(
+                        Map.of("project.id", "gid://gitlab/Project/55", "project.publicJobs", true))
+                .blockOptional()
+                .orElseThrow();
+        for (var response : List.of(visible, hidden, other))
+            when(response.isValid()).thenReturn(true);
         when(client.send(GitLabWorkRequests.JOB_VISIBILITY, WORK.path()))
-                .thenReturn(visible).thenReturn(hidden).thenReturn(other).thenThrow(new SecurityException());
+                .thenReturn(visible)
+                .thenReturn(hidden)
+                .thenReturn(other)
+                .thenThrow(new SecurityException());
         assertThat(checks.visibleToProjectReaders(WORK)).isTrue();
         assertThat(checks.visibleToProjectReaders(WORK)).isFalse();
         assertThat(checks.visibleToProjectReaders(WORK)).isFalse();
@@ -142,7 +172,9 @@ class GitLabChecksTest extends BaseUnitTest {
     @Test
     void followsBothCursorsAndBindsAFailureToTheTestedCommitAndAttempt() {
         serve(FIRST, summary(1, Optional.of("suite")));
-        serve(new Report(WORK.path(), WORK.iid(), Optional.empty(), Optional.of("suite")), summary(1, Optional.empty()));
+        serve(
+                new Report(WORK.path(), WORK.iid(), Optional.empty(), Optional.of("suite")),
+                summary(1, Optional.empty()));
         serve(JOB, cases(Optional.of("case")));
         serve(new Report(WORK.path(), WORK.iid(), JOB.build(), Optional.of("case")), cases(Optional.empty()));
         var answer = (Content) checks.open(WORK, ORIGIN, Optional.empty());
@@ -150,7 +182,8 @@ class GitLabChecksTest extends BaseUnitTest {
         var parts = answer.value().parts();
         assertThat(parts).hasSize(2);
         assertThat(parts.getFirst().content()).contains("source-sha", "MERGED_RESULT", "merge-sha");
-        assertThat(parts.getLast().content()).contains("QueueTest.rejectsDuplicate", "Expected 2 but got 3", JOB.jobId())
+        assertThat(parts.getLast().content())
+                .contains("QueueTest.rejectsDuplicate", "Expected 2 but got 3", JOB.jobId())
                 .doesNotContain("Frame", "user input");
         assertThat(parts.getLast().links()).containsExactly(ORIGIN.resolve("/group/project/-/jobs/88"));
     }

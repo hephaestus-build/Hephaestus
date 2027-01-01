@@ -421,7 +421,7 @@ It also replaces these statements:
    | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify | `OBSERVATIONS` |
    | `scm.pull_request_review` whose reviewer qualifies | `MENTOR`, private only. A reviewer gets no public feedback in 1.0. |
    | `scm.pull_request_review` whose reviewer does not qualify | `OBSERVATIONS` |
-   | `chat.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
+   | `slack.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
    | Team work | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)) |
 
    - A review with the origin `TRIAL` has no route: it never seals, so it pins nothing.

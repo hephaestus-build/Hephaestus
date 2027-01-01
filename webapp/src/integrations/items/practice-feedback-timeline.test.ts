@@ -12,10 +12,10 @@ import {
 
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
-	kind: "scm.pull_request",
+	kind: "github.pull_request",
 	reference: exampleReference({
 		id: String(n),
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		nativeLabel: `#${n}`,
 		provider: "GITHUB",
 	}),

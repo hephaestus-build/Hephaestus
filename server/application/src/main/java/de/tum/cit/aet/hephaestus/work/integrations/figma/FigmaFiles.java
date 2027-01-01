@@ -106,7 +106,7 @@ class FigmaFiles {
                     WHERE a.workspace_id=f.workspace_id AND a.connection_id=f.connection_id
                     AND g.lifecycle=c.lifecycle_generation AND g.credentials_encrypted IS NOT NULL
                     AND a.item_id=f.item_id AND a.expires_at>statement_timestamp()
-                    AND a.reader_subject=ANY(CAST(? AS text[]))))
+                    AND a.figma_user_id=ANY(CAST(? AS text[]))))
                 """ + suffix)
                 .params(
                         parameters.workspaceId(),

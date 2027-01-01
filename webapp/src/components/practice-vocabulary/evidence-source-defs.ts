@@ -33,7 +33,7 @@ export interface EvidenceSourceDef extends StatusDef {
 /** sourceKind is an open wire string; use evidenceSourceDef for its unknown-kind fallback. */
 const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 	"scm.pull-request.core": {
-		workKind: "scm.pull_request",
+		workKind: "github.pull_request",
 		label: "The reviewed work itself",
 		icon: GitPullRequestIcon,
 		badgeVariant: "outline",
@@ -74,7 +74,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "code",
 	},
 	"scm.issue.core": {
-		workKind: "scm.issue",
+		workKind: "github.issue",
 		label: "The issue itself",
 		icon: CircleDotIcon,
 		badgeVariant: "outline",
@@ -98,7 +98,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "object",
 	},
 	"slack.conversation.thread": {
-		workKind: "chat.thread",
+		workKind: "slack.thread",
 		label: "The conversation",
 		icon: MessagesSquareIcon,
 		badgeVariant: "outline",

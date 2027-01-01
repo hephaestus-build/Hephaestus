@@ -56,7 +56,7 @@ function option(
 export const kinds = [
 	option(
 		hub,
-		"scm.pull_request",
+		"github.pull_request",
 		"pull request",
 		"file",
 		"Pull request opened",
@@ -65,25 +65,17 @@ export const kinds = [
 	),
 	option(
 		lab,
-		"scm.pull_request",
+		"gitlab.merge_request",
 		"merge request",
 		"file",
 		"Merge request opened",
 		"opened",
 		"change",
 	),
-	option(hub, "scm.issue", "issue", "comment", "Issue opened", "opened", "issue"),
-	option(lab, "scm.issue", "issue", "comment", "Issue opened", "opened", "issue"),
-	option(
-		lab,
-		"scm.pull_request_review",
-		"review",
-		"comment",
-		"Review submitted",
-		"submitted",
-		"review",
-	),
-	option(slack, "chat.thread", "thread", "message", "Thread started", "started", "conversation"),
+	option(hub, "github.issue", "issue", "comment", "Issue opened", "opened", "issue"),
+	option(lab, "gitlab.work_item", "issue", "comment", "Issue opened", "opened", "issue"),
+	option(lab, "gitlab.approval", "review", "comment", "Review submitted", "submitted", "review"),
+	option(slack, "slack.thread", "thread", "message", "Thread started", "started", "conversation"),
 	option(
 		outline,
 		"docs.document",
@@ -103,7 +95,15 @@ export const kinds = [
 		"published",
 		"document",
 	),
-	option(quill, "chat.thread", "thread", "message", "Thread started", "started", "conversation"),
+	option(
+		quill,
+		"quillroom.thread",
+		"thread",
+		"message",
+		"Thread started",
+		"started",
+		"conversation",
+	),
 ];
 export const grammar = providerGrammar({ kinds }, [quillroom]);
 export const accounts = [
@@ -124,7 +124,7 @@ export const issue = ref({
 	sourceKey: pull.origin.sourceKey,
 	host: pull.origin.host,
 	id: "3",
-	kind: "scm.issue",
+	kind: "github.issue",
 	title: "Saved stops disappear after a reload",
 	nativeLabel: "#41",
 	place: pull.place,
@@ -134,7 +134,7 @@ export const issue = ref({
 export const thread = ref({
 	...slack,
 	id: "4",
-	kind: "chat.thread",
+	kind: "slack.thread",
 	title: "Where did the stops go?",
 	path: "#maps",
 	url: "https://chat.example.org/maps/p41",
@@ -158,7 +158,7 @@ export const review = {
 	...ref({
 		...lab,
 		id: "7",
-		kind: "scm.pull_request_review",
+		kind: "gitlab.approval",
 		title: "Keep the first stop too",
 		nativeLabel: "Review of !18",
 		place: merge.place,
@@ -172,7 +172,7 @@ export const seminar = [
 	{
 		...articleRef,
 		id: "9",
-		kind: "chat.thread",
+		kind: "quillroom.thread",
 		noun: noun("thread"),
 		title: "Can we quote a recorded interview?",
 		state: undefined,

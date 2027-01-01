@@ -81,8 +81,8 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null)));
         long unnamed =
                 connection(new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(2L, null)));
-        long slack = connection(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null, "Team", null)));
+        long slack = connection(
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", null, null, "Team", null)));
         long outline = connection(new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,

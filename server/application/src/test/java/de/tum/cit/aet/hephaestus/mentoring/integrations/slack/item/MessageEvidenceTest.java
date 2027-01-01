@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentMatchers;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -63,7 +66,8 @@ class MessageEvidenceTest {
             references,
             Optional.of(readers),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new ShownAuthors(providers, identities, people));
+            new ShownAuthors(providers, identities, people),
+            TransactionOperations.withoutTransaction());
     private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 20L);
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
@@ -164,19 +168,34 @@ class MessageEvidenceTest {
     }
 
     @Test
-    void shouldExcludeOldOrFutureNeighborsAndWithholdAllTextForAnOldSelection() {
+    void shouldShowOnlyConfirmedMessagesOfAnOlderThreadAndRecheckItsVersion() {
         var limit = NOW.minus(Duration.ofDays(89));
-        when(projection.sourceEffectiveAt("1")).thenReturn(limit);
+        when(projection.sourceEffectiveAt("1")).thenReturn(limit.minusSeconds(2));
+        var verified = new SlackMessageDetails(Map.of(), Map.of());
+        when(readers.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C"), ArgumentMatchers.any()))
+                .thenReturn(Map.of("3", verified));
         when(projection.sourceEffectiveAt("4")).thenReturn(NOW.plusSeconds(1));
         assertThat(open()).isInstanceOfSatisfying(EvidencePiece.Message.class, m -> {
             assertThat(m.turns()).extracting(EvidencePiece.Turn::text).containsExactly("Hello");
             assertThat(m.selected()).isZero();
         });
         when(projection.sourceEffectiveAt("3")).thenReturn(limit.minusSeconds(1));
+        assertThat(open())
+                .isInstanceOfSatisfying(
+                        EvidencePiece.Message.class,
+                        m -> assertThat(m.turns())
+                                .extracting(EvidencePiece.Turn::text)
+                                .containsExactly("Hello"));
+        var authorized = evidence.authorize(request).orElseThrow();
+        when(thread.getLastTs()).thenReturn("7");
+        assertThat(authorized.get()).isEqualTo(EvidencePiece.UNAVAILABLE);
+        when(thread.getLastTs()).thenReturn("6");
+        when(readers.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C"), ArgumentMatchers.any()))
+                .thenReturn(Map.of());
         assertThat(open()).isInstanceOfSatisfying(EvidencePiece.Message.class, m -> {
             assertThat(m.turns()).isEmpty();
             assertThat(m.selected()).isEqualTo(-1);
-            assertThat(m.omissions()).containsExactly("This message is too old to show here.");
+            assertThat(m.omissions()).containsExactly("Slack couldn’t confirm this message.");
         });
     }
 
