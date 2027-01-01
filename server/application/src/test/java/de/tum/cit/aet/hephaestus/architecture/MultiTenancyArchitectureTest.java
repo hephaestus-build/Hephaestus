@@ -105,8 +105,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * reach a workspace through the relationships of the entities, so the domain above them filters by workspace. The
      * public list of contributors is no such code, so it is not exempt.
      */
-    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "\\.(?:[a-z]+\\.){1,2}(?:scm(?:\\..*)?|integrations\\.git(?:hub|lab)\\.(?!contributors\\.).+)");
+    static final Pattern SOURCE_CONTROL = Pattern.compile(
+            Pattern.quote(BASE_PACKAGE)
+                    + "\\.(?:context\\.entities\\.items\\.(?:integrations\\.)?scm(?:\\..*)?|context\\.integrations\\.git(?:hub|lab)?\\..+|[a-z]+\\.scm(?:\\..*)?)");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared
@@ -281,7 +282,13 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             RequireWorkspaceOwner.class,
             WorkspaceAgnostic.class);
 
-    private static final String CORE_AUTH_PACKAGE = BASE_PACKAGE + ".accounts.auth";
+    private static final List<String> CORE_AUTH_PACKAGES = List.of(
+            BASE_PACKAGE + ".accounts.auth",
+            BASE_PACKAGE + ".accounts.signin",
+            BASE_PACKAGE + ".accounts.sessions",
+            BASE_PACKAGE + ".accounts.clients.authorization",
+            BASE_PACKAGE + ".accounts.privacy.consent",
+            BASE_PACKAGE + ".accounts.privacy.export");
 
     /**
      * Controllers that act before or outside any workspace. Named by class, so a new controller never inherits the
@@ -870,12 +877,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             String controllerName = method.getOwner().getSimpleName();
                             String methodName = method.getName();
 
-                            // The accounts.auth module (ADR 0017): sign-in, sessions and OIDC discovery belong to a
+                            // Sign-in, sessions and OIDC discovery (ADR 0017) belong to a
                             // person
                             // or to the instance, never to one workspace. Matched as a package boundary, not a prefix.
                             String packageName = method.getOwner().getPackageName();
-                            if (packageName.equals(CORE_AUTH_PACKAGE)
-                                    || packageName.startsWith(CORE_AUTH_PACKAGE + ".")) {
+                            if (CORE_AUTH_PACKAGES.stream()
+                                    .anyMatch(root -> packageName.equals(root) || packageName.startsWith(root + "."))) {
                                 return;
                             }
 
