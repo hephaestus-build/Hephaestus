@@ -33,6 +33,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
+import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,6 +50,7 @@ class SessionCommentsTest {
     private final ObservedItems items = mock();
     private final ItemSends sends = mock();
     private final PointsOnWork points = mock();
+    private final FeedbackReviews reviews = mock();
     private final ProvenanceSigner signer = mock();
     private final SessionComments comments = new SessionComments(
             actions,
@@ -51,7 +58,7 @@ class SessionCommentsTest {
             items,
             sends,
             points,
-            mock(FeedbackReviews.class),
+            reviews,
             mock(SessionDeliveries.class),
             signer,
             Clock.systemUTC());
@@ -98,6 +105,33 @@ class SessionCommentsTest {
         var current = new OnWork.Current(owner, 4, thread, seen, List.of(offer));
         return ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, send, "edit", Map.of("thread", "t", "originalKey", "answer"), null));
+    }
+
+    @Test
+    void shouldBindTheFindingOfTheReviewedVersionToTheComment() {
+        var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
+        var check = UUID.randomUUID();
+        var finding = UUID.randomUUID();
+        var review = UUID.randomUUID();
+        var said = new Said(check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
+        var message = new ItemSends.Send("first", Sessions.shared(4), Intent.Kind.TELL,
+                List.of(entry), List.of(), 3, "Describe the expected result.", List.of(), Map.of());
+        var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
+        var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer));
+        var target = mock(DeliveryTarget.class);
+        when(target.itemId()).thenReturn(4L);
+        when(target.itemVersion()).thenReturn("head");
+        when(reviews.target(1, review)).thenReturn(Optional.of(target));
+        when(points.hold(1, List.of(entry))).thenReturn(new PointsOnWork.Points(
+                Map.of(entry, new PointsOnWork.Point(said, "practice")), Map.of()));
+        when(sends.send(1, 4, message)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        var answer = ScopedValue.where(OnWork.CURRENT, current)
+                .call(() -> comments.send(1, 4, message, "comment", Map.of(), null));
+        assertThat(answer).isInstanceOf(Answer.Done.class);
+        var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
+        verify(actions).enqueue(source.capture(), any(), isNull(), isNull(), any());
+        assertThat(source.getValue().findings()).containsExactly(
+                Set.of(new Finding(check.toString(), finding.toString(), "head")));
     }
 
     @Test

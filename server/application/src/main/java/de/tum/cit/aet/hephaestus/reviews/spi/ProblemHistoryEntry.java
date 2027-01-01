@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 @RawCheckAccess
 public record ProblemHistoryEntry(
         UUID problemId,
+        UUID findingId,
         Severity severity,
         String summary,
         @Nullable String path,

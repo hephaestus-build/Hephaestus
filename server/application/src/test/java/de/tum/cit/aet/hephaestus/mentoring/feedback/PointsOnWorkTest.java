@@ -53,6 +53,7 @@ class PointsOnWorkTest extends BaseUnitTest {
             new PointsOnWork(findings, reviews, checks, mock(CheckFreshness.class), stored, gate, removals);
 
     private final UUID review = UUID.randomUUID();
+    private final UUID finding = UUID.randomUUID();
     private final ReviewSnapshot snapshot = mock(ReviewSnapshot.class);
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), Long.toString(AUTHOR), Place.WORK);
     private final ReviewCheck check =
@@ -72,7 +73,7 @@ class PointsOnWorkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldHoldThePersonBeforeTheResultAndAllowThePoint() {
+    void shouldHoldThePersonBeforeTheCheckAndAllowThePoint() {
         var held = points.hold(WS, List.of(entry));
 
         assertThat(held.refused()).isEmpty();
@@ -98,7 +99,7 @@ class PointsOnWorkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAResultThatWasMarkedIncorrectBeforeOrWhileItIsHeld() {
+    void shouldRefuseACheckThatWasMarkedIncorrectBeforeOrWhileItIsHeld() {
         when(stored.hold(eq(WS), any())).thenReturn(Map.of(check.getId(), new Checks.Held.MarkedIncorrect()));
         assertThat(points.hold(WS, List.of(entry)).refused())
                 .containsExactly(Map.entry(entry, "the check changed or is gone"));
@@ -136,6 +137,6 @@ class PointsOnWorkTest extends BaseUnitTest {
 
     private Said said(String role) {
         return new Said(
-                check.getId(), review, Instant.EPOCH, 5, AUTHOR, role, true, "MAJOR", "words", null, null, List.of());
+                check.getId(), finding, review, Instant.EPOCH, 5, AUTHOR, role, true, "MAJOR", "words", null, null, List.of());
     }
 }
