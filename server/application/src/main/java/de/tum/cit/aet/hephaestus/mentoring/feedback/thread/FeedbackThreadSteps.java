@@ -41,7 +41,7 @@ class FeedbackThreadSteps {
         return resolutions
                 .location(workspaceId, id)
                 .flatMap(location -> items.find(workspaceId, location.getItemId()))
-                .map(ItemIndexService.IndexedItem::connectionId);
+                .map(item -> item.ref().connectionId());
     }
 
     record Plan(Feedback feedback, MessageOwner.Address address) {}

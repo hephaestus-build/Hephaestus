@@ -872,7 +872,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 null,
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null, "GITHUB"),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), null),
                 ReviewOrigin.REQUEST,
                 null,
                 null,

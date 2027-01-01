@@ -543,7 +543,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "foreign-access-" + UUID.randomUUID().toString().substring(0, 12)));
         assertThat(monitored.repositories(foreign.getId())).isEmpty();
         assertThat(sourceAccess.permits(
-                        new ItemRef(foreign.getId(), root.itemId(), root.kind(), root.sourceId(), null),
+                        new ItemRef(foreign.getId(), root.itemId(), root.kind(), null),
                         SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         var otherProvider = providers.saveAndFlush(
@@ -834,8 +834,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ItemCaptureException.class,
                         e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
-        var spoof = new ItemRef(
-                foreign.getId(), issueRef.itemId(), issueRef.kind(), issueRef.sourceId(), issueRef.parentId());
+        var spoof = new ItemRef(foreign.getId(), issueRef.itemId(), issueRef.kind(), null);
         assertUnavailable(spoof, ItemCaptureCode.ITEM_NOT_VISIBLE);
         writer.remove(holder.workspaceId(), issueRef.itemId(), Instant.now());
         var removedLabel = Objects.requireNonNull(
@@ -1719,16 +1718,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long other = stranger.workspace().getId();
         var own = recordedPullRequest(stranger);
         var attempts = List.of(
-                new ItemRef(
-                        other,
-                        pullRef.itemId(),
-                        pullRef.kind(),
-                        row,
-                        pullRef.parentId(),
-                        own.connectionId(),
-                        own.sourceTool()),
-                new ItemRef(
-                        other, own.itemId(), own.kind(), row, own.parentId(), own.connectionId(), own.sourceTool()));
+                new ItemRef(other, pullRef.itemId(), pullRef.kind(), own.connectionId()),
+                new ItemRef(other, own.itemId(), own.kind(), own.connectionId()));
         assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
         assertThat(sources.pin(own, null).item()).isEqualTo(own);
         clearInvocations(stored);

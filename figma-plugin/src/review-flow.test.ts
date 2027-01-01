@@ -626,10 +626,10 @@ await test("a refusal shows the server's reason, and a server fault gets a gener
 	const h = setup();
 	await ready(h);
 	h.session.submitBoard.mock.mockImplementationOnce(async () =>
-		refused(documented(409, "capture-storage-full", "Delete boards you sent, then try again.")),
+		refused(documented(409, "board-reviews-off", "This workspace does not take board reviews now.")),
 	);
 	await h.flow.submit();
-	assert.equal(h.flow.view().message, "Delete boards you sent, then try again.");
+	assert.equal(h.flow.view().message, "This workspace does not take board reviews now.");
 	h.session.submitBoard.mock.mockImplementationOnce(async () =>
 		refused({ status: 502, detail: "upstream connect error" }),
 	);

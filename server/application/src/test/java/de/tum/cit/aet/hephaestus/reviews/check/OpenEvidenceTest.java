@@ -97,7 +97,7 @@ class OpenEvidenceTest {
         verifyNoInteractions(items);
         when(authorization.permits(1, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true);
-        when(items.find(1, 3)).thenReturn(Optional.of(new ItemRef(2, 3, new ItemKind("test.work"), 4L, null)));
+        when(items.find(1, 3)).thenReturn(Optional.of(new ItemRef(2, 3, new ItemKind("test.work"), null)));
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(adapter, feedback);
@@ -105,7 +105,7 @@ class OpenEvidenceTest {
 
     @Test
     void shouldRecheckMembershipResultAndVersionAfterAnIndependentReaderCheck() {
-        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null);
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), null);
         EvidenceReader.Checked checked = mock();
         Supplier<EvidencePiece> body = mock();
         var guarded = new OpenEvidence(
@@ -173,7 +173,7 @@ class OpenEvidenceTest {
 
     @Test
     void shouldRejectMissingOversizeAndTamperedCitationsBeforeOpeningAnyContext() {
-        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null);
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), null);
         when(authorization.permits(1, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true);
         when(items.find(1, 3)).thenReturn(Optional.of(item));

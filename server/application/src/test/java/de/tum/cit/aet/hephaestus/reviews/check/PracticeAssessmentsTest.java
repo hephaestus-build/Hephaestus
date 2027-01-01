@@ -49,7 +49,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     void shouldReportAWithheldCheckWhenTheHistoryHasNoMoreRows() {
         var withheld = mock(CheckHistoryEntry.class);
         when(withheld.aboutAccountId()).thenReturn(2L);
-        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null));
+        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), null));
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(history.forDeveloper(1, 2, Instant.EPOCH, 2)).thenReturn(List.of(withheld));
 
@@ -122,7 +122,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         when(check.copyAuthorityComplete()).thenReturn(true);
         when(check.aboutAccountId()).thenReturn(ownerId);
         if (ownerId == 2)
-            when(check.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), 421L, null));
+            when(check.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), null));
         if (workspaceId == 1 && ownerId == 2) when(check.origin()).thenReturn(origin);
 
         assertThat(port.checkOfProblem(1, 2, problemId)).isEmpty();

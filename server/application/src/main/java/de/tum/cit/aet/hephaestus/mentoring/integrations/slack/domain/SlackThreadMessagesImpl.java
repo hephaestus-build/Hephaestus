@@ -1,0 +1,62 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+
+@RequiredArgsConstructor
+class SlackThreadMessagesImpl implements SlackThreadMessages {
+    private final JdbcClient jdbc;
+    private final ItemImports imports;
+
+    @Override
+    @Transactional
+    public void upsertOnMessage(long workspaceId, String teamId, String slackChannelId, String slackThreadTs,
+            String slackTs, @Nullable Long authorAccountId) {
+        var item = jdbc.sql("""
+                SELECT c.id,c.lifecycle_generation,c.credentials_generation
+                FROM slack.channel ch JOIN connection c
+                    ON (c.workspace_id,c.id)=(ch.workspace_id,ch.connection_id)
+                WHERE ch.workspace_id=? AND ch.slack_team_id=? AND ch.slack_channel_id=?
+                  AND c.state='ACTIVE' AND c.kind='SLACK' FOR SHARE OF c
+                """).params(workspaceId,teamId,slackChannelId)
+                .query((row,index) -> imports.supply(
+                        new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, teamId, row.getLong(1)),
+                        new ConnectionVersion(row.getLong(2), row.getLong(3)),
+                        ThreadEvents.THREAD, SlackThreadRemoval.place(teamId, slackChannelId, slackThreadTs), null))
+                .single();
+
+        // Slack timestamps have fixed-width seconds and microseconds, so string order is chronological.
+        jdbc.sql("""
+        INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, has_unstored_reply, created_at)
+        VALUES (
+            :workspaceId, :connectionId, :itemId,
+            :teamId, :slackChannelId, :slackThreadTs, :slackTs, :slackTs, 1,
+            CASE WHEN CAST(:authorAccountId AS bigint) IS NULL THEN '{}'::bigint[] ELSE ARRAY[CAST(:authorAccountId AS bigint)] END,
+            CASE WHEN :slackThreadTs=:slackTs THEN false END,
+            now()
+        )
+        ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts) DO UPDATE SET
+            first_ts = CASE
+                WHEN thread.first_ts IS NULL OR EXCLUDED.first_ts < thread.first_ts
+                THEN EXCLUDED.first_ts ELSE thread.first_ts END,
+            last_ts = CASE
+                WHEN thread.last_ts IS NULL OR EXCLUDED.last_ts > thread.last_ts
+                THEN EXCLUDED.last_ts ELSE thread.last_ts END,
+            message_count = thread.message_count + 1,
+            participant_account_ids = CASE
+                WHEN CAST(:authorAccountId AS bigint) IS NULL OR CAST(:authorAccountId AS bigint) = ANY(thread.participant_account_ids)
+                THEN thread.participant_account_ids
+                ELSE array_append(thread.participant_account_ids, CAST(:authorAccountId AS bigint)) END
+        """).param("workspaceId", workspaceId).param("connectionId", item.connectionId()).param("itemId", item.itemId())
+                .param("teamId", teamId).param("slackChannelId", slackChannelId).param("slackThreadTs", slackThreadTs)
+                .param("slackTs",slackTs).param("authorAccountId",authorAccountId).update();
+    }
+}

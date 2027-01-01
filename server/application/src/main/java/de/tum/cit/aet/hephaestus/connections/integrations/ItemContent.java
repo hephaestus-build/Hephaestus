@@ -43,6 +43,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Links<A extends AccessParameters> {
         /** The framework has matched the configured origin. Never fetch the URL. */
         Optional<Target> parse(ItemAccess<A> access, URI origin, URI link);

@@ -61,8 +61,8 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
         when(other.itemKinds()).thenReturn(Set.of(kind.value()));
         when(outline.tool()).thenReturn("OUTLINE");
         when(other.tool()).thenReturn("QUILLROOM");
-        var first = new ItemRef(WORKSPACE, 41L, kind, 101L, null, 21L, "OUTLINE");
-        var second = new ItemRef(WORKSPACE, 42L, kind, 101L, null, 22L, "QUILLROOM");
+        var first = new ItemRef(WORKSPACE, 41L, kind, 21L);
+        var second = new ItemRef(WORKSPACE, 42L, kind, 22L);
         when(outline.owns(first)).thenReturn(true);
         when(other.owns(second)).thenReturn(true);
         when(outline.sourcesOfErasedAuthors(WORKSPACE, kind.value(), List.of(101L)))
@@ -70,9 +70,9 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
         var checked = new RegisteredSourceSuppressions(List.of(outline, other), people);
         assertThat(checked.document(first)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
         assertThat(checked.document(second)).isEqualTo(SourceSuppression.NONE);
-        assertThat(checked.document(new ItemRef(WORKSPACE, 43L, kind, 101L, null)))
+        assertThat(checked.document(new ItemRef(WORKSPACE, 43L, kind, null)))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThat(checked.document(new ItemRef(WORKSPACE, 44L, kind, 101L, null, 23L, "OUTLINE")))
+        assertThat(checked.document(new ItemRef(WORKSPACE, 44L, kind, 23L)))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThat(new RegisteredSourceSuppressions(List.of(outline), people).document(second))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);

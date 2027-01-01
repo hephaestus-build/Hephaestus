@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ThreadMessageEntries implements DiscussionEntries {
     private final SlackMessageRepository messages;
+    private final SlackThreadRepository threads;
 
     @Override
     public Set<ItemKind> kinds() {
@@ -27,7 +29,7 @@ class ThreadMessageEntries implements DiscussionEntries {
 
     @Override
     public Set<Entry> present(ItemRef item, Set<Entry> requested) {
-        var thread = item.sourceId();
+        var thread = threads.threadId(item);
         var ids = requested.stream()
                 .filter(entry -> entry.kind() == Kind.MESSAGE)
                 .map(Entry::id)

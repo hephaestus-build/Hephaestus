@@ -377,14 +377,7 @@ public class FeedbackGate {
     }
 
     private static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(
-                workspaceId,
-                row.id(),
-                new ItemKind(row.kind()),
-                row.sourceId(),
-                row.parentId(),
-                row.connectionId(),
-                row.sourceTool());
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId());
     }
 
     /** The work that feedback on the work names, or null for feedback that names none or that only its developer sees. */

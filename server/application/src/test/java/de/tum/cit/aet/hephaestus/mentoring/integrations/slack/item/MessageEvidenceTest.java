@@ -64,7 +64,7 @@ class MessageEvidenceTest {
             Optional.of(readers),
             Clock.fixed(NOW, ZoneOffset.UTC),
             new ShownAuthors(providers, identities, people));
-    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, 20L, "SLACK");
+    private final ItemRef item = new ItemRef(1, 2, ThreadEvents.THREAD, 20L);
     private final EvidenceReader.Citation citation = new EvidenceReader.Citation(
             ThreadItemDescriptor.RECORD_SOURCE,
             "context/conversation_thread.json#/messages/2/text",

@@ -13,9 +13,6 @@ public final class SubmittedDocuments {
     /** Lock timeout and deadlock: the statement lost to another writer, and the same request can pass later. */
     private static final Set<String> LOST_TO_A_WRITER = Set.of("55P03", "40P01");
 
-    /** How long the content that one member captured stays, counted from its capture. */
-    public static final int CAPTURE_RETENTION_DAYS = 90;
-
     private SubmittedDocuments() {}
 
     public static String sha256(byte[] content) {

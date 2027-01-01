@@ -56,7 +56,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
     private final Outline activeServers = mock(Outline.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
-    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, 21L, "OUTLINE");
+    private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 21L);
     private final OutlineDocument document = new OutlineDocument();
     private final Server connection = OutlineClientFixture.server(
             21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
@@ -81,9 +81,9 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldRejectTheSameLocalDocumentNumberFromAnotherConnection() {
         owningDocument();
-        var peer = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, 22L, "QUILLROOM");
+        var peer = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 22L);
         assertThat(source.supports(peer)).isFalse();
-        var replaced = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 19L, null, 22L, "OUTLINE");
+        var replaced = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 22L);
         assertThat(source.permits(replaced, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         assertThat(source.permits(peer, SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -190,7 +190,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAnItemOwnedByAnotherWorkspaceIsNotVisibleThere() {
         readyDocument();
-        assertCode(new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertCode(new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, null), ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -276,7 +276,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(source.permits(
-                        new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, 19L, null),
+                        new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }

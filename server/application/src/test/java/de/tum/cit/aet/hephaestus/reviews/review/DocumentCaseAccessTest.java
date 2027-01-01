@@ -58,9 +58,9 @@ class DocumentCaseAccessTest {
                 "digest",
                 deps);
         for (var item : List.of(
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 23L, "QUILLROOM"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 21L, "OUTLINE"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null))) {
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 23L),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 21L),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, null))) {
             when(items.find(7L, 42L)).thenReturn(Optional.of(item));
             assertThat(access.check(saved, hold)).isEqualTo(CaseAccess.Access.ENDED);
         }

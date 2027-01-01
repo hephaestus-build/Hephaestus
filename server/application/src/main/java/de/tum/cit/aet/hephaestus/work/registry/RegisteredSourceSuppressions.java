@@ -45,8 +45,8 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
 
     @Override
     public SourceSuppression document(ItemRef item) {
-        var id = item.sourceId();
-        if (id == null || item.connectionId() == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
+        var id = item.itemId();
+        if (item.connectionId() == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
         for (var holder : holders) {
             if (holder instanceof SourcePeople.Documents documents
                     && documents.tool().equals(item.sourceTool())

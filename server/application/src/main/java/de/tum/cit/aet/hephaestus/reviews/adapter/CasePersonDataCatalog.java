@@ -137,7 +137,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                     "calibration_capture",
                     "calibration_capture",
                     "t.account_id=:account",
-                    "id,workspace_id,item_id,item_version,captured_at,digest,note,note_edited_at,expected_outcome,expected_at",
+                    "id,workspace_id,item_id,item_version,captured_at,digest,note,note_edited_at",
                     "id,workspace_id",
                     "");
         }

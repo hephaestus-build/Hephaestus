@@ -87,7 +87,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @ValueSource(longs = {2, 3})
     void shouldReplayOnlyTheNamedImportTwiceWhenTwoGroupsShareTheServer(long owner) {
         sameServer();
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, owner, "GITLAB");
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, owner);
         when(items.find(1L, 8L))
                 .thenReturn(Optional.of(new IndexedItem(root, false, owner, true)))
                 .thenReturn(Optional.of(new IndexedItem(root, true, owner, true)));
@@ -107,8 +107,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldReplayOnlyOnTheRecordedGroupWhenBothGroupsReadTheItem() {
         sameServer();
-        var before = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 2L, "GITLAB");
-        var after = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
+        var before = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
+        var after = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 3L);
         when(items.find(1L, 8L))
                 .thenReturn(Optional.of(new IndexedItem(before, false, 2L, true)))
                 .thenReturn(Optional.of(new IndexedItem(after, false, 3L, true)));
@@ -127,7 +127,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenAnOldFactNamesNoneOfTheGroupsThatReadTheItem() {
         sameServer();
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 3L);
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 3L, true)));
         reads(2L, root);
         reads(3L, root);
@@ -144,7 +144,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldBlockRecoveryWhenTheNamedItemBelongsToAnotherRepository() {
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 9L, null, 2L, "GITLAB");
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
@@ -153,7 +153,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldBlockRecoveryWhenTheFactAndItemNameDifferentGroups() {
-        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 2L, "GITLAB");
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 2L);
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L));
