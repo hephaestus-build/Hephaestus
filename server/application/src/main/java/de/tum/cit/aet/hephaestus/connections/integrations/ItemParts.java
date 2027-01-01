@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -175,9 +176,27 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+    record Candidates(
+            List<Address> items,
+            Optional<Gap> gap,
+            Optional<Page> next,
+            Optional<String> completeAt,
+            Map<Address, List<String>> sourcePlaces) {
+        public Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+            this(items, gap, next, completeAt, Map.of());
+        }
+
         public Candidates {
             items = List.copyOf(items);
+            var places = new HashMap<Address, List<String>>();
+            for (var entry : sourcePlaces.entrySet()) {
+                if (!items.contains(entry.getKey())
+                        || entry.getValue().isEmpty()
+                        || entry.getValue().stream().anyMatch(String::isBlank))
+                    throw new IllegalArgumentException("Invalid source place");
+                places.put(entry.getKey(), List.copyOf(entry.getValue()));
+            }
+            sourcePlaces = Map.copyOf(places);
             coverage(gap, next, completeAt);
         }
     }
@@ -207,8 +226,15 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Located(long connectionId, Address address, Optional<String> place) {
+    record Located(long connectionId, Address address, Optional<String> place, List<String> sourcePlaces) {
+        public Located(long connectionId, Address address, Optional<String> place) {
+            this(connectionId, address, place, List.of());
+        }
+
         public Located {
+            sourcePlaces = List.copyOf(sourcePlaces);
+            if (sourcePlaces.stream().anyMatch(String::isBlank))
+                throw new IllegalArgumentException("Empty source place");
             if (connectionId <= 0 || place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
         }
     }
@@ -237,7 +263,11 @@ public interface ItemParts<A extends AccessParameters> {
         var result = query(access, find);
         return new Matches(
                 result.items().stream()
-                        .map(item -> new Located(access.parameters().connectionId(), item, Optional.empty()))
+                        .map(item -> new Located(
+                                access.parameters().connectionId(),
+                                item,
+                                Optional.empty(),
+                                result.sourcePlaces().getOrDefault(item, List.of())))
                         .toList(),
                 result.gap(),
                 result.next(),
