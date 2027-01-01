@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class PullRequestChecksSource implements ItemChecksSource {
     private final StoredWorkReader stored;
+    private final ScmItemAccess items;
     private final ScmRetainedOccasionEvidence occasionEvidence;
 
     @Override
@@ -47,7 +48,7 @@ class PullRequestChecksSource implements ItemChecksSource {
         var checks = eventId != null
                 ? PullRequestChecksRecord.retained(
                         occasionEvidence.occasion(item, eventId).record())
-                : stored.change(Objects.requireNonNull(item.sourceId()))
+                : stored.change(items.rowId(item))
                         .map(change ->
                                 change.checksOf(Objects.requireNonNull(change.head(), "A pinned change has a head")))
                         .orElse(null);
