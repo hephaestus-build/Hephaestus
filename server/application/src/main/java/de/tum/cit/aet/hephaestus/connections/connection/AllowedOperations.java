@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,6 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class AllowedOperations implements ConnectionActions {
     private final ConnectionRepository connections;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Operation> enabled(Principal principal) {
+        return connections
+                .findByIdAndWorkspaceId(principal.connection(), principal.workspace())
+                .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && row.getKind().path().equals(principal.integration()))
+                .map(Connection::getAllowedActions)
+                .orElse(Set.of());
+    }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

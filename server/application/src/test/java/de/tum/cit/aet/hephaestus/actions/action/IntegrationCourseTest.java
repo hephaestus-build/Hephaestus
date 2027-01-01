@@ -272,6 +272,15 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
+        when(permissions.enabled(OWNER))
+                .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
+        assertThat(actions.available(client(OWNER))).containsExactly("comment");
+        when(permissions.enabled(OWNER)).thenReturn(Set.of());
+        assertThat(actions.available(client(OWNER))).isEmpty();
+    }
+
+    @Test
     void shouldExplainAMissingAccessRule() {
         var integration = provider.integration();
         var constructor = Integration.class.getConstructors()[0];
