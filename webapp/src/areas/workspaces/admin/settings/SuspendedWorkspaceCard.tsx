@@ -131,7 +131,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Messages and comments that Hephaestus already posted in the connected tools stay there. Until that date, you can keep the workspace."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

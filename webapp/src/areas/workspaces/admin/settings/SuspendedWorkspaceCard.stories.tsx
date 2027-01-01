@@ -62,6 +62,10 @@ export const ClosedOwner = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Erase in 30 days" }));
 		const dialog = await screen.findByRole("alertdialog");
 		await expect(dialog).toHaveTextContent(/erase applied software engineering in 30 days/iu);
+		// What Hephaestus wrote at a provider is not in the workspace, so the erasure cannot remove it.
+		await expect(dialog).toHaveTextContent(
+			"Messages and comments that Hephaestus already posted in the connected tools stay there.",
+		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Erase in 30 days" }));
 		await expect(args.erasure?.onSchedule).toHaveBeenCalledOnce();
 	},
