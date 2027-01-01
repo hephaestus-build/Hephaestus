@@ -1,13 +1,22 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
 import { competencies, storyLink } from "@/domain/learning/competency-examples";
 import { withStandardPage } from "@/stories/decorators";
-import { noProfileFeedback, ProfileFeedback } from "@/stories/profile-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
+import type { FeedbackFromHephaestusProps, ProfileFeedbackTab } from "./FeedbackFromHephaestus";
 import { everyChoice, focusChoices, focusItems, goalsLink } from "./profile-examples";
-import { ProfilePage } from "./ProfilePage";
+import { ProfilePage, type ProfilePageProps } from "./ProfilePage";
+
+const feedback = {
+	tab: "open",
+	onTabChange: fn(),
+	cards: { open: [], resolved: [] },
+	state: { status: "ready" },
+} satisfies FeedbackFromHephaestusProps;
 
 const focus = {
 	items: focusItems,
@@ -25,12 +34,25 @@ const areas = { competencies, competencyLink: storyLink, state: { status: "ready
 
 const statuses = (row: HTMLElement) => within(row).getByRole("list", { name: /by status$/u });
 
+/** The page with today's cards and tabs that change, as its route gives them. */
+function WithCards(props: ProfilePageProps) {
+	const cards = useExampleCards();
+	return (
+		<Stateful<ProfileFeedbackTab> initial="open">
+			{(tab, setTab) => (
+				<ProfilePage {...props} feedback={{ ...props.feedback, cards, tab, onTabChange: setTab }} />
+			)}
+		</Stateful>
+	);
+}
+
 const meta = preview.meta({
 	decorators: [withStandardPage],
 	component: ProfilePage,
 	parameters: { layout: "fullscreen" },
 	tags: ["page"],
-	args: { feedback: <ProfileFeedback />, focus, areas },
+	args: { feedback, focus, areas },
+	render: (args) => <WithCards {...args} />,
 	argTypes: {
 		feedback: { control: false },
 		focus: { control: false },
@@ -69,8 +91,8 @@ export const TheOtherTab = meta.story({
 
 /** A first visit: each section says what comes there and how. */
 export const FirstVisit = meta.story({
+	render: (args) => <ProfilePage {...args} />,
 	args: {
-		feedback: noProfileFeedback,
 		// Nothing is in focus, so every competency is a choice.
 		focus: { ...focus, items: [], choices: everyChoice },
 		areas: {

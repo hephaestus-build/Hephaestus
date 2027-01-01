@@ -1,17 +1,13 @@
-import type { ReactNode } from "react";
-
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 
 import { DevelopmentAreas, type DevelopmentAreasProps } from "./DevelopmentAreas";
+import { FeedbackFromHephaestus, type FeedbackFromHephaestusProps } from "./FeedbackFromHephaestus";
 import { InFocus, type InFocusProps } from "./InFocus";
 
 export interface ProfilePageProps {
-	/**
-	 * The first section: the reader's feedback cards (`FeedbackFromHephaestus`). Mentoring owns the
-	 * cards, so the route gives the section.
-	 */
-	feedback: ReactNode;
+	/** The reader's feedback cards. The route builds each card. */
+	feedback: FeedbackFromHephaestusProps;
 	/** What the reader chose to work on. The page gives it the questions of `areas`. */
 	focus: Omit<InFocusProps, "questions">;
 	/** Every competency with what reviews say about the reader's work. */
@@ -34,7 +30,7 @@ export function ProfilePage({ feedback, focus, areas }: ProfilePageProps) {
 				title="Profile"
 				description="Feedback from Hephaestus, what you chose to work on, and what reviews say about your work in each competency."
 			/>
-			{feedback}
+			<FeedbackFromHephaestus {...feedback} />
 			<InFocus {...focus} questions={questions} />
 			<DevelopmentAreas {...areas} />
 		</PageLayout>

@@ -12,10 +12,7 @@ import { PracticeFeedbackCardSkeleton } from "@/domain/feedback/PracticeFeedback
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 
-import {
-	CARD_GUIDANCE,
-	CARD_TRIGGER,
-} from "@/areas/mentoring/conversations/feedback/practice-feedback-cards";
+import { CARD_GUIDANCE, CARD_TRIGGER } from "@/domain/feedback/feedback-card-guidance";
 import { type FeedbackCardEntry, FeedbackCardList } from "@/domain/feedback/FeedbackCardList";
 
 export const PROFILE_FEEDBACK_TABS = ["open", "resolved"] as const;
