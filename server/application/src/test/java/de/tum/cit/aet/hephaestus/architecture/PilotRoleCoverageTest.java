@@ -21,19 +21,16 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 /**
- * The accounts and operations modules run in the server role. A bean that is meant for every role says so here, with
- * the reason. A bean that must survive its absence is reached through {@code ObjectProvider} or {@code Optional}
- * (server/AGENTS.md, Things that bite): a consumer on a context without the server role that takes it directly
- * crash-loops the pod.
+ * The server role loads the beans of Accounts, Operations and the packages that moved out of them.
+ * List the beans that other roles also load and give the reason. Use {@code ObjectProvider} or {@code Optional}
+ * when a consumer can run without a server bean. A direct dependency prevents that role from starting.
  */
 class PilotRoleCoverageTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
 
     /**
-     * Beans of the pilot modules that load in every runtime role. They kept this status through the move: the old
-     * classes carried no server gate either. Each one is a port that other roles call, a policy or setting that every
-     * role reads, an erasure or purge participant, or a bean that holds no state.
+     * Beans of the pilot modules that load in every runtime role.
      */
     private static final Set<String> EVERY_ROLE = Set.of(
             // Identity and account lookups that connections, workspaces and practices need in every role.
@@ -64,6 +61,10 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.productfeedback.IssueErasure",
             "operations.productfeedback.ProductFeedbackMeters",
             "operations.productfeedback.ReportIssues",
+            // Connection readers check each person's AI choice before they return work.
+            "accounts.privacy.LinkedPersonAiChoices",
+            // Configuration changes need an audit actor in each role.
+            "accounts.access.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "platform.audit.config.ConfigAuditRecorder",
             "platform.audit.config.ConfigAuditService",
@@ -93,7 +94,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
         staleEntry.removeAll(ungated);
 
         assertThat(missingGate)
-                .as("beans of the accounts and operations modules with no @ConditionalOnServerRole")
+                .as("pilot beans with no @ConditionalOnServerRole")
                 .isEmpty();
         assertThat(staleEntry)
                 .as("listed every-role beans that are gated now, or no longer a bean")
@@ -165,9 +166,11 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
 
     private static boolean isPilot(JavaClass type) {
         String name = type.getPackageName() + ".";
-        // The organization was a package of Accounts, and its beans keep the rule.
+        // Keep the rule on the packages that moved out of Accounts and Operations.
         return name.startsWith(ROOT + "accounts.")
                 || name.startsWith(ROOT + "operations.")
+                || name.startsWith(ROOT + "platform.audit.")
+                || name.startsWith(ROOT + "platform.privacy.")
                 || name.startsWith(ROOT + "evaluation.operations.")
                 || name.startsWith(ROOT + "organizations.organization.");
     }
