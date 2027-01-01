@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/dates";
 
 export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
-	/** The GitHub App was uninstalled. Only a new installation on the same GitHub account reopens the workspace. */
+	/** An uninstall of the GitHub App closed the workspace. Nothing reopens it: an owner keeps or erases its data. */
 	closed: boolean;
 	/** An owner deleted the workspace, and Hephaestus is still finishing it. Nobody can stop that, so the card has no action. */
 	deleting: boolean;
@@ -78,17 +78,15 @@ export function SuspendedWorkspaceCard({
 					</p>
 					{closed && (
 						<p>
-							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
-							app again on the same GitHub organization or personal account. This does not work if
-							the person of a personal account left the workspace. It also does not work if the app
-							on that account now belongs to another workspace. To remove its data, delete the
-							workspace, or let an owner have it erased in 30 days.
+							Someone uninstalled the Hephaestus app in GitHub, and the workspace had no other
+							active connection to GitHub or GitLab. Installing the app again does not reopen it. To
+							remove its data, delete the workspace, or let an owner have it erased in 30 days.
 						</p>
 					)}
 					{closed && eraseAfter !== undefined && (
 						<p className="font-medium text-foreground">
-							Hephaestus erases this workspace on or soon after {formatDate(eraseAfter)}, unless it
-							reopens first.
+							Hephaestus erases this workspace on or soon after {formatDate(eraseAfter)}. Until
+							then, an owner can keep it.
 						</p>
 					)}
 				</div>
@@ -133,7 +131,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. Installing the app again on the same GitHub organization or personal account can also reopen it."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

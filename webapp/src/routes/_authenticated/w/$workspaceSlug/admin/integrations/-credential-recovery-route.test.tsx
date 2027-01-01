@@ -1177,7 +1177,7 @@ describe("GitHub", () => {
 		const user = userEvent.setup();
 		await press(user, "Disconnect GitHub…");
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
-		dialog.getByText(/removes this GitHub App installation/u);
+		dialog.getByText(/The app stays installed on GitHub\./u);
 		expect(requests).toStrictEqual([]);
 		await press(user, "Disconnect GitHub");
 		await screen.findByText(/on the GitHub account/u);

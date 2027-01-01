@@ -40,14 +40,14 @@ export const Resuming = meta.story({
 	},
 });
 
-/** GitHub reported that the app was uninstalled. Only a new installation reopens it, so no resume is offered. */
+/** GitHub reported that the app was uninstalled. Nothing reopens the workspace, so no resume is offered. */
 export const Closed = meta.story({
 	args: { closed: true },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Applied Software Engineering is closed", { exact: false }),
 		).toBeVisible();
-		await expect(canvas.getByText(/install the app again/iu)).toBeVisible();
+		await expect(canvas.getByText(/Installing the app again does not reopen it\./u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: "Erase in 30 days" })).toBeNull();
 	},

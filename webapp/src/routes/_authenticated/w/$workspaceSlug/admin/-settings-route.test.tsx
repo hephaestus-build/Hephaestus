@@ -359,7 +359,7 @@ describe("a suspended workspace", () => {
 		expect(screen.queryByRole("heading", { name: "Capabilities" })).toBeNull();
 	});
 
-	it("tells the owner of a closed workspace to install the app again and offers no resume", async () => {
+	it("tells the owner of a closed workspace that a new installation does not reopen it, and offers no resume", async () => {
 		serveSuspended();
 		server.use(
 			http.get("*/workspaces", () =>
@@ -374,7 +374,7 @@ describe("a suspended workspace", () => {
 		);
 		renderRouteAt("/w/acme/admin/settings");
 		await screen.findByText("Acme is closed", { exact: false }, ROUTE_RENDER_WAIT);
-		screen.getByText(/install the app again/iu);
+		screen.getByText(/Installing the app again does not reopen it\./u);
 		screen.getByRole("button", { name: "Delete workspace" });
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
