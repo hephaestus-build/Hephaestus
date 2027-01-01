@@ -198,8 +198,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         widgets.connection = connection;
-        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        item = WorkFixtures.supply(ws, WorkFixtures.active(ws, selectedKind), selectedKind, "7001", null)
+        // A tool without a declared integration, so its actions go through the outbox of this door.
+        item = WorkFixtures.supply(ws, connection, new ItemKind("quillroom.document"), "7001", null)
                 .itemId();
         entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(

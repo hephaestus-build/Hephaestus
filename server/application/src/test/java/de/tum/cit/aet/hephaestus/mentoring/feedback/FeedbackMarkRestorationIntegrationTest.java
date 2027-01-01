@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
@@ -57,7 +56,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -564,17 +562,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     private void undo(UUID card) {
         asDeveloper(() -> answers.deleteResponse(WorkspaceContext.fromWorkspace(workspace, null, null), card));
-    }
-
-    private void asDeveloper(Runnable answer) {
-        var before = SecurityContextHolder.getContext();
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Long.toString(developerId), new String[0], "mock-jwt-token-for-admin-user"));
-        try {
-            answer.run();
-        } finally {
-            SecurityContextHolder.setContext(before);
-        }
     }
 
     private List<@Nullable String> judgements() {

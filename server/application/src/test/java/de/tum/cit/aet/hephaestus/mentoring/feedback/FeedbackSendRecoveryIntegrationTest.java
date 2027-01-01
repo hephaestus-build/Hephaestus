@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -59,6 +58,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -241,7 +241,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldHoldTheLaneWhileTheWritesOwnNoteIsUnknownBesideAnEarlierWritesReceipts() {
         long workspaceId = workspace.getId();
@@ -267,7 +266,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
      * Both notes are withheld from the first post. The first one is then queued in a post with a new key. An earlier
      * release restored the second one while that post waited, with its earlier key, and that post writes both notes.
      */
-    @UnboundEntryPoint
     @Test
     void shouldHoldTheLaneWhileANoteWithAnEarlierKeyIsUnknown() {
         long workspaceId = workspace.getId();
@@ -435,7 +433,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldShowTheHeldLaneUntilTheProviderAnswersForTheStartedCopy() {
         prepare(true);
@@ -463,7 +460,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
      * #6460: the recheck found the note, and its process stopped before it settled the earlier write. An erasure that
      * keeps the developer's account then deletes the feedback.
      */
-    @UnboundEntryPoint
     @Test
     void shouldReleaseTheWorkWhenAnErasureDeletesTheFeedbackBeforeItsRecheckSettles() {
         long workspaceId = workspace.getId();
@@ -558,7 +554,6 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertLaneReleased();
     }
 
-    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(UnsettledEnd.class)
     void shouldHoldTheLaneWhenItsSendEndsBeforeItsWriteIsKnown(UnsettledEnd end) {
@@ -695,7 +690,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     /** The work lanes that the operator's alert counts as held, as the backlog sampler publishes them. */
     private double blockedLanes() {
-        context.getBean(ActionBacklogSampler.class).sample();
+        // The schedule starts the sampler with no organization, and another thread does not inherit the one of the
+        // test.
+        CompletableFuture.runAsync(context.getBean(ActionBacklogSampler.class)::sample)
+                .join();
         return context.getBean(MeterRegistry.class)
                 .get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
                 .gauge()
@@ -1157,13 +1155,13 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldRetryAWithdrawalWithoutAnotherDecisionWhenTheProviderDidNotAcknowledgeARemoval() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        store.respond(
+        asDeveloper(() -> store.respond(
                 workspace.getId(),
                 feedbackId,
                 developerId,
                 FeedbackResolution.ADDRESSED,
                 FeedbackUsefulness.HELPFUL,
-                null);
+                null));
         var posted = children();
         assertThat(posted).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         provider.retraction = CopyUpdateKind.TRANSIENT;

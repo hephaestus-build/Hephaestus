@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -94,6 +95,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -322,6 +324,17 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         copy.getProvenance()));
         }
         return new CommentBatch(summary, notes);
+    }
+
+    protected void asDeveloper(Runnable answer) {
+        var before = SecurityContextHolder.getContext();
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Long.toString(developerId), new String[0], "mock-jwt-token-for-admin-user"));
+        try {
+            answer.run();
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
     }
 
     protected void prepare(boolean note) {
