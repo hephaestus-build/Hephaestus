@@ -6951,19 +6951,6 @@ COMMENT ON COLUMN public.member_view.is_current IS 'The person is a member now.'
 
 COMMENT ON COLUMN public.member_view.has_joined IS 'The person joined the workspace at least once.';
 
-CREATE TABLE public.contact_settings (
-    account_id bigint NOT NULL,
-    initiative character varying(16),
-    preferred_route character varying(16),
-    paused boolean,
-    revision bigint NOT NULL,
-    created_at timestamp(6) with time zone NOT NULL,
-    updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT ck_contact_settings_initiative CHECK (((initiative)::text = ANY (ARRAY[('ONLY_WHEN_AGREED'::character varying)::text, ('SOMETIMES'::character varying)::text, ('OFTEN'::character varying)::text]))),
-    CONSTRAINT ck_contact_settings_preferred_route CHECK (((preferred_route)::text = ANY (ARRAY[('APP'::character varying)::text, ('SLACK_DM'::character varying)::text]))),
-    CONSTRAINT ck_contact_settings_revision CHECK ((revision > 0))
-);
-
 CREATE TABLE public.mentoring_plan (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -9157,9 +9144,6 @@ ALTER TABLE ONLY public.mcp_client_grant
 
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT membership_pkey PRIMARY KEY (account_id, workspace_id);
-
-ALTER TABLE ONLY public.contact_settings
-    ADD CONSTRAINT contact_settingspk PRIMARY KEY (account_id);
 
 ALTER TABLE ONLY public.mentoring_plan
     ADD CONSTRAINT "mentoring_planPK" PRIMARY KEY (id);
@@ -11991,9 +11975,6 @@ ALTER TABLE ONLY public.membership
 ALTER TABLE ONLY public.membership
     ADD CONSTRAINT sfk_membership_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.contact_settings
-    ADD CONSTRAINT sfk_contact_settings_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.mentoring_plan_person
     ADD CONSTRAINT sfk_mentoring_plan_person_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -12595,10 +12576,6 @@ ALTER TABLE public.llm_budget ENABLE ROW LEVEL SECURITY;
 CREATE POLICY llm_budget_instance ON public.llm_budget TO hephaestus_app USING ((workspace_id IS NULL)) WITH CHECK ((workspace_id IS NULL));
 
 CREATE POLICY llm_budget_workspace ON public.llm_budget TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
-
-ALTER TABLE public.contact_settings ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY contact_settings_owner ON public.contact_settings TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.mentoring_plan ENABLE ROW LEVEL SECURITY;
 
