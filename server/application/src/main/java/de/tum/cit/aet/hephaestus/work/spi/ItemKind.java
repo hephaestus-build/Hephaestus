@@ -20,6 +20,18 @@ public record ItemKind(String value) {
         return value;
     }
 
+    public String common() {
+        return switch (value) {
+            case "scm.pull_request", "github.pull_request", "gitlab.merge_request" -> "change";
+            case "scm.issue", "github.issue", "gitlab.work_item" -> "issue";
+            case "scm.pull_request_review", "github.pull_request_review" -> "review";
+            case DOCUMENT -> "document";
+            case "chat.thread" -> "conversation";
+            case CAPTURED_BOARD -> "design";
+            default -> value;
+        };
+    }
+
     /** Whether a repository on a Git provider holds work of the kind. */
     public boolean isRepositoryWork() {
         return value.startsWith("scm.");
