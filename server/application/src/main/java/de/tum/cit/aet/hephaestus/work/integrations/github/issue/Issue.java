@@ -13,7 +13,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.HashSet;
@@ -67,23 +66,6 @@ public class Issue extends GitHubWork {
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private Issue.@Nullable StateReason stateReason;
-
-    /**
-     * The parent issue if this is a sub-issue. Null if this is a top-level issue.
-     * Maps to GitHub's Issue.parent GraphQL field.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_issue_id")
-    @ToString.Exclude
-    private @Nullable Issue parentIssue;
-
-    /**
-     * Sub-issues of this issue. Empty if this issue has no children.
-     * Maps to GitHub's Issue.subIssues GraphQL connection.
-     */
-    @OneToMany(mappedBy = "parentIssue")
-    @ToString.Exclude
-    private Set<Issue> subIssues = new HashSet<>();
 
     /**
      * Total number of sub-issues (from GitHub's sub_issues_summary.total).

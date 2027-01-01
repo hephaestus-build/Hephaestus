@@ -2,6 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -21,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +37,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** An issue of GitHub and one of GitLab give the same record, each from the tables of its tool. */
 class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    private long workspace;
+
     @Autowired
     private IssueContentSource source;
 
@@ -85,7 +99,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var place = place(tool);
         var parent = StoredWorkFixtures.work(fixtureRows, place, false, 1, "Parent", null);
         var other = StoredWorkFixtures.work(fixtureRows, place, false, 2, "Another parent", null);
-        child(place, 3, parent, true);
+        var first = child(place, 3, parent, true);
         var last = child(place, 4, parent, false);
         child(place, 5, other, true);
         var deleted = child(place, 6, parent, true);
@@ -96,8 +110,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(counted.get("sub_issues_completed").asLong()).isEqualTo(1);
         assertThat(counted.get("sub_issues_source").asString()).isEqualTo("children");
 
-        fixtureRows.update(
-                "UPDATE " + last.table() + " SET parent_issue_id = NULL WHERE parent_issue_id = ?", parent.id());
+        StoredWorkFixtures.parent(workspace, first.id(), null);
+        StoredWorkFixtures.parent(workspace, last.id(), null);
         var unknown = metadata(parent);
         assertThat(unknown.get("sub_issues_total").isNull()).isTrue();
         assertThat(unknown.get("sub_issues_completed").isNull()).isTrue();
@@ -115,9 +129,21 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Place place(IdentityProviderType tool) {
-        var provider =
-                providers.saveAndFlush(new IdentityProvider(tool, "https://" + UUID.randomUUID() + ".example.com"));
-        return StoredWorkFixtures.place(fixtureRows, provider, "example/repo", 1L, "PRIVATE");
+        var slug = "children-" + UUID.randomUUID();
+        IdentityProvider provider;
+        if (tool == IdentityProviderType.GITHUB) {
+            provider = IdentityProviderFixtures.gitHub(providers);
+            long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+            workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections,
+                    WorkspaceTestFixtures.installationWorkspace(installation, slug), installation).getId();
+        } else {
+            provider = providers.saveAndFlush(new IdentityProvider(tool, "https://" + slug + ".example.com"));
+            workspace = WorkspaceTestFixtures.persistGitLabWorkspace(workspaces, connections,
+                    WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug), provider.getServerUrl()).getId();
+        }
+        var place = StoredWorkFixtures.place(fixtureRows, provider, slug + "/repo", workspace, "PRIVATE");
+        StoredWorkFixtures.connect(fixtureRows, workspace, WorkspaceTestFixtures.sourceId(workspace), place);
+        return place;
     }
 
     private Work child(Place place, int number, Work parent, boolean closed) {
@@ -126,10 +152,9 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 fixtureRows,
                 child,
                 Map.of(
-                        "parent_issue_id",
-                        parent.id(),
                         "state",
                         place.gitHub() ? (closed ? "CLOSED" : "OPEN") : (closed ? "closed" : "opened")));
+        StoredWorkFixtures.parent(workspace, child.id(), parent.id());
         return child;
     }
 
@@ -148,9 +173,9 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 .put("issue_id", issue.id())
                 .put("repository_id", issue.place().id());
         // The product captures an item in one transaction.
-        return Objects.requireNonNull(transactions.execute(status -> source.capture(
+        return OrganizationJobs.workspace(workspace).call(() -> Objects.requireNonNull(transactions.execute(status -> source.capture(
                 ScmCaptureFixtures.withVersion(
-                        ScmCaptureFixtures.context(metadata, 1L, true), revisions.of(1L, issue.id())),
-                Set.of(kind))));
+                        ScmCaptureFixtures.context(metadata, workspace, true), revisions.of(workspace, issue.id())),
+                Set.of(kind)))));
     }
 }

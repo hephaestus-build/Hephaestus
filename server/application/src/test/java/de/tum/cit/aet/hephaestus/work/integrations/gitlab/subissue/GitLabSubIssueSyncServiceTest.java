@@ -10,8 +10,11 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -41,6 +44,9 @@ import reactor.core.publisher.Mono;
 
 @Tag("unit")
 class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
+    @Mock
+    private ScmWorkItemIndex index;
+
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
@@ -75,7 +81,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 responseHandler,
                 projectAdmission,
-                mock(ApplicationEventPublisher.class));
+                index, mock(ApplicationEventPublisher.class));
     }
 
     @Test
@@ -85,7 +91,11 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
         GitLabIssue parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
         GitLabIssue childIssue = issue(CHILD_IID * 100L, CHILD_IID);
-        childIssue.setParentIssue(parentIssue); // already parented locally; GitLab still reports the same parent
+        var parent = new Related(parentIssue.getId(), REPO_ID);
+        when(index.parent(SCOPE_ID, REPO_ID, childIssue.getId(), null, parent, null))
+                .thenReturn(new ScmWorkItemIndex.ParentChange(false, parentIssue.getId()));
+        when(index.parent(SCOPE_ID, REPO_ID, parentIssue.getId(), null, null, null))
+                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
 
         when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
 
@@ -96,7 +106,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(result).isEqualTo(SyncResult.completed(0));
         assertThat(requestedCursors).singleElement().isNull();
-        assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
+        verify(index).parent(SCOPE_ID, REPO_ID, childIssue.getId(), null, parent, null);
         // The relationship was unchanged and clearStaleParents cleared nothing, so nothing was written.
         verify(issueRepository, never()).saveAndFlush(any());
         verify(issueRepository, never()).findByProject_IdAndIidAndDeletedAtIsNull(anyLong(), any(Integer.class));
@@ -108,7 +118,6 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         var parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
         var childIssue = issue(CHILD_IID * 100L, CHILD_IID);
-        childIssue.setParentIssue(parentIssue);
         when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
 
         mockSequentialResponses(mock(ClientGraphQlResponse.class));
@@ -117,7 +126,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
         var result = service.syncSubIssuesForRepository(SCOPE_ID, repository);
 
-        assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
+        verifyNoInteractions(index);
         assertThat(result).isEqualTo(SyncResult.abortedError(0));
         assertThat(requestedCursors).singleElement().isNull();
     }

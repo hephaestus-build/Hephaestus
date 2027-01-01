@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
@@ -206,8 +207,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 reason(issue),
                 issue.getType(),
                 false,
-                children(issue),
-                issue.getParentIssue() == null ? null : issue.getParentIssue().getId());
+                children(issue));
     }
 
     private static @Nullable String reason(GitLabIssue issue) {
@@ -219,7 +219,9 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
         var total = issue.getChildItemsTotal();
         var closed = issue.getChildItemsClosed();
         if (total != null && closed != null) return new StoredIssue.Children(total, closed, "provider");
-        var stored = issues.countChildren(issue.getId());
+        var workspace = OrganizationJobs.currentWorkspace().orElse(null);
+        if (workspace == null) return null;
+        var stored = issues.countChildren(issue.getId(), workspace);
         return stored.getTotal() == 0
                 ? null
                 : new StoredIssue.Children(stored.getTotal(), stored.getClosed(), "children");

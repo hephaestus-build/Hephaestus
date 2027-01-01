@@ -228,7 +228,7 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     private static StoredIssue issue(int number, String title, User author) {
         return new StoredIssue(
-                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null, null);
+                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null);
     }
 
     private static StoredWork work(long id, int number, String title, StoredWork.State state, User author) {

@@ -76,14 +76,9 @@ public class ScmWorkItemIndex {
     /** The first read can bring the links before the opening event supplies the item. */
     public boolean closes(long workspace, long repositoryId, long changeId, Instant updatedAt,
             String place, List<Long> issueIds) {
-        var repository = access.claim(repositoryId);
-        Long bound = WorkReadTarget.connectionId(workspace);
-        var readers = stored.claimReaders(repository, workspace).stream()
-                .filter(reader -> bound == null || reader.connectionId() == bound)
-                .toList();
-        if (readers.size() != 1) return false;
-        long connection = readers.getFirst().connectionId();
-        var selection = select(workspace, connection, repository, access.provider(repository));
+        var selection = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
+        if (selection == null) return false;
+        long connection = selection.source().connectionId();
         long root = selection.root().itemId();
         var change = select(selection, changeId, CHANGES, root).orElseThrow();
         var targets = issueIds.stream().sorted()
@@ -91,6 +86,49 @@ public class ScmWorkItemIndex {
                 .map(issue -> new ItemRelations.Target(description(issue), Optional.empty(), place))
                 .toList();
         return relations.replace(workspace, connection, description(change).at(updatedAt.toString()), "closes", targets);
+    }
+
+    private @Nullable Selection forWrite(long workspace, long repositoryId, @Nullable Long connection) {
+        var repository = access.claim(repositoryId);
+        var readers = stored.claimReaders(repository, workspace).stream()
+                .filter(reader -> connection == null || reader.connectionId() == connection)
+                .toList();
+        if (readers.size() != 1) return null;
+        return select(workspace, readers.getFirst().connectionId(), repository, access.provider(repository));
+    }
+
+    public record ParentChange(boolean changed, @Nullable Long previous) {
+        private static final ParentChange UNCHANGED = new ParentChange(false, null);
+    }
+
+    /** A removal event names the old parent. It cannot remove a later move to a different parent. */
+    public ParentChange parent(long workspace, long repositoryId, long childId, @Nullable Instant updatedAt,
+            ScmItemQueryRepository.@Nullable Related parent, @Nullable Long removeOnly) {
+        if (updatedAt == null) return ParentChange.UNCHANGED;
+        var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
+        if (source == null) return ParentChange.UNCHANGED;
+        long connection = source.source().connectionId();
+        var child = select(source, childId, ISSUES, source.root().itemId()).orElse(null);
+        if (child == null) return ParentChange.UNCHANGED;
+        var previous = queries.parentIssue(workspace, connection, childId)
+                .map(ScmItemQueryRepository.Related::id).orElse(null);
+        if (removeOnly != null && !removeOnly.equals(previous)) return ParentChange.UNCHANGED;
+        List<ItemRelations.Target> targets = List.of();
+        if (parent != null) {
+            var holder = repositoryId == parent.repositoryId() ? source : forWrite(workspace, parent.repositoryId(), connection);
+            if (holder == null) return ParentChange.UNCHANGED;
+            var target = select(holder, parent.id(), ISSUES, holder.root().itemId()).orElse(null);
+            if (target == null) return ParentChange.UNCHANGED;
+            targets = List.of(new ItemRelations.Target(description(target), Optional.empty(), "parent"));
+        }
+        boolean changed = relations.replace(workspace, connection, description(child).at(updatedAt.toString()), "parent", targets);
+        return new ParentChange(changed, previous);
+    }
+
+    public Optional<Long> parentId(long workspace, long repositoryId, long childId) {
+        var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
+        if (source == null) return Optional.empty();
+        return queries.parentIssue(workspace, source.source().connectionId(), childId).map(ScmItemQueryRepository.Related::id);
     }
 
     private static Address description(ItemRef item) {
@@ -169,16 +207,22 @@ public class ScmWorkItemIndex {
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
         if (name != null) publish(audience, issue.id(), ISSUES, null, name, event, actedAt(event));
-        if (event instanceof ScmDomainEvent.IssueClosed
+        boolean stateChanged = event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
-                        && updated.changedFields().contains("state"))) {
-            queries.parentIssue(issue.id()).ifPresent(parent -> publish(
-                    audience(parent.repositoryId()), parent.id(), ISSUES, null, ScmItemEvents.ISSUE_UPDATED, event, actedAt(event)));
-        }
-        if (!linkedChange) return;
+                        && updated.changedFields().contains("state"));
+        if (!linkedChange && !stateChanged) return;
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
+            if (stateChanged) {
+                queries.parentIssue(workspace, source.connectionId(), issue.id()).ifPresent(parent -> {
+                    var holder = access.claim(parent.repositoryId());
+                    if (stored.claimReaders(holder, workspace).contains(source))
+                        publish(new Audience(holder, List.of(source)), parent.id(), ISSUES, null,
+                                ScmItemEvents.ISSUE_UPDATED, event, actedAt(event));
+                });
+            }
+            if (!linkedChange) continue;
             for (var parent : queries.closingChanges(workspace, source.connectionId(), issue.id())) {
                 var holder = access.claim(parent.repositoryId());
                 if (!stored.claimReaders(holder, workspace).contains(source)) continue;

@@ -96,11 +96,6 @@ public class GitLabIssue extends BaseGitServiceEntity implements GitLabWork {
     private @Nullable User closedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_issue_id", foreignKey = @ForeignKey(name = "fk_issue_parent_issue"))
-    @ToString.Exclude
-    private @Nullable GitLabIssue parentIssue;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "milestone_id", foreignKey = @ForeignKey(name = "fk_issue_milestone"))
     @ToString.Exclude
     private @Nullable GitLabMilestone milestone;
