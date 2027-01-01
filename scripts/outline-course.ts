@@ -216,6 +216,15 @@ async function course() {
 	);
 	const connectionId = String(asRecord(result.connection, "connection").id);
 	const endpoint = place + "/connections/" + connectionId;
+	const available = asRecord(
+		await owner.json("GET", endpoint + "/collections/available"),
+		"available",
+	);
+	const candidate = asRecord(
+		asArray(available.collections, "available collections")[0],
+		"selection candidate",
+	);
+	assert.equal(candidate.nativeId, collection.id);
 	const selection = asRecord(
 		await owner.json("POST", endpoint + "/collections", {
 			collections: [{ nativeId: collection.id }],
@@ -223,6 +232,17 @@ async function course() {
 		"selection",
 	);
 	const added = asRecord(asArray(selection.results, "results")[0], "included collection");
+	assert.equal(added.nativeId, collection.id);
+	if (!added.collection) {
+		const selected = asRecord(await owner.json("GET", endpoint + "/collections"), "selection");
+		const rows = asArray(selected.collections, "collections");
+		assert.fail(
+			"Outline refused a listed collection. Registered collections: " +
+				String(rows.length) +
+				". " +
+				asString(added.refusal, "refusal"),
+		);
+	}
 	assert.equal(asRecord(added.collection, "collection").nativeId, collection.id);
 	let lastStatus = "";
 	await eventually(
