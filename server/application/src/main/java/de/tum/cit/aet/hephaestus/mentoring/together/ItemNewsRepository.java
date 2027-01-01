@@ -1,10 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
@@ -31,4 +37,85 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             """)
     List<ItemNews> after(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("after") long after);
+
+    record Delivery(String input, long number) {}
+
+    @NativeQuery("""
+            SELECT CAST(n.delivery AS text), n.n FROM item_news n
+            JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.news_id=:cause AND n.delivery_id=:id
+            AND i.removed_at IS NULL AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint)
+            AND n.decided_at IS NULL
+            """)
+    Optional<Delivery> pending(
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("cause") String cause,
+            @Param("id") UUID id);
+
+    record Question(String cause, @Nullable UUID firstDelivery) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("""
+            SELECT n.news_id, (
+                SELECT prior.delivery_id FROM item_news prior
+                WHERE prior.workspace_id=n.workspace_id AND prior.item_id=n.item_id AND prior.n<n.n
+                    AND prior.delivery->>'connection'=n.delivery->>'connection'
+                    AND prior.delivery->>'thread'=n.delivery->>'thread'
+                    AND prior.delivery->>'message'=n.delivery->>'message'
+                    AND prior.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
+                ORDER BY prior.n LIMIT 1
+            )
+            FROM item_news n WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id
+            AND CAST(n.delivery->>'connection' AS bigint)=:connection AND n.delivery->>'message'=:message
+            AND n.delivery->>'thread'=:thread AND n.delivery->>'version'=:version
+            AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK') AND n.decided_at IS NULL FOR UPDATE OF n
+            """)
+    Optional<Question> question(
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("id") UUID id,
+            @Param("connection") long connection,
+            @Param("message") String message,
+            @Param("thread") String thread,
+            @Param("version") String version);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("""
+            SELECT n.news_id FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id AND n.news_id=:cause
+            AND n.delivery->>'effect'='RECHECK' AND n.decided_at IS NULL
+            AND i.acting_connection_id=CAST(n.delivery->>'connection' AS bigint) AND i.removed_at IS NULL
+            FOR UPDATE OF n FOR SHARE OF i
+            """)
+    Optional<String> objection(
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("id") UUID id,
+            @Param("cause") String cause);
+
+    @NativeQuery("""
+            SELECT EXISTS (SELECT FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id AND n.news_id=:cause
+            AND n.decided_at IS NULL AND CAST(n.delivery->>'connection' AS bigint)=:connection
+            AND i.acting_connection_id=:connection AND i.removed_at IS NULL)
+            """)
+    boolean answering(
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("id") UUID id,
+            @Param("cause") String cause,
+            @Param("connection") long connection);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE item_news SET decided_at=coalesce(decided_at,:at)
+            WHERE workspace_id=:workspace AND item_id=:item AND delivery_id=:id
+            """)
+    int decide(
+            @Param("at") Instant at,
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("id") UUID id);
 }

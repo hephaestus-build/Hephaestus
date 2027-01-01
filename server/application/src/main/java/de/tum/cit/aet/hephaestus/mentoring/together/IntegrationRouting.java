@@ -139,6 +139,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                 long item = itemId(route);
                 var event = source.event();
                 var step = plans.lock(ws, item);
+                if (step.arrived(cause.id()) != null) return;
                 String what = route.finding()
                         .map(f -> "check:" + f.check() + "/finding:" + f.finding())
                         .orElse(event.kind().name());

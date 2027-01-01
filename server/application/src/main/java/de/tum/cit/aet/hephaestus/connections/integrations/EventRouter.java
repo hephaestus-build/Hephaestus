@@ -80,7 +80,8 @@ public final class EventRouter {
         var event = source.event();
         if (!facts.readable() || facts.ownMessage() || event.actor() == Actor.SELF) return List.of();
         boolean respond = !late && facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
-        boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED;
+        boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED
+                || (event.kind() == Observation.Kind.MESSAGE_EDITED && event.address() != Address.DIRECT);
         boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
         boolean question = message && respond && (addressed || event.address() == Address.DIRECT);
         if (event.address() == Address.DIRECT || event.address() == Address.PRIVATE_DRAFT) {
@@ -101,7 +102,7 @@ public final class EventRouter {
         if (respond) {
             effect = switch (event.kind()) {
                 case OPENED, READY, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
-                case MESSAGE_ADDED -> {
+                case MESSAGE_ADDED, MESSAGE_EDITED -> {
                     if (!addressed) yield Effect.NOTE;
                     if (event.address() != Address.REPLY_TO_US
                             || facts.findings().isEmpty()) yield Effect.TURN;

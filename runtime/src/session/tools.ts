@@ -61,6 +61,21 @@ export const itemId = (text: string) =>
 		.replace(/^item:(?<item>\d+):[a-f0-9]{64}$/u, "$<item>")
 		.replace(/^item:/u, "")
 		.replace(/^\+?0*(?=[1-9]\d*$)/u, "");
+export function shownItems(input: object, result: Awaited<ReturnType<typeof readWork>>) {
+	const items = new Set<string>();
+	if ("item" in input && typeof input.item === "string") {
+		items.add(itemId(input.item));
+	}
+	if (result.state === "opened") {
+		items.add(itemId(result.item));
+	}
+	if (result.state === "candidates") {
+		for (const row of result.items) {
+			items.add(itemId(row.item));
+		}
+	}
+	return [...items];
+}
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
 	const key = await sha(JSON.stringify([desk.java.address, turn.id, op, request]));
@@ -416,19 +431,7 @@ export function shared(desk: Desk) {
 			journal.timeline.progress(turn, journal.next(), "TOOL", op);
 			const result = await readWork(java, { turn: turn.id, cause: turn.cause }, op, input, api);
 			journal.timeline.used(turn, "FILES", result.state === "opened");
-			const items = new Set<string>();
-			if ("item" in input && typeof input.item === "string") {
-				items.add(itemId(input.item));
-			}
-			if (result.state === "opened") {
-				items.add(itemId(result.item));
-			}
-			if (result.state === "candidates") {
-				for (const row of result.items) {
-					items.add(itemId(row.item));
-				}
-			}
-			desk.showed.set(api.callId, [...items]);
+			desk.showed.set(api.callId, shownItems(input, result));
 			return result;
 		}),
 	];

@@ -135,6 +135,29 @@ console.log(
 	assert.equal(calls(world, "answer").length, 1);
 }
 console.log("ok a request that arrives while a turn starts");
+
+{
+	await using world = await open();
+	const at = new Date().toISOString();
+	const id = crypto.randomUUID();
+	await accepted(
+		world.post(work, "event", id, {
+			to: work,
+			at,
+			cause: { source: "event", id, root: "closed", at },
+			body: {
+				kind: "wake",
+				cause: "closed",
+				effect: "TURN",
+				item: "pr1",
+				seen: 1,
+				version: "head",
+				findings: [],
+			},
+		}),
+	);
+}
+
 {
 	await using world = await open();
 	const at = new Date().toISOString();
@@ -179,5 +202,6 @@ console.log("ok a request that arrives while a turn starts");
 	const acceptedEvent = await send();
 	assert.ok(acceptedEvent.ok);
 	assert.deepEqual(await send(), acceptedEvent);
+	assert.deepEqual(await send({ effect: "NOTE" }), { ok: false, reason: "conflict" });
 	assert.deepEqual(await send({ version: "changed" }), { ok: false, reason: "conflict" });
 }

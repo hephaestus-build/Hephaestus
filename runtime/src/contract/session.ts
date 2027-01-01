@@ -41,7 +41,7 @@ export interface Conversation {
 	state: "open" | "closed";
 }
 // Where a person wrote: in the app, or in a direct message of a tool.
-export type Surface = { kind: "app" } | { kind: "tool"; connection: string; channel: string };
+export type Surface = { kind: "app" } | { kind: "tool"; place: string; conversation: string };
 // What a question is about, as the page names it. It holds addresses and not the text of the part. An address
 // can hold a few words: the path of a file, or the heading of a passage.
 export interface Subject {
