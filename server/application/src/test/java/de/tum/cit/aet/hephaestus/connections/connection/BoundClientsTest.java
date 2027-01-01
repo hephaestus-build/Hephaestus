@@ -88,7 +88,14 @@ class BoundClientsTest {
         ObjectProvider<WorkspaceApps> available = mock();
         when(available.getObject()).thenReturn(apps);
         clients = new BoundClients(
-                rows, credentials, locks, available, new TransactionTemplate(manager), transports, providers);
+                rows,
+                credentials,
+                locks,
+                new StoredConnectionLocks(rows, locks, mock(), mock()),
+                available,
+                new TransactionTemplate(manager),
+                transports,
+                providers);
     }
 
     @Test
