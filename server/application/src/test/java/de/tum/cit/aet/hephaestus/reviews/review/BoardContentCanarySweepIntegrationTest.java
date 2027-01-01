@@ -205,7 +205,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     "/admin/login-providers/{registrationId}/dependent-accounts",
                     "Instance admin only: no reader of this sweep reaches it."),
-            Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
+            Map.entry("/admin/person-data/{id}", "Organization admin only: no reader of this sweep reaches it."),
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
             Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
@@ -1285,7 +1285,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
         Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
-        long operator = instanceAdmin();
+        long operator = Objects.requireNonNull(accounts.save(AccountFixtures.organizationAdmin("Delivering admin"))
+                .getId());
         readers.forEach((reader, account) ->
                 deliveries.put(reader, delivery(operator, account).toString()));
         // A pending pairing request, so every reader probes the request read with an id that exists.
@@ -1594,17 +1595,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
              "text":"WORDS","createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[]}
             """;
 
-    private long instanceAdmin() {
-        var admin = new Account("Delivering admin");
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
-        return Objects.requireNonNull(accounts.save(admin).getId());
-    }
-
-    /** The account's records, previewed and delivered by an instance admin, so each reader probes their own. */
+    /** The account's records, previewed and delivered by an organization admin, so each reader probes their own. */
     private UUID delivery(long admin, long account) {
         var preview = Objects.requireNonNull(client.post()
                 .uri("/admin/person-data/preview")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("accountId", account, "identities", List.of()))
                 .exchange()
@@ -1616,7 +1611,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID request = UUID.fromString(preview.path("id").asString());
         client.post()
                 .uri("/admin/person-data/{id}/delivery", request)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
                 .exchange()
                 .expectStatus()
                 .isOk()

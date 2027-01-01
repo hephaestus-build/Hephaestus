@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -88,10 +89,12 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
@@ -273,9 +276,19 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
         assertThat(application).hasSingleBean(MessageTeams.class);
-        assertThat(application.getBeansOfType(EventAdmission.class))
-                .as("one admission for the messages, one for the clicks")
-                .hasSize(2);
+        assertThat(application.getBeansOfType(EventAdmission.class).values())
+                .allSatisfy(admission -> assertThat(admission.tool()).isEqualTo("slack"))
+                .extracting(EventAdmission::onlyEvent)
+                .containsExactlyInAnyOrder(
+                        null,
+                        "block_actions",
+                        "reaction_added",
+                        "reaction_removed",
+                        "file_shared",
+                        "file_unshared",
+                        "file_deleted",
+                        "file_change",
+                        "user_change");
         assertThat(application).hasSingleBean(SlackBotTokenRevocationService.class);
 
         assertThat(application).hasSingleBean(SlackEventsApiSignatureVerifier.class);
@@ -291,11 +304,17 @@ class RuntimeRoleContextIntegrationTest {
     private static void assertSignedInteractivityIsAnswered(AssertableWebApplicationContext application)
             throws Exception {
         String secret = "test-key";
-        var workspace = application
-                .getBean(WorkspaceRepository.class)
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("role-slack-ingress"));
-        var app = WorkFixtures.slackApp(workspace.getId());
-        app.signWith(application.getBean(SystemSecrets.class), secret);
+        var fixtures =
+                new FixtureSql(application.getBean(JdbcTemplate.class), application.getBean(TransactionTemplate.class));
+        // This context owns a separate database. Use its transaction for the app and leave the request unbound.
+        var app = fixtures.read(jdbc -> {
+            var workspace = application
+                    .getBean(WorkspaceRepository.class)
+                    .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("role-slack-ingress"));
+            var registered = WorkFixtures.slackApp(workspace.getId());
+            registered.signWith(application.getBean(SystemSecrets.class), secret);
+            return registered;
+        });
         String interactivity = app.path() + "/interactivity";
         List<Filter> guards = Arrays.stream(application.getBeanNamesForType(FilterRegistrationBean.class))
                 .<FilterRegistrationBean<?>>map(name -> (FilterRegistrationBean<?>) application.getBean(name))
@@ -337,27 +356,33 @@ class RuntimeRoleContextIntegrationTest {
                         .header(HttpHeaders.TRANSFER_ENCODING, "chunked"))
                 .andExpect(status().isLengthRequired());
 
-        assertSignedConsentCommitsBeforeAcknowledgement(application, mvc, secret);
+        assertSignedConsentCommitsBeforeAcknowledgement(application, mvc, secret, fixtures);
     }
 
     private static void assertSignedConsentCommitsBeforeAcknowledgement(
-            AssertableWebApplicationContext application, MockMvc mvc, String secret) throws Exception {
-        var workspaces = application.getBean(WorkspaceRepository.class);
+            AssertableWebApplicationContext application, MockMvc mvc, String secret, FixtureSql fixtures)
+            throws Exception {
+        var workspaces = fixtures.asCaller(application.getBean(WorkspaceRepository.class));
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("role-slack-consent"));
         Workspace sibling = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("role-slack-sibling"));
         String team = "TROLECONSENT";
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
-        var app = WorkFixtures.slackApp(workspace.getId());
-        app.signWith(application.getBean(SystemSecrets.class), secret);
+        var app = fixtures.read(jdbc -> {
+            var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+            var registered = WorkFixtures.slackApp(workspace.getId());
+            registered.signWith(application.getBean(SystemSecrets.class), secret);
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            application.getBean(ConnectionRepository.class).saveAndFlush(connection);
+            return registered;
+        });
         String interactivity = app.path() + "/interactivity";
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        application.getBean(ConnectionRepository.class).saveAndFlush(connection);
-        linkSlackMember(application, workspace, team, actor);
-        linkSlackMember(application, workspace, team, otherMember);
+        fixtures.first().bind().run(() -> {
+            linkSlackMember(application, workspace, team, actor);
+            linkSlackMember(application, workspace, team, otherMember);
+        });
 
-        var consents = application.getBean(SlackParticipantConsentRepository.class);
+        var consents = fixtures.asCaller(application.getBean(SlackParticipantConsentRepository.class));
         var actorKey = new SlackParticipantConsent.Id(workspace.getId(), team, actor);
         var otherKey = new SlackParticipantConsent.Id(workspace.getId(), team, otherMember);
         var siblingKey = new SlackParticipantConsent.Id(sibling.getId(), team, actor);
