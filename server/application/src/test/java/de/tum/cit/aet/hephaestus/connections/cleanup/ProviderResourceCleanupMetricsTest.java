@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRe
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -25,7 +26,7 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
     private ProviderResourceOperationRepository operations;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final StoredGauges gauges = new StoredGauges(meters, Clock.systemUTC());
+    private final StoredGauges gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
     private ProviderResourceCleanupMetrics metrics;
 
     private record Count(IntegrationKind getKind, ProviderResourceOperationState getState, long getAmount)

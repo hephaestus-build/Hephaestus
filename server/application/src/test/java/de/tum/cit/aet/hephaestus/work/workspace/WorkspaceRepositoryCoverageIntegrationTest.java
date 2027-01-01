@@ -34,11 +34,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -93,6 +96,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -114,6 +118,7 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder events;
@@ -128,6 +133,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private static final long INSTALLATION_ID = 9912345L;
@@ -624,9 +630,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             return List.of(snapshot(94L, "HephaestusTest/obsolete-response", "obsolete-response", false));
         });
         try (var replica = Executors.newSingleThreadExecutor()) {
-            var enumeration =
-                    replica.submit(() -> workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
-                            INSTALLATION_ID, null, true));
+            var enumeration = replica.submit(OrganizationJobs.captureCall(
+                    () -> workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                            INSTALLATION_ID, null, true)));
             try {
                 assertThat(requested.await(20, SECONDS)).isTrue();
                 // This session represents a second server: both authority rows remain writable during I/O.
@@ -1209,7 +1215,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         var blocker = new CompletableFuture<Integer>();
         try (var threads = Executors.newFixedThreadPool(contenders.size() + 1)) {
-            var holding = threads.submit(() -> {
+            var holding = threads.submit(OrganizationJobs.capture(() -> {
                 try {
                     transactionTemplate.executeWithoutResult(status -> {
                         holder.run();
@@ -1221,12 +1227,12 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     blocker.completeExceptionally(error);
                     throw error;
                 }
-            });
+            }));
             try {
                 int holderPid = blocker.get(20, SECONDS);
                 var pending = new ArrayList<Future<T>>();
                 for (var operation : contenders) {
-                    pending.add(threads.submit(operation));
+                    pending.add(threads.submit(OrganizationJobs.captureCall(operation)));
                     int waiting = pending.size();
                     await().atMost(Duration.ofSeconds(20))
                             .untilAsserted(() -> assertThat(jdbc.queryForObject("""
@@ -1300,6 +1306,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // alongside the Workspace.
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaceRepository, connectionRepository, builder, INSTALLATION_ID);
+        // Direct fixture inserts skip the server binding that ConnectionLifecycle makes on activation.
+        jdbc.update(
+                "UPDATE connection SET server_id=? WHERE workspace_id=? AND kind='GITHUB'",
+                IdentityProviderFixtures.gitHub(gitProviderRepository).getId(),
+                workspace.getId());
         WorkspaceTestFixtures.selectRepositories(workspace, selection);
         return workspace;
     }

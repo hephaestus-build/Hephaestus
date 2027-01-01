@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -37,7 +38,7 @@ class BoundClients implements ConnectionClients {
     private final ObjectProvider<ProviderTransport> transports;
     private final ObjectProvider<Integration<?, ?, ?, ?>> providers;
 
-    private record Bound(ConnectionClient client, String kind, ConnectionVersion version) {}
+    private record Bound(ConnectionClient client, Grant grant) {}
 
     private record Grant(
             Receiver receiver,
@@ -47,6 +48,7 @@ class BoundClients implements ConnectionClients {
             URI origin,
             String team,
             long revision,
+            ConnectionConfig config,
             ConnectionVersion version,
             Set<Operation> operations,
             Optional<CredentialBundle> credential) {
@@ -81,6 +83,7 @@ class BoundClients implements ConnectionClients {
                     origin,
                     team,
                     connection.getVersion(),
+                    connection.getConfig(),
                     version,
                     Set.copyOf(connection.getAllowedActions()),
                     credential);
@@ -92,24 +95,37 @@ class BoundClients implements ConnectionClients {
             throw new IllegalStateException("A provider request must run outside the transaction");
     }
 
-    private void check(Grant grant) {
-        outside();
+    private boolean holds(Grant grant, boolean syncing) {
         var receiver = grant.receiver();
+        if (!workspaces.holdActive(receiver.workspaceId())) return false;
+        var revision = connections.shareGrant(
+                receiver.workspaceId(),
+                receiver.connectionId(),
+                grant.kind(),
+                grant.version().lifecycle(),
+                grant.version().credential());
+        if (revision.isEmpty()) return false;
+        if (revision.orElseThrow() == grant.revision()) return true;
+        // A sync checks each selection at the point where it saves that read. A name or permission change
+        // does not change the provider grant. A write must use exactly the permission that it checked.
+        return syncing
+                && connections
+                        .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
+                        .filter(row -> Objects.equals(row.getServerId(), grant.server())
+                                && Objects.equals(row.getConfig(), grant.config())
+                                && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
+                                && grant.origin().toString().equals(row.getOrigin()))
+                        .isPresent();
+    }
+
+    private void check(Grant grant, boolean syncing) {
+        outside();
         transactions.executeWithoutResult(status -> {
-            if (!workspaces.holdActive(receiver.workspaceId())
-                    || connections
-                            .shareGrant(
-                                    receiver.workspaceId(),
-                                    receiver.connectionId(),
-                                    grant.kind(),
-                                    grant.version().lifecycle(),
-                                    grant.version().credential())
-                            .filter(v -> v == grant.revision())
-                            .isEmpty()) throw new SecurityException("The connection grant changed");
+            if (!holds(grant, syncing)) throw new SecurityException("The connection grant changed");
         });
     }
 
-    private Bound bind(Receiver receiver) {
+    private Bound bind(Receiver receiver, boolean syncing) {
         outside();
         var grant = snapshot(receiver);
         var integration = one(providers.stream()
@@ -131,33 +147,33 @@ class BoundClients implements ConnectionClients {
                 || !identity.integration().equals(grant.provider())
                 || !identity.team().equals(grant.team()))
             throw new SecurityException("Transport bound to a different connection");
-        check(grant);
+        check(grant, syncing);
         var checked = new Transport() {
             @Override
             public Principal principal() {
                 return identity;
             }
 
-            private void authorize() {
-                check(grant);
+            private void authorize(boolean read) {
+                check(grant, syncing && read);
                 if (!identity.equals(transport.principal()))
                     throw new SecurityException("The connection principal changed");
             }
 
             @Override
             public <Q, R> R read(Read<Q, R> operation, Q input) {
-                authorize();
+                authorize(true);
                 return transport.read(operation, input);
             }
 
             @Override
             public <Q, R> R change(Change<Q, R> operation, Q input) {
-                authorize();
+                authorize(false);
                 return transport.change(operation, input);
             }
         };
         return new Bound(
-                new ConnectionClient(receiver, checked, integration.connect().reads()), grant.kind(), grant.version());
+                new ConnectionClient(receiver, checked, integration.connect().reads()), grant);
     }
 
     private static <T> T one(List<T> matches) {
@@ -168,7 +184,7 @@ class BoundClients implements ConnectionClients {
 
     @Override
     public ConnectionClient open(Receiver receiver) {
-        return bind(receiver).client();
+        return bind(receiver, false).client();
     }
 
     @Override
@@ -177,23 +193,16 @@ class BoundClients implements ConnectionClients {
             SyncRun.Pass pass,
             SyncExecutionHandle handle,
             Function<String, SyncRun.Coverage<T, P>> selections) {
-        var bound = bind(receiver);
+        var bound = bind(receiver, true);
         return new SyncRun<>(
                 bound.client(),
-                bound.version(),
+                bound.grant().version(),
                 new SyncRun.Transactions() {
                     @Override
                     public <R> R commit(ConnectionVersion version, Supplier<R> change) {
                         return Objects.requireNonNull(transactions.execute(status -> {
-                            if (!workspaces.holdActive(receiver.workspaceId())
-                                    || connections
-                                            .shareGrant(
-                                                    receiver.workspaceId(),
-                                                    receiver.connectionId(),
-                                                    bound.kind(),
-                                                    version.lifecycle(),
-                                                    version.credential())
-                                            .isEmpty()) throw new SecurityException("The sync grant changed");
+                            if (!version.equals(bound.grant().version()) || !holds(bound.grant(), true))
+                                throw new SecurityException("The sync grant changed");
                             return change.get();
                         }));
                     }
