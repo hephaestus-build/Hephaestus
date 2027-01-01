@@ -57,11 +57,11 @@ final class NativePracticeFixture {
                 .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
-    static String insertResult(String outcome, String facts) {
-        return insertResult(outcome, facts, "now()");
+    static String insertCheck(String outcome, String facts) {
+        return insertCheck(outcome, facts, "now()");
     }
 
-    /** A problem that the result of {@link #insertResult} saw, with one quote if {@code quote} is not null. */
+    /** A problem that the check of {@link #insertCheck} saw, with one quote if {@code quote} is not null. */
     static String insertProblem(String id, int position, String severity, String basis, @Nullable String quote) {
         var result = "'00000000-0000-0000-0000-000000978021'";
         var problem = "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
@@ -77,8 +77,8 @@ final class NativePracticeFixture {
                         + "','UTF8')),'hex'));";
     }
 
-    /** The same result, recorded at the SQL expression {@code recordedAt}. */
-    static String insertResult(String outcome, String facts, String recordedAt) {
+    /** The same check, recorded at the SQL expression {@code recordedAt}. */
+    static String insertCheck(String outcome, String facts, String recordedAt) {
         return "INSERT INTO"
                 + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)"
                 + " SELECT"
