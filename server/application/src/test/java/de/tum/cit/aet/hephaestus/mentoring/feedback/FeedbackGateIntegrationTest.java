@@ -95,6 +95,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @MockitoBean
     EvidenceAuthorization authorization;
 
+    @Autowired
+    List<Integration> integrations;
+
     @MockitoBean
     WorkDeclarations declarations;
 
@@ -124,7 +127,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private WorkDeclarations.Declaration declaration(ItemKind kind) {
-        var parts = context.getBeansOfType(Integration.class).values().stream()
+        var parts = integrations.stream()
                 .flatMap(tool -> tool.read().parts().kinds().entrySet().stream())
                 .filter(entry -> entry.getKey().equals(kind.value()))
                 .findFirst()
