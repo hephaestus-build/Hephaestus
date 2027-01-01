@@ -327,8 +327,7 @@ final class PersonErasureAllStoresFixture {
                 "slack_user_id",
                 "UTARGET");
         UUID place = UUID.randomUUID();
-        long organization = Objects.requireNonNull(
-                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, workspace));
+        long organization = organizationOf(workspace);
         row(
                 "personal_message_place",
                 "organization_id",
@@ -715,6 +714,11 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
     }
 
+    private long organizationOf(long workspace) {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, workspace));
+    }
+
     void seedRuntime(Subject person, long otherAccount) {
         long workspace = person.workspace();
         var run = UUID.randomUUID();
@@ -743,6 +747,8 @@ final class PersonErasureAllStoresFixture {
         var artifact = UUID.randomUUID();
         row(
                 "artifact",
+                "organization_id",
+                organizationOf(workspace),
                 "workspace_id",
                 workspace,
                 "id",
@@ -753,6 +759,8 @@ final class PersonErasureAllStoresFixture {
                 Timestamp.from(Instant.now().plusSeconds(86400)),
                 "object_version",
                 CANARY,
+                "object_key",
+                new byte[65],
                 "metadata",
                 shared);
         row(
