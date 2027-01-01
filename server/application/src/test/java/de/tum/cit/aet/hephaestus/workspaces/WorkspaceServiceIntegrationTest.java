@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -63,6 +64,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PracticeRemoval practiceRemoval;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** Only a taken slug is reported as one: any other refusal of the database keeps its cause. */

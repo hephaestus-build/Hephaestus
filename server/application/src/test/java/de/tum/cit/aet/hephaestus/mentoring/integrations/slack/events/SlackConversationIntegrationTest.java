@@ -204,7 +204,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @BeforeEach
     void connect() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         var admin = persistUser("testuser");
         var space = createWorkspace("direct", "Direct", "direct", AccountType.ORG, admin);
         var person = persistUser("personal");

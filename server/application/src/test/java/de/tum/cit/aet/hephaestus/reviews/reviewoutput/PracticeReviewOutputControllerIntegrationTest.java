@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,6 +63,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     CheckRepository checks;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     /** ADR 0125: no staff read names the developer of a check, and none selects a person. */

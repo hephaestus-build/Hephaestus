@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -115,6 +116,10 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     // A fixture changes the schema as its owner: the application role cannot.
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -189,7 +194,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         disconnect();
 
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", failed))
                 .containsEntry("state", "DONE")
                 .containsEntry("bytes", 0);
@@ -260,7 +265,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(current.getId());
         assertThat(exists(ofFormer)).isFalse();
         assertThat(exists(ofCurrent)).isTrue();
-        assertThat(jdbc.queryForList("SELECT id FROM feedback WHERE workspace_id = ?", UUID.class, workspaceId))
+        assertThat(fixtureRows.queryForList("SELECT id FROM feedback WHERE workspace_id = ?", UUID.class, workspaceId))
                 .containsExactly(feedback);
         assertThat(access.access(workspaceId, current.getId())).isPresent();
     }
@@ -316,7 +321,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> facts() {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT kind FROM privacy_journal WHERE refs->>'connectionId'=? ORDER BY id",
                         String.class,
@@ -360,7 +365,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(rows("outline.document")).isZero();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
                         String.class,
                         workspaceId,
@@ -432,14 +437,14 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedbackOn(ReviewCheck check) {
         var id = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state,
                     body, created_at)
                 SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the owner of the runbook.', now()
                 FROM review_check r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
                 """, id, check.getId());
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
                 SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM review_check WHERE id = ?
                 """, UUID.randomUUID(), id, check.getId());
@@ -447,12 +452,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean exists(ReviewCheck check) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM review_check WHERE id = ?)", Boolean.class, check.getId()));
     }
 
     private long rows(String table) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspaceId));
     }
 }

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -67,6 +68,10 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private long adminId;
 
     @BeforeEach
@@ -102,8 +107,9 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         recordAWebhook();
 
         transactions.executeWithoutResult(status -> {
-            assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
-            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+            assertThat(fixtureRows.queryForObject("SELECT current_user", String.class))
+                    .isEqualTo("hephaestus_app");
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isNull();
             startup.storeAddress();
         });
@@ -146,7 +152,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
                                 + " WHERE id = 1"));
 
@@ -167,7 +173,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_CHANGED);
         assertThat(installation.providerChangesAllowed()).isFalse();
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection_public_address SET public_address = NULL, provider_changes_held = TRUE WHERE id = 1");
         startup.storeAddress();
 
@@ -178,12 +184,12 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepTheAddressOfTheServerThatStoredFirstWhenTwoStartAtOnce() throws Exception {
-        jdbc.update("INSERT INTO connection_public_address (id) VALUES (1)");
+        fixtureRows.update("INSERT INTO connection_public_address (id) VALUES (1)");
         // The other server has another address, so the row shows which of the two stored it.
         var other = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE connection_public_address SET public_address = ?, version = version + 1"
                                 + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
                         OLD));
@@ -193,17 +199,17 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         second.get();
 
         assertThat(get().storedAddress()).isEqualTo(OLD);
-        assertThat(jdbc.queryForObject("SELECT version FROM connection_public_address WHERE id = 1", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT version FROM connection_public_address WHERE id = 1", Long.class))
                 .isEqualTo(1L);
     }
 
     @Test
     void shouldKeepAHoldThatCommitsWhileAServerStarts() throws Exception {
-        jdbc.update("INSERT INTO connection_public_address (id) VALUES (1)");
+        fixtureRows.update("INSERT INTO connection_public_address (id) VALUES (1)");
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
                                 + " WHERE id = 1"));
 
@@ -335,7 +341,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
                                 + " WHERE id = 1"));
 
@@ -358,7 +364,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceAdminId =
                 Objects.requireNonNull(persistAccount("Workspace admin").getId());
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("address-" + UUID.randomUUID()));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'ADMIN', 'PERSON')",
                 workspace.getId(),
                 workspaceAdminId);
@@ -439,7 +445,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<@Nullable String> events(String type) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT details FROM auth_event WHERE event_type = ? AND acting_account_id = ? AND result = 'SUCCESS'"
                         + " ORDER BY id",
                 String.class,

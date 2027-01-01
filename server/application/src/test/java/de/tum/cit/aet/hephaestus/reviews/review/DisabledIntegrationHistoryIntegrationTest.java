@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -35,6 +36,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     ReviewIntegrationData data;
@@ -144,7 +149,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     private void merged(ItemRef ref, @Nullable Instant at) {
         long work = StoredWorkFixtures.mirrorId(jdbc, ref.workspaceId(), ref.itemId());
         String table = StoredWorkFixtures.workTable(jdbc, work);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + table + " SET " + (table.startsWith("github.") ? "merged = true" : "state = 'merged'")
                         + ", merged_at = ? WHERE id = ?",
                 at == null ? null : at.atOffset(ZoneOffset.UTC),

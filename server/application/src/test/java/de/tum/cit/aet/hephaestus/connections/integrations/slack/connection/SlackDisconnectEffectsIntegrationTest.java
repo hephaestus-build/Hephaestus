@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Eras
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -52,6 +53,10 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsSlack() {
@@ -131,7 +136,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long threadId(long workspaceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
@@ -140,7 +145,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
     /** A direct message delivery and a pending Slack action. */
     private void seedDirectMessages(long workspaceId) {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO provider_event (
                     workspace_id, provider, subject, scope_key, delivery_key, payload,
                     state, attempt, failures, lease_epoch, available_at)
@@ -149,7 +154,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                 """, workspaceId);
         UUID action = UUID.randomUUID();
         String key = "effects:" + action;
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, wanted,
                     seen, max_attempts, payload, created_at, updated_at, next_attempt_at)
                 VALUES (?, ?, 'SLACK_NOTICE', ?, ?, ?, 'ADMITTED', 'PRESENT', 'NOTHING', 3,

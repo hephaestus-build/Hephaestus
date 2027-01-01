@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -109,7 +110,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void update(long workspace, String sql, Object... args) {
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
-            assertThat(jdbc.update(sql, args)).isPositive();
+            assertThat(fixtureRows.update(sql, args)).isPositive();
         });
     }
 
@@ -271,6 +272,10 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldPageOnlyPermittedDatedOccurrencesAndReadTheSameRevisionInDetail() {
@@ -617,7 +622,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // An admin hides the reader. That takes nothing from the reader, and others no longer find them.
         String own = "?person=member." + accountId(user);
         read("/documents" + own, false).expectStatus().isOk();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET hidden = true WHERE workspace_id = ? AND account_id = ?",
                 workspace.getId(),
                 accountId(user));

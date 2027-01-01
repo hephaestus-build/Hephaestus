@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeAdminController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -92,6 +93,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     private String cookie;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -155,7 +157,8 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long auditCount(Account account, String type, String result, @Nullable String reason) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+        return Objects.requireNonNull(
+                jdbc.queryForObject("""
                 SELECT count(*) FROM auth_event
                 WHERE account_id = ? AND event_type = ? AND result = ?
                   AND failure_reason IS NOT DISTINCT FROM ?
@@ -177,7 +180,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var account = accounts.saveAndFlush(new Account(slug));
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setAdminPasskeyRequired(true);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
         membership.setWorkspace(workspace);
@@ -340,7 +343,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String earlier = token(admin, Instant.now().minus(Duration.ofHours(5)));
         String recent = token(admin, Instant.now());
         // Without a row, silent mode counts as on.
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         assertPasskeyRequired(token(admin, null), csrf, true, null);
         assertPasskeyRequired(token(admin, Instant.now().minus(Duration.ofHours(7))), csrf, true, null);
         assertThat(silentModeEngaged()).isFalse();
@@ -376,7 +379,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private boolean silentModeEngaged() {
-        return SilentModeRows.isOn(jdbc);
+        return SilentModeRows.isOn(fixtureSql);
     }
 
     private Account account() {
@@ -1102,7 +1105,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String slug = "mcp-passkey-change-" + UUID.randomUUID().toString().substring(0, 8);
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setAdminPasskeyRequired(true);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

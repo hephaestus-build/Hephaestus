@@ -35,7 +35,12 @@ public final class WorkspaceTestFixtures {
     private WorkspaceTestFixtures() {}
 
     /** A direct save skips the event that gives a new workspace its three settings rows and its two budgets. */
-    public static Workspace saveWithSettings(WorkspaceRepository workspaces, JdbcTemplate jdbc, Workspace workspace) {
+    public static Workspace saveWithSettings(WorkspaceRepository workspaces, FixtureSql fixture, Workspace workspace) {
+        return fixture.read(jdbc -> saveWithSettingsInTransaction(workspaces, jdbc, workspace));
+    }
+
+    public static Workspace saveWithSettingsInTransaction(
+            WorkspaceRepository workspaces, JdbcTemplate jdbc, Workspace workspace) {
         var saved = workspaces.saveAndFlush(workspace);
         insertSettings(jdbc, saved.getId());
         chooseTestBudgets(jdbc, saved.getId());
@@ -383,10 +388,17 @@ public final class WorkspaceTestFixtures {
             var bound = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             String before = bound.queryForObject(
                     "SELECT COALESCE(current_setting('hephaestus.owner_workspace', true), '')", String.class);
-            bound.queryForObject(
-                    "SELECT set_config('hephaestus.owner_workspace', ?, false)", String.class, workspaceId.toString());
-            write.accept(bound);
-            bound.queryForObject("SELECT set_config('hephaestus.owner_workspace', ?, false)", String.class, before);
+            boolean local = !connection.getAutoCommit();
+            String set = "SELECT set_config('hephaestus.owner_workspace', ?, ?)";
+            bound.queryForObject(set, String.class, workspaceId.toString(), local);
+            try {
+                write.accept(bound);
+            } catch (RuntimeException | Error failure) {
+                // A failed transaction rolls back its local setting. The owner fixture can run in auto-commit.
+                if (!local) bound.queryForObject(set, String.class, before, false);
+                throw failure;
+            }
+            bound.queryForObject(set, String.class, before, local);
             return true;
         });
     }

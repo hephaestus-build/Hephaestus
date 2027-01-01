@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.Map;
@@ -40,6 +41,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
     JsonMapper mapper;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Test

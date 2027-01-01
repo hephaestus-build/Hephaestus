@@ -163,7 +163,7 @@ public class ReviewIntegrationData {
     private Scenario scenario(ItemKind kind, PracticeDefinition definition, long nativeId, String practiceSlug) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("s5-" + UUID.randomUUID());
         workspace.getFeatures().setPracticesEnabled(true);
-        WorkspaceTestFixtures.saveWithSettings(workspaces, jdbcTemplate, workspace);
+        WorkspaceTestFixtures.saveWithSettingsInTransaction(workspaces, jdbcTemplate, workspace);
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));

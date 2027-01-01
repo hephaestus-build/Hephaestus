@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingJavaMailSen
 import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailNotice.Prepared;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -71,6 +72,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private AccountService accountService;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -99,7 +101,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void releaseSilentMode() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test

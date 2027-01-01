@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -74,6 +75,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     ReviewPracticeQueries practiceQueries;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     Scenario s;

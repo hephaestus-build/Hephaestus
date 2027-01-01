@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -89,6 +90,10 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private WorkspaceProviderResourceCleanup providerResourceCleanup;
 
     @Autowired
@@ -146,7 +151,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
         // Silent mode would hold the revocation.
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.
@@ -221,7 +226,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(state(workspace)).isEqualTo("PURGED");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                         String.class,
                         workspace.getId(),
@@ -258,7 +263,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private String stateOf(Connection connection) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                 String.class,
                 connection.getWorkspaceId(),
@@ -315,7 +320,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private UUID tokenRemoval(Connection connection) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT r.id FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ? AND r.resource_type = 'BOT_TOKEN'",
                 UUID.class,
@@ -324,7 +329,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private List<@Nullable String> openRemovals(Connection connection) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT r.state FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 String.class,
@@ -333,7 +338,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private boolean credentialKept(Connection connection) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT credentials_encrypted IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
                 Boolean.class,
                 connection.getWorkspaceId(),
@@ -341,7 +346,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     }
 
     private String state(Workspace workspace) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()));
     }
 }

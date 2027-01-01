@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -62,6 +63,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate template;
 
     @Autowired

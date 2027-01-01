@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -100,6 +101,10 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private MeetingTransactions meetings;
 
     @Autowired
@@ -125,7 +130,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("failures", 0)
                 .containsEntry("waits", true);
         assertThat(claim()).isEmpty();
-        jdbc.update("UPDATE provider_event SET received_at = now() - interval '1 hour' WHERE id = ?", event);
+        fixtureRows.update("UPDATE provider_event SET received_at = now() - interval '1 hour' WHERE id = ?", event);
         assertThat(oldestDue(kind)).as("the connection shows the problem").isZero();
 
         accept(connection);
@@ -174,7 +179,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
             id = stored(source, "before-upgrade");
             if ("LEASED".equals(state)) claim(id);
         }
-        assertThat(jdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE provider_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
                         source.getWorkspaceId(),
                         id))
@@ -211,7 +216,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         stored(connection, "second");
         refuse(connection);
         var claimed = claim(first);
-        jdbc.update("UPDATE provider_event SET credential_wait_started_at = now() WHERE id = ?", claimed.id());
+        fixtureRows.update("UPDATE provider_event SET credential_wait_started_at = now() WHERE id = ?", claimed.id());
 
         assertThat(claim()).isEmpty();
     }
@@ -241,12 +246,13 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         failures.handleFailure(claim(event), answer(503));
 
         assertThat(row(event)).containsEntry("state", "QUEUED").containsEntry("waits", false);
-        jdbc.update("UPDATE provider_event SET available_at = now(), lock_wait_started_at = now() WHERE id = ?", event);
+        fixtureRows.update(
+                "UPDATE provider_event SET available_at = now(), lock_wait_started_at = now() WHERE id = ?", event);
 
         failures.handleFailure(claim(event), unauthorized());
 
         assertThat(row(event)).containsEntry("waits", true);
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT transient_since, lock_wait_started_at FROM provider_event WHERE id = ?", event))
                 .containsEntry("transient_since", null)
                 .containsEntry("lock_wait_started_at", null);
@@ -290,13 +296,14 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         failures.handleFailure(claim(event), unauthorized());
         assertThat(claim()).isEmpty();
 
-        String refusal = jdbc.queryForObject(
+        String refusal = fixtureRows.queryForObject(
                 "SELECT CAST(problems AS text) FROM connection WHERE id = ?", String.class, connection.getId());
         var current = connections.findById(connection.getId()).orElseThrow();
         ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(current);
         // The removal of our access at the provider can meet the refusal too.
-        jdbc.update("UPDATE connection SET problems = CAST(? AS jsonb) WHERE id = ?", refusal, connection.getId());
+        fixtureRows.update(
+                "UPDATE connection SET problems = CAST(? AS jsonb) WHERE id = ?", refusal, connection.getId());
 
         assertThat(claim(event).id()).isEqualTo(event);
     }
@@ -311,12 +318,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         refuse(slack);
         failures.handleFailure(claim(credential), unauthorized());
         long resume = stored(slack, "resume");
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", slack.getWorkspaceId());
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", slack.getWorkspaceId());
         Instant cutoff = Instant.now().plusSeconds(3600);
 
         var meeting = meetings.meet(
                 Tx.stopping(
-                        () -> Objects.requireNonNull(transactions.execute(status -> jdbc.queryForList(
+                        () -> Objects.requireNonNull(transactions.execute(status -> fixtureRows.queryForList(
                                 "SELECT id FROM provider_event WHERE workspace_id = ? ORDER BY id FOR UPDATE",
                                 Long.class,
                                 slack.getWorkspaceId()))),
@@ -346,12 +353,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         age(ids.get(1), retention - 3600);
         age(ids.get(2), retention + 3600);
         age(due, retention + 3600);
-        jdbc.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", ids.get(2));
+        fixtureRows.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", ids.get(2));
 
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+        assertThat(fixtureRows.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
                 .containsExactly(ids.get(1), ids.get(2), due);
     }
 
@@ -371,17 +378,17 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         long active = stored(connected(IntegrationKind.GITLAB), "active");
         long retention = properties.failedEventRetention().toSeconds();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id <> ?",
                 retention + 3600,
                 recent);
         age(recent, retention - 3600);
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
 
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+        assertThat(fixtureRows.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
                 .doesNotContain(expired)
                 .contains(recent, active)
                 .hasSize(3);
@@ -391,7 +398,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveOtherWorkspacesTheirTurnWhenManyEventsStopWaiting() {
         var busy = connected(IntegrationKind.GITLAB);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO provider_event
                   (workspace_id, connection_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures,
                    lease_epoch, credential_wait_started_at, received_at, available_at)
@@ -399,7 +406,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                        1, now(), now() - interval '1 day', now() - interval '1 day' FROM generate_series(1, 3000) n
                 """, busy.getWorkspaceId(), busy.getId());
         refuse(busy);
-        jdbc.execute("ANALYZE provider_event");
+        fixtureRows.execute("ANALYZE provider_event");
         LoggerFactory.getLogger(getClass())
                 .info(
                         "Claim plan with waiting events\n{}",
@@ -430,7 +437,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         var connection = connected(IntegrationKind.GITLAB);
         long event = stored(connection, "aged");
         age(event, Duration.ofHours(hours).toSeconds());
-        if (replayed) jdbc.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", event);
+        if (replayed) fixtureRows.update("UPDATE provider_event SET replayed_at = now() WHERE id = ?", event);
         var answer = new AtomicReference<Boolean>();
 
         var service = new AtomicReference<Boolean>();
@@ -476,7 +483,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         var event = claim().orElseThrow().event();
         assertThat(event.details()).isEqualTo(details);
         assertThat(event.subject()).isEqualTo(delivery.subject());
-        var receivedAt = jdbc.queryForObject(
+        var receivedAt = fixtureRows.queryForObject(
                 "SELECT received_at FROM provider_event WHERE workspace_id = ? AND delivery_key = 'verified'",
                 (row, index) -> row.getTimestamp(1).toInstant(),
                 sender.workspaceId());
@@ -492,8 +499,9 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long done = stored(connection, "done", "D9/100.1");
         long next = stored(connection, "next", "D9/100.2");
         long foreign = stored(other, "foreign", "D9/100.1");
-        jdbc.update("UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
-        jdbc.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
+        fixtureRows.update(
+                "UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
+        fixtureRows.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
 
         assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, null, "message:D9/100.1"))
                 .isEqualTo(2);
@@ -522,13 +530,13 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long last = stored(connection, "last", "D9/100.1");
         stored(connection, "another item", "D9/100.2");
         stored(other, "foreign after", "D9/100.1");
-        jdbc.update("UPDATE provider_event SET payload = delivery_key::bytea");
+        fixtureRows.update("UPDATE provider_event SET payload = delivery_key::bytea");
 
         assertThat(events.hasEarlierOpen(event)).isTrue();
         assertThat(texts(events.laterOpenPayloads(event))).containsExactly("later", "last");
 
         for (String state : List.of("DEAD", "DONE")) {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE provider_event SET state = ?, ended_at = now(), error_class = ? WHERE id IN (?, ?)",
                     state,
                     "DEAD".equals(state) ? "x" : null,
@@ -537,7 +545,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
             assertThat(events.hasEarlierOpen(event)).as(state).isFalse();
             assertThat(texts(events.laterOpenPayloads(event))).as(state).containsExactly("later");
         }
-        jdbc.update("UPDATE provider_event SET about = '{}' WHERE id IN (?, ?)", event, later);
+        fixtureRows.update("UPDATE provider_event SET about = '{}' WHERE id IN (?, ?)", event, later);
         assertThat(events.hasEarlierOpen(later)).isFalse();
         assertThat(events.laterOpenPayloads(event)).isEmpty();
     }
@@ -624,7 +632,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
     private long stored(Connection connection, String delivery, String item) {
         assertThat(store.store(List.of(arrival(connection, delivery, item)))).isOne();
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 Long.class,
                 connection.getWorkspaceId(),
@@ -666,12 +674,12 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private void age(long id, long seconds) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id = ?", seconds, id);
     }
 
     private Map<String, @Nullable Object> row(long id) {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT state, attempt, failures, credential_wait_started_at IS NOT NULL AS waits, octet_length(payload) AS bytes
                 FROM provider_event WHERE id = ?
                 """, id);

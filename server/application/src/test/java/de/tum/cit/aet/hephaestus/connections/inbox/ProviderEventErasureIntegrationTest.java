@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -109,6 +110,10 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private EventTraceContext traceContext;
@@ -198,19 +203,19 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     finishPreparation.countDown();
                 }
                 handling.get(20, TimeUnit.SECONDS);
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT count(*) FROM github.connected_repository WHERE workspace_id=? AND name_with_owner=?",
                                 Long.class,
                                 target.getId(),
                                 derivedCopy))
                         .isZero();
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT count(*) FROM provider_event_step WHERE event_id IN (?, ?)",
                                 Long.class,
                                 held.id(),
                                 samePersonElsewhere.id()))
                         .isZero();
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT count(*) FROM provider_event WHERE source_server_url=? AND convert_from(payload,'UTF8') LIKE ?",
                                 Long.class,
                                 origin,
@@ -290,7 +295,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(status -> {
-                            assertThat(jdbc.queryForObject(
+                            assertThat(fixtureRows.queryForObject(
                                             "SELECT payload FROM provider_event WHERE id = ?", byte[].class, held))
                                     .isNotEmpty();
                             if (namedStep) {
@@ -313,7 +318,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
-        jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
+        fixtureRows.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
                         inbox,
                         event.id(),
@@ -325,7 +330,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         })))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
@@ -349,7 +354,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     requiresNew.executeWithoutResult(
                             inner -> monitors.saveAndFlush(connectedRepository(workspace, "survives/nested", 42)));
                 }));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
@@ -378,7 +383,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     .isInstanceOf(TransientDataAccessResourceException.class));
             writing.get(10, TimeUnit.SECONDS);
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
@@ -392,7 +397,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("deleting-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.deleting.issues", ProviderEvents.details(), "{}");
         var deletion = HeldTransaction.holdIn(
-                transactions, jdbc, () -> jdbc.update("DELETE FROM provider_event WHERE id=?", event.id()));
+                transactions, jdbc, () -> fixtureRows.update("DELETE FROM provider_event WHERE id=?", event.id()));
         var outcome = CompletableFuture.runAsync(() -> assertThatThrownBy(() -> store.assertLease(event.id(), 1))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("erased-during-processing"));
@@ -406,7 +411,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("renew-" + UUID.randomUUID()));
         var held = leased(workspace, "github.acme.held.issues", ProviderEvents.details(), "{}");
         var other = leased(workspace, "github.acme.other.issues", ProviderEvents.details(), "{}");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET leased_until=clock_timestamp()-interval '1 second' WHERE id IN (?,?)",
                 held.id(),
                 other.id());
@@ -418,17 +423,20 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 store.reapExpired(1);
                 assertThat(store.renew(held.id(), 1, Duration.ofMinutes(2))).isTrue();
             });
-            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, held.id()))
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT state FROM provider_event WHERE id=?", String.class, held.id()))
                     .isEqualTo("LEASED");
-            assertThat(jdbc.queryForObject("SELECT failures FROM provider_event WHERE id=?", Integer.class, held.id()))
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT failures FROM provider_event WHERE id=?", Integer.class, held.id()))
                     .isZero();
         } finally {
             write.commitAfter(CompletableFuture.completedFuture(null));
         }
         store.reapExpired(1);
-        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, held.id()))
+        assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, held.id()))
                 .isEqualTo("LEASED");
-        assertThat(jdbc.queryForObject("SELECT failures FROM provider_event WHERE id=?", Integer.class, held.id()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT failures FROM provider_event WHERE id=?", Integer.class, held.id()))
                 .isZero();
         assertThat(store.complete(held.id(), 1)).isTrue();
     }
@@ -449,7 +457,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             "{}".getBytes(StandardCharsets.UTF_8)))))
                     .isEqualTo(1);
         }
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key=?", Long.class, delivery))
                 .isEqualTo(1);
     }
@@ -459,7 +467,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("swallowed-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.swallowed.issues", ProviderEvents.details(), "{}");
-        jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
+        fixtureRows.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
                     try {
                         transactions.executeWithoutResult(
@@ -470,7 +478,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 }))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
@@ -575,7 +583,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
                 transactions.executeWithoutResult(status -> {
                     store.boundStatements(Duration.ofSeconds(1));
-                    jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
+                    fixtureRows.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
                 });
             } finally {
                 finish.countDown();
@@ -584,7 +592,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     .hasCauseInstanceOf(ProviderEventFenceException.class);
         }
         assertThat(store.hasStep(event.id(), "persist")).isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,
                         workspace.getId()))
@@ -619,7 +627,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("replay-actor-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.replay.issues", ProviderEvents.details(), "{}");
-        jdbc.update("UPDATE provider_event SET replayed_by=? WHERE id=?", person, event.id());
+        fixtureRows.update("UPDATE provider_event SET replayed_by=? WHERE id=?", person, event.id());
         var scope = new PersonScope(person, List.of(), List.of());
         var contributor = catalog.contributors().stream()
                 .filter(store -> store.store().equals("provider_event_replay"))
@@ -627,11 +635,12 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var selection = contributor.select(scope);
         assertThat(selection.rows()).hasSize(1);
-        jdbc.update("UPDATE provider_event SET replayed_by=? WHERE id=?", other, event.id());
+        fixtureRows.update("UPDATE provider_event SET replayed_by=? WHERE id=?", other, event.id());
         assertThat(PersonDataBundles.records(contributor, selection, scope)).isEmpty();
         Long erased = transactions.execute(status -> contributor.erase(selection, scope));
         assertThat(erased).isZero();
-        assertThat(jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id=?", Long.class, event.id()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT replayed_by FROM provider_event WHERE id=?", Long.class, event.id()))
                 .isEqualTo(other);
     }
 
@@ -667,8 +676,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 details,
                 payload)));
         long id = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, delivery));
-        jdbc.update(
+                fixtureRows.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, delivery));
+        fixtureRows.update(
                 "UPDATE provider_event SET state='LEASED',lease_epoch=1,leased_until=clock_timestamp()+interval '5 minutes' WHERE id=?",
                 id);
         return new ProviderEventStore.Claimed(
@@ -676,8 +685,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean exists(long id) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM provider_event WHERE id=?)", Boolean.class, id));
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM provider_event WHERE id=?)", Boolean.class, id));
     }
 
     private static void await(CountDownLatch latch) {

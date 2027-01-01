@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -70,6 +71,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private DataSource dataSource;
 
     @Autowired
@@ -88,7 +93,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("kind-test"))
                 .getId());
         String subject = stored + ".acme.repo.issues";
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO provider_event
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 VALUES (?, ?, ?, 'legacy', 'same', '{}'::bytea, 'QUEUED', 0, 0, 0)
@@ -102,7 +107,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                         ProviderEvents.details(),
                         "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isZero();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
                 workspaceId);
         assertThat(store.failedEvents(workspaceId, 0, 1))
@@ -113,8 +118,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAProviderThatIsNoIntegrationKind() {
         store.store(List.of(arrival("github.?.?.installation", "valid")));
-        assertThatThrownBy(() ->
-                        jdbc.update("UPDATE provider_event SET provider = 'unknown' WHERE delivery_key = 'valid'"))
+        assertThatThrownBy(() -> fixtureRows.update(
+                        "UPDATE provider_event SET provider = 'unknown' WHERE delivery_key = 'valid'"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_provider_event_provider");
     }
@@ -142,7 +147,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private ProviderEventErrorHandler poison;
 
     private Claimed nextAttempt(long id) {
-        assertThat(jdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ? AND state = 'QUEUED'",
                         id))
                 .isOne();
@@ -195,7 +200,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private long removalNoticeOfAnEarlierVersion(Workspace workspace) {
         long notice = removalNotice(workspace);
         String scope = workspace.getId() + ":slack.T1.workspace";
-        assertThat(jdbc.update("UPDATE provider_event SET scope_key = ? WHERE id = ?", scope, notice))
+        assertThat(fixtureRows.update("UPDATE provider_event SET scope_key = ? WHERE id = ?", scope, notice))
                 .isOne();
         return notice;
     }
@@ -209,7 +214,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 true,
                 ProviderEvents.details(),
                 new byte[0])));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = 'notice'",
                 Long.class,
                 workspace.getId()));
@@ -241,7 +246,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Throwable failure = gitLab ? exhaustedGraphQlRead() : badGateway();
         if (gitLab) assertThat(failure).hasCauseInstanceOf(RuntimeException.class);
         store.store(List.of(arrival("github.?.?.installation", "outage")));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET received_at = clock_timestamp() - interval '1 day' WHERE delivery_key = 'outage'");
         Claimed first = claim().orElseThrow();
         long id = first.id();
@@ -253,11 +258,11 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(third.transientSince()).isEqualTo(second.transientSince());
         assertThat(third.failures()).isZero();
         poison.handleFailure(third, failure);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET transient_since = clock_timestamp() - interval '6 hours 1 minute' WHERE id = ?",
                 id);
         poison.handleFailure(nextAttempt(id), failure);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                 .isEqualTo((gitLab ? Objects.requireNonNull(failure.getCause()) : failure)
                         .getClass()
@@ -276,11 +281,12 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 : new IllegalStateException("lock", new SQLException("busy", "55P03"));
         store.store(List.of(arrival("github.?.?.installation", "blocked"), arrival("github.?.?.installation", "next")));
         Claimed first = claim().orElseThrow();
-        jdbc.update("UPDATE provider_event SET received_at = now() - interval '20 minutes' WHERE id = ?", first.id());
+        fixtureRows.update(
+                "UPDATE provider_event SET received_at = now() - interval '20 minutes' WHERE id = ?", first.id());
         assertThat(poison.handleFailure(first, failure)).isTrue();
         assertThat(lockStart(first.id())).isNotNull();
         assertThat(oldestLockWait()).isLessThan(900);
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
                     available_at = now() + interval '1 minute' WHERE id = ?
                 """, first.id());
@@ -290,7 +296,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(oldestLockWait()).isGreaterThanOrEqualTo(960);
         assertThat(poison.handleFailure(retry, failure)).isTrue();
         assertThat(lockStart(first.id())).isEqualTo(blockedSince);
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE provider_event SET transient_since = clock_timestamp() - interval '6 hours 1 minute',
                     available_at = clock_timestamp() WHERE id = ?
                 """, first.id());
@@ -300,14 +306,15 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(poison.handleFailure(again, failure)).isFalse();
         assertThat(lockStart(first.id())).isNull();
         assertThat(oldestLockWait()).isZero();
-        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, first.id()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT state FROM provider_event WHERE id = ?", String.class, first.id()))
                 .isEqualTo("DEAD");
         assertThat(delivery(claim().orElseThrow())).isEqualTo("next");
         assertThat(store.replay(null, first.id(), 42L)).isPresent();
     }
 
     private @Nullable Instant lockStart(long id) {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT lock_wait_started_at FROM provider_event WHERE id = ?",
                 (rs, row) -> {
                     var value = rs.getTimestamp(1);
@@ -341,7 +348,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), "github.acme.repo.issues");
         assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
                 .isTrue();
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
                     received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
                 """, id);
@@ -364,7 +371,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         workspaces.save(workspace);
         assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
                 .isTrue();
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
                     received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
                 """, notice);
@@ -440,7 +447,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void aProviderWaitReplacesTheLockWait() {
         store.store(List.of(arrival("github.?.?.installation", "rate-limited")));
         Claimed first = claim().orElseThrow();
-        jdbc.update("UPDATE provider_event SET received_at = now() - interval '20 minutes' WHERE id = ?", first.id());
+        fixtureRows.update(
+                "UPDATE provider_event SET received_at = now() - interval '20 minutes' WHERE id = ?", first.id());
         assertThat(poison.handleFailure(first, new CannotAcquireLockException("busy")))
                 .isTrue();
         Claimed second = nextAttempt(first.id());
@@ -467,7 +475,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
             assertThat(claimed.failures()).isEqualTo(attempt);
         }
         poison.handleFailure(claimed, new IllegalStateException());
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                 .isEqualTo(IllegalStateException.class.getName());
     }
@@ -491,7 +499,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(fifth.transientSince()).isNull();
         assertThat(fifth.failures()).isOne();
         poison.handleFailure(fifth, new PayloadParsingException("invalid"));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                 .isEqualTo(PayloadParsingException.class.getName());
     }
@@ -510,7 +518,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");
         assertThat(claim()).isEmpty();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT state FROM provider_event WHERE delivery_key = 'version' AND attempt = 0",
                         String.class))
                 .isEqualTo("QUEUED");
@@ -533,18 +541,18 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         store.store(List.of(arrival("github.?.?.installation", "shape")));
 
         try (var _ = RunningMigration.start(dataSource)) {
-            assertThatThrownBy(
-                            () -> jdbc.update("UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1,"
+            assertThatThrownBy(() ->
+                            fixtureRows.update("UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1,"
                                     + " lease_epoch = (e.lease_epoch + 1),"
                                     + " leased_until = clock_timestamp() + interval '1 minute'"
                                     + " WHERE e.delivery_key = 'shape'"))
                     .hasMessageContaining("takes no new lease");
             // A lease at the same epoch is still a new lease.
-            assertThatThrownBy(() -> jdbc.update("UPDATE provider_event SET state = 'LEASED',"
+            assertThatThrownBy(() -> fixtureRows.update("UPDATE provider_event SET state = 'LEASED',"
                             + " leased_until = clock_timestamp() + interval '1 minute'"
                             + " WHERE delivery_key = 'shape' AND state = 'QUEUED'"))
                     .hasMessageContaining("takes no new lease");
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT state FROM provider_event WHERE delivery_key = 'shape'", String.class))
                     .isEqualTo("QUEUED");
         }
@@ -599,7 +607,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         assertThat(store.store(List.of(handled))).as("a repeated delivery").isZero();
-        assertThat(jdbc.query(
+        assertThat(fixtureRows.query(
                         "SELECT delivery_key || ' ' || state || ' ' || convert_from(payload, 'UTF8') FROM provider_event",
                         (row, line) -> row.getString(1)))
                 .containsExactlyInAnyOrder(
@@ -617,7 +625,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         Claimed first = claim().orElseThrow();
         assertThat(claim()).isEmpty();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(DISTINCT scope_key) FROM provider_event WHERE delivery_key LIKE ?",
                         Integer.class,
                         "global-%"))
@@ -691,7 +699,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         assertThat(claim()).isEmpty();
-        jdbc.update("UPDATE provider_event SET available_at = now() WHERE id = ?", failed.id());
+        fixtureRows.update("UPDATE provider_event SET available_at = now() WHERE id = ?", failed.id());
         Claimed again = claim().orElseThrow();
         assertThat(again.id()).isEqualTo(failed.id());
         assertThat(again.attempt()).isEqualTo(2);
@@ -704,7 +712,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         poison.handleFailure(first, badGateway());
         Claimed stale = nextAttempt(first.id());
         assertThat(stale.transientSince()).isNotNull();
-        jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", stale.id());
+        fixtureRows.update(
+                "UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", stale.id());
 
         assertThat(store.reapExpired(5)).singleElement().satisfies(reaped -> {
             assertThat(reaped.id()).isEqualTo(stale.id());
@@ -725,7 +734,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 arrival("github.?.?.installation", "x-1"), arrival("github.?.?.installation_repositories", "x-2")));
         Claimed claimed = claim().orElseThrow();
         assertThat(delivery(claimed)).isEqualTo("x-1");
-        jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", claimed.id());
+        fixtureRows.update(
+                "UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", claimed.id());
 
         assertThat(store.reapExpired(1))
                 .containsExactly(new ProviderEventStore.Reaped(claimed.id(), null, "github.?.?.installation", 1, true));
@@ -744,7 +754,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         store.store(List.of(arrival("github.?.?.installation", "d-1")));
         Claimed claimed = claim().orElseThrow();
         poison.handleFailure(claimed, new PayloadParsingException("invalid"));
-        long endedAt = Objects.requireNonNull(jdbc.queryForObject(
+        long endedAt = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT CAST(EXTRACT(EPOCH FROM ended_at) AS bigint) FROM provider_event WHERE id = ?",
                 Long.class,
                 claimed.id()));
@@ -775,7 +785,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 arrival("github.?.?.installation", "w-1"), arrival("github.?.?.installation_repositories", "w-2")));
         Claimed first = claim().orElseThrow();
         poison.handleFailure(first, badGateway());
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE provider_event
                    SET transient_since = clock_timestamp() - interval '6 hours 1 minute',
                        available_at = clock_timestamp() + interval '1 hour'
@@ -842,13 +852,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteHandledEventsAfterTheirWindowAndKeepTheOpenOnes() {
         store.store(List.of(arrival("github.?.?.installation", "t-1"), arrival("github.?.?.other", "t-2")));
-        jdbc.update("UPDATE provider_event SET scope_key = 'installation:github.?.?.t2' WHERE delivery_key = 't-2'");
+        fixtureRows.update(
+                "UPDATE provider_event SET scope_key = 'installation:github.?.?.t2' WHERE delivery_key = 't-2'");
         Claimed done = claim().orElseThrow();
         store.complete(done.id(), done.leaseEpoch());
 
         Instant later = Instant.now().plus(Duration.ofDays(1));
         assertThat(store.deleteEnded(later, Instant.EPOCH)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isEqualTo(1L);
     }
 
