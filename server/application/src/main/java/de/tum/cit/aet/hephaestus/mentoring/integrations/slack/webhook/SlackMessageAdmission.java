@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
+import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.ID;
+import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.text;
+
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -45,8 +48,7 @@ class SlackMessageAdmission implements EventAdmission {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private static final Pattern ID = Pattern.compile("[A-Za-z0-9]{1,64}");
-    private static final Pattern TIMESTAMP = Pattern.compile("[0-9]{10}\\.[0-9]{6}");
+    private static final SlackMessageEvents EVENTS = new SlackMessageEvents();
     private static final Pattern ANSWER_KEY = Pattern.compile("slack:v1:[0-9a-f]{40}");
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
@@ -119,7 +121,7 @@ class SlackMessageAdmission implements EventAdmission {
                     if (channel != null
                             && ID.matcher(channel).matches()
                             && ts != null
-                            && TIMESTAMP.matcher(ts).matches()) {
+                            && SlackMessageEvents.validTimestamp(ts)) {
                         channels.invalidateDetails(workspaceId, team, channel);
                         messages.clearDetails(workspaceId, team, channel, ts);
                     }
@@ -154,30 +156,13 @@ class SlackMessageAdmission implements EventAdmission {
                         ? withoutConsent(workspaceId)
                         : channelMessage(workspaceId, team, bot, body);
             // Deletions must still erase the question after access to the team ends.
-            if (!"message_deleted".equals(text(body, "subtype")) && !directMessage(body, bot))
-                return new Answer.StoreNothing();
+            if (!"message_deleted".equals(text(body, "subtype"))
+                    && (bot == null
+                            || bot.isBlank()
+                            || EVENTS.translate(new SlackMessageEvents.Direct(body, bot))
+                                    .isEmpty())) return new Answer.StoreNothing();
         }
         return AS_IT_CAME;
-    }
-
-    private static boolean directMessage(JsonNode event, @Nullable String bot) {
-        String channel = text(event, "channel");
-        var message = SlackChannelEvents.message(event);
-        String user = text(message, "user");
-        return bot != null
-                && !bot.isBlank()
-                && channel != null
-                && channel.startsWith("D")
-                && ID.matcher(channel).matches()
-                && user != null
-                && ID.matcher(user).matches()
-                && !user.equals(bot)
-                && !message.has("bot_id")
-                && validMessage(event)
-                && switch (event.path("subtype").asString("")) {
-                    case "", "file_share", "thread_broadcast", "message_changed" -> true;
-                    default -> false;
-                };
     }
 
     private static boolean deletesOwnAnswer(JsonNode envelope, String team, String bot) {
@@ -204,18 +189,15 @@ class SlackMessageAdmission implements EventAdmission {
                 && (!previous.has("channel") || channel.equals(text(previous, "channel")))
                 && bot.equals(text(previous, "user"))
                 && deletedAt != null
-                && TIMESTAMP.matcher(deletedAt).matches()
+                && SlackMessageEvents.validTimestamp(deletedAt)
                 && (!previous.has("ts") || deletedAt.equals(text(previous, "ts")))
                 && (!previous.has("thread_ts")
-                        || (thread != null && TIMESTAMP.matcher(thread).matches() && thread.compareTo(deletedAt) <= 0))
+                        || (thread != null
+                                && SlackMessageEvents.validTimestamp(thread)
+                                && thread.compareTo(deletedAt) <= 0))
                 && revision != null
-                && TIMESTAMP.matcher(revision).matches()
+                && SlackMessageEvents.validTimestamp(revision)
                 && revision.compareTo(deletedAt) >= 0;
-    }
-
-    private static @Nullable String text(JsonNode object, String field) {
-        var value = object.path(field);
-        return value.isString() ? value.asString() : null;
     }
 
     private void removedAnswer(long workspace, String team, String channel, JsonNode metadata) {
@@ -239,7 +221,7 @@ class SlackMessageAdmission implements EventAdmission {
             var previous = event.path("previous_message");
             String deleted = event.has("deleted_ts") ? text(event, "deleted_ts") : text(previous, "ts");
             if (deleted == null
-                    || !TIMESTAMP.matcher(deleted).matches()
+                    || !SlackMessageEvents.validTimestamp(deleted)
                     || (previous.has("ts") && !deleted.equals(text(previous, "ts")))) return new Answer.StoreNothing();
             // A channel that is paused keeps its messages, so a deletion applies in each state after the first
             // activation.
@@ -251,7 +233,7 @@ class SlackMessageAdmission implements EventAdmission {
         String ts = text(source, "ts");
         String root = text(source, "thread_ts");
         String subtype = source.path("subtype").asString("");
-        if (!validMessage(event)) return new Answer.StoreNothing();
+        if (!SlackMessageEvents.validMessage(event)) return new Answer.StoreNothing();
         boolean reply = root != null && !root.equals(ts) && !SlackChannelEvents.isEdit(event);
         var answer = (bot != null && bot.equals(text(source, "user")))
                         || (!subtype.isEmpty()
@@ -262,19 +244,6 @@ class SlackMessageAdmission implements EventAdmission {
         if (reply && answer instanceof Answer.StoreNothing)
             threads.markUnstoredReply(workspaceId, team, channelId, Objects.requireNonNull(root));
         return answer;
-    }
-
-    private static boolean validMessage(JsonNode event) {
-        var source = SlackChannelEvents.message(event);
-        String ts = text(source, "ts");
-        String root = text(source, "thread_ts");
-        String edit = text(source.path("edited"), "ts");
-        return ts != null
-                && TIMESTAMP.matcher(ts).matches()
-                && (!source.has("thread_ts")
-                        || (root != null && TIMESTAMP.matcher(root).matches() && root.compareTo(ts) <= 0))
-                && (!SlackChannelEvents.isEdit(event)
-                        || (edit != null && TIMESTAMP.matcher(edit).matches() && edit.compareTo(ts) >= 0));
     }
 
     private Answer admitted(long workspaceId, String team, String channelId, JsonNode event) {
@@ -342,7 +311,7 @@ class SlackMessageAdmission implements EventAdmission {
                 .put("subtype", "message_deleted")
                 .put("channel", channelId)
                 .put("deleted_ts", deleted);
-        if (root != null && TIMESTAMP.matcher(root).matches() && root.compareTo(deleted) <= 0)
+        if (root != null && SlackMessageEvents.validTimestamp(root) && root.compareTo(deleted) <= 0)
             event.putObject("previous_message").put("thread_ts", root);
         return json(kept);
     }
