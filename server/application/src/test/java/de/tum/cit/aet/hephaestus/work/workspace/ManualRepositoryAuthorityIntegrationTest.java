@@ -39,14 +39,15 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryOriginNotSupportedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -110,7 +111,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private RepositoryMonitors monitors;
 
     @Autowired
-    private ItemRepository items;
+    private ItemIndexService items;
 
     @Autowired
     private ProductItemDirectoryQuery directory;
@@ -265,8 +266,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         verify(gitHubClients, never()).forScope(anyLong(), any());
         verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
         assertThat(followed(onServer, path)).isEmpty();
-        assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.id()))
-                .isEmpty();
+        assertThat(repositoryItem(onServer, mirrored)).isEmpty();
         assertThat(directoryText(onServer)).doesNotContain(MARKER);
     }
 
@@ -354,8 +354,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                                     else assertThat(active.getId()).isEqualTo(connectionId);
                                 });
                         softly.assertThat(followed(own, path)).isEmpty();
-                        softly.assertThat(items.findSource(own.getId(), "scm.repository", shared.id()))
-                                .isEmpty();
+                        softly.assertThat(repositoryItem(own, shared)).isEmpty();
                         softly.assertThat(listed).doesNotContain(MARKER);
                     });
                     // The provider was asked once, for the connection as it was before the change.
@@ -422,6 +421,19 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 """.formatted(nativeId, path.substring(path.lastIndexOf('/') + 1), path);
     }
 
+    private Optional<Long> repositoryItem(Workspace workspace, Place place) {
+        var kind = new ItemKind(place.gitHub() ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+        return items.findNative(workspace.getId(), place.providerId(), kind, Long.toString(place.nativeId()));
+    }
+
+    private Optional<Long> workItem(Workspace workspace, Work work) {
+        var kind = new ItemKind(
+                work.place().gitHub()
+                        ? (work.change() ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_ISSUE)
+                        : (work.change() ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM));
+        return items.findNative(workspace.getId(), work.place().providerId(), kind, Long.toString(work.nativeId()));
+    }
+
     /**
      * The refused workspace gained nothing from the shared mirror: no monitor, no repository item, no work item, and
      * no title, label or URL of that work in its item directory. The authorized workspace and the mirror keep theirs.
@@ -441,13 +453,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(followedPlaces(refused))
                     .as("no source of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.repository", shared.id()))
+            softly.assertThat(repositoryItem(refused, shared))
                     .as("no repository item of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.issue", issue.id()))
+            softly.assertThat(workItem(refused, issue))
                     .as("no issue item of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.pull_request", pull.id()))
+            softly.assertThat(workItem(refused, pull))
                     .as("no change item of the refused workspace")
                     .isEmpty();
             softly.assertThat(disclosed)
