@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure.Request;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -65,14 +67,19 @@ class EvidenceText implements TextErasure.Store {
                         var text = parts.decrypt(workspace, identity, row);
                         var body = EvidenceService.JSON.readValue(text, ItemEvidence.Body.class);
                         if (words != null) {
-                            body.content().parts().forEach(part -> words.accept(part.content()));
+                            var content = body.content();
+                            content.fields().values().forEach(words);
+                            for (var part : content.parts()) {
+                                words.accept(part.content());
+                                part.fields().values().forEach(words);
+                            }
                             continue;
                         }
                         // A changed locator no longer identifies the original passage.
                         var matcher = Objects.requireNonNull(redact);
                         if (copy.members().stream().anyMatch(member -> !member.equals(matcher.apply(member)))
                                 || body.content().parts().stream()
-                                        .anyMatch(part -> !part.place().equals(matcher.apply(part.place())))) {
+                                        .anyMatch(part -> !part.partKey().equals(matcher.apply(part.partKey())))) {
                             records.redact(workspace, row.id(), null);
                             break;
                         }
@@ -138,23 +145,66 @@ class EvidenceText implements TextErasure.Store {
         return false;
     }
 
+    /** Everything that a person can have written: words, the values of fields, names, quotes and links. */
     static ItemEvidence.Body replace(ItemEvidence.Body body, UnaryOperator<String> redact) {
         var old = body.content();
         var parts = old.parts().stream()
-                .map(part -> new ItemContent.Part(
-                        part.place(),
-                        part.kind(),
-                        redact.apply(part.content()),
-                        part.links().stream()
-                                .filter(link -> link.toString().equals(redact.apply(link.toString())))
-                                .toList(),
-                        part.byline()))
+                .map(part -> {
+                    var by = part.by();
+                    return new ItemContent.Part(
+                            part.partType(),
+                            part.partKey(),
+                            part.version(),
+                            part.format(),
+                            redact.apply(part.content()),
+                            fields(part.fields(), redact),
+                            by == null
+                                    ? null
+                                    : new ItemContent.Written(by.writer(), kept(by.name(), redact), by.time()),
+                            part.parent(),
+                            about(part.about(), redact),
+                            part.about() == null ? null : about(part.aboutNow(), redact),
+                            part.links().stream()
+                                    .filter(link -> link.toString().equals(redact.apply(link.toString())))
+                                    .toList());
+                })
                 .toList();
+        var people = old.people().stream()
+                .map(person -> new ItemContent.Person(person.role(), person.identity(), kept(person.name(), redact)))
+                .toList();
+        var versions = old.versions()
+                .map(saved -> saved.stream()
+                        .map(version -> new ItemContent.Version(
+                                version.id(), version.time(), version.author(), kept(version.name(), redact)))
+                        .toList());
         return new ItemEvidence.Body(
-                new ItemContent(old.item(), old.version(), parts),
+                new ItemContent(
+                        old.item(), old.version(), fields(old.fields(), redact), people, old.counts(), versions, parts),
                 body.gap(),
                 body.writers(),
+                body.fieldAuthors(),
                 body.authors(),
                 body.image());
+    }
+
+    private static Map<String, String> fields(Map<String, String> fields, UnaryOperator<String> redact) {
+        var result = new HashMap<String, String>();
+        fields.forEach((name, value) -> result.put(name, redact.apply(value)));
+        return result;
+    }
+
+    /** A name or a quote is one value. A changed one is gone: half of it would still name the person. */
+    private static @Nullable String kept(@Nullable String value, UnaryOperator<String> redact) {
+        return value != null && value.equals(redact.apply(value)) ? value : null;
+    }
+
+    private static ItemContent.@Nullable About about(ItemContent.@Nullable About about, UnaryOperator<String> redact) {
+        if (about == null) return null;
+        var location = about.location().filter(at -> {
+            for (var words : new String[] {at.quote(), at.quoteBefore(), at.quoteAfter()})
+                if (words != null && !words.equals(redact.apply(words))) return false;
+            return true;
+        });
+        return new ItemContent.About(about.part(), location, about.version());
     }
 }

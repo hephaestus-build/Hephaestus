@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Imag
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
@@ -45,7 +47,8 @@ public class GitFiles {
 
     public record Tree(RepositoryKey key, String head, Set<PersonIdentity> writers) {
         boolean matches(Address address) {
-            return ObjectId.isId(head) && address.version().map(head::equals).orElse(true);
+            return ObjectId.isId(head)
+                    && address.itemVersion().map(head::equals).orElse(true);
         }
     }
 
@@ -69,9 +72,9 @@ public class GitFiles {
 
     /** The path is looked up again at the opened commit. No redirect, checkout or external URL is involved. */
     public ImageRead image(Tree tree, Address address) {
-        if (address.version().isEmpty() || address.member().isEmpty()) return Gap.UNSUPPORTED;
+        if (address.version().isEmpty() || address.partKey().isEmpty()) return Gap.UNSUPPORTED;
         if (!tree.matches(address) || !git.isEnabled()) return Gap.UNAVAILABLE;
-        var path = address.member().orElseThrow();
+        var path = address.partKey().orElseThrow();
         try {
             return Objects.requireNonNull(git.<ImageRead>read(tree.key(), repo -> {
                 try (var revisions = new RevWalk(repo);
@@ -95,10 +98,11 @@ public class GitFiles {
         }
     }
 
+    /** One file by its path. A whole repository is too large to open: search it, or list it with an empty search. */
     public Answer open(Tree tree, Address address) {
-        if (address.member().isEmpty()) return Gap.UNSUPPORTED;
+        if (address.partKey().isEmpty()) return Gap.UNSUPPORTED;
         if (!tree.matches(address) || !git.isEnabled()) return Gap.UNAVAILABLE;
-        var path = address.member().orElseThrow();
+        var path = address.partKey().orElseThrow();
         try {
             return Objects.requireNonNull(git.<Answer>read(tree.key(), repo -> {
                 try (var revisions = new RevWalk(repo);
@@ -115,7 +119,8 @@ public class GitFiles {
                     try (var input = blob.openStream()) {
                         if (image(input.readNBytes(8))) {
                             if (blob.getSize() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
-                            var part = new ItemContent.Part(path, ItemContent.Kind.IMAGE, path, List.of());
+                            var part = new ItemContent.Part(
+                                    PartType.FILE, path, tree.head(), ItemContent.Format.IMAGE, path);
                             return new Content(
                                     new ItemContent(address.item(), tree.head(), List.of(part)),
                                     tree.writers(),
@@ -126,7 +131,7 @@ public class GitFiles {
                     if (RawText.isBinary(bytes)) return Gap.UNSUPPORTED;
                     String text = new String(bytes, StandardCharsets.UTF_8);
                     if (!Arrays.equals(bytes, text.getBytes(StandardCharsets.UTF_8))) return Gap.UNSUPPORTED;
-                    var part = new ItemContent.Part(path, ItemContent.Kind.CODE, text, List.of());
+                    var part = new ItemContent.Part(PartType.FILE, path, tree.head(), ItemContent.Format.CODE, text);
                     return new Content(
                             new ItemContent(address.item(), tree.head(), List.of(part)),
                             tree.writers(),
@@ -150,7 +155,7 @@ public class GitFiles {
     }
 
     private static Candidates missing() {
-        return new Candidates(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
+        return Candidates.gap(Gap.UNAVAILABLE);
     }
 
     private static Candidates scan(Repository repo, String head, Search search) throws IOException {
@@ -168,25 +173,32 @@ public class GitFiles {
             entries.setRecursive(true);
             while (entries.next()) {
                 var path = entries.getPathString();
-                if (root.member().filter(member -> !path.equals(member)).isPresent()) continue;
+                if (root.partKey().filter(key -> !path.equals(key)).isPresent()) continue;
                 if (!file(entries)) {
                     incomplete = true;
                     continue;
                 }
-                if (!path.toLowerCase(Locale.ROOT).contains(text)) {
+                var line = Optional.<Location>empty();
+                if (!text.isEmpty()) {
                     var blob = repo.open(entries.getObjectId(0), Constants.OBJ_BLOB);
+                    boolean named = path.toLowerCase(Locale.ROOT).contains(text);
                     if (blob.getSize() > remaining) {
                         incomplete = true;
-                        continue;
+                        if (!named) continue;
+                    } else {
+                        var bytes = blob.getBytes(remaining);
+                        remaining -= bytes.length;
+                        String content = new String(bytes, StandardCharsets.UTF_8);
+                        if (RawText.isBinary(bytes)
+                                || !Arrays.equals(bytes, content.getBytes(StandardCharsets.UTF_8))) {
+                            incomplete = true;
+                            if (!named) continue;
+                        } else {
+                            line = new ItemContent.Part(PartType.FILE, path, head, ItemContent.Format.CODE, content)
+                                    .find(search.text());
+                            if (line.isEmpty() && !named) continue;
+                        }
                     }
-                    var bytes = blob.getBytes(remaining);
-                    remaining -= bytes.length;
-                    String content = new String(bytes, StandardCharsets.UTF_8);
-                    if (RawText.isBinary(bytes) || !Arrays.equals(bytes, content.getBytes(StandardCharsets.UTF_8))) {
-                        incomplete = true;
-                        continue;
-                    }
-                    if (!content.toLowerCase(Locale.ROOT).contains(text)) continue;
                 }
                 if (skip > 0) {
                     skip--;
@@ -197,7 +209,12 @@ public class GitFiles {
                     next = Optional.of(new Page(page.offset() + page.limit(), page.limit()));
                     break;
                 }
-                found.add(new Address(root.kind(), root.item(), root.part(), Optional.of(path), Optional.of(head)));
+                if (!Address.fits(path)) {
+                    incomplete = true;
+                    continue;
+                }
+                var file = root.part(PartType.FILE, path).at(head);
+                found.add(line.map(file::at).orElse(file));
             }
         }
         return new Candidates(

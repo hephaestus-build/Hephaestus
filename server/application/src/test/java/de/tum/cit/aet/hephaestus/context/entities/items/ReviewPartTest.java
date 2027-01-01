@@ -22,23 +22,31 @@ class ReviewPartTest {
         var descriptors = ReviewDescriptors.all();
         var diff = new SourceKind("scm.pull-request.diff");
         for (String relation : List.of("closes", "mentions")) {
-            assertThat(descriptors.permitsFollow("github.pull_request", "description", relation))
+            assertThat(descriptors.permitsFollow("github.pull_request", "", relation))
+                    .as("the tool states these relations about the item")
                     .isTrue();
-            assertThat(descriptors.permitsFollow("github.pull_request", "discussion", relation))
+            assertThat(descriptors.permitsFollow("github.pull_request", "comment", relation))
                     .isFalse();
         }
-        assertThat(descriptors.openedSources("github.pull_request", "change")).contains(diff);
-        assertThat(descriptors.openedSources("github.pull_request", "commits"))
+        assertThat(descriptors.openedSources("github.pull_request", "changed_file"))
+                .contains(diff);
+        assertThat(descriptors.openedSources("github.pull_request", "commit"))
                 .contains(new SourceKind("scm.pull-request.core"));
         assertThat(descriptors.openedSources("github.pull_request", "mentions")).isEmpty();
-        assertThat(descriptors.openedSources("github.pull_request", "discussion"))
+        assertThat(descriptors.openedSources("github.pull_request", "comment"))
                 .containsExactly(
                         new SourceKind("scm.general-review-comments"), new SourceKind("scm.pull-request.comments"));
-        assertThat(descriptors.openedSources("outline.document", "body"))
+        assertThat(descriptors.openedSources("github.pull_request_review", "review"))
+                .as("the decision of a review that is read as an item")
+                .containsExactly(new SourceKind("scm.review-threads"));
+        assertThat(descriptors.openedSources("outline.document", "text"))
                 .containsExactly(new SourceKind("docs.document.core"));
-        assertThat(descriptors.openedSources("outline.document", "comments"))
+        assertThat(descriptors.openedSources("outline.document", "comment"))
                 .containsExactly(new SourceKind("docs.document.comments"));
-        assertThat(descriptors.openedSources("github.issue", "change")).isEmpty();
+        assertThat(descriptors.openedSources("outline.document", ReviewPart.VERSIONS))
+                .as("the saved revisions are the versions of the document, not a part")
+                .containsExactly(new SourceKind("docs.document.revisions"));
+        assertThat(descriptors.openedSources("github.issue", "changed_file")).isEmpty();
         assertThat(descriptors.openedSources("github.pull_request", "closes")).isEmpty();
         assertThat(descriptors.requireSource(diff).citation().side()).isEqualTo(CitationRequirement.REQUIRED);
         assertThat(descriptors
@@ -50,7 +58,7 @@ class ReviewPartTest {
                 .isInstanceOf(IllegalArgumentException.class);
         var conflict = mock(ItemDescriptor.class);
         when(conflict.kind()).thenReturn(new ItemKind("test.change"));
-        when(conflict.reviewParts()).thenReturn(List.of(new ReviewPart(diff, "change", "Code changes", false)));
+        when(conflict.reviewParts()).thenReturn(List.of(new ReviewPart(diff, "changed_file", "Code changes", false)));
         assertThatThrownBy(() -> new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor(), conflict)))
                 .isInstanceOf(IllegalStateException.class);
     }

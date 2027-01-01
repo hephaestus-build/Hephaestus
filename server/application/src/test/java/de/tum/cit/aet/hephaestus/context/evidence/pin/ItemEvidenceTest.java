@@ -21,9 +21,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Req
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
@@ -34,6 +37,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Sear
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Note;
@@ -90,7 +94,11 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
-    private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
+    private static final Address ITEM = Address.item("note", "3");
+    /** The text of the note: the parts of one type, without a key. */
+    private static final Address ADDRESS = ITEM.parts(PartType.TEXT);
+
+    private static final PartRef TEXT = PartRef.of(PartType.TEXT, "text");
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
     private final ItemRelations relations = mock();
     private final Map<String, List<JsonNode>> receipts = new HashMap<>();
@@ -181,9 +189,12 @@ class ItemEvidenceTest {
             var requested = call.<JsonNode>getArgument(2);
             return receipts.getOrDefault(call.<String>getArgument(1), List.of()).stream()
                     .filter(row -> {
-                        var saved = row.required("address");
-                        return List.of("item", "kind", "part", "member").stream()
-                                .allMatch(field -> saved.path(field).equals(requested.path(field)));
+                        // As the query does: the same address in each version.
+                        var saved = (ObjectNode) row.required("address").deepCopy();
+                        var asked = (ObjectNode) requested.deepCopy();
+                        saved.remove("version");
+                        asked.remove("version");
+                        return saved.equals(asked);
                     })
                     .findFirst();
         });
@@ -193,11 +204,11 @@ class ItemEvidenceTest {
 
     @Test
     void attributesOnlyTheCurrentWorkspaceMemberAtTheExactPlace() throws IOException {
-        var address = new Address("note", "3", "body", Optional.of("message"), Optional.of("v1"));
+        var address = ADDRESS.at("v1");
         var writer = new PersonIdentity(5, "native", "team");
-        var byline = new ItemContent.Byline(writer, "Robin", Instant.EPOCH, "edit");
-        var message = new ItemContent.Part("first", ItemContent.Kind.TEXT, "Question", List.of(), byline);
-        var other = new ItemContent.Part("second", ItemContent.Kind.TEXT, "Unknown", List.of());
+        var message = new ItemContent.Part(PartType.TEXT, "first", "edit", ItemContent.Format.TEXT, "Question")
+                .by(writer, "Robin", Instant.EPOCH);
+        var other = new ItemContent.Part(PartType.TEXT, "second", "v1", ItemContent.Format.TEXT, "Unknown");
         doReturn(Optional.of("visible")).when(provider).visibility(any(), eq(address));
         doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(message, other)), Set.of(), Optional.empty()))
                 .when(provider)
@@ -211,39 +222,52 @@ class ItemEvidenceTest {
                 .thenReturn(Optional.of(WorkspaceRole.MEMBER))
                 .thenReturn(Optional.empty());
         var tools = new WorkTools(evidence, items, bindings, mock(), people, members, mock(), mock());
-        var input = EvidenceService.JSON
-                .createObjectNode()
-                .put("item", "item:3")
-                .put("part", "body")
-                .put("member", "message");
+        var input =
+                EvidenceService.JSON.createObjectNode().put("item", "item:3").put("partType", "text");
         var review = read(0, "review");
         var pin = new PinnedRead(input, "review", mock());
         var query = PartReceipt.query("open", input);
         var result = tools.invoke(review, List.of(address), "open", input);
-        assertThat(result.at("/content/0/placeName").asString()).isEqualTo("body by Robin on 1 January 1970");
+        assertThat(result.at("/content/0/partKey").asString()).isEqualTo("first");
+        assertThat(result.at("/content/0/writer/name").asString()).isEqualTo("Robin");
+        assertThat(result.at("/content/1").has("writer")).isFalse();
         var proof = PartReceipt.answer(pin, query, result);
         assertThat(proof.at("/pages/0").has("author")).isFalse();
-        assertThat(proof.at("/pages/0/byline/accountId").asString()).isEqualTo("17");
+        assertThat(proof.at("/pages/0/writer/accountId").asString()).isEqualTo("17");
         assertThat(proof.at("/pages/0/path").asString()).isEqualTo("first");
+        assertThat(proof.at("/pages/0/partType").asString()).isEqualTo("text");
+        assertThat(proof.at("/pages/0/partKey").asString()).isEqualTo("first");
         assertThat(proof.at("/pages/0/text").asString()).isEqualTo("Question");
         assertThat(proof.at("/pages/0/plain").asString()).isEqualTo("Question");
         assertThat(proof.required("receipt").toString()).doesNotContain("native");
-        assertThat(proof.at("/pages/0/byline/subject").asString()).isEqualTo("native");
-        assertThat(proof.at("/pages/0/byline/teamId").asString()).isEqualTo("team");
-        assertThat(proof.at("/pages/0/byline/name").asString()).isEqualTo("Robin");
-        assertThat(proof.at("/pages/0/byline/version").asString()).isEqualTo("edit");
-        assertThat(proof.at("/pages/0/byline/time").asString()).isEqualTo(Instant.EPOCH.toString());
+        assertThat(proof.at("/pages/0/writer/subject").asString()).isEqualTo("native");
+        assertThat(proof.at("/pages/0/writer/teamId").asString()).isEqualTo("team");
+        assertThat(proof.at("/pages/0/writer/name").asString()).isEqualTo("Robin");
+        assertThat(proof.at("/pages/0/version").asString()).isEqualTo("edit");
+        assertThat(proof.at("/pages/0/writer/time").asString()).isEqualTo(Instant.EPOCH.toString());
         assertThat(proof.at("/pages/1").has("author")).isFalse();
         var again = tools.invoke(review, List.of(address), "open", input);
         var revised = PartReceipt.answer(pin, query, again);
         assertThat(revised.at("/pages/0").has("author")).isFalse();
-        assertThat(revised.at("/pages/0/byline").has("accountId")).isFalse();
+        assertThat(revised.at("/pages/0/writer/subject").asString()).isEqualTo("native");
+        assertThat(revised.at("/pages/0/writer").has("accountId")).isFalse();
         assertThat(revised.at("/receipt/id")).isNotEqualTo(proof.at("/receipt/id"));
     }
 
+    private static final PartRef FRAME = PartRef.of(PartType.ATTACHMENT, "frame");
+
+    /** Note 3 with one picture. Call it before a reader is made: a reader keeps the kinds that it was made with. */
     private Address image() {
-        var address = new Address("note", "3", "body", Optional.of("frame"), Optional.of("v1"));
-        var image = new ItemContent.Part("frame", ItemContent.Kind.IMAGE, "Caption", List.of());
+        var kind = Objects.requireNonNull(provider.kinds().get("note"));
+        var types = new HashMap<>(kind.parts());
+        types.put(PartType.ATTACHMENT, Declared.text("Read a picture of the note."));
+        doReturn(Map.of(
+                        "note",
+                        new Kind(kind.common(), kind.instructions(), kind.filterHelp(), types, kind.relations())))
+                .when(provider)
+                .kinds();
+        var address = ITEM.part(FRAME).at("v1");
+        var image = new ItemContent.Part(FRAME.partType(), FRAME.partKey(), "v1", ItemContent.Format.IMAGE, "Caption");
         doReturn(Optional.of("visible")).when(provider).visibility(any(), eq(address));
         doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(image)), Set.of(), Optional.empty()))
                 .when(provider)
@@ -258,18 +282,26 @@ class ItemEvidenceTest {
         ImageIO.write(new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB), "png", out);
         byte[] bytes = out.toByteArray();
         doReturn(new ItemParts.Image(bytes)).when(provider).image(any(), eq(address));
-        var review = (Opened) evidence.open(read(0, "review"), address);
+        assertThat(((Opened) evidence.open(read(0, "review"), address)).image()).isEmpty();
+        var review = (Opened) evidence.picture(read(0, "review"), address);
         assertThat(review.image().orElseThrow().data()).isEqualTo(bytes);
-        assertThat(review.verifies("frame", "Caption")).isTrue();
+        assertThat(review.verifies(FRAME, "Caption")).isTrue();
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var input = EvidenceService.JSON
                 .createObjectNode()
                 .put("item", "item:3")
-                .put("part", "body")
-                .put("member", "frame");
-        var identity = Objects.requireNonNull(rows.values().iterator().next().metadata())
+                .put("partType", "attachment")
+                .put("partKey", "frame")
+                .put("as", "picture");
+        // The words and the picture of one part are two reads.
+        assertThat(rows).hasSize(2);
+        var picture = rows.values().stream()
+                .filter(row -> row.id().equals(review.reference().object()))
+                .findFirst()
+                .orElseThrow();
+        var identity = Objects.requireNonNull(picture.metadata())
                 .pin()
                 .required("identity")
                 .asString();
@@ -283,7 +315,10 @@ class ItemEvidenceTest {
         assertThat(result.at("/image/sha256").asString()).isEqualTo(CanonicalDigest.sha256Hex(bytes));
         assertThat(result.at("/image/data").asString())
                 .isEqualTo(Base64.getEncoder().encodeToString(bytes));
+        assertThat(rows).hasSize(2);
+        // The few words are held in their row. The picture is an object with a version.
         assertThat(rows.values())
+                .filteredOn(row -> row.id().equals(review.reference().object()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.version()).isNotNull());
         var pin = new PinnedRead(input, "review", mock());
@@ -315,14 +350,14 @@ class ItemEvidenceTest {
                 .when(provider)
                 .image(any(), eq(address));
         for (var gap : List.of(Gap.REFUSED, Gap.TOO_LARGE, Gap.UNSUPPORTED, Gap.UNSUPPORTED))
-            assertThat(evidence.open(read, address)).isEqualTo(new Unread(gap));
+            assertThat(evidence.picture(read, address)).isEqualTo(new Unread(gap));
         doAnswer(call -> {
                     doReturn(Optional.empty()).when(provider).visibility(any(), eq(address));
                     return new ItemParts.Image(jpeg);
                 })
                 .when(provider)
                 .image(any(), eq(address));
-        assertThat(evidence.open(read, address)).isEqualTo(new Unread(Gap.REFUSED));
+        assertThat(evidence.picture(read, address)).isEqualTo(new Unread(Gap.REFUSED));
         assertThat(rows).isEmpty();
     }
 
@@ -374,10 +409,11 @@ class ItemEvidenceTest {
         var shared = read(0, "shared");
         var personal = read(3, "personal");
         var opened = (Opened) evidence.open(workflow, ADDRESS);
-        assertThat(opened.verifies("paragraph", "@chosen words")).isTrue();
+        assertThat(opened.verifies(TEXT, "@chosen words")).isTrue();
         assertThat(opened.writers()).containsExactly(new PersonIdentity(1, "author", null));
-        assertThat(opened.verifies("paragraph", "different words")).isFalse();
-        assertThat(opened.verifies("other", "chosen words")).isFalse();
+        assertThat(opened.verifies(TEXT, "different words")).isFalse();
+        assertThat(opened.verifies(PartRef.of(PartType.TEXT, "other"), "chosen words"))
+                .isFalse();
         assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
         assertThat(evidence.open(personal, ADDRESS)).isEqualTo(opened);
         assertThat(receipts).hasSize(3);
@@ -401,9 +437,9 @@ class ItemEvidenceTest {
         var query = new Follow(original, "mentions", false, page);
         var linked = new Read(bound(7, "9", "Design notes", "CASE", 3).reader(), saved.cause(), Owner.CASE);
         when(bindings.linked(saved.reader())).thenReturn(List.of(linked.reader()));
-        var notes = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        var notes = Address.item("note", "9").parts(PartType.TEXT).at("v1");
         var links = new Matches(
-                List.of(new Located(7, notes, Optional.of("paragraph"))),
+                List.of(new Located(7, notes, List.of(TEXT), Map.of())),
                 Optional.of(Gap.UNRESOLVED),
                 Optional.empty(),
                 Optional.empty());
@@ -429,10 +465,10 @@ class ItemEvidenceTest {
         var opened = (Opened) evidence.open(saved, ADDRESS);
         assertThat(opened.content().version()).isEqualTo("v1");
         assertThat(opened.content().parts().getFirst().content()).contains("@chosen");
-        assertThat(evidence.open(saved, new Address("note", "3", "body", Optional.of("new"), Optional.empty())))
-                .isEqualTo(new Unread(Gap.UNAVAILABLE));
+        assertThat(evidence.open(saved, ITEM.part(PartType.TEXT, "new"))).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        // A search answers with parts, so the list of the type itself is no match.
         assertThat(evidence.search(saved, new Search(original, "chosen", page)).items())
-                .containsExactly(original);
+                .containsExactly(original.part(TEXT));
         assertThat(evidence.search(saved, new Search(original, "replacement", page))
                         .items())
                 .isEmpty();
@@ -498,15 +534,20 @@ class ItemEvidenceTest {
     }
 
     @Test
-    void erasesAnAddressInAnInventoryReceiptOrMemberWithoutChangingUnrelatedBylines() {
+    void erasesAnAddressInAnInventoryReceiptOrMemberWithoutChangingUnrelatedWriters() {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var scan = new EvidenceText(index, new EvidenceService(null, index, objects, fence, clock, mock()), clock);
         var request = new TextErasure.Request(UUID.randomUUID(), 1, new PersonScope(4L, List.of(), List.of()));
         var matcher = new ErasedText(List.of("chosen"));
-        var byline = new ItemContent.Byline(new PersonIdentity(1, "other", null), "Robin", Instant.EPOCH, "v1");
-        var part = new ItemContent.Part("first", ItemContent.Kind.TEXT, "No mention", List.of(), byline);
+        var part = new ItemContent.Part(PartType.TEXT, "first", "v1", ItemContent.Format.TEXT, "No mention")
+                .by(new PersonIdentity(1, "other", null), "Robin", Instant.EPOCH);
         var body = new ItemEvidence.Body(
-                new ItemContent("3", "v1", List.of(part)), Optional.empty(), List.of(), Map.of(), Optional.empty());
+                new ItemContent("3", "v1", List.of(part)),
+                Optional.empty(),
+                List.of(),
+                List.of(),
+                List.of(),
+                Optional.empty());
         assertThat(EvidenceText.replace(body, matcher)).isEqualTo(body);
         var address = "docs/@chosen/README";
         var changed = new ArrayList<ArtifactRecords.Copy>();
@@ -567,8 +608,8 @@ class ItemEvidenceTest {
                 .orElseThrow();
         var reference = new Reference(original.reference().address(), replacement.id());
         var redacted = (Opened) evidence.open(reader, reference);
-        assertThat(redacted.verifies("paragraph", "The [erased] words")).isTrue();
-        assertThat(redacted.verifies("paragraph", "chosen")).isFalse();
+        assertThat(redacted.verifies(TEXT, "The [erased] words")).isTrue();
+        assertThat(redacted.verifies(TEXT, "chosen")).isFalse();
         verify(objects, times(2)).put(eq(1L), any(), any());
     }
 
@@ -625,13 +666,14 @@ class ItemEvidenceTest {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
         var right = bound(7, "9", "referenced");
         var page = new Page(0, 10);
-        var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        var destination = Address.item("note", "9").parts(PartType.TEXT).at("v1");
         for (boolean incoming : List.of(false, true)) {
             var source = incoming ? right : left;
             var root = incoming ? destination : ADDRESS;
+            // Only the way out names the part of the source that states the relation.
             var target = incoming
-                    ? new Located(2, ADDRESS.at("v1"), Optional.of("paragraph"))
-                    : new Located(7, destination, Optional.of("paragraph"));
+                    ? new Located(2, ADDRESS.at("v1").part(TEXT))
+                    : new Located(7, destination, List.of(TEXT), Map.of());
             var result = new Matches(List.of(target), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty());
             when(relations.follow(source.reader(), new Follow(root, "mentions", incoming, page)))
                     .thenReturn(result);
@@ -644,13 +686,12 @@ class ItemEvidenceTest {
     @Test
     void acceptsLinksAcrossConnectionsOnlyWhileBothEndsAreVisible() throws IOException {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
-        var right = bound(7, "9", "referenced");
+        var right = bound(7, "9", "The referenced paragraph");
         var readers = List.of(left.reader(), right.reader());
         when(bindings.linked(any())).thenReturn(readers);
         var items = mock(WorkItems.class);
         when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
-        when(bindings.shared(1, 2, "note", "3"))
-                .thenReturn(new ItemReaders.Destination(left.reader(), ADDRESS.at("v1")));
+        when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(left.reader(), ITEM.at("v1")));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var url = "https://notes7.example/9?v1#paragraph";
         var links = Set.of(url, "https://notes7.example/9?v1#missing", "https://notes7.example.invalid/9", "https://[");
@@ -672,21 +713,23 @@ class ItemEvidenceTest {
         when(descriptor.kind()).thenReturn(nativeKind);
         var descriptors = mock(ItemDescriptorRegistry.class);
         when(descriptors.all()).thenReturn(List.of(descriptor));
-        var address = new Address(name, "3", "description", Optional.empty(), Optional.of("v1"));
+        var address = Address.item(name, "3").at("v1");
         var declaration = new Kind(
                 "change",
                 "Read the description.",
                 "Search by number.",
-                Map.of("description", "Title and body"),
+                Map.of(PartType.TEXT, Declared.text("Title and body")),
                 Map.of("mentions", "References"),
-                Set.of(),
-                Set.of(),
-                Set.of(),
                 List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
+        // A find answers with items, and a search with the parts that hold the words.
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)
-                .query(any(), any());
+                .query(any(), any(Find.class));
+        doReturn(new Candidates(
+                        List.of(address.part(TEXT)), Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty()))
+                .when(provider)
+                .query(any(), any(Search.class));
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, name));
         var labels = mock(RegisteredItemLabels.class);
@@ -708,11 +751,12 @@ class ItemEvidenceTest {
         var input = EvidenceService.JSON
                 .createObjectNode()
                 .put("item", first.required("item").asString())
-                .put("part", "description");
+                .put("partType", "text");
         var search = tools.invoke(session, List.of(), "search", input.deepCopy().put("text", "words"));
+        assertThat(search.at("/items/0/partKey").asString()).isEqualTo("text");
         when(relations.follow(eq(session.reader()), any()))
                 .thenReturn(new Matches(
-                        List.of(new Located(2, address, Optional.empty())),
+                        List.of(new Located(2, address)),
                         Optional.of(Gap.INCOMPLETE),
                         Optional.empty(),
                         Optional.empty()));
@@ -723,7 +767,8 @@ class ItemEvidenceTest {
             assertThat(item.path("nativeKey").asString()).isEqualTo("#41");
             assertThat(item.path("link").asString()).isEqualTo(label.url());
         }
-        assertThat(opened.at("/content/0/placeName").asString()).isEqualTo("description");
+        assertThat(opened.at("/content/0/partType").asString()).isEqualTo("text");
+        assertThat(opened.at("/content/0/partKey").asString()).isEqualTo("text");
         blocked = 3;
         assertThat(tools.invoke(session, List.of(), "find", find).toString()).doesNotContain(label.title(), "#41");
         assertThat(tools.invoke(session, List.of(), "open", input).has("title")).isFalse();
@@ -734,14 +779,6 @@ class ItemEvidenceTest {
         var missing = tools.invoke(session, List.of(), "find", find.deepCopy().put("filter", "removed"));
         assertThat(missing.path("reason").asString()).isEqualTo("incomplete");
         assertThat(missing.at("/notSearched/0").asString()).isEqualTo("File contents");
-    }
-
-    @Test
-    void placeNamesUseTheVisibleHeadingOrChangedLine() {
-        var code = new ItemContent.Part("src/Foo.java", ItemContent.Kind.CODE, "@@ -8,2 +12,3 @@ heading", List.of());
-        assertThat(code.placeName("change")).isEqualTo("src/Foo.java, line 12");
-        var text = new ItemContent.Part("p3", ItemContent.Kind.TEXT, "## Title\nMore text", List.of());
-        assertThat(text.placeName("body")).isEqualTo("Title");
     }
 
     @Test
@@ -756,14 +793,14 @@ class ItemEvidenceTest {
         assertThat(tools.invoke(read, fixed, "find", input).at("/valid/0").asString())
                 .isEqualTo("note");
         var first = tools.invoke(read, fixed, "find", input.put("kind", "note")).at("/items/0");
-        assertThat(first.path("parts").has("body")).isTrue();
+        assertThat(first.path("partTypes").has("text")).isTrue();
         var open = EvidenceService.JSON
                 .createObjectNode()
                 .put("item", first.required("item").asString())
-                .put("part", "missing");
-        assertThat(tools.invoke(read, fixed, "open", open).at("/valid/0").asString())
-                .isEqualTo("body");
-        open.put("part", "body");
+                .put("partType", "missing");
+        assertThat(tools.invoke(read, fixed, "open", open).path("valid").toString())
+                .isEqualTo("[\"notebook.book\",\"text\"]");
+        open.put("partType", "text");
         assertThat(tools.invoke(read, fixed, "open", open)
                         .at("/content/0/content")
                         .asString())
@@ -777,20 +814,18 @@ class ItemEvidenceTest {
         var target = ADDRESS.at("v1");
         when(relations.follow(read.reader(), new Follow(target, "mentions", false, new Page(0, 25))))
                 .thenReturn(new Matches(
-                        List.of(new Located(2, target, Optional.empty(), List.of("first", "second"))),
+                        List.of(new Located(
+                                2,
+                                ITEM.at("v1"),
+                                List.of(PartRef.of(PartType.TEXT, "first"), PartRef.of(PartType.TEXT, "second")),
+                                Map.of("state", "open"))),
                         Optional.of(Gap.INCOMPLETE),
                         Optional.empty(),
                         Optional.empty()));
         var found = tools.invoke(read, fixed, "follow", follow.put("relation", "mentions"));
-        assertThat(found.at("/items/0/sourcePlaces/1").asString()).isEqualTo("second");
-        assertThat(found.at("/items/0").has("place")).isFalse();
-        assertThatThrownBy(() -> new Candidates(
-                        List.of(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        target.version(),
-                        Map.of(target, List.of("not returned"))))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(found.at("/items/0/from/1/partKey").asString()).isEqualTo("second");
+        assertThat(found.at("/items/0/fields/state").asString()).isEqualTo("open");
+        assertThat(found.at("/items/0").has("partType")).isFalse();
         var absent = open.deepCopy().put("text", "absent");
         assertThat(tools.invoke(read, fixed, "search", absent)
                         .path("completeAt")
@@ -815,8 +850,8 @@ class ItemEvidenceTest {
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(root.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var descriptors = mock(ItemDescriptorRegistry.class);
-        var source = new SourceKind("note.body");
-        when(descriptors.openedSources("note", "body")).thenReturn(List.of(source));
+        var source = new SourceKind("note.text");
+        when(descriptors.openedSources("note", "text")).thenReturn(List.of(source));
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock(), mock(), mock());
         var other = bound(7, "3", "other connection");
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
@@ -826,7 +861,8 @@ class ItemEvidenceTest {
                 tools.invoke(other, List.of(), "find", find).at("/items/0/item").asString();
         assertThat(local).startsWith("item:3:").isNotEqualTo(linked);
         when(bindings.linked(root.reader())).thenReturn(List.of(other.reader()));
-        var input = EvidenceService.JSON.createObjectNode().put("part", "body").put("version", "v1");
+        var input =
+                EvidenceService.JSON.createObjectNode().put("partType", "text").put("version", "v1");
         for (String item : List.of(local, "item:3", "3")) {
             var answer =
                     tools.pinned(access, root.cause(), 3, new ItemVersion("v1", null), "open", input.put("item", item));
@@ -867,7 +903,7 @@ class ItemEvidenceTest {
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
-        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("partType", "text");
         var replay = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input);
         assertThat(replay.fixedVersion()).contains("v1");
         assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
@@ -911,22 +947,18 @@ class ItemEvidenceTest {
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
         when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
         var kind = Objects.requireNonNull(provider.kinds().get("note"));
+        var types = new HashMap<>(kind.parts());
+        types.computeIfPresent(NotebookProvider.BOOK, (_, declared) -> declared.own());
         doReturn(Map.of(
                         "note",
-                        new Kind(
-                                kind.common(),
-                                kind.instructions(),
-                                kind.filterHelp(),
-                                kind.parts(),
-                                kind.relations(),
-                                Set.of("book"))))
+                        new Kind(kind.common(), kind.instructions(), kind.filterHelp(), types, kind.relations())))
                 .when(provider)
                 .kinds();
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
-        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("partType", "notebook.book");
         var answer = tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input);
         assertThat(answer.fixedVersion()).isEmpty();
         var first = answer.result();
@@ -958,7 +990,7 @@ class ItemEvidenceTest {
                 .isEqualTo("refused");
         doReturn(Optional.empty())
                 .when(provider)
-                .visibility(any(), eq(new Address("note", "3", "book", Optional.empty(), Optional.of("v1"))));
+                .visibility(any(), eq(ITEM.parts(NotebookProvider.BOOK).at("v1")));
         input.remove("version");
         assertThat(tools.pinned(access, read.cause(), 3, new ItemVersion("document-revision", null), "open", input)
                         .result()
@@ -967,11 +999,30 @@ class ItemEvidenceTest {
                 .isEqualTo("refused");
     }
 
+    private static final Kind CHANGE = new Kind(
+            "change",
+            "Read the changes.",
+            "Choose a revision.",
+            Map.of(PartType.CHANGED_FILE, Declared.text("Files at the verified revision.")),
+            Map.of());
+
+    /** A changed file of note 3 that has the words of the note. */
+    private Address file(Address changes, String path) {
+        var file = changes.part(PartType.CHANGED_FILE, path);
+        var words = Objects.requireNonNull(provider.stored().get("3")).text();
+        var part = new ItemContent.Part(PartType.CHANGED_FILE, path, "v1", ItemContent.Format.CODE, words);
+        doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(part)), Set.of(), Optional.empty()))
+                .when(provider)
+                .open(any(), eq(file));
+        return file;
+    }
+
     @Test
     void capturesEveryChangedMemberAtArrivalAndKeepsTheGapOnAnUnprovedLastPage() {
-        var revision = ADDRESS.at("v1");
-        var first = new Address("note", "3", "body", Optional.of("a"), revision.version());
-        var second = new Address("note", "3", "body", Optional.of("b"), revision.version());
+        doReturn(Map.of("note", CHANGE)).when(provider).kinds();
+        var revision = ITEM.parts(PartType.CHANGED_FILE).at("v1");
+        var first = file(revision, "a");
+        var second = file(revision, "b");
         var read = read(0, "WORK");
         when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(read.reader());
         doReturn(Optional.of("published")).when(provider).visibility(any(), any());
@@ -997,18 +1048,9 @@ class ItemEvidenceTest {
     void aVerifiedRevisionStoresItsChangedFilesBeforeTheEventReturns() {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        doReturn(Map.of(
-                        "note",
-                        new Kind(
-                                "change",
-                                "Read the changes.",
-                                "Choose a revision.",
-                                Map.of("change", "Files at the verified revision."),
-                                Map.of())))
-                .when(provider)
-                .kinds();
-        var revision = new Address("note", "3", "change", Optional.empty(), Optional.of("v1"));
-        var file = new Address("note", "3", "change", Optional.of("file"), Optional.of("v1"));
+        doReturn(Map.of("note", CHANGE)).when(provider).kinds();
+        var revision = ITEM.parts(PartType.CHANGED_FILE).at("v1");
+        var file = file(revision, "file");
         doReturn(Optional.of("published")).when(provider).visibility(any(), any());
         doReturn(new Candidates(List.of(file), Optional.empty(), Optional.empty(), revision.version()))
                 .when(provider)
@@ -1086,14 +1128,14 @@ class ItemEvidenceTest {
         var shared = read(0, "SHARED");
         when(bindings.personal(1, 3)).thenReturn(personal.reader());
         var root = ((PartReads<?>) shared.reader()).destination("note", "3");
-        assertThat(root).isEqualTo(ADDRESS.at("v1"));
+        assertThat(root).isEqualTo(ITEM.at("v1"));
         when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
         var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock(), mock(), mock());
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         var token = tools.personal(1, 3, personal.cause(), "find", find)
                 .at("/items/0/item")
                 .asString();
-        var input = EvidenceService.JSON.createObjectNode().put("item", token).put("part", "body");
+        var input = EvidenceService.JSON.createObjectNode().put("item", token).put("partType", "text");
         var opened = tools.personal(1, 3, personal.cause(), "open", input);
         assertThat(opened.required("state").asString()).isEqualTo("opened");
         assertThat(tools.personal(
@@ -1132,15 +1174,16 @@ class ItemEvidenceTest {
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
             var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");
-            assertThat(first.required("parts").has("book")).isTrue();
+            assertThat(first.required("partTypes").has("notebook.book")).isTrue();
             var ask = EvidenceService.JSON
                     .createObjectNode()
                     .put("item", first.required("item").asString())
-                    .put("part", "book")
+                    .put("partType", "notebook.book")
                     .put("version", "v1");
             var result =
                     tools.invoke(reader, List.of(), "search", ask.deepCopy().put("text", "book"));
-            assertThat(result.at("/items/0/part").asString()).isEqualTo("book");
+            assertThat(result.at("/items/0/partType").asString()).isEqualTo("notebook.book");
+            assertThat(result.at("/items/0/partKey").asString()).isEqualTo("name");
             var opened = tools.invoke(reader, List.of(), "open", ask);
             assertThat(opened.at("/content/0/content").asString()).isEqualTo("book");
             assertThat(opened.toString()).doesNotContain("@chosen");

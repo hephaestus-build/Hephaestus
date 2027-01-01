@@ -100,7 +100,7 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
     @Override
     public List<ReviewPart> reviewParts() {
         return List.of(
-                new ReviewPart(IssueContentSource.CORE, "description", "Issue details", false),
-                new ReviewPart(IssueContentSource.COMMENTS, "discussion", "Issue comments", true));
+                new ReviewPart(IssueContentSource.CORE, "text", "Issue details", false),
+                new ReviewPart(IssueContentSource.COMMENTS, "comment", "Issue comments", true));
     }
 }

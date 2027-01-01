@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Cont
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.ChangePage;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.sync.RepositoryDiff;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,8 +64,21 @@ public class GitChanges {
         }
     }
 
+    /**
+     * @param earlier for a renamed or copied file, its earlier path with the path that it has now
+     */
     private record Inventory(
-            Change change, Set<PersonIdentity> writers, List<String> paths, Map<String, DiffEntry> entries) {}
+            Change change,
+            String base,
+            Set<PersonIdentity> writers,
+            List<String> paths,
+            Map<String, DiffEntry> entries,
+            Map<String, String> earlier) {
+        /** A change has two ends. A line of the old side exists only in the base. */
+        String version() {
+            return new ItemParts.Change(base, change.head()).version();
+        }
+    }
 
     private boolean fetch(Change change) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) return false;
@@ -90,13 +106,13 @@ public class GitChanges {
     private @Nullable Inventory inventory(Change change, Address address) {
         var target = change.target();
         var head = change.head();
-        if (address.version().filter(version -> !head.equals(version)).isPresent()
+        if (address.itemVersion().filter(version -> !head.equals(version)).isPresent()
                 || target == null
                 || !ObjectId.isId(target)
                 || !ObjectId.isId(head)
                 || !git.isEnabled()) return null;
         var cached = ChangePage.last(Inventory.class);
-        if (cached != null && cached.change().equals(change)) return cached;
+        if (cached != null && cached.change().equals(change)) return answers(cached, address);
         var key = change.key();
         if ((!git.isRepositoryCloned(key) || !git.commitExists(key, head) || !git.commitExists(key, target))
                 && !fetch(change)) return null;
@@ -110,17 +126,33 @@ public class GitChanges {
                 git.read(key, repo -> RepositoryDiff.files(repo, ObjectId.fromString(base), ObjectId.fromString(head)));
         if (files == null) return null;
         var entries = new LinkedHashMap<String, DiffEntry>();
+        var earlier = new HashMap<String, String>();
         for (var entry : files) {
             var path = entry.getChangeType() == DiffEntry.ChangeType.DELETE ? entry.getOldPath() : entry.getNewPath();
             if (path.isBlank() || entries.put(path, entry) != null) return null;
+            if (moved(entry)) earlier.putIfAbsent(entry.getOldPath(), path);
         }
-        var result = new Inventory(change, Set.copyOf(writers), List.copyOf(entries.keySet()), entries);
+        // A path that is still in the change names that file, not the file that had the path before.
+        earlier.keySet().removeAll(entries.keySet());
+        var result = new Inventory(
+                change, base, Set.copyOf(writers), List.copyOf(entries.keySet()), entries, Map.copyOf(earlier));
         ChangePage.remember(result);
-        return result;
+        return answers(result, address);
     }
 
+    private static boolean moved(DiffEntry entry) {
+        return entry.getChangeType() == DiffEntry.ChangeType.RENAME
+                || entry.getChangeType() == DiffEntry.ChangeType.COPY;
+    }
+
+    /** An address that names another base is not this change. */
+    private static @Nullable Inventory answers(Inventory files, Address address) {
+        return new ItemParts.Change(files.base(), files.change().head()).answers(address) ? files : null;
+    }
+
+    /** One changed file by its path. A whole change is too large to open: list its files with an empty search. */
     public Answer open(Change change, Address address) {
-        if (address.member().isEmpty()) return Gap.UNSUPPORTED;
+        if (address.partKey().isEmpty()) return Gap.UNSUPPORTED;
         try {
             var files = inventory(change, address);
             if (files == null) return Gap.UNAVAILABLE;
@@ -133,18 +165,24 @@ public class GitChanges {
     }
 
     private Answer patch(Inventory files, Address address) {
-        var path = address.member().orElseThrow();
-        var entry = files.entries().get(path);
-        if (entry == null) return Gap.UNAVAILABLE;
+        var asked = address.partKey().orElseThrow();
+        var path = files.entries().containsKey(asked) ? asked : files.earlier().get(asked);
+        var entry = path == null ? null : files.entries().get(path);
+        if (path == null || entry == null) return Gap.UNAVAILABLE;
         var patch = git.read(files.change().key(), repo -> RepositoryDiff.patch(repo, entry));
         if (patch == null) return Gap.INCOMPLETE;
-        var part = new ItemContent.Part(path, ItemContent.Kind.CODE, patch, List.of());
+        var fields = new HashMap<String, String>();
+        fields.put("status", entry.getChangeType().name().toLowerCase(Locale.ROOT));
+        if (moved(entry)) fields.put("previousPath", entry.getOldPath());
+        var part = new ItemContent.Part(PartType.CHANGED_FILE, path, files.version(), ItemContent.Format.CODE, patch)
+                .fields(fields);
         return new Content(
                 new ItemContent(address.item(), files.change().head(), List.of(part)),
                 files.writers(),
                 Optional.empty());
     }
 
+    /** Each changed file whose path or patch has the text, with the first line that has it. */
     public Candidates search(Change change, Search query) {
         var root = query.root();
         try {
@@ -153,24 +191,27 @@ public class GitChanges {
             int offset = query.page().offset();
             if (offset > files.paths().size() || (offset != 0 && root.version().isEmpty())) return gap(Gap.INCOMPLETE);
             var results = new ArrayList<Address>();
+            boolean left = false;
             var text = query.text().toLowerCase(Locale.ROOT);
+            var only = root.partKey().map(key -> files.earlier().getOrDefault(key, key));
             while (offset < files.paths().size()
                     && results.size() < query.page().limit()) {
                 String path = files.paths().get(offset++);
-                if (root.member().filter(member -> !member.equals(path)).isPresent()) continue;
-                var address = new Address(
-                        root.kind(), root.item(), root.part(), Optional.of(path), Optional.of(change.head()));
-                if (!path.toLowerCase(Locale.ROOT).contains(text)) {
-                    var answer = patch(files, address);
-                    if (!(answer instanceof Content content)) return gap(Gap.INCOMPLETE);
-                    if (!content.value()
-                            .parts()
-                            .getFirst()
-                            .content()
-                            .toLowerCase(Locale.ROOT)
-                            .contains(text)) continue;
+                if (only.filter(key -> !key.equals(path)).isPresent()) continue;
+                if (!Address.fits(path)) {
+                    left = true;
+                    continue;
                 }
-                results.add(address);
+                var address = root.part(PartType.CHANGED_FILE, path).at(files.version());
+                if (text.isEmpty()) {
+                    results.add(address);
+                    continue;
+                }
+                var answer = patch(files, address);
+                if (!(answer instanceof Content content)) return gap(Gap.INCOMPLETE);
+                var found = content.value().parts().getFirst().find(query.text());
+                if (found.isPresent()) results.add(address.at(found.get()));
+                else if (path.toLowerCase(Locale.ROOT).contains(text)) results.add(address);
             }
             if (offset < files.paths().size())
                 return new Candidates(
@@ -178,7 +219,13 @@ public class GitChanges {
                         Optional.of(Gap.INCOMPLETE),
                         Optional.of(new Page(offset, query.page().limit())),
                         Optional.empty());
-            return new Candidates(results, Optional.empty(), Optional.empty(), Optional.of(change.head()));
+            // A path that is too long for a key is left out, so the list does not prove that no other file changed.
+            if (left) return new Candidates(results, Optional.of(Gap.INCOMPLETE), Optional.empty(), Optional.empty());
+            return new Candidates(
+                    results,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(root.version().orElse(change.head())));
         } catch (SecurityException refused) {
             return gap(Gap.REFUSED);
         } catch (GitOperationException missing) {
@@ -187,6 +234,6 @@ public class GitChanges {
     }
 
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
+        return Candidates.gap(gap);
     }
 }

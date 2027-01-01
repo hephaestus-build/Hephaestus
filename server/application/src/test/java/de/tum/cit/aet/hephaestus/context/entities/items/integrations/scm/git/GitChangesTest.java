@@ -8,10 +8,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Change;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.ChangePage;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
@@ -94,16 +96,16 @@ class GitChangesTest extends BaseUnitTest {
             var kind = provider.equals(IntegrationKind.GITHUB)
                     ? ItemKind.GITHUB_PULL_REQUEST
                     : ItemKind.GITLAB_MERGE_REQUEST;
-            var root = new Address(kind, "54", "change", Optional.empty(), Optional.of(head));
+            var root = Address.item(kind, "54").at(head).parts(PartType.CHANGED_FILE);
             var last = ChangePage.capture(() -> {
-                var unpinned = new Address(kind, "54", "change", Optional.empty(), Optional.empty());
+                var unpinned = root.now();
                 assertThat(changes.search(change, new Search(unpinned, "path", new Page(3000, 100)))
                                 .gap())
                         .contains(Gap.INCOMPLETE);
                 var page = changes.search(change, new Search(root, "", new Page(3000, 100)));
                 assertThat(page.completeAt()).contains(head);
                 assertThat(page.items())
-                        .extracting(Address::member)
+                        .extracting(Address::partKey)
                         .containsExactly(Optional.of("path-13000"), Optional.of("picture"));
                 var path = page.items().getFirst();
                 var opened = (Content) changes.open(change, path);
@@ -113,16 +115,17 @@ class GitChangesTest extends BaseUnitTest {
                 assertThat(changes.open(change, path.at(base))).isEqualTo(Gap.UNAVAILABLE);
                 return path;
             });
-            assertThat(last.version()).contains(head);
+            // A change has two ends, so a changed file is cited with its base and its head.
+            assertThat(last.version()).contains(new Change(base, head).version());
+            assertThat(last.itemVersion()).contains(head);
         }
         verify(authors, times(2)).changeAuthors(range);
         when(authors.changeAuthors(range)).thenReturn(Optional.empty());
         var change = new GitChanges.Change(
                 new Receiver(1, 4), IntegrationKind.GITHUB, 2, "org/project", 7, base, head, Set.of(primary));
-        var file =
-                new Address(ItemKind.GITHUB_PULL_REQUEST, "54", "change", Optional.of("path-10000"), Optional.of(head));
+        var file = Address.item(ItemKind.GITHUB_PULL_REQUEST, "54").at(head).part(PartType.CHANGED_FILE, "path-10000");
         assertThat(changes.open(change, file)).isEqualTo(Gap.REFUSED);
-        assertThat(changes.search(change, new Search(file, "", new Page(0, 100)))
+        assertThat(changes.search(change, new Search(file.parts(PartType.CHANGED_FILE), "", new Page(0, 100)))
                         .gap())
                 .contains(Gap.REFUSED);
     }

@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Answ
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers.Member;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.GitOperationException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.Serial;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,10 +35,10 @@ public class GitCommits {
 
     public record Range(RepositoryKey key, @Nullable String base, String head) {}
 
-    private ItemMembers read(Range range) {
+    private PartList read(Range range) {
         String base = range.base();
         if (base == null || !ObjectId.isId(base) || !ObjectId.isId(range.head()) || !git.isEnabled())
-            return new ItemMembers(List.of(), Optional.of(Gap.UNAVAILABLE));
+            return new PartList(List.of(), Optional.of(Gap.UNAVAILABLE));
         var details = new ArrayList<CommitDetails>();
         try {
             git.forEachCommitBetween(range.key(), base, range.head(), commit -> {
@@ -45,12 +46,13 @@ public class GitCommits {
                 details.add(commit);
             });
         } catch (RangeTooLarge large) {
-            return new ItemMembers(List.of(), Optional.of(Gap.TOO_LARGE));
+            return new PartList(List.of(), Optional.of(Gap.TOO_LARGE));
         } catch (GitOperationException | IllegalStateException missing) {
-            return new ItemMembers(List.of(), Optional.of(Gap.UNAVAILABLE));
+            return new PartList(List.of(), Optional.of(Gap.UNAVAILABLE));
         }
         var writers = contributors.authors(range.key(), details);
-        var members = new ArrayList<Member>();
+        var members = new ArrayList<ItemContent.Part>();
+        var others = new HashMap<String, Set<PersonIdentity>>();
         boolean incomplete = false;
         for (var commit : details.reversed()) {
             var people = writers.get(commit.sha());
@@ -58,9 +60,10 @@ public class GitCommits {
                 incomplete = true;
                 continue;
             }
-            members.add(member(commit, people.primary(), people.all()));
+            members.add(part(commit, range.head(), people.primary()));
+            others.put(commit.sha(), people.all());
         }
-        return new ItemMembers(members, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+        return new PartList(members, others, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
 
     private static final class RangeTooLarge extends RuntimeException {
@@ -68,28 +71,37 @@ public class GitCommits {
         private static final long serialVersionUID = 1L;
     }
 
-    static Member member(CommitDetails commit, PersonIdentity author, Set<PersonIdentity> writers) {
-        var fields = new ArrayList<ItemContent.Part>();
-        Member.field(fields, "sha", commit.sha());
-        Member.field(fields, "message", CommitMessages.withoutTrailerAddresses(commit.rawMessage()));
-        Member.field(fields, "parentCount", commit.parentShas().size());
-        Member.field(fields, "authoredAt", commit.authoredAt());
-        int index = 0;
+    /** One commit: its message as the words, and the files that it changed as a field. */
+    static ItemContent.Part part(CommitDetails commit, String version, PersonIdentity author) {
+        var fields = new HashMap<String, String>();
+        fields.put("parentCount", Integer.toString(commit.parentShas().size()));
+        var files = new StringBuilder();
         for (var file : commit.fileChanges()) {
-            String prefix = "file:" + index++ + ":";
-            Member.field(fields, prefix + "path", file.filename());
-            Member.field(fields, prefix + "previousPath", file.previousFilename());
-            Member.field(fields, prefix + "additions", file.additions());
-            Member.field(fields, prefix + "deletions", file.deletions());
+            if (!files.isEmpty()) files.append('\n');
+            files.append(file.filename())
+                    .append(" +")
+                    .append(file.additions())
+                    .append(" -")
+                    .append(file.deletions());
+            if (file.previousFilename() != null) files.append(" from ").append(file.previousFilename());
         }
-        return new Member(commit.sha(), fields, writers).authored(author, commit.authoredAt());
+        if (!files.isEmpty()) fields.put("files", files.toString());
+        var part = new ItemContent.Part(
+                        PartType.COMMIT,
+                        commit.sha(),
+                        version,
+                        ItemContent.Format.TEXT,
+                        CommitMessages.withoutTrailerAddresses(commit.rawMessage()))
+                .fields(fields);
+        var time = commit.authoredAt();
+        return time == null ? part : part.by(author, null, time);
     }
 
     public Answer open(Range range, Address address) {
-        var members = read(range);
-        if (members.members().isEmpty() && members.gap().isPresent())
-            return members.gap().orElseThrow();
-        return members.open(address, Optional.of(range.head()));
+        var commits = read(range);
+        if (commits.parts().isEmpty() && commits.gap().isPresent())
+            return commits.gap().orElseThrow();
+        return commits.open(address, Optional.of(range.head()));
     }
 
     public Candidates search(Range range, Search search) {

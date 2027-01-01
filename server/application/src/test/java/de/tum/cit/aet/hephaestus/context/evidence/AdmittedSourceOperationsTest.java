@@ -115,7 +115,7 @@ class AdmittedSourceOperationsTest {
         var owner = new Access(1, 0, "review", "review-id", 1, "PERSONAL");
         var run = new Access(1, 0, "run", "run-id", 1, "PERSONAL");
         var kind = ITEM.kind().value();
-        var address = new Address(kind, "9", "body", Optional.empty(), Optional.of("v2"));
+        var address = Address.item(kind, "9").at("v2");
         PartReads<?> shared = mock(PartReads.class);
         PartReads<?> person = mock(PartReads.class);
         when(readers.review(1, 31, kind, "9", "v2")).thenReturn(new ItemReaders.Destination(shared, address));

@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Cont
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
-import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Location;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartList;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryKey;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
@@ -27,6 +29,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -41,7 +44,7 @@ class GitPartsTest extends BaseUnitTest {
 
     @Test
     void aDifferentReviewerInvalidatesTheSearchHitEvenWhenTheWordsMatch() {
-        var address = new Address("github.pull_request", "3", "reviews", Optional.empty(), Optional.empty());
+        var address = Address.item("github.pull_request", "3").parts(PartType.REVIEW);
         var first = approval(new PersonIdentity(1, "reviewer", null));
         var page = new Page(0, 5);
         var hit = first.search(new Search(address, "APPROVED", page)).items().getFirst();
@@ -55,11 +58,11 @@ class GitPartsTest extends BaseUnitTest {
         }
     }
 
-    private static ItemMembers approval(PersonIdentity writer) {
-        var field = new ItemContent.Part("state", ItemContent.Kind.TEXT, "APPROVED", List.of());
-        var decision =
-                new ItemMembers.Member("decision", List.of(field), Set.of(writer)).authored(writer, Instant.EPOCH);
-        return new ItemMembers(List.of(decision), Optional.empty());
+    private static PartList approval(PersonIdentity writer) {
+        var decision = new ItemContent.Part(PartType.REVIEW, "decision", "-", ItemContent.Format.TEXT, "")
+                .fields(Map.of("state", "APPROVED"))
+                .by(writer, null, Instant.EPOCH);
+        return new PartList(List.of(decision), Optional.empty()).digested(Address.item("github.pull_request", "3"));
     }
 
     @Test
@@ -95,31 +98,28 @@ class GitPartsTest extends BaseUnitTest {
             when(manager.isEnabled()).thenReturn(true);
             var files = new GitFiles(manager);
             var tree = new GitFiles.Tree(key, commit, Set.of());
-            var address = new Address("github.pull_request", "3", "repository", Optional.empty(), Optional.of(commit));
+            var address = Address.item("github.pull_request", "3").at(commit).parts(PartType.FILE);
             var matches = files.search(tree, new Search(address, "class a", new Page(0, 10)));
             assertThat(matches.gap()).contains(Gap.INCOMPLETE);
             assertThat(matches.items()).hasSize(1);
             var file = matches.items().getFirst();
-            assertThat(file.member()).contains("a.java");
+            assertThat(file.partKey()).contains("a.java");
+            assertThat(file.location()).contains(Location.lines(Location.Side.NEW, 1, 1));
             var read = (Content) files.open(tree, file);
             assertThat(read.value().parts().getFirst().content()).isEqualTo("class A {}\n");
             assertThat(files.open(tree, file.at("0".repeat(40)))).isEqualTo(Gap.UNAVAILABLE);
             assertThat(files.open(tree, address)).isEqualTo(Gap.UNSUPPORTED);
-            var pixel = new Address(
-                    address.kind(), address.item(), "repository", Optional.of("pixel.png"), address.version());
+            var pixel = address.part(PartType.FILE, "pixel.png");
             var image = (Content) files.open(tree, pixel);
-            assertThat(image.value().parts().getFirst().kind()).isEqualTo(ItemContent.Kind.IMAGE);
+            assertThat(image.value().parts().getFirst().format()).isEqualTo(ItemContent.Format.IMAGE);
             assertThat(((ItemParts.Image) files.image(tree, pixel)).bytes()).isEqualTo(picture);
             assertThat(files.image(tree, pixel.at("0".repeat(40)))).isEqualTo(Gap.UNAVAILABLE);
             assertThat(files.image(tree, file)).isEqualTo(Gap.UNSUPPORTED);
-            var oversized = new Address(
-                    address.kind(), address.item(), "repository", Optional.of("large.png"), address.version());
+            var oversized = address.part(PartType.FILE, "large.png");
             assertThat(files.image(tree, oversized)).isEqualTo(Gap.TOO_LARGE);
             assertThat(files.open(tree, oversized)).isEqualTo(Gap.TOO_LARGE);
             for (var entry : List.of("link.java", "logo.png", "latin1.txt")) {
-                var member = new Address(
-                        address.kind(), address.item(), address.part(), Optional.of(entry), address.version());
-                assertThat(files.open(tree, member)).isEqualTo(Gap.UNSUPPORTED);
+                assertThat(files.open(tree, address.part(PartType.FILE, entry))).isEqualTo(Gap.UNSUPPORTED);
             }
             assertThat(files.search(tree, new Search(address, "later", new Page(0, 10)))
                             .items())
@@ -128,7 +128,7 @@ class GitPartsTest extends BaseUnitTest {
     }
 
     @Test
-    void wholeCommitAndOneMemberExposeTheSameRenameAndCounts() {
+    void theCommitsAndOneCommitShowTheSameRenameAndCounts() {
         var sha = "a".repeat(40);
         var rename = new CommitDetails.FileChange("after", ChangeType.RENAMED, 1, 2, 3, "before");
         var commit = new CommitDetails(
@@ -149,22 +149,27 @@ class GitPartsTest extends BaseUnitTest {
                 "Rename it");
         var writer = new PersonIdentity(1, "7", null);
         var contributor = new PersonIdentity(1, "8", null);
-        var members = new ItemMembers(
-                List.of(GitCommits.member(commit, writer, Set.of(writer, contributor))), Optional.empty());
-        var root = new Address("gitlab.merge_request", "4", "commits", Optional.empty(), Optional.of(sha));
-        var all = (Content) members.open(root, root.version());
-        assertThat(all.value().parts()).extracting(part -> part.place()).contains(sha + ":file:0:previousPath");
-        var found = members.search(new Search(root, "before", new Page(0, 10)), root.version());
+        var commits = new PartList(
+                List.of(GitCommits.part(commit, sha, writer)),
+                Map.of(sha, Set.of(writer, contributor)),
+                Optional.empty());
+        var root = Address.item("gitlab.merge_request", "4").at(sha).parts(PartType.COMMIT);
+        var all = (Content) commits.open(root, root.version());
+        assertThat(all.value().parts()).singleElement().satisfies(part -> {
+            assertThat(part.ref()).isEqualTo(ItemContent.PartRef.of(PartType.COMMIT, sha));
+            assertThat(part.content()).isEqualTo("Rename it");
+            assertThat(part.fields())
+                    .containsOnly(Map.entry("parentCount", "1"), Map.entry("files", "after +1 -2 from before"));
+            var by = Objects.requireNonNull(part.by());
+            assertThat(by.writer()).isEqualTo(writer);
+            assertThat(by.time()).isEqualTo(Instant.EPOCH);
+        });
+        var found = commits.search(new Search(root, "before", new Page(0, 10)), root.version());
         assertThat(found.completeAt()).contains(sha);
-        var one = (Content) members.open(found.items().getFirst(), root.version());
+        var one = (Content) commits.open(found.items().getFirst(), root.version());
         assertThat(all.writers()).containsExactlyInAnyOrder(writer, contributor);
-        var byline = all.value().parts().getFirst().byline();
-        assertThat(byline).isNotNull();
-        assertThat(Objects.requireNonNull(byline).writer()).isEqualTo(writer);
-        assertThat(one.value().parts()).allMatch(field -> Objects.equals(byline, field.byline()));
-        assertThat(one.value().parts())
-                .extracting(part -> part.content())
-                .containsExactly(sha, "Rename it", "1", Instant.EPOCH.toString(), "after", "before", "1", "2");
-        assertThat(members.open(root.at("different"), root.version())).isEqualTo(Gap.UNAVAILABLE);
+        assertThat(one.writers()).isEqualTo(all.writers());
+        assertThat(one.value().parts()).isEqualTo(all.value().parts());
+        assertThat(commits.open(root.at("different"), root.version())).isEqualTo(Gap.UNAVAILABLE);
     }
 }

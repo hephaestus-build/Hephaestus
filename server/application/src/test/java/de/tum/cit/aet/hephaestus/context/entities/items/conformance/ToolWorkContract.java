@@ -80,7 +80,7 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
     /**
      * Words that the stranger wrote in the tool, and that the reader can open there.
      *
-     * @param part the part that shows the words, such as the discussion of an item
+     * @param part the parts that show the words, such as the comments of an item
      */
     public record Said(Work work, long connection, Address part, String words) {}
 

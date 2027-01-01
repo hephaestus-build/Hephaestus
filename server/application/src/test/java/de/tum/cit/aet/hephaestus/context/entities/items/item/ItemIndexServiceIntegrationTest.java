@@ -26,14 +26,17 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.Destination;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent.PartRef;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Notebook.Visibility;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
@@ -311,14 +314,14 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
         var issues = List.of("10", "20", "30").stream()
                 .map(key -> open(github, kind, key, repository))
-                .map(item -> new Address(
-                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
+                .map(item ->
+                        Address.item(kind.value(), Long.toString(item.itemId())).at("v1"))
                 .toList();
         var first = issues.getFirst();
         var second = issues.get(1);
         var third = issues.getLast();
         long connection = github.getId();
-        var destination = new Address(second.kind(), second.item(), second.part(), Optional.empty(), Optional.empty());
+        var destination = second.now();
         var reader = relationReader(ws, connection, first, Set.of(first, second, destination));
         var page = new Page(0, 10);
         OrganizationJobs.workspace(ws).run(() -> {
@@ -368,24 +371,31 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         String find = "SELECT public.matching_items(?,?,?)";
         OrganizationJobs.workspace(ws)
                 .run(() -> transactions.executeWithoutResult(status -> {
-                    itemText.stored(
-                            a,
-                            "description",
-                            "v1",
-                            List.of(),
-                            Map.of("title", "Login", "body", "Überprüfung required"));
-                    itemText.stored(b, "description", "v1", List.of(), Map.of("title", "Login"));
+                    itemText.stored(a, PartType.TEXT, "v1", List.of(), Map.of("text", "Login\n\nÜberprüfung required"));
+                    itemText.stored(b, PartType.TEXT, "v1", List.of(), Map.of("text", "Login"));
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "LOGIN überprüfung"))
                             .containsExactly(a.itemId());
                     assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Überprüfung"))
                             .isEmpty();
-                    itemText.stored(a, "description", "v2", List.of(), Map.of("body", "Changed decision"));
+                    itemText.stored(a, PartType.TEXT, "v2", List.of(), Map.of("text", "Changed decision"));
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "Überprüfung"))
                             .isEmpty();
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
                             .containsExactly(a.itemId());
-                    itemText.clear(a, "description");
+                    // An item has one set of search terms. One call stores the words of all its part types.
+                    itemText.stored(
+                            a,
+                            "v3",
+                            List.of(),
+                            Map.of(PartType.TEXT, Map.of("text", "Plan"), PartType.COMMENT, Map.of("7", "Objection")));
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "plan"))
+                            .containsExactly(a.itemId());
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "objection"))
+                            .containsExactly(a.itemId());
                     assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "decision"))
+                            .isEmpty();
+                    itemText.clear(a, PartType.TEXT);
+                    assertThat(jdbc.queryForList(find, Long.class, ws, source.getId(), "plan"))
                             .isEmpty();
                     assertThat(jdbc.queryForList(find, Long.class, ws, other.getId(), "Login"))
                             .containsExactly(b.itemId());
@@ -427,37 +437,33 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "21", repository);
         var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "22", repository);
         var own = List.of(URI.create("https://github.com/Test/repo/pull/21"));
-        var source = new Address(
-                change.kind().value(),
-                Long.toString(change.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
+        var source = Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.TEXT);
         var query = new Follow(source, "mentions", false, new Page(0, 10));
         OrganizationJobs.workspace(ws).run(() -> {
             transactions.executeWithoutResult(
                     status -> itemText.stored(
                             change,
-                            "description",
+                            PartType.TEXT,
                             "v1",
                             own,
                             Map.of(
-                                    "body",
+                                    "text",
                                     "See #22. See https://github.com/test/repo/issues/22 and https://foreign.example/test/repo/issues/1.")));
             assertThat(rows.unresolved(ws, connection, source)).isTrue();
             transactions.executeWithoutResult(status -> itemText.stored(
                     issue,
-                    "description",
+                    PartType.TEXT,
                     "v2",
                     List.of(URI.create("https://github.com/test/repo/issues/22")),
-                    Map.of("title", "The bug")));
+                    Map.of("text", "The bug")));
             assertThat(rows.unresolved(ws, connection, source)).isFalse();
             assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
                 assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
-                assertThat(edge.sourcePlace()).isEqualTo("body");
+                assertThat(edge.from()).isEqualTo("text");
             });
             transactions.executeWithoutResult(
-                    status -> itemText.stored(change, "description", "v3", own, Map.of("body", "Fixed.")));
+                    status -> itemText.stored(change, PartType.TEXT, "v3", own, Map.of("text", "Fixed.")));
             assertThat(rows.links(ws, connection, query)).isEmpty();
         });
     }
@@ -468,15 +474,12 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var github = connected(ws, IdentityProviderType.GITHUB, 51);
         var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
-        var source = new Address(
-                change.kind().value(),
-                Long.toString(change.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.of("v1"));
+        var source = Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.TEXT)
+                .at("v1");
         var pending = new RelationRows.Pending(
-                new Destination("1".repeat(64), "frame", Optional.of("3:4"), Optional.of("3:4"), Optional.empty()),
-                "body");
+                new Destination("1".repeat(64), Optional.of(PartRef.of(PartType.NODE, "3:4")), Optional.empty()),
+                "text");
         var query = new Follow(source, "mentions", false, new Page(0, 10));
         long connection = github.getId();
         var elsewhere = root(workspace());
@@ -503,8 +506,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
                 assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
-                assertThat(edge.target().member()).contains("3:4");
-                assertThat(edge.sourcePlace()).isEqualTo("body");
+                assertThat(edge.target().part()).contains(PartRef.of(PartType.NODE, "3:4"));
+                assertThat(edge.from()).isEqualTo("text");
             });
             transactions.executeWithoutResult(status -> {
                 rows.pending(ws, connection, source, pending);
@@ -524,15 +527,15 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
         var issues = List.of("1", "2", "3").stream()
                 .map(key -> open(github, kind, key, repository))
-                .map(item -> new Address(
-                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
+                .map(item ->
+                        Address.item(kind.value(), Long.toString(item.itemId())).at("v1"))
                 .toList();
         var first = issues.getFirst();
         var second = issues.get(1);
         var third = issues.getLast();
-        var toFirst = new ItemRelations.Target(first, Optional.empty(), "parent");
-        var toSecond = new ItemRelations.Target(second, Optional.empty(), "parent");
-        var toThird = new ItemRelations.Target(third, Optional.empty(), "parent");
+        var toFirst = new ItemRelations.Target(first, "parent");
+        var toSecond = new ItemRelations.Target(second, "parent");
+        var toThird = new ItemRelations.Target(third, "parent");
         long connection = github.getId();
         OrganizationJobs.workspace(ws).run(() -> {
             assertThat(writer.replace(ws, connection, first, "parent", List.of(toSecond)))
@@ -562,26 +565,17 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "9004", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
         var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
-        var source = new Address(
-                change.kind().value(),
-                Long.toString(change.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.of("v1"));
-        var target = new Address(
-                issue.kind().value(), Long.toString(issue.itemId()), "description", Optional.empty(), Optional.empty());
-        var mention = new ItemRelations.Target(target, Optional.of("body"), "title");
-        var second = new ItemRelations.Target(target, Optional.of("body"), "body");
+        var source = Address.item(change.kind().value(), Long.toString(change.itemId()))
+                .parts(PartType.TEXT)
+                .at("v1");
+        var target = Address.item(issue.kind().value(), Long.toString(issue.itemId()));
+        var mention = new ItemRelations.Target(target, "title");
+        var second = new ItemRelations.Target(target, "body");
         long from = github.getId();
         long to = gitlab.getId();
         var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
         var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "9004", null);
-        var outside = new Address(
-                elsewhere.kind().value(),
-                Long.toString(elsewhere.itemId()),
-                "description",
-                Optional.empty(),
-                Optional.empty());
+        var outside = Address.item(elsewhere.kind().value(), Long.toString(elsewhere.itemId()));
         OrganizationJobs.workspace(ws).run(() -> {
             writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
             var readers = mock(ItemReaders.class);
@@ -599,20 +593,20 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(relations.follow(left, outgoing).items()).isEmpty();
             visible.add(target);
             assertThat(relations.follow(left, outgoing).items())
-                    .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
+                    .containsExactly(new Located(
+                            to,
+                            target,
+                            List.of(PartRef.of(PartType.TEXT, "title"), PartRef.of(PartType.TEXT, "body")),
+                            Map.of()));
             visible.remove(source);
             assertThat(relations.follow(right, incoming).items()).isEmpty();
             visible.add(source);
             assertThat(relations.follow(right, incoming).items())
                     .extracting(Located::address)
-                    .containsExactly(source, source);
+                    .containsExactly(source.part(PartType.TEXT, "title"), source.part(PartType.TEXT, "body"));
 
             assertThatThrownBy(() -> writer.replace(
-                            ws,
-                            from,
-                            source,
-                            "mentions",
-                            List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+                            ws, from, source, "mentions", List.of(new ItemRelations.Target(outside, "body"))))
                     .hasRootCauseInstanceOf(IllegalStateException.class);
             assertThat(relations.follow(left, outgoing).items()).hasSize(1);
             writer.replace(ws, from, source.at("v2"), "mentions", List.of());
@@ -639,11 +633,15 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                                 "change",
                                 "Read the work.",
                                 "Find by ID.",
-                                Map.of(address.part(), "Read the description."),
+                                Map.of(PartType.TEXT, Declared.text("Read the description.")),
                                 Map.of())));
-        when(parts.visibility(any(), any()))
-                .thenAnswer(call ->
-                        visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
+        // Who may see an item may see each part of it here.
+        when(parts.visibility(any(), any())).thenAnswer(call -> {
+            String item = call.<Address>getArgument(1).item();
+            return visible.stream().map(Address::item).anyMatch(item::equals)
+                    ? Optional.of("visible")
+                    : Optional.empty();
+        });
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new AccessRule.Reader(
