@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
@@ -65,7 +66,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     @Test
     void shouldPinTheEventVersionThroughTheTransactionalSourceBean() throws SQLException {
         var database = mock(DataSource.class);
-        when(database.getConnection()).thenReturn(mock(java.sql.Connection.class));
+        when(database.getConnection()).thenReturn(mock(Connection.class));
         var attributes = new NameMatchTransactionAttributeSource();
         attributes.addTransactionalMethod("pin", new DefaultTransactionAttribute());
         var transactions = new TransactionInterceptor();
