@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -94,6 +95,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private ItemRepository items;
 
     @Autowired
     private ReviewAdmissionData admissions;
@@ -220,7 +224,11 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 : meetings.meet(admit, Tx.running(erase.work()));
 
         assertThat(outcome.secondWaited()).isTrue();
-        assertThat(jdbc.queryForList("SELECT id FROM slack.thread WHERE id=?", Long.class, source(review)))
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM slack.thread WHERE workspace_id=? AND item_id=?",
+                        Long.class,
+                        workspace,
+                        itemId(review)))
                 .isEmpty();
         assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
@@ -233,15 +241,10 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         long connection = SlackThreadTestSupport.connect(connections, workspace, "T1")
                 .connection()
                 .connectionId();
-        new SlackThreadTestSupport(jdbc, connection).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
-        long id = sql.sql(
-                        "INSERT INTO slack.thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
-                                + " VALUES (:ws,:connection,'T1','C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
-                .param("connection", connection)
-                .param("ws", workspace)
-                .query(Long.class)
-                .single();
-        var work = data.onOtherWork(base, new ItemKind("chat.thread"), id, connection);
+        var slack = new SlackThreadTestSupport(jdbc, connection);
+        slack.seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
+        var thread = slack.seedThread(workspace, "C-OLD", "1700000000.000001", "1700000000.000001", 1, "{}");
+        var work = selected(thread.itemId());
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
@@ -256,7 +259,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var erasedThread = running("chat.thread");
         var keptThread = running("chat.thread");
 
-        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(source(erasedThread))), () -> {});
+        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(itemId(erasedThread))), () -> {});
 
         assertThat(state(erasedThread)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
@@ -438,7 +441,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
 
     private OnADocument checkOnADocument(Connection connection) {
         var document = OutlineTestFixtures.document(documents, connection);
-        var work = data.onOtherWork(base, new ItemKind("docs.document"), document.getId(), connection.getId());
+        var work = selected(Objects.requireNonNull(document.getItemId()));
         return new OnADocument(document, data.check(work, CheckOutcome.NOT_MET, Instant.now()));
     }
 
@@ -451,7 +454,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         var kept = runningDocument(connection);
 
         transactions.executeWithoutResult(status ->
-                modules.forEach(module -> module.eraseDocuments(connection.toRef(), List.of(source(erased)), reason)));
+                modules.forEach(module -> module.eraseDocuments(connection.toRef(), List.of(itemId(erased)), reason)));
 
         assertThat(state(erased)).isEqualTo(tuple(stopped ? "CANCELLED" : "RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
@@ -467,7 +470,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             modules.forEach(module -> module.erase(
-                    workspace, new ItemKind("chat.thread"), List.of(source(erased)), ItemErasure.Reason.REMOVED_HERE));
+                    workspace, new ItemKind("chat.thread"), List.of(itemId(erased)), ItemErasure.Reason.REMOVED_HERE));
         });
 
         assertThat(copies(erased)).isEqualTo(tuple(0, 0, 0, "deleted"));
@@ -554,9 +557,17 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                 base, new ItemKind(kind), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
     }
 
+    private Scenario selected(long itemId) {
+        return new Scenario(
+                base.workspace(),
+                base.account(),
+                base.practice(),
+                items.findByIdAndWorkspaceId(itemId, workspace).orElseThrow());
+    }
+
     private ReviewAdmissionData.Pending runningDocument(Connection connection) {
         var document = OutlineTestFixtures.document(documents, connection);
-        return running(data.onOtherWork(base, new ItemKind("docs.document"), document.getId(), connection.getId()));
+        return running(selected(Objects.requireNonNull(document.getItemId())));
     }
 
     private ReviewAdmissionData.Pending running(String kind) {
@@ -573,8 +584,8 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         return pending;
     }
 
-    private static long source(ReviewAdmissionData.Pending pending) {
-        return Objects.requireNonNull(pending.scenario().item().getSourceId());
+    private static long itemId(ReviewAdmissionData.Pending pending) {
+        return Objects.requireNonNull(pending.scenario().item().getId());
     }
 
     /** Stores a check as the run of the review does. A refusal is recorded; a database error fails the pair. */

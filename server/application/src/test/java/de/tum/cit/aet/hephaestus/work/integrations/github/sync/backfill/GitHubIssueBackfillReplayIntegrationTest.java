@@ -287,8 +287,9 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         assertThat(PostgreSQLTestContainer.ownerJdbc().queryForList("""
                         SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM review_occasion e
                         JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id
-                        JOIN (SELECT id, number FROM github.issue UNION ALL SELECT id, number FROM github.pull_request) w
-                            ON w.id = i.source_id
+                        JOIN (SELECT provider_id,native_id,number,'github.issue' AS kind FROM github.issue
+                              UNION ALL SELECT provider_id,native_id,number,'github.pull_request' FROM github.pull_request) w
+                            ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                         WHERE e.workspace_id = ?
                         """, String.class, workspace.getId()))
                 .containsExactlyInAnyOrder(

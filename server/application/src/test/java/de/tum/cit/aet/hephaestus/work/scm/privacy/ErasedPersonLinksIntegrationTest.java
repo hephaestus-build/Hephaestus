@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -883,7 +884,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long pullRequest = 960_005L;
         List<Long> imports = List.of(960_101L, 960_201L);
         seedImportsOfAReview(pullRequest, other, erased, imports);
-        refreshItems(imports);
         assertThat(peopleOf(imports))
                 .as("the author and the reviewer stand on both imports")
                 .containsExactly(other + " AUTHOR", other + " AUTHOR", erased + " REVIEWED", erased + " REVIEWED");
@@ -891,21 +891,17 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
         sweep.repairAll();
 
-        assertThat(count("item_person", "user_id", erased)).isZero();
         assertThat(count("github.review", "author_id", erased)).isZero();
-        refreshItems(imports);
         assertThat(peopleOf(imports))
-                .as("both imports stay listed with their author, and a refresh does not bring the person back")
+                .as("both imports keep their author after erasure")
                 .containsExactly(other + " AUTHOR", other + " AUTHOR");
-    }
-
-    private void refreshItems(List<Long> items) {
-        jdbc.query("SELECT item_refresh(CAST(? AS bigint[]))", row -> {}, new SqlArrayValue("bigint", items.toArray()));
     }
 
     private List<@Nullable String> peopleOf(List<Long> items) {
         return jdbc.queryForList(
-                "SELECT user_id || ' ' || role FROM item_person WHERE item_id = ANY (CAST(? AS bigint[])) ORDER BY role, item_id",
+                "SELECT p.user_id || ' ' || p.role" + ReadableItems.NATIVE_WORK
+                        + " JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id CROSS JOIN "
+                        + ReadableItems.PARTICIPANTS + " p WHERE i.id=ANY(CAST(? AS bigint[])) ORDER BY p.role,i.id",
                 String.class,
                 new SqlArrayValue("bigint", items.toArray()));
     }
@@ -964,36 +960,16 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "https://github.com",
                                 "config",
                                 "{\"mode\":\"GITHUB_APP\"}"));
-                rows.insert(
-                        "item",
-                        Map.of(
-                                "id",
-                                item + 1,
-                                "workspace_id",
-                                item,
-                                "kind",
-                                "scm.repository",
-                                "source_id",
-                                source,
-                                "source_tool",
-                                "GITHUB"));
-                rows.insert(
-                        "item",
-                        Map.of(
-                                "id",
-                                item,
-                                "workspace_id",
-                                item,
-                                "kind",
-                                "scm.pull_request",
-                                "source_id",
-                                pullRequest,
-                                "source_tool",
-                                "GITHUB",
-                                "parent_id",
-                                item + 1));
-                jdbc.queryForObject("SELECT item_connect(?, ?, ?)", Boolean.class, item, item + 1, item);
-                refreshItems(List.of(item + 1));
+                rows.insert("item", Map.of(
+                        "id", item + 1, "workspace_id", item, "kind", "github.repository",
+                        "server_id", provider, "native_id", Long.toString(repository.getNativeId()), "source_tool", "GITHUB"));
+                rows.insert("item", Map.of(
+                        "id", item, "workspace_id", item, "kind", "github.pull_request",
+                        "server_id", provider, "native_id", Long.toString(pullRequest), "source_tool", "GITHUB"));
+                rows.insert("item_connection", Map.of("item_id", item + 1, "workspace_id", item,
+                        "connection_id", item, "source_tool", "GITHUB", "server_id", provider));
+                rows.insert("item_connection", Map.of("item_id", item, "workspace_id", item,
+                        "connection_id", item, "source_tool", "GITHUB", "server_id", provider, "parent_item_id", item + 1));
             }
         });
     }

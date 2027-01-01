@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -29,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -71,9 +69,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private RepositoryReadAccess readers;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private ScmItemService items;
@@ -123,7 +118,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
         list(space, connected, place, Set.of(author.getNativeId()));
         long repo = place.id();
-        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
+        var root = StoredWorkFixtures.selectPlace(space, connection, repo);
         String description = "Save the route in the URL and restore it when the map opens.";
         var change =
                 StoredWorkFixtures.work(jdbc, place, true, 42, "Keep the selected route after a reload", description);
@@ -132,7 +127,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
             var pull = checked(change.id(), "Route tests", "success", Instant.parse("2026-06-08T11:04:00Z"));
             inline(pull, author);
         }
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change.id(), root.itemId()));
+        var item = StoredWorkFixtures.selectWork(space, root.itemId(), change.id());
         String work = Long.toString(item.itemId());
         var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");
@@ -276,7 +271,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
 
         transactions.executeWithoutResult(
-                _ -> erasure.erase(Objects.requireNonNull(fixture.item().sourceId()), comment, false));
+                _ -> erasure.erase(StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
 
         assertThat(published.of(
                         SourceErased.class,
@@ -306,7 +301,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
         list(space, connected, place, Set.of(author.getNativeId()));
         var root =
-                index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null), connection);
+                StoredWorkFixtures.selectPlace(space, connection, place.id());
         var work = StoredWorkFixtures.work(
                 jdbc,
                 place,
@@ -321,7 +316,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
             StoredWorkFixtures.change(
                     jdbc, work, Map.of(gitlab ? "discussions_read_whole" : "discussion_read_whole", true));
         var kind = change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE;
-        var item = index.upsert(new ItemRegistration(space, kind, work.id(), root.itemId()));
+        var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
         var fixture = new Discussed(work, item, author, other, access);
         countComments(fixture, 0);

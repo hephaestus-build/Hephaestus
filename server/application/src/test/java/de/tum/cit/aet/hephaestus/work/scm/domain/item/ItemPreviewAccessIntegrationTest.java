@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,10 +15,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -36,9 +35,6 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ScmItemReferences references;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private ConnectionRepository connections;
@@ -102,19 +98,14 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long repository = gitHub
                 ? rows.gitHubRepository(server, "previews/app")
                 : rows.gitLabProject(server, rows.gitLabRootGroup(space, first, server, "previews"), "previews/app");
-        var imported = new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository, null);
         for (long one : List.of(first, second)) {
             rows.connect(tool, space, one, repository, reader);
-            index.importRoot(imported, one);
+            StoredWorkFixtures.selectPlace(space, one, repository);
         }
         long change = gitHub
                 ? rows.gitHubPullRequest(repository, 1, "Close files", reader, DAY)
                 : rows.gitLabMergeRequest(repository, 1, "Close files", reader, DAY);
-        var item = index.upsert(new ItemRegistration(
-                space,
-                ScmItemEvents.PULL_REQUEST,
-                change,
-                index.importRoot(imported, first).itemId()));
+        var item = StoredWorkFixtures.selectWork(space, StoredWorkFixtures.selectPlace(space, first, repository).itemId(), change);
 
         return new Work(tool, rows, space, first, second, repository, reader, account, item);
     }

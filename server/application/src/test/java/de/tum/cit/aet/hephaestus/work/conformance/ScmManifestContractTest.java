@@ -97,6 +97,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var reader = new ScmItemSourceAccess(
                 items,
                 index,
+                mock(),
                 stored,
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),

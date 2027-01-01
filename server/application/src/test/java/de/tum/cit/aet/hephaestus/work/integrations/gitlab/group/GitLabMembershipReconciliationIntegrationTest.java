@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.NO_GROUP;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.PENDING_INVITATION;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupAnswers.above;
@@ -57,7 +58,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -87,7 +87,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ToolOrganizationRoster;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
@@ -172,9 +171,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private GitLabProjectWriteAccess writeAccess;
-
-    @Autowired
-    private ItemIndexService itemWriter;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -754,10 +750,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     void shouldAdmitAnInheritedAuthorOnASelectedProjectAndBaseBranch() {
         String path = TEAM_1_PATH + "/project";
         var project = storeProject(7002L, path, null);
-        long projectItemId = itemWriter
-                .importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
-                        connect(path, 7002L).connectionId())
+        long projectItemId = StoredWorkFixtures.selectPlace(workspace.getId(), connect(path, 7002L).connectionId(), project.getId())
                 .itemId();
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,

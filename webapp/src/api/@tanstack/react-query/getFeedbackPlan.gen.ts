@@ -17,7 +17,7 @@ export const getFeedbackPlanQueryKey = (options: Options<GetFeedbackPlanData>) =
 /**
  * Read what Hephaestus says on a piece of work
  *
- * What is planned, sent or left out on the work itself. What a Mentor tells a person in private is not part of it.
+ * What is planned, sent or left out on the work itself. What a personal session tells a person in private is not part of it.
  */
 export const getFeedbackPlanOptions = (options: Options<GetFeedbackPlanData>) =>
 	queryOptions<

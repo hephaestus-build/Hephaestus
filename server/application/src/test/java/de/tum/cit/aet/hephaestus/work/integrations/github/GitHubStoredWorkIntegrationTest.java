@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
@@ -80,9 +79,6 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubWorkRows rows;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -148,8 +144,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         author = users.saveAndFlush(TestUserFactory.createUser(nativeId(), "author-" + UUID.randomUUID(), provider));
         repository = repositories.saveAndFlush(repository(slug + "/source"));
         connected.saveAndFlush(connectedRepository());
-        root = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null), connectionId);
+        root = StoredWorkFixtures.selectPlace(workspaceId, connectionId, repository.getId());
     }
 
     @Test
@@ -376,7 +371,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef item(ItemKind kind, GitHubWork work) {
-        return index.upsert(new ItemRegistration(workspaceId, kind, work.getId(), root.itemId()));
+        return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), work.getId());
     }
 
     private Issue issue(int number, int commentsCount) {

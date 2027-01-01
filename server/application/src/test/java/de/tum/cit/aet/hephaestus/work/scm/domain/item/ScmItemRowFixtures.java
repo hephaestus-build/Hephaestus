@@ -12,16 +12,16 @@ public final class ScmItemRowFixtures {
             long getId,
             long getWorkspaceId,
             String getKind,
-            long getSourceId,
+            long getRowId,
             String getTool,
             boolean getRemoved,
             Long getConnectionId,
             @Nullable Long getConnectedProviderId,
             @Nullable String getHolderKind,
-            @Nullable Long getHolderSourceId,
+            @Nullable Long getHolderRowId,
             boolean getHolderRemoved,
             long getRootId,
-            long getRootSourceId,
+            long getRepositoryId,
             boolean getRootRemoved)
             implements ScmItemQueryRepository.Node {}
 
@@ -30,7 +30,7 @@ public final class ScmItemRowFixtures {
         return new Node(
                 id,
                 workspaceId,
-                ScmItemEvents.REPOSITORY.value(),
+                tool.equals("GITHUB") ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT,
                 sourceId,
                 tool,
                 false,
@@ -61,7 +61,7 @@ public final class ScmItemRowFixtures {
                 null,
                 true,
                 repository.getId(),
-                repository.getSourceId(),
+                repository.getRowId(),
                 false);
     }
 }
