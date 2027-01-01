@@ -12,13 +12,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks.State;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -27,9 +25,6 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackOfChecks feedback;
 
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcClient jdbc;
 
     @Test
     void shouldShowOnlySharedReceiptsOnTheRequestedChecksAndHideUnavailableWords() {
@@ -44,7 +39,7 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
         data.commentAt(personal, at);
         data.commentAt(other, at);
         assertThat(feedback.forStaff(ws, selected, QuoteAccess.CLOSED)).isEmpty();
-        data.commentAt(first, at);
+        var finding = data.commentAt(first, at);
         var piece = onWork(ws, selected);
         assertThat(piece.checkIds()).containsExactly(first.getId());
         assertThat(piece.state()).isEqualTo(State.DELIVERED);
@@ -55,8 +50,7 @@ class FeedbackOfChecksAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback.forStaff(data.inAnotherWorkspace(scenario).workspace().getId(), selected, QuoteAccess.CLOSED))
                 .isEmpty();
 
-        jdbc.sql("UPDATE feedback_plan SET took_back=true WHERE workspace_id=:ws AND item_id=:item AND place='WORK'")
-                .param("ws", ws).param("item", first.getItemId()).update();
+        data.removeComment(first, finding);
         assertThat(onWork(ws, selected).copies()).containsExactly(new Copy(Kind.SUMMARY, CopyState.REMOVED, at, null));
     }
 

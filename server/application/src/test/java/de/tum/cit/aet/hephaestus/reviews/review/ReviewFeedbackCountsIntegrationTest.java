@@ -246,11 +246,10 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountOnlyTheConfirmedReceiptOnTheWork() {
-        data.commentAt(older, older.getRecordedAt());
+        var finding = data.commentAt(older, older.getRecordedAt());
         assertThat(byReview(older)).isEqualTo(Map.of(older.getReviewId(), delivered(1)));
         assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
-        fixtureRows.sql("UPDATE feedback_plan SET took_back=true WHERE workspace_id=:ws AND item_id=:item AND place='WORK'")
-                .param("ws", ws).param("item", older.getItemId()).update();
+        data.removeComment(older, finding);
         // Withdrawal does not rewrite the fact that the comment was delivered.
         assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
     }

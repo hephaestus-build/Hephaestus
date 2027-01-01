@@ -121,16 +121,30 @@ public class ReviewIntegrationData {
 
     private final FindingRepository findings;
 
+    private final FixtureSql fixtureSql;
+
     public UUID commentAt(ReviewCheck check, Instant at) {
         long ws = check.getWorkspaceId();
         var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
         comment(check, finding);
-        int delivered = jdbcTemplate.update("""
-            UPDATE feedback_plan SET delivered_at=?
-            WHERE workspace_id=? AND finding_id=? AND place='WORK' AND state='SAID'
-            """, Timestamp.from(at), ws, finding.getId());
-        if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
+        dateComment(ws, finding.getId(), at);
         return finding.getId();
+    }
+
+    public void dateComment(long ws, UUID finding, Instant at) {
+        fixtureSql.write(rows -> {
+            owners.keepWorkspaceJob(ws);
+            findings.flush();
+            int delivered = rows.update("""
+                UPDATE feedback_plan SET delivered_at=?
+                WHERE workspace_id=? AND finding_id=? AND place='WORK' AND state='SAID'
+                """, Timestamp.from(at), ws, finding);
+            if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
+        });
+    }
+
+    public void removeComment(ReviewCheck check, UUID finding) {
+        plans.removed(check.getWorkspaceId(), check.getItemId(), List.of("comment:" + finding));
     }
 
     /** A shared session claims the Finding, then the provider confirms the comment. */

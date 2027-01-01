@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,12 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -57,9 +55,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient http;
 
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcClient jdbc;
+    private final List<ReviewIntegrationData.Scenario> reviewed = new ArrayList<>();
 
     @Autowired
     private QueryPlans plans;
@@ -94,15 +90,11 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
         long workspaceId = scenario.workspace().getId();
-        assertThat(jdbc.sql("""
-                SELECT item_end(:ws,item_id,CAST(:at AS timestamptz)) FROM (SELECT DISTINCT item_id FROM feedback_plan WHERE workspace_id=:ws AND place='WORK') shown
-                """)
-                        .param("at", Timestamp.from(AT.plusSeconds(60)))
-                        .param("ws", workspaceId)
-                        .query(Boolean.class)
-                        .list())
-                .isNotEmpty()
-                .containsOnly(true);
+        assertThat(reviewed).hasSize(2);
+        for (var item : reviewed) {
+            assertThat(WorkFixtures.withdraw(workspaceId,
+                    Objects.requireNonNull(item.item().getActingConnectionId()), item.item().getId())).isTrue();
+        }
         var filter = new FeedbackQueryFilter(
                 null,
                 null,
@@ -299,7 +291,9 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
         var at = AT.plusSeconds(index);
-        var check = data.operationalCheck(data.onOtherWork(owner), CheckOutcome.NOT_MET, at);
+        var work = data.onOtherWork(owner);
+        if (owner.workspace().getId().equals(scenario.workspace().getId())) reviewed.add(work);
+        var check = data.operationalCheck(work, CheckOutcome.NOT_MET, at);
         data.commentAt(check, at);
         return findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst().getId();
     }

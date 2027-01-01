@@ -206,10 +206,8 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         // Change the receipt after the export reads the checks and before it reads the comments.
         ResearchChecks changing = (workspaceId, accounts, from, to, limit) -> {
             var found = checks.read(workspaceId, accounts, from, to, limit);
-            another.executeWithoutResult(status -> fixtureRows
-                    .sql("UPDATE feedback_plan SET delivered_at = '2001-01-01' WHERE workspace_id = ? AND finding_id = ?")
-                    .params(workspace, before)
-                    .update());
+            another.executeWithoutResult(status ->
+                    data.dateComment(workspace, before, Instant.parse("2001-01-01T00:00:00Z")));
             return found;
         };
 
