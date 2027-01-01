@@ -2,7 +2,12 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactElement } from "react";
 import { fn } from "storybook/test";
 
-import type { ConnectionDetail, ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionDetail,
+	ConnectionSyncStatus,
+	ProviderResourceCleanup,
+	SyncJob,
+} from "@/api/types.gen";
 import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -147,6 +152,24 @@ export function OverIntegrations({
 	);
 }
 
+/** What the list behind the level knows of a connection whose token the tool refuses. */
+export const REFUSED_BEHIND = {
+	nextAction: "NONE",
+	noActionReason: "PROBLEM",
+	problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN", since: daysBefore(2) },
+	progress: {
+		included: { total: 4, errored: 0, pending: 0, stale: 0 },
+		lastSuccessfulSyncAt: daysBefore(2),
+	},
+} satisfies Partial<ConnectionDetail>;
+
+/** What the list behind the level knows of a disconnected connection. */
+export const DISCONNECTED_BEHIND = {
+	state: "DISCONNECTED",
+	nextAction: "RECONNECT",
+	progress: undefined,
+} satisfies Partial<ConnectionDetail>;
+
 export const levelPath = () => ({ behind: [{ depth: 0, label: "Integrations" }], onClose: fn() });
 
 export function syncStatus(
@@ -212,12 +235,13 @@ export const firstImport: SyncJob = {
 	itemsTotal: 4,
 };
 
+// The connection of the stories is 30 days old, and its first import ran on that day.
 const finishedImport: SyncJob = {
 	...firstImport,
 	status: "SUCCEEDED",
-	createdAt: hoursBefore(26),
-	startedAt: hoursBefore(26),
-	finishedAt: secondsAfter(hoursBefore(26), 540),
+	createdAt: daysBefore(30),
+	startedAt: daysBefore(30),
+	finishedAt: secondsAfter(daysBefore(30), 540),
 	itemsProcessed: 4,
 };
 
@@ -240,6 +264,51 @@ export function historyProps(
 	return { state: { status: "ready" }, jobs };
 }
 
+const LATEST_CHANGE = {
+	title: "Retry the export when the queue is full",
+	url: "https://example.com/acme/api/42",
+	seenAt: minutesBefore(4),
+	status: "COMPLETE",
+};
+
+/** When the last sync ran in the stories of a stopped sync. Every time on such a level follows it. */
+export const STOPPED_AT = REFUSED_BEHIND.progress.lastSuccessfulSyncAt;
+
+/**
+ * A connection whose sync a problem stopped: the status offers no sync and names no next run, the
+ * reviews wait, and the last run in the history is the last sync.
+ */
+export function stoppedSync(tool: ReturnType<typeof levelTool>, source: "GitHub" | "GitLab") {
+	return {
+		syncStopped: true,
+		status: {
+			...statusProps(tool, {
+				health: "FAILED",
+				freshness: "STALE",
+				lastSuccessfulSyncAt: STOPPED_AT,
+				lastEventProcessedAt: STOPPED_AT,
+			}),
+			nextAction: "NONE",
+		},
+		reviews: levelReviews(source, {
+			reading: "stopped",
+			latest: {
+				status: "ready",
+				change: { ...LATEST_CHANGE, seenAt: STOPPED_AT },
+			},
+		}),
+		history: historyProps([
+			{
+				...scheduled,
+				createdAt: STOPPED_AT,
+				startedAt: STOPPED_AT,
+				finishedAt: secondsAfter(STOPPED_AT, 42),
+			},
+			finishedImport,
+		]),
+	} as const;
+}
+
 /** The permission to comment, with the last change that Hephaestus saw. */
 export function levelReviews(
 	source: "GitHub" | "GitLab",
@@ -250,42 +319,77 @@ export function levelReviews(
 			source={source}
 			reading="ready"
 			permission={{ status: "ready", reviewsEnabled: true, enabled: true }}
-			latest={{
-				status: "ready",
-				change: {
-					title: "Retry the export when the queue is full",
-					url: "https://example.com/acme/api/42",
-					seenAt: minutesBefore(4),
-					status: "COMPLETE",
-				},
-			}}
+			latest={{ status: "ready", change: LATEST_CHANGE }}
 			onChange={fn()}
 			{...changes}
 		/>
 	);
 }
 
-/** A token that the tool accepts. */
+/**
+ * A token that the tool accepts. Only GitLab tells Hephaestus when a token expires. `nextAction` is
+ * `RECONNECT` for the token that connects a disconnected tool again.
+ */
 export function levelToken(
 	tool: ReturnType<typeof levelTool>,
-	changes: Partial<ComponentProps<typeof WorkspaceRepositoryTokenSettings>> = {},
+	{
+		nextAction = "SYNC",
+		...changes
+	}: Partial<ComponentProps<typeof WorkspaceRepositoryTokenSettings>> & {
+		nextAction?: string;
+	} = {},
 ) {
+	const expiry =
+		tool.kind === "GITLAB"
+			? { tokenExpiresAt: daysAfter(120), tokenExpiryCheckedAt: minutesBefore(30) }
+			: {};
 	return (
 		<WorkspaceRepositoryTokenSettings
 			entry={{
 				kind: tool.kind,
 				displayName: tool.name,
-				nextAction: "SYNC",
+				nextAction,
 				reference: tool.reference,
 			}}
 			pending={false}
 			error={null}
-			tokenExpiresAt={daysAfter(120)}
-			tokenExpiryCheckedAt={minutesBefore(30)}
+			{...expiry}
 			onSave={fn(async () => true)}
 			{...changes}
 		/>
 	);
+}
+
+/** The status of a disconnected connection: nothing syncs, and the server reads no status for it. */
+export function disconnectedStatus(
+	tool: ReturnType<typeof levelTool>,
+): ComponentProps<typeof WorkspaceSyncStatusHeader> {
+	const status = statusProps(tool);
+	return {
+		...status,
+		entry: status.entry && { ...status.entry, connectionState: "DISCONNECTED" },
+		status: undefined,
+		isConnectionActive: false,
+		nextAction: "RECONNECT",
+	};
+}
+
+/** An old webhook whose removal the tool did not confirm. */
+export function levelCleanup(kind: string): ProviderResourceCleanup {
+	return {
+		id: "9f79394d-f5ab-4bbf-a6c7-4fde97bb8180",
+		identityHash: "a".repeat(64),
+		kind,
+		origin: "https://gitlab.example.com",
+		resourceType: "GROUP_HOOK",
+		resourceId: "4711",
+		parentId: "acme/platform",
+		state: "AWAITING_CONFIRMATION",
+		replacementInUse: false,
+		createdAt: hoursBefore(2),
+		owners: [],
+		release: "AVAILABLE",
+	};
 }
 
 export function disconnectProps(

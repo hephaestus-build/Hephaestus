@@ -6,7 +6,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { rendersContent } from "@/lib/react-node";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { ActivateChannelDialog } from "./slack-channels/ActivateChannelDialog";
@@ -84,11 +83,11 @@ export interface WorkspaceSlackConnectionProps extends Pick<
 	excludedSenders?: ComponentProps<typeof WorkspaceSlackExcludedSenders>;
 	/** Absent until the workspace stores a connection. */
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;
-	/** What is left to remove at the provider. */
+	/** What is left to remove at the provider, as a part that renders nothing when nothing is left. */
 	cleanup?: ReactNode;
 }
 
-/** The Slack app works, so it is managed after what the connection reads. Anything else is the next step. */
+/** The Slack app works, so it stands after what the connection reads. Anything else waits for the admin. */
 function appWorks(app: WorkspaceSlackConnectionSettingsProps) {
 	return (
 		app.state === "connected" &&
@@ -113,8 +112,9 @@ export function WorkspaceSlackConnection({
 	tool,
 	...level
 }: WorkspaceSlackConnectionProps) {
-	const works = app !== undefined && appWorks(app);
-	const appSection = app && <WorkspaceSlackConnectionSettings {...app} />;
+	// `WorkspaceSlackConnectionSettings` renders nothing for an app that the operator turned off.
+	// The level draws a place for each part that it gets, so it does not pass that one.
+	const showsApp = app !== undefined && !(app.state === "connected" && app.appUnavailable === true);
 	const unnoticed = channels?.channels.filter(needsReadersNotice) ?? [];
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const disconnect =
@@ -159,7 +159,6 @@ export function WorkspaceSlackConnection({
 					status && <WorkspaceSyncStatusHeader {...status} />
 				)
 			}
-			next={!works && appSection}
 			reads={
 				(channels !== undefined || excludedSenders !== undefined) && (
 					<>
@@ -240,16 +239,11 @@ export function WorkspaceSlackConnection({
 					</>
 				)
 			}
-			access={works && appSection}
+			access={showsApp && <WorkspaceSlackConnectionSettings {...app} />}
+			accessFirst={showsApp && !appWorks(app)}
 			history={history && <WorkspaceSyncHistory {...history} />}
-			end={
-				(disconnect !== undefined || rendersContent(cleanup)) && (
-					<>
-						{disconnect}
-						{cleanup}
-					</>
-				)
-			}
+			end={disconnect}
+			cleanup={cleanup}
 		/>
 	);
 }

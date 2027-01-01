@@ -19,11 +19,14 @@ export const SYNC_HISTORY_ID = "connection-sync-history";
 /** What the connection of a code tool shows, whatever the tool calls its parts. */
 export interface WorkspaceRepositoryConnectionProps extends Pick<
 	WorkspaceConnectionLevelProps,
-	"level" | "tool" | "account"
+	"level" | "tool" | "account" | "loading"
 > {
 	/** Absent until the workspace stores a connection. */
 	notice?: ComponentProps<typeof WorkspaceConnectionStateNotice>;
-	status: ComponentProps<typeof WorkspaceSyncStatusHeader>;
+	/** Absent where another part of the level says how the connection stands. */
+	status?: ComponentProps<typeof WorkspaceSyncStatusHeader>;
+	/** A problem stops the sync, so no repository or project says that it syncs. */
+	syncStopped?: boolean;
 	/** The data of a disconnected connection is being erased. */
 	erasing?: boolean;
 	/**
@@ -31,7 +34,10 @@ export interface WorkspaceRepositoryConnectionProps extends Pick<
 	 * Absent where the tool holds the access itself.
 	 */
 	token?: ReactNode;
-	/** The tool refuses the token, so it stands before everything else. */
+	/**
+	 * The token waits for the admin: it connects again, or a problem asks for a new one. It then
+	 * stands before the repositories or projects.
+	 */
 	tokenRequired?: boolean;
 	/** The permission to comment and the latest change, as `ConnectionReviews`. */
 	reviews?: ReactNode;
@@ -39,7 +45,7 @@ export interface WorkspaceRepositoryConnectionProps extends Pick<
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;
 	/** Absent when the connection cannot be ended here. */
 	disconnect?: Omit<ComponentProps<typeof WorkspaceConnectionDisconnect>, "focusAfterId">;
-	/** What is left to remove at the provider. */
+	/** What is left to remove at the provider, as a part that renders nothing when nothing is left. */
 	cleanup?: ReactNode;
 }
 
@@ -53,40 +59,30 @@ export function WorkspaceRepositoryConnection({
 	reviews,
 	history,
 	disconnect,
-	cleanup,
 	next,
-	reads,
 	...level
-}: WorkspaceRepositoryConnectionProps & Pick<WorkspaceConnectionLevelProps, "next" | "reads">) {
+}: Omit<WorkspaceRepositoryConnectionProps, "syncStopped"> &
+	Pick<WorkspaceConnectionLevelProps, "next" | "reads">) {
 	return (
 		<WorkspaceConnectionLevel
 			{...level}
 			notice={notice && <WorkspaceConnectionStateNotice {...notice} />}
-			status={<WorkspaceSyncStatusHeader {...status} />}
+			status={status && <WorkspaceSyncStatusHeader {...status} />}
 			next={
-				(erasing || tokenRequired || rendersContent(next)) && (
+				(erasing || rendersContent(next)) && (
 					<>
 						{erasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
-						{tokenRequired && token}
 						{next}
 					</>
 				)
 			}
-			reads={reads}
 			writes={reviews}
-			access={!tokenRequired && token}
+			access={token}
+			accessFirst={tokenRequired}
 			history={history && <WorkspaceSyncHistory id={SYNC_HISTORY_ID} {...history} />}
 			end={
-				(disconnect !== undefined || rendersContent(cleanup)) && (
-					<>
-						{disconnect && (
-							<WorkspaceConnectionDisconnect
-								{...disconnect}
-								focusAfterId={SCM_CONNECTION_HEADING_ID}
-							/>
-						)}
-						{cleanup}
-					</>
+				disconnect && (
+					<WorkspaceConnectionDisconnect {...disconnect} focusAfterId={SCM_CONNECTION_HEADING_ID} />
 				)
 			}
 		/>

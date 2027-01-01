@@ -55,7 +55,7 @@ export const TurningOn = meta.story({
 });
 export const ReadyToRead = meta.story({
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText("Ready to read")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus can read these repositories.")).toBeVisible();
 		await expect(canvas.getByText("No pull request is available to show.")).toBeVisible();
 		const toggle = canvas.getByRole("switch", {
 			name: "May Hephaestus comment in these repositories?",
@@ -149,7 +149,23 @@ export const Loading = meta.story({
 	args: { reading: "loading", permission: { status: "loading" }, latest: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
-		await expect(canvas.queryByText("Ready to read")).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByText("Hephaestus can read these repositories."),
+		).not.toBeInTheDocument();
+	},
+});
+/**
+ * A problem of the connection stops the sync. The line says what Reviews wait for, and a switch
+ * that is off cannot be turned on until the connection syncs again.
+ */
+export const SyncStopped = meta.story({
+	args: {
+		reading: "stopped",
+		permission: { status: "ready", reviewsEnabled: true, enabled: false },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Reviews wait until the connection syncs again.")).toBeVisible();
+		await expect(canvas.getByRole("switch")).toBeDisabled();
 	},
 });
 export const Saving = meta.story({

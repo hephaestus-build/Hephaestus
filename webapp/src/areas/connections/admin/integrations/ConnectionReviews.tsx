@@ -18,7 +18,11 @@ import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {
 	source: "GitHub" | "GitLab" | "Outline";
-	reading: "loading" | "empty" | "waiting" | "ready" | "unavailable";
+	/**
+	 * Whether Hephaestus reads the work that it reviews. `stopped` means that a problem of the
+	 * connection stops the sync. `unavailable` means that the list could not confirm a reader.
+	 */
+	reading: "loading" | "empty" | "waiting" | "ready" | "stopped" | "unavailable";
 	permission: PanelState<{ enabled: boolean; reviewsEnabled: boolean }>;
 	saving?: "allow" | "private";
 	onChange: (enabled: boolean) => void;
@@ -56,7 +60,8 @@ export function ConnectionReviews({
 		loading: "Checking what Hephaestus can read…",
 		empty: `Choose ${entries} to review.`,
 		waiting: "Waiting for the first sync.",
-		ready: "Ready to read",
+		ready: `Hephaestus can read these ${entries}.`,
+		stopped: "Reviews wait until the connection syncs again.",
 		unavailable: "We could not confirm what Hephaestus can read.",
 	};
 	return (
@@ -121,7 +126,9 @@ export function ConnectionReviews({
 								}
 								checked={permission.enabled}
 								pending={saving !== undefined}
-								disabled={!permission.enabled && reading === "unavailable"}
+								disabled={
+									!permission.enabled && (reading === "unavailable" || reading === "stopped")
+								}
 								onCheckedChange={(enabled, details) => {
 									details.cancel();
 									onChange(enabled);

@@ -38,6 +38,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { precedes } from "@/test/dom";
 import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -249,6 +250,13 @@ const paused: Wire<ConnectionProject> = {
 	can: ["resume", "end"],
 	version: "00000000-0000-4000-8000-000000000001",
 };
+
+/** The level draws a line and room for each place, so a place with nothing in it is an empty gap. */
+function placesOf(level: HTMLElement) {
+	const places = [...level.querySelectorAll("[data-place]")];
+	expect(places.filter((place) => place.childElementCount === 0)).toStrictEqual([]);
+	return places.map((place) => (place instanceof HTMLElement ? place.dataset.place : undefined));
+}
 
 function showsNothingToManage() {
 	expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -637,9 +645,15 @@ describe("Confirm access", () => {
 
 describe("GitLab", () => {
 	it("replaces a refused token, keeps the draft when the server refuses it, and drops the old problem only once the server does", async () => {
-		const { entry, detail } = mockConnection("GITLAB");
+		const { entry, detail, status } = mockConnection("GITLAB");
 		const problem = { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" };
 		const refusedEntry = { ...entry, nextAction: "NONE", noActionReason: "PROBLEM", problem };
+		// The schedule still holds a time for a connection that cannot sync.
+		serveRead("*/workspaces/acme/connections/7/sync", {
+			...status,
+			lastSuccessfulSyncAt: "2026-12-01T09:00:00Z",
+			nextScheduledSyncAt: "2099-01-01T00:00:00Z",
+		});
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", [refusedEntry]);
 		const connection = serveRead("*/workspaces/acme/connections/7", {
 			...detail,
@@ -671,8 +685,10 @@ describe("GitLab", () => {
 		await screen.findByText("The token expires on 5 December 2026.");
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 		// The projects were read before GitLab refused the token, so they prove nothing now.
-		await level.findByText("We could not confirm what Hephaestus can read.");
-		expect(level.queryByText("Ready to read")).toBeNull();
+		await level.findByText("Reviews wait until the connection syncs again.");
+		expect(level.queryByText(/^Hephaestus can read/u)).toBeNull();
+		// Nothing syncs, so the level names no next run.
+		expect(level.queryByText(/next run/u)).toBeNull();
 
 		const user = userEvent.setup();
 		const input = screen.getByLabelText("New access token");
@@ -685,6 +701,8 @@ describe("GitLab", () => {
 
 		await press(user, "Replace token");
 		await waitFor(() => expect(input).toHaveProperty("value", ""));
+		// The form stays with an empty field. Focus is still on its button, not on the drawer.
+		expect(document.activeElement).toBe(level.getByRole("button", { name: "Replace token" }));
 		expect(sent).toStrictEqual([{ token: "new-token" }, { token: "new-token" }]);
 		// Both reads after the replacement failed, so nothing says yet that GitLab accepts the token.
 		level.getByText(warning);
@@ -700,6 +718,61 @@ describe("GitLab", () => {
 		catalog.answer([entry]);
 		await reread(queryClient, catalogKey);
 		await screen.findByRole("button", { name: "Sync now" });
+		// The form is closed now. Focus is on the button that opens it again.
+		expect(screen.queryByLabelText("New access token")).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(level.getByRole("button", { name: "Replace token" })),
+		);
+	});
+
+	it.each(["CREDENTIAL_SHARED", "CREDENTIAL_EXPIRING"])(
+		"keeps the sync and the reviews of a token that still works (%s)",
+		async (type) => {
+			const { entry, detail } = mockConnection("GITLAB");
+			// The server asks for a new token and still offers the sync: neither problem stops it.
+			const problem = { type, action: "REPLACE_TOKEN" };
+			serveRead("*/workspaces/acme/connections/catalog", [{ ...entry, problem }]);
+			serveRead("*/workspaces/acme/connections/7", { ...detail, problem });
+			serveRead(projectsUrl, { newProjects: false, projects: [project] });
+			renderRouteAtWithRouter(scmUrl);
+			const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+			const level = within(dialog);
+			await level.findByText("Hephaestus can read these projects.", undefined, ROUTE_RENDER_WAIT);
+			await level.findByRole("group", { name: "May Hephaestus comment in these projects?" });
+			level.getByRole("button", { name: "Sync now" });
+			// The form for the new token stands open before the projects.
+			expect(placesOf(dialog).slice(0, 2)).toStrictEqual(["access", "reads"]);
+			expect(
+				precedes(
+					level.getByLabelText("New access token"),
+					level.getByRole("heading", { name: "Projects" }),
+				),
+			).toBe(true);
+		},
+	);
+
+	it("keeps a typed token and its focus when a new problem moves the form before the projects", async () => {
+		const { entry, detail } = mockConnection("GITLAB");
+		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry]);
+		const connection = serveRead("*/workspaces/acme/connections/7", detail);
+		serveRead(projectsUrl, { newProjects: false, projects: [project] });
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		const user = userEvent.setup();
+		await press(user, "Replace token");
+		const input = await screen.findByLabelText("New access token");
+		await user.type(input, "draft");
+		expect(placesOf(dialog).slice(0, 3)).toStrictEqual(["reads", "writes", "access"]);
+
+		const problem = { type: "CREDENTIAL_EXPIRING", action: "REPLACE_TOKEN" };
+		catalog.answer([{ ...entry, problem }]);
+		connection.answer({ ...detail, problem });
+		await reread(queryClient, catalogKey, readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }));
+		await screen.findByText("The GitLab token is about to expire");
+		await waitFor(() => expect(placesOf(dialog)[0]).toBe("access"));
+		expect(screen.getByLabelText("New access token")).toBe(input);
+		expect(input).toHaveProperty("value", "draft");
+		expect(document.activeElement).toBe(input);
 	});
 
 	it("keeps an open confirmation and the token draft through an outage, and withdraws them for good on a refusal", async () => {
@@ -743,7 +816,8 @@ describe("GitLab", () => {
 
 			catalog.fail(403);
 			await reread(queryClient, catalogKey);
-			await screen.findByText("You do not have access to the Source control connection");
+			// The level names its tool, also when the read of the connection is refused.
+			await screen.findByText("You do not have access to the GitLab connection");
 			showsNothingToManage();
 			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 
@@ -988,10 +1062,43 @@ describe("GitLab", () => {
 });
 
 describe("GitHub", () => {
+	it("draws no empty place for an installation of the GitHub App, which has no token here", async () => {
+		const { entry, workspace } = mockConnection("GITHUB", 42);
+		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry]);
+		const workspaceRead = deferred();
+		server.use(
+			http.get("*/workspaces/acme", async () => {
+				await workspaceRead.promise;
+				return HttpResponse.json(workspace);
+			}),
+		);
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		// While the connection is on its way, the level already names its tool.
+		await within(dialog).findByRole("heading", { name: /^Loading GitHub/iu }, ROUTE_RENDER_WAIT);
+		expect(dialog.textContent).not.toContain("Source control");
+		expect(placesOf(dialog)).toStrictEqual([]);
+		workspaceRead.resolve();
+		await within(dialog).findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(placesOf(dialog)).toStrictEqual(["reads", "writes", "history", "end"]),
+		);
+		// Nothing waits for removal at GitHub, so the level has no part for it.
+		expect(within(dialog).queryByText(/cleanup/iu)).toBeNull();
+
+		catalog.answer([{ ...entry, ...RECONNECTS }]);
+		await reread(queryClient, catalogKey);
+		await within(dialog).findByRole("button", { name: "Reconnect GitHub" });
+		expect(placesOf(dialog)).toStrictEqual([]);
+		// The step that connects again says it once.
+		expect(within(dialog).getAllByText(/GitHub is disconnected/u)).toHaveLength(1);
+	});
+
 	it("withdraws the installation when the catalog refuses access during a workspace retry", async () => {
 		const { workspace } = mockConnection("GITHUB", 42);
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		const manage = { name: /^Manage in GitHub/u };
+		// The installation gives access to no repository yet, so the list offers the way to GitHub.
+		const manage = { name: /^Choose in GitHub/u };
 		await screen.findByRole("link", manage, ROUTE_RENDER_WAIT);
 		const catalog = holdReadRetry("*/workspaces/acme/connections/catalog", () => refused(403));
 		const details = holdReadRetry("*/workspaces/acme", () => HttpResponse.json(workspace));
@@ -1010,7 +1117,7 @@ describe("GitHub", () => {
 			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
 			expect(document.activeElement).toBe(retry);
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			screen.getByText("You do not have access to the Source control connection");
+			screen.getByText("You do not have access to the GitHub connection");
 		} finally {
 			catalog.finish();
 			details.finish();
@@ -1047,8 +1154,9 @@ describe("GitHub", () => {
 			}),
 		);
 		renderRouteAtWithRouter(`${scmUrl}&status=success&tool=GITHUB`);
+		// The installation gives access to no repository yet, so the list offers the way to GitHub.
 		// jsdom's name drops the space before the new-tab words; Chromium keeps it, and the stories check it.
-		const manage = { name: /^Manage in GitHub/u };
+		const manage = { name: /^Choose in GitHub/u };
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		workspaceRead.resolve();

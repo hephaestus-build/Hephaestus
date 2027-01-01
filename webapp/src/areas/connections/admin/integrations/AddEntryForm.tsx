@@ -56,7 +56,7 @@ export function AddEntryForm({ noun, example, onAdd }: AddEntryFormProps) {
 						autoComplete="off"
 					/>
 					<InputGroupAddon align="inline-end">
-						<InputGroupButton type="submit" variant="default" disabled={!canSubmit}>
+						<InputGroupButton type="submit" variant="outline" disabled={!canSubmit}>
 							{pending ? "Adding…" : `Add ${noun}`}
 						</InputGroupButton>
 					</InputGroupAddon>

@@ -377,6 +377,7 @@ export function WorkspaceSyncStatusHeader({
 					status={status}
 					entry={entry}
 					enabled={!notEnabled}
+					scheduled={offersSync}
 					running={activeJob?.status === "RUNNING"}
 					announce={!tracksRuns}
 				/>
@@ -402,19 +403,20 @@ function SyncDetails({
 	status,
 	entry,
 	enabled,
+	scheduled,
 	running,
 	announce,
 }: {
 	status: ConnectionSyncStatus;
 	entry?: SyncConnection;
 	enabled: boolean;
+	/** The server offers a sync. Without it no run comes, whatever the schedule still holds. */
+	scheduled: boolean;
 	running: boolean;
 	announce: boolean;
 }) {
 	const now = useNow();
-	// A connection that is not active has no next run, whatever the schedule still holds.
-	const nextRun =
-		status.connectionState === "ACTIVE" ? nextRunLabel(status.nextScheduledSyncAt, now) : undefined;
+	const nextRun = scheduled ? nextRunLabel(status.nextScheduledSyncAt, now) : undefined;
 
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">

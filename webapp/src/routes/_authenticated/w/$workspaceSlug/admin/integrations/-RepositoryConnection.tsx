@@ -71,32 +71,6 @@ function followSyncJob(
 	);
 }
 
-function ConnectionToken({
-	workspaceSlug,
-	scm,
-	required,
-}: {
-	workspaceSlug: string;
-	scm: ReturnType<typeof useRepositoryConnection>;
-	required: boolean;
-}) {
-	const { kind } = scm;
-	if (
-		!(scm.isConnectionActive || scm.reconnectsWithToken) ||
-		kind === undefined ||
-		scm.isManagedAtProvider
-	) {
-		return null;
-	}
-	return (
-		<WorkspaceRepositoryTokenSettings
-			key={`${workspaceSlug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
-			{...scm.tokenSettingsProps}
-			mustReplace={required}
-		/>
-	);
-}
-
 export interface ConnectionLevelProps {
 	workspaceSlug: string;
 	/** Absent while a tool with one connection has none yet. */
@@ -116,6 +90,7 @@ export function RepositoryConnection({
 	workspaceSlug: slug,
 	connectionId: selectedId,
 	kind: tool,
+	name,
 	header: level,
 }: ConnectionLevelProps) {
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
@@ -154,13 +129,27 @@ export function RepositoryConnection({
 		}
 	}
 	const cleanupId = scm.cleanupConnectionId ?? selectedId;
-	const { label, kind, hasConnection, gitHubRepositories, gitLabProjects } = scm;
-	// A token that must be replaced stands under the message that says so. A healthy one is a row
-	// after what the connection reads.
+	const { kind, hasConnection, gitHubRepositories, gitLabProjects } = scm;
+	const label = scm.entry?.displayName ?? name;
+	// The form stands first when the admin must act on the token. Only a problem that stops the
+	// sync says that the tool does not read: a shared or expiring token still works.
 	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
-	const token = confirmation ?? (
-		<ConnectionToken workspaceSlug={slug} scm={scm} required={tokenRequired} />
-	);
+	const syncStopped = scm.entry?.noActionReason === "PROBLEM";
+	// An installation of the GitHub App has no token here. The level draws a place for each part
+	// that it gets, so a part that would render nothing is not passed.
+	const hasToken =
+		(scm.isConnectionActive || scm.reconnectsWithToken) &&
+		kind !== undefined &&
+		!scm.isManagedAtProvider;
+	const token =
+		confirmation ??
+		(hasToken ? (
+			<WorkspaceRepositoryTokenSettings
+				key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
+				{...scm.tokenSettingsProps}
+				mustReplace={tokenRequired}
+			/>
+		) : undefined);
 
 	if (scm.selectionMissing) {
 		return <MissingConnection workspaceSlug={slug} connectionId={selectedId} header={level} />;
@@ -168,14 +157,17 @@ export function RepositoryConnection({
 
 	const shared = {
 		level,
-		tool: kind === undefined ? { name: label } : toolSource(kind),
+		// The level knows its tool before the connection is read, and when the read is refused.
+		tool: toolSource(tool),
 		account: scm.entry && connectionName(scm.entry.reference),
+		loading: scm.entry === undefined && header.state.status === "loading",
 		notice: hasConnection && scm.entry ? { problem: scm.problem, entry: scm.entry } : undefined,
 		status: {
 			label,
 			...header,
 			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
 		},
+		syncStopped,
 		erasing: scm.isErasing,
 		token,
 		tokenRequired,
@@ -183,8 +175,7 @@ export function RepositoryConnection({
 			<ReviewSetup
 				key={connectionId}
 				{...scm.reviewSetup}
-				// The list of entries is the last one read. A refused token confirms none of it.
-				reading={tokenRequired ? "unavailable" : scm.reviewSetup.reading}
+				reading={syncStopped ? "stopped" : scm.reviewSetup.reading}
 			/>
 		),
 		history: hasConnection

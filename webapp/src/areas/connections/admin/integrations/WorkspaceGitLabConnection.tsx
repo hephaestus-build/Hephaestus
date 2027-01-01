@@ -54,6 +54,7 @@ export interface WorkspaceGitLabConnectionProps extends WorkspaceRepositoryConne
 /** One GitLab group of a workspace: its projects, its token and its reviews. */
 export function WorkspaceGitLabConnection({
 	projects,
+	syncStopped,
 	...connection
 }: WorkspaceGitLabConnectionProps) {
 	return (
@@ -67,9 +68,10 @@ export function WorkspaceGitLabConnection({
 							tool="GitLab"
 							state={projects.state}
 							entries={projects.entries}
+							syncStopped={syncStopped}
 							newEntries={projects.newProjects && { ...projects.newProjects, confirm: FOLLOW_NEW }}
 							add={
-								// The primary button of the level goes to what the connection waits for: a new
+								// The solid button of the level goes to what the connection waits for: a new
 								// token, or the answer on comments.
 								<Button variant="outline" size="sm" onClick={() => projects.onAddOpenChange(true)}>
 									<PlusIcon data-icon="inline-start" />

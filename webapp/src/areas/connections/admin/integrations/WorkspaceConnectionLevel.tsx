@@ -16,26 +16,34 @@ export interface WorkspaceConnectionLevelProps {
 	tool: { name: string; mark?: Glyph };
 	/** The account, team or server of this connection. Absent before the tool is connected. */
 	account?: ReactNode;
-	/** One line under the name, such as the server of a connection that is being added. */
-	description?: ReactNode;
-	/** The connection is on its way. */
+	/** The account is on its way. */
 	loading?: boolean;
 	/** What is wrong with the connection, and how to repair it. */
 	notice?: ReactNode;
 	/** How current the synced work is, with the run in progress and the way to start one. */
 	status?: ReactNode;
-	/** The step that comes before all others: connect, connect again, or replace a refused credential. */
+	/** The step that comes before all others: connect, or connect again. */
 	next?: ReactNode;
 	/** What Hephaestus reads: repositories, projects, channels, collections or files. */
 	reads?: ReactNode;
 	/** What Hephaestus may do in the tool, such as comment. */
 	writes?: ReactNode;
-	/** The token, key or app that gives access, while it works. */
+	/** The token, key or app that gives access. */
 	access?: ReactNode;
+	/**
+	 * The access waits for the admin, so it stands before what the connection reads. The section keeps
+	 * what the admin typed when it changes its place.
+	 */
+	accessFirst?: boolean;
 	/** The earlier sync runs. */
 	history?: ReactNode;
-	/** The way out: disconnect, and what is left to remove at the provider. */
+	/** The way out: disconnect. */
 	end?: ReactNode;
+	/**
+	 * What is left to remove at the provider. It stands without a frame of its own, so a part that
+	 * renders nothing leaves no line behind.
+	 */
+	cleanup?: ReactNode;
 }
 
 /**
@@ -47,7 +55,6 @@ export function WorkspaceConnectionLevel({
 	level,
 	tool: { name, mark: Mark },
 	account,
-	description,
 	loading,
 	notice,
 	status,
@@ -55,10 +62,15 @@ export function WorkspaceConnectionLevel({
 	reads,
 	writes,
 	access,
+	accessFirst = false,
 	history,
 	end,
+	cleanup,
 }: WorkspaceConnectionLevelProps) {
 	const places = { reads, writes, access, history, end };
+	const order = accessFirst
+		? (["access", "reads", "writes", "history", "end"] as const)
+		: (["reads", "writes", "access", "history", "end"] as const);
 	return (
 		<>
 			<LevelHeader
@@ -66,7 +78,6 @@ export function WorkspaceConnectionLevel({
 				current={name}
 				title={account}
 				mark={Mark && <Mark aria-hidden size={24} />}
-				description={description}
 				loading={loading}
 			/>
 			<DrawerBody>
@@ -78,14 +89,15 @@ export function WorkspaceConnectionLevel({
 							{next}
 						</div>
 					)}
-					{Object.entries(places).map(
-						([place, content]) =>
-							rendersContent(content) && (
+					{order.map(
+						(place) =>
+							rendersContent(places[place]) && (
 								<div key={place} data-place={place} className="flex flex-col gap-8">
-									{content}
+									{places[place]}
 								</div>
 							),
 					)}
+					{cleanup}
 				</SectionStack>
 			</DrawerBody>
 		</>

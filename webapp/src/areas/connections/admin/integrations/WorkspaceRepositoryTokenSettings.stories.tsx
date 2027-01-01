@@ -71,7 +71,10 @@ export const OpenedAndCanceled = meta.story({
 			"type",
 			"password",
 		);
-		await expect(canvas.getByRole("button", { name: "Replace token" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Replace token" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await userEvent.type(canvas.getByLabelText("New personal access token"), "draft");
 		await userEvent.click(cancel);
 		await expect(canvas.queryByLabelText("New personal access token")).toBeNull();
@@ -90,7 +93,10 @@ export const ReconnectGitLab = meta.story({
 		);
 		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
-		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(canvas.queryByText("Token expiration date not yet available.")).toBeNull();
 	},
 });
@@ -104,7 +110,10 @@ export const ReconnectGitHub = meta.story({
 			/GitHub account acme with/u,
 		);
 		await expect(canvas.getByText(/add each repository to monitor again/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Reconnect GitHub" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Reconnect GitHub" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 

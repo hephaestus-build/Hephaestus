@@ -312,7 +312,11 @@ describe("integration connection outcome", () => {
 			renderRouteAtWithRouter(
 				"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
 			);
-			await screen.findByText("Ready to read", undefined, ROUTE_RENDER_WAIT);
+			await screen.findByText(
+				"Hephaestus can read these repositories.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
 			await screen.findByText("Keep the editor draft");
 			await screen.findByText("No practice applies to this pull request.");
 			await user.click(

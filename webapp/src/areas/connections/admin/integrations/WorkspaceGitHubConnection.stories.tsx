@@ -2,9 +2,11 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { minutesBefore } from "@/stories/story-clock";
 
 import {
+	DISCONNECTED_BEHIND,
+	disconnectedStatus,
 	disconnectProps,
 	firstImport,
 	historyProps,
@@ -13,7 +15,10 @@ import {
 	levelToken,
 	levelTool,
 	OverIntegrations,
+	REFUSED_BEHIND,
 	statusProps,
+	STOPPED_AT,
+	stoppedSync,
 } from "./connection-level-fixtures";
 import type { ConnectionEntry } from "./WorkspaceConnectionEntries";
 import { WorkspaceGitHubConnection } from "./WorkspaceGitHubConnection";
@@ -91,6 +96,18 @@ const meta = preview.meta({
 	),
 });
 
+/** The list behind the level says the same as the level. */
+function behind(changes: Parameters<typeof levelTool>[3]) {
+	const tool = levelTool("GITHUB", "acme", { one: "repository", many: "repositories" }, changes);
+	return function LevelOverList(args: Parameters<typeof WorkspaceGitHubConnection>[0]) {
+		return (
+			<OverIntegrations tool={tool} level={args.level}>
+				{(level) => <WorkspaceGitHubConnection {...args} level={level} />}
+			</OverIntegrations>
+		);
+	};
+}
+
 /** The GitHub App is installed: Hephaestus reads two repositories and has seen a pull request. */
 export const FirstPullRequestArrived = meta.story({
 	play: async () => {
@@ -146,6 +163,12 @@ export const NoRepositoryChosen = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Choose the repositories in GitHub.")).toBeVisible();
+		// The empty list offers its one next step. The heading does not repeat it.
+		await expect(panel.getAllByRole("link", { name: /in GitHub/u })).toHaveLength(1);
+		await expect(panel.getByRole("link", { name: /^Choose in GitHub/u })).toHaveAttribute(
+			"href",
+			INSTALLATION_URL,
+		);
 		await expect(panel.getByText("Choose repositories to review.")).toBeVisible();
 	},
 });
@@ -176,29 +199,33 @@ export const WithAToken = meta.story({
 			"Sync history",
 			"Disconnect GitHub",
 		]);
+		// GitHub does not tell Hephaestus when a token expires.
+		await expect(panel.getByText(/can’t show this token’s expiration date/u)).toBeVisible();
 		await userEvent.type(panel.getByLabelText("Add a repository"), "acme/docs{Enter}");
 		await expect(args.repositories.onAdd).toHaveBeenCalledWith("acme/docs");
 	},
 });
 
-/** GitHub refuses the token: the message and the field for a new one stand before everything else. */
+/**
+ * GitHub refuses the token: after the message and the time of the last sync, the field for a new
+ * token stands before the repositories. Nothing on the level says that a sync runs or comes.
+ */
 export const TokenRefused = meta.story({
+	render: behind(REFUSED_BEHIND),
 	args: {
 		...WithAToken.input.args,
+		...stoppedSync(github, "GitHub"),
 		notice: {
 			entry: { kind: "GITHUB", displayName: "GitHub" },
-			problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN", since: daysBefore(2) },
+			problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN", since: STOPPED_AT },
 		},
-		status: {
-			...statusProps(github, {
-				health: "FAILED",
-				freshness: "STALE",
-				lastSuccessfulSyncAt: daysBefore(2),
-				lastEventProcessedAt: daysBefore(2),
-			}),
-			nextAction: "NONE",
-		},
-		reviews: levelReviews("GitHub", { reading: "unavailable" }),
+		repositories: repositories(
+			[
+				repository("acme/api", { can: ["end"], updatedAt: STOPPED_AT }),
+				repository("acme/web", { can: ["end"], updatedAt: STOPPED_AT }),
+			],
+			false,
+		),
 		tokenRequired: true,
 		token: levelToken(github, { mustReplace: true }),
 	},
@@ -210,31 +237,38 @@ export const TokenRefused = meta.story({
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
 		await expect(places.slice(0, 2)).toEqual(["Personal access token", "Repositories"]);
+		await expect(panel.queryByText(/next run/iu)).toBeNull();
+		await expect(panel.queryByText("Active")).toBeNull();
+		await expect(panel.getByText("Reviews wait until the connection syncs again.")).toBeVisible();
+		// The one solid button of the level is the one that the connection waits for.
+		await expect(panel.getByRole("button", { name: "Add repository" })).toHaveAttribute(
+			"data-variant",
+			"outline",
+		);
 	},
 });
 
-/** The app was removed or the workspace disconnected: one step connects GitHub again. */
+/**
+ * The app was removed or the workspace disconnected: one step connects GitHub again. A disconnected
+ * connection has no sync status and no history, so the level shows neither.
+ */
 export const Disconnected = meta.story({
+	render: behind(DISCONNECTED_BEHIND),
 	args: {
-		status: {
-			...statusProps(github, {
-				connectionState: "DISCONNECTED",
-				health: "DISCONNECTED",
-				lastSuccessfulSyncAt: daysBefore(3),
-				lastEventProcessedAt: daysBefore(3),
-				rateLimit: undefined,
-			}),
-			isConnectionActive: false,
-		},
+		notice: undefined,
+		status: disconnectedStatus(github),
 		reconnect: { reference: github.reference, onReconnect: fn(), pending: false },
 		repositories: undefined,
 		installationUrl: undefined,
 		reviews: undefined,
+		history: undefined,
 		disconnect: undefined,
 	},
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "GitHub is disconnected" })).toBeVisible();
+		// The step says it once.
+		await expect(panel.getAllByText(/GitHub is disconnected/u)).toHaveLength(1);
 		await expect(panel.queryByRole("button", { name: /sync now/iu })).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: "Reconnect GitHub" }));
 		await expect(args.reconnect?.onReconnect).toHaveBeenCalledOnce();
@@ -252,10 +286,11 @@ export const Disconnect = meta.story({
 	},
 });
 
-/** The connection is on its way: the level keeps its places and claims nothing. */
+/** The connection is on its way: the level names its tool and claims nothing else. */
 export const Loading = meta.story({
 	args: {
 		account: undefined,
+		loading: true,
 		notice: undefined,
 		status: { ...statusProps(github), status: undefined, state: { status: "loading" } },
 		repositories: undefined,
@@ -273,6 +308,7 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		...Loading.input.args,
+		loading: false,
 		status: {
 			...statusProps(github),
 			status: undefined,

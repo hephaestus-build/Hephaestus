@@ -222,7 +222,9 @@ describe("provider resource cleanup routes", () => {
 			</QueryClientProvider>,
 		);
 		await confirm();
-		await screen.findByText("Nothing waits for cleanup.");
+		// Nothing waits any more, so the connection shows no part for it.
+		await waitFor(() => expect(screen.queryByText("Provider resource cleanup")).toBeNull());
+		expect(screen.queryByText("Nothing waits for cleanup.")).toBeNull();
 		expect(submitted).toStrictEqual({
 			workspaceSlug: "own",
 			connectionId: "7",
@@ -354,7 +356,8 @@ describe("provider resource cleanup routes", () => {
 		);
 		await screen.findByText("Connection unavailable", undefined, ROUTE_RENDER_WAIT);
 		await confirm();
-		await screen.findByText("Nothing waits for cleanup.");
+		// Nothing waits any more, so the level shows no part for it.
+		await waitFor(() => expect(screen.queryByText("Provider resource cleanup")).toBeNull());
 		expect(releasedConnection).toBe("7");
 	});
 

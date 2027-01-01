@@ -39,11 +39,15 @@ export function WorkspaceGitHubConnection({
 	repositories,
 	installationUrl,
 	reconnect,
+	status,
+	syncStopped,
 	...connection
 }: WorkspaceGitHubConnectionProps) {
 	return (
 		<WorkspaceRepositoryConnection
 			{...connection}
+			// The step that connects again says that GitHub is disconnected. A failed read still shows.
+			status={reconnect && status?.state.status !== "error" ? undefined : status}
 			next={reconnect && <WorkspaceGitHubReconnect {...reconnect} />}
 			reads={
 				repositories && (
@@ -53,6 +57,7 @@ export function WorkspaceGitHubConnection({
 							tool="GitHub"
 							state={repositories.state}
 							entries={repositories.entries}
+							syncStopped={syncStopped}
 							chosenInTool={
 								repositories.chosenInGitHub ? { manageUrl: installationUrl } : undefined
 							}

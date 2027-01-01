@@ -34,7 +34,7 @@ interface WorkspaceRepositoryTokenSettingsProps {
 	tokenExpiryCheckedAt?: Date | null;
 	isLoadingTokenMetadata?: boolean;
 	tokenMetadataError?: unknown;
-	/** The tool refuses the token or Hephaestus cannot read it, so the form stands open. */
+	/** A problem of the connection asks for a new token, so the form stands open. */
 	mustReplace?: boolean;
 	onSave: (token: string) => Promise<boolean>;
 }
@@ -54,11 +54,13 @@ export function WorkspaceRepositoryTokenSettings({
 	// A healthy token is one row. Its form opens on request and closes with the replacement.
 	// A write that runs or failed at mount shows its form.
 	const [asked, setAsked] = useState(pending || error != null);
-	// The form leaves when the replacement is stored, and focus goes back to the button that opened it.
+	// The form leaves when the replacement is stored, and focus goes to the button that opens it
+	// again. A reconnect mounts a new section, and its heading takes the focus.
 	const toggle = useRef<HTMLButtonElement>(null);
 	const heading = useRef<HTMLHeadingElement>(null);
-	const inputLeaves = useFocusOnLeave(toggle);
-	const submitLeaves = useFocusOnLeave(toggle);
+	const afterForm = () => toggle.current ?? document.getElementById(SCM_CONNECTION_HEADING_ID);
+	const inputLeaves = useFocusOnLeave(afterForm);
+	const submitLeaves = useFocusOnLeave(afterForm);
 	const settings = scmSettings(entry?.kind);
 	if (!entry || !settings) {
 		return null;
@@ -172,7 +174,7 @@ export function WorkspaceRepositoryTokenSettings({
 								disabled={pending}
 								required
 							>
-								<PasswordInputControl ref={required ? undefined : inputLeaves} />
+								<PasswordInputControl ref={inputLeaves} />
 								<PasswordInputToggle aria-label="Show token" />
 							</PasswordInput>
 							<FieldDescription>
@@ -193,10 +195,13 @@ export function WorkspaceRepositoryTokenSettings({
 							)}
 						</Field>
 						<Button
-							ref={required ? undefined : submitLeaves}
+							ref={submitLeaves}
 							pending={pending}
 							type="submit"
 							disabled={!token.trim() || pending}
+							// A form that stands open stays until the connection is read again, and the stored
+							// token empties its field. The button keeps the focus, so it does not fall to the drawer.
+							focusableWhenDisabled
 						>
 							{buttonLabel}
 						</Button>

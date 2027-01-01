@@ -116,7 +116,6 @@ export function useRepositoryConnection(
 	);
 	const entry = workspaceData && selected;
 	const kind = scmSettings(entry?.kind)?.kind;
-	const label = entry?.displayName ?? "Source control";
 	const scope = connectionScope(entry);
 
 	const isManagedAtProvider = entry?.managedAtProvider === true;
@@ -213,7 +212,7 @@ export function useRepositoryConnection(
 		onSuccess: async () => {
 			await invalidateConnection();
 			invalidateRepositorySet();
-			toast.success(`${label} reconnected`);
+			toast.success(`${entry?.displayName ?? "Connection"} reconnected`);
 		},
 	});
 	const tokenWrite = reconnectsWithToken ? reconnectWithToken : replaceToken;
@@ -268,7 +267,6 @@ export function useRepositoryConnection(
 		cleanupConnectionId,
 		connectionId,
 		kind,
-		label,
 		isManagedAtProvider,
 		installationUrl: isConnectionActive ? installationUrl(entry) : undefined,
 		hasConnection,

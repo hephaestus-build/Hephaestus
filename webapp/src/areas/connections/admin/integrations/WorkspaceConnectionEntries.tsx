@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
+import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Progress } from "@/components/ui/progress";
@@ -133,6 +133,8 @@ export interface WorkspaceConnectionEntriesProps {
 	tool: string;
 	state: RetainedReadState;
 	entries: readonly ConnectionEntry[];
+	/** A problem of the connection stops the sync, so no entry says that it syncs. */
+	syncStopped?: boolean;
 	/** A tool that chooses the entries itself, with where to change the choice. */
 	chosenInTool?: { manageUrl?: string };
 	/** Present where an admin can change whether new entries are included. */
@@ -165,6 +167,7 @@ function EntryRow({
 	entry,
 	tool,
 	kind,
+	syncStopped,
 	pending,
 	onPause,
 	onResume,
@@ -176,6 +179,7 @@ function EntryRow({
 	entry: ConnectionEntry;
 	tool: string;
 	kind: string;
+	syncStopped: boolean;
 	pending: boolean;
 	onPause: () => void;
 	onResume: () => void;
@@ -188,12 +192,16 @@ function EntryRow({
 	const label = path ?? name;
 	const of = <span className="sr-only">{label}</span>;
 	const synced = state === "importing" ? undefined : updatedAt;
+	// "Active" promises a sync. The notice of the connection says why none runs.
+	const claimsSync = state === "reading" && syncStopped;
 	return (
 		<Item size="sm" role="listitem">
 			<ItemContent>
 				<ItemTitle>
 					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
-					{state === undefined ? entry.nativeId : <StatusBadge def={stateDef(state, tool, kind)} />}
+					{state === undefined
+						? entry.nativeId
+						: !claimsSync && <StatusBadge def={stateDef(state, tool, kind)} />}
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
 				{note !== undefined && (
@@ -291,6 +299,7 @@ export function WorkspaceConnectionEntries({
 	tool,
 	state,
 	entries,
+	syncStopped = false,
 	chosenInTool,
 	newEntries,
 	add,
@@ -320,6 +329,7 @@ export function WorkspaceConnectionEntries({
 	const endingState = ended && ending.state;
 	const removing = ended !== undefined && pendingId === ended.nativeId;
 
+	const manageUrl = chosenInTool?.manageUrl;
 	let list: ReactNode;
 	if (state.status === "loading") {
 		list = (
@@ -336,6 +346,18 @@ export function WorkspaceConnectionEntries({
 			<EmptyState
 				title={`No ${noun.many} yet`}
 				description={chosenInTool ? `Choose the ${noun.many} in ${tool}.` : undefined}
+				action={
+					manageUrl !== undefined && (
+						<Button
+							variant="outline"
+							size="sm"
+							render={<a href={manageUrl} target="_blank" rel="noopener noreferrer" />}
+						>
+							Choose in {tool}
+							<OutboundMark />
+						</Button>
+					)
+				}
 			/>
 		);
 	} else {
@@ -362,6 +384,7 @@ export function WorkspaceConnectionEntries({
 									entry={entry}
 									tool={tool}
 									kind={noun.one}
+									syncStopped={syncStopped}
 									pending={pendingId === entry.nativeId}
 									onPause={() => onPause?.(entry)}
 									onResume={() => onResume?.(entry)}
@@ -379,9 +402,12 @@ export function WorkspaceConnectionEntries({
 	}
 
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
+	// The empty list offers the same way as its own next step.
 	const manage =
-		chosenInTool?.manageUrl === undefined ? undefined : (
-			<InlineLink href={chosenInTool.manageUrl}>Manage in {tool}</InlineLink>
+		manageUrl === undefined || entries.length === 0 ? undefined : (
+			<InlineLink href={manageUrl} external>
+				Manage in {tool}
+			</InlineLink>
 		);
 	return (
 		<Section title={capitalise(noun.many)} actions={chosenInTool ? manage : add} level={3}>
