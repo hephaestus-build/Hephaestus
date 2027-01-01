@@ -51,7 +51,7 @@ export function hasUnknownReviewStatus(context: Pick<ReadyContext, "trace">): bo
 	return status !== undefined && !isKnownValue(OWN_REVIEW_STATUS_DEFS, status);
 }
 
-/** A completed request can have a date even when the reader has no observations. */
+/** A completed request can have a date even when the reader has no checks. */
 export function reviewedAt(context: Pick<ReadyContext, "trace">): string | undefined {
 	const review = context.trace?.review;
 	return review !== undefined &&

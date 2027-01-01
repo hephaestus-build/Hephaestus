@@ -386,7 +386,7 @@ describe("worker instance transitions", () => {
 			frameId: 2,
 			tab: { id: 42 },
 		};
-		for (const type of ["list-results", "get-work-feedback"]) {
+		for (const type of ["list-checks", "get-work-feedback"]) {
 			await expect(
 				fresh.handleMessage({ type, workspaceSlug: "team" }, inline),
 			).resolves.toMatchObject({

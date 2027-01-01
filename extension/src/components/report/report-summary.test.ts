@@ -36,7 +36,7 @@ function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
 			...review,
 		},
 		events: [],
-		results: [],
+		checks: [],
 	};
 }
 
@@ -193,7 +193,7 @@ describe("report summary", () => {
 		).toBe("Review in progress · No recorded comments for you");
 	});
 
-	it("dates only a review that finished with results, and names its commit", () => {
+	it("dates only a review that finished with checks, and names its commit", () => {
 		expect(reviewedAt(ready)).toBe("2026-09-26T11:00:00Z");
 		expect(reviewedVersion(ready)).toBe("4f2a9c1");
 		expect(reviewedAt({ trace: trace({ status: "FAILED" }) })).toBeUndefined();

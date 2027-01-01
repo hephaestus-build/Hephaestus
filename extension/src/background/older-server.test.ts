@@ -9,13 +9,13 @@ import { AuthenticatedApi, publicApi } from "~/background/api";
 import {
 	type ContextEnvironment,
 	resolveContext,
-	resultPage,
+	checkPage,
 	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { type SessionRecord, SessionStore } from "~/background/session";
 import { PageReport } from "~/components/report/PageReport";
-import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
+import type { CheckPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
 import oldestServer from "~/testing/oldest-server-api.json";
 import { required } from "~/testing/required";
 
@@ -39,13 +39,13 @@ const PAGE = "https://github.com/octo/app/pull/1";
 const NOW = Date.parse("2026-11-03T00:00:00Z");
 const MAX_DEPTH = 12;
 const COMMENT_URL = `${PAGE}#issuecomment-1`;
-const OBSERVATION = "The description explains the purpose of the change.";
+const CHECK = "The description explains the purpose of the change.";
 
 const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
 	workspaceSlug: "acme",
 	externalUrl: COMMENT_URL,
-	summary: OBSERVATION,
+	summary: CHECK,
 };
 
 const schemas = oldestServer.components.schemas as Record<string, Schema>;
@@ -269,18 +269,18 @@ function outsideTheChosenWorkspace(path: string): boolean {
 
 const noop = () => undefined;
 
-function openedReport(state: ReviewContext, feedback: WorkFeedback, results: ResultPage): string {
+function openedReport(state: ReviewContext, feedback: WorkFeedback, checks: CheckPage): string {
 	return renderToStaticMarkup(
 		createElement(PageReport, {
 			state,
 			feedback: { status: "ready", data: feedback },
-			results: { status: "ready", data: results },
+			checks: { status: "ready", data: checks },
 			activity: undefined,
 			webAppOrigin: ISSUER.webAppOrigin,
 			expanded: true,
 			onToggle: noop,
 			onRetry: noop,
-			onRetryResults: noop,
+			onRetryChecks: noop,
 			onOpenSettings: noop,
 			onChooseWorkspace: noop,
 			onAction: noop,
@@ -328,20 +328,20 @@ describe("the extension on an older server", () => {
 
 		const state = await resolveContext(env, 1);
 		expect(state.status).toBe("ready");
-		const [feedback, results] = await Promise.all([
+		const [feedback, checks] = await Promise.all([
 			workFeedback(env, 1, "acme"),
-			resultPage(env, 1, "acme"),
+			checkPage(env, 1, "acme"),
 		]);
 
-		const page = openedReport(state, feedback, results);
+		const page = openedReport(state, feedback, checks);
 		expect(page).not.toContain("We could not load");
 		// That release sends no reason and no capture time, so a row claims neither.
-		expect(results.rows.map((row) => [row.unverifiableReason, row.capturedAt])).toStrictEqual(
-			results.rows.map(() => [undefined, undefined]),
+		expect(checks.rows.map((row) => [row.unverifiableReason, row.capturedAt])).toStrictEqual(
+			checks.rows.map(() => [undefined, undefined]),
 		);
 	});
 
-	it("shows comments and observations when the reader has no review to trace", async () => {
+	it("shows comments and checks when the reader has no review to trace", async () => {
 		const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
 			answer(new Request(input, init), { nulls: false }, false),
 		);
@@ -350,14 +350,14 @@ describe("the extension on an older server", () => {
 
 		const state = await resolveContext(env, 1);
 		expect(state.status).toBe("ready");
-		const [feedback, results] = await Promise.all([
+		const [feedback, checks] = await Promise.all([
 			workFeedback(env, 1, "acme"),
-			resultPage(env, 1, "acme"),
+			checkPage(env, 1, "acme"),
 		]);
 
-		const page = openedReport(state, feedback, results);
+		const page = openedReport(state, feedback, checks);
 		expect(page).toContain(`href="${COMMENT_URL}"`);
-		expect(page).toContain(OBSERVATION);
+		expect(page).toContain(CHECK);
 		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,

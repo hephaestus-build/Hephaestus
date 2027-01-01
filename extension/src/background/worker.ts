@@ -14,7 +14,7 @@ import {
 import { AuthenticatedApi, publicApi, requireSupportedExtension } from "~/background/api";
 import {
 	type ContextEnvironment,
-	resultPage,
+	checkPage,
 	resolveContext,
 	SharedWorkReads,
 	workFeedback,
@@ -461,8 +461,8 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 		return workFeedback(await environment(), requireTab(tabId), request.workspaceSlug);
 	},
 
-	async "list-results"(request, tabId) {
-		return resultPage(await environment(), requireTab(tabId), request.workspaceSlug);
+	async "list-checks"(request, tabId) {
+		return checkPage(await environment(), requireTab(tabId), request.workspaceSlug);
 	},
 
 	async "get-report-view"(_request, tabId) {

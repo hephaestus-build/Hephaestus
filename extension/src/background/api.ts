@@ -5,7 +5,7 @@ import {
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
 	listIdentityProviders,
-	listOwnResults,
+	listOwnChecks,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
@@ -18,7 +18,7 @@ import type {
 	CurrentUserView,
 	DeliveredWorkFeedback,
 	IdentityProviderView,
-	OffsetPageDtoResultList,
+	OffsetPageDtoCheckList,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
@@ -271,15 +271,15 @@ export class AuthenticatedApi {
 		return body(result);
 	}
 
-	/** The reader's own results on the item that a person can read, most actionable first. */
-	async ownResults(
+	/** The reader's own checks on the item that a person can read, most actionable first. */
+	async ownChecks(
 		workspaceSlug: string,
 		itemId: string,
 		size: number,
-	): Promise<OffsetPageDtoResultList> {
+	): Promise<OffsetPageDtoCheckList> {
 		return body(
 			await this.#call(async (client) =>
-				listOwnResults({
+				listOwnChecks({
 					client,
 					path: { workspaceSlug },
 					query: { itemId, displayableOnly: true, sort: "ACTIONABILITY", size },

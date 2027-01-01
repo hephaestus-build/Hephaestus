@@ -5,9 +5,9 @@ import type {
 	DeliveredWorkFeedbackCopy,
 	DeliveredWorkFeedbackItem,
 	ItemRef,
-	OffsetPageDtoResultList,
+	OffsetPageDtoCheckList,
 	OwnItemTrace,
-	ResultList,
+	CheckList,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 } from "~/api/types.gen";
@@ -17,7 +17,7 @@ import {
 	type DetailsApi,
 	requireReady,
 	resolveContext,
-	resultPage,
+	checkPage,
 	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
@@ -83,7 +83,7 @@ function ownTrace(itemId: string): OwnItemTrace {
 				occurredAt: "2026-09-26T11:00:00Z",
 			},
 		],
-		results: [],
+		checks: [],
 	};
 }
 
@@ -368,7 +368,7 @@ const ITEM = itemRef("101", "scm.pull_request", "!1");
 const OTHER_ITEM = itemRef("999", "scm.pull_request", "!1");
 const RESULT = "1a2b3c4d-0000-4000-8000-000000000001";
 
-function ownRow(overrides: Partial<ResultList> = {}): ResultList {
+function ownRow(overrides: Partial<CheckList> = {}): CheckList {
 	return {
 		id: RESULT,
 		item: ITEM,
@@ -403,9 +403,9 @@ function ownRow(overrides: Partial<ResultList> = {}): ResultList {
 }
 
 function resultResponse(
-	content: ResultList[],
+	content: CheckList[],
 	totalElements = content.length,
-): OffsetPageDtoResultList {
+): OffsetPageDtoCheckList {
 	return {
 		content,
 		totalElements,
@@ -431,7 +431,7 @@ function detailsEnvironment() {
 		resolve: vi.fn<DetailsApi["resolve"]>(async (slug, page) =>
 			slug === "team" ? byPage[page] : undefined,
 		),
-		ownResults: vi.fn<DetailsApi["ownResults"]>(async () => resultResponse([ownRow()])),
+		ownChecks: vi.fn<DetailsApi["ownChecks"]>(async () => resultResponse([ownRow()])),
 		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({ item: ITEM, feedback: [] })),
 	};
 	const env: ContextEnvironment<typeof api> = {
@@ -450,14 +450,14 @@ function detailsEnvironment() {
 	};
 }
 
-it("drops comments and observations when the session changes while they load", async () => {
+it("drops comments and checks when the session changes while they load", async () => {
 	const { env, api } = detailsEnvironment();
 	const release = Promise.withResolvers<undefined>();
 	api.resolve.mockImplementation(async () => {
 		await release.promise;
 		return { ...dto("101"), item: ITEM };
 	});
-	const pending = Promise.allSettled([workFeedback(env, 10, "team"), resultPage(env, 10, "team")]);
+	const pending = Promise.allSettled([workFeedback(env, 10, "team"), checkPage(env, 10, "team")]);
 	await vi.waitFor(() => {
 		expect(api.resolve).toHaveBeenCalledTimes(2);
 	});
@@ -469,15 +469,15 @@ it("drops comments and observations when the session changes while they load", a
 	]);
 });
 
-describe("the reader's own results on the tab's item", () => {
+describe("the reader's own checks on the tab's item", () => {
 	it.each([false, true])(
-		"reads only own results when review inspection is %s",
+		"reads only own checks when review inspection is %s",
 		async (canInspectReviewDetails) => {
 			const { env, api } = detailsEnvironment();
 			api.resolve.mockResolvedValue({ ...dto("101"), item: ITEM, canInspectReviewDetails });
-			const page = await resultPage(env, 10, "team");
+			const page = await checkPage(env, 10, "team");
 			expect(api.resolve).toHaveBeenCalledWith("team", MR1);
-			expect(api.ownResults).toHaveBeenCalledWith("team", "101", 25);
+			expect(api.ownChecks).toHaveBeenCalledWith("team", "101", 25);
 			expect(api.work).not.toHaveBeenCalled();
 			expect(page).toMatchObject({ total: 1 });
 			expect(page.rows[0]).toStrictEqual({
@@ -517,8 +517,8 @@ describe("the reader's own results on the tab's item", () => {
 			summary: "The change drops the error.",
 			explanation: "A longer text that the report never carries.",
 		} as const;
-		api.ownResults.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
-		const page = await resultPage(env, 10, "team");
+		api.ownChecks.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
+		const page = await checkPage(env, 10, "team");
 		expect(page.rows[0]?.problems).toStrictEqual([
 			{
 				id: "2b3c4d5e-0000-4000-8000-000000000003",
@@ -528,26 +528,26 @@ describe("the reader's own results on the tab's item", () => {
 		]);
 	});
 
-	it("refuses the results of a workspace that does not know the work", async () => {
+	it("refuses the checks of a workspace that does not know the work", async () => {
 		const { env } = detailsEnvironment();
-		await expect(resultPage(env, 10, "other")).rejects.toMatchObject({ code: "stale" });
+		await expect(checkPage(env, 10, "other")).rejects.toMatchObject({ code: "stale" });
 	});
 
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
 		const { env, api } = detailsEnvironment();
-		api.ownResults.mockResolvedValue(
+		api.ownChecks.mockResolvedValue(
 			resultResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
 		);
-		await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 	});
 
 	it("drops a list whose tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<OffsetPageDtoResultList>();
-		api.ownResults.mockReturnValueOnce(answer.promise);
-		const pending = resultPage(env, 10, "team");
+		const answer = Promise.withResolvers<OffsetPageDtoCheckList>();
+		api.ownChecks.mockReturnValueOnce(answer.promise);
+		const pending = checkPage(env, 10, "team");
 		await vi.waitFor(() => {
-			expect(api.ownResults).toHaveBeenCalledOnce();
+			expect(api.ownChecks).toHaveBeenCalledOnce();
 		});
 		navigate(MR2);
 		answer.resolve(resultResponse([ownRow()]));
@@ -558,8 +558,8 @@ describe("the reader's own results on the tab's item", () => {
 		"rejects unusable result total %s instead of claiming completeness",
 		async (total) => {
 			const { env, api } = detailsEnvironment();
-			api.ownResults.mockResolvedValue(resultResponse([ownRow()], total));
-			await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+			api.ownChecks.mockResolvedValue(resultResponse([ownRow()], total));
+			await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 		},
 	);
 });

@@ -7,7 +7,7 @@ import {
 	actionIntentSchema,
 	reviewActionSchema,
 } from "~/shared/review-actions";
-import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
+import type { CheckPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
 import type { ExtensionTooOld } from "~/shared/server-version";
 
 /**
@@ -43,7 +43,7 @@ export const requestSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("list-site-access") }),
 	z.strictObject({ type: z.literal("get-context"), workspaceSlug: slug.optional() }),
 	z.strictObject({ type: z.literal("get-work-feedback"), workspaceSlug: slug }),
-	z.strictObject({ type: z.literal("list-results"), workspaceSlug: slug }),
+	z.strictObject({ type: z.literal("list-checks"), workspaceSlug: slug }),
 	z.strictObject({ type: z.literal("get-report-view") }),
 	z.strictObject({
 		type: z.literal("set-report-view"),
@@ -84,7 +84,7 @@ export const COMMAND_SURFACES: Record<RpcCommand, readonly Surface[]> = {
 	"list-site-access": ["options"],
 	"get-context": ["inline"],
 	"get-work-feedback": ["inline"],
-	"list-results": ["inline"],
+	"list-checks": ["inline"],
 	"get-report-view": ["inline"],
 	"set-report-view": ["inline"],
 	"open-action": ["inline"],
@@ -194,7 +194,7 @@ export interface RpcResponses {
 	"list-site-access": SiteAccessEntry[];
 	"get-context": ReviewContext;
 	"get-work-feedback": WorkFeedback;
-	"list-results": ResultPage;
+	"list-checks": CheckPage;
 	"get-report-view": ReportViewState;
 	"set-report-view": null;
 	"open-action": null;

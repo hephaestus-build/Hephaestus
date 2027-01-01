@@ -2,20 +2,20 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { CheckList } from "~/components/report/CheckList";
 import { NOT_MET_ROW } from "~/components/report/fixtures";
-import { ResultList } from "~/components/report/ResultList";
-import type { ResultRow } from "~/shared/review-context";
+import type { CheckRow } from "~/shared/review-context";
 
-function rendered(row: ResultRow): string {
+function rendered(row: CheckRow): string {
 	return renderToStaticMarkup(
-		createElement(ResultList, {
-			results: { status: "ready", data: { rows: [row], total: 1, fetchedAt: row.recordedAt } },
+		createElement(CheckList, {
+			checks: { status: "ready", data: { rows: [row], total: 1, fetchedAt: row.recordedAt } },
 			onRetry: () => undefined,
 		}),
 	);
 }
 
-describe("the reader's own results", () => {
+describe("the reader's own checks", () => {
 	it("names an outcome that this build does not know in the server's words", () => {
 		const html = rendered({
 			...NOT_MET_ROW,

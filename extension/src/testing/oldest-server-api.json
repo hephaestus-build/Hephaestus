@@ -362,7 +362,7 @@
 						"description": "OK"
 					}
 				},
-				"summary": "Trace your results from an item review",
+				"summary": "Trace your checks from an item review",
 				"tags": ["item-trace"]
 			}
 		},
@@ -429,9 +429,9 @@
 				"tags": ["item"]
 			}
 		},
-		"/workspaces/{workspaceSlug}/practices/results": {
+		"/workspaces/{workspaceSlug}/practices/checks": {
 			"get": {
-				"description": "Paginated results for the authenticated developer with optional filters",
+				"description": "Paginated checks for the authenticated developer with optional filters",
 				"operationId": "listOwnResults",
 				"parameters": [
 					{
@@ -546,10 +546,10 @@
 								}
 							}
 						},
-						"description": "Paginated results returned"
+						"description": "Paginated checks returned"
 					}
 				},
-				"summary": "List results for current developer",
+				"summary": "List checks for current developer",
 				"tags": ["Practice Results"]
 			}
 		},
@@ -1190,7 +1190,7 @@
 					"item": {
 						"$ref": "#/components/schemas/ItemRef"
 					},
-					"results": {
+					"checks": {
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/ResultList"
@@ -1200,7 +1200,7 @@
 						"$ref": "#/components/schemas/ReviewRef"
 					}
 				},
-				"required": ["events", "item", "results", "review"]
+				"required": ["events", "item", "checks", "review"]
 			},
 			"OwnItemEvent": {
 				"type": "object",
@@ -1429,7 +1429,7 @@
 						"format": "int32",
 						"description": "This review's place among the reader's reviews of its work, oldest first, whatever the list's filters keep"
 					},
-					"results": {
+					"checks": {
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/ResultList"
@@ -1444,7 +1444,7 @@
 						"description": "How many reviews of its work recorded something about the reader"
 					}
 				},
-				"required": ["feedback", "positionOnWork", "results", "review", "totalOnWork"]
+				"required": ["feedback", "positionOnWork", "checks", "review", "totalOnWork"]
 			},
 			"OwnFeedbackRef": {
 				"type": "object",

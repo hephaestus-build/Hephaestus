@@ -2,8 +2,8 @@ import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
 import type {
 	DeliveredWorkFeedback,
 	ItemRef,
-	OffsetPageDtoResultList,
-	ResultList,
+	OffsetPageDtoCheckList,
+	CheckList,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 	WorkInWorkspace,
@@ -12,8 +12,8 @@ import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
 import {
 	couldNotAsk,
-	type ResultPage,
-	type ResultRow,
+	type CheckPage,
+	type CheckRow,
 	type ReadyContext,
 	type ReviewContext,
 	type WorkComment,
@@ -41,7 +41,7 @@ export interface ContextApi extends SessionApi {
 /** What a section of the report asks of the one workspace it is about. */
 export interface DetailsApi extends SessionApi {
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-	ownResults: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoResultList>;
+	ownChecks: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoCheckList>;
 	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
 }
 
@@ -333,29 +333,29 @@ function requireOnlyThisItem(items: readonly (ItemRef | undefined)[], expected: 
  * release sends neither, so the row says no reason rather than a wrong one.
  */
 function unverifiable(
-	row: Partial<Pick<ResultList, "unverifiableReason" | "capturedAt">>,
-): Pick<ResultRow, "unverifiableReason" | "capturedAt"> {
+	row: Partial<Pick<CheckList, "unverifiableReason" | "capturedAt">>,
+): Pick<CheckRow, "unverifiableReason" | "capturedAt"> {
 	return { unverifiableReason: row.unverifiableReason, capturedAt: row.capturedAt };
 }
 
 /** The server's words for the outcome and severity. A server older than this release sends none. */
 function labels(
-	row: Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">>,
-): Pick<ResultRow, "outcomeLabel" | "severityLabel"> {
+	row: Partial<Pick<CheckList, "outcomeLabel" | "severityLabel">>,
+): Pick<CheckRow, "outcomeLabel" | "severityLabel"> {
 	return { outcomeLabel: row.outcomeLabel, severityLabel: row.severityLabel };
 }
 
 /**
- * The reader's own results on the work, most severe first, projected field by field. Everyone,
+ * The reader's own checks on the work, most severe first, projected field by field. Everyone,
  * admins included, reads only their own here; every developer's are the web app's.
  */
-export async function resultPage(
+export async function checkPage(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
-): Promise<ResultPage> {
+): Promise<CheckPage> {
 	const { item, stillShowing } = await requireWork(env, tabId, workspaceSlug);
-	const answer = await env.api.ownResults(workspaceSlug, item.id, RESULT_PAGE_SIZE);
+	const answer = await env.api.ownChecks(workspaceSlug, item.id, RESULT_PAGE_SIZE);
 	const { content } = answer;
 	requireOnlyThisItem(
 		content.map((row) => row.item),
