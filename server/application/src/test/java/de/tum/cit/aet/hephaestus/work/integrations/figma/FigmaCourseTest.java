@@ -49,16 +49,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class FigmaCourseTest {
-    private static final String NODE = """
+    static final String NODE = """
             {"version":"41","nodes":{"6:7":{"document":{"id":"6:7","type":"FRAME","name":"Pay",
             "children":[{"id":"6:8","type":"TEXT","characters":"Save card"},
             {"id":"6:9","type":"INSTANCE","componentId":"8:1","name":"Continue"}]},
             "components":{"8:1":{"name":"Button"}}}}}
             """;
-    private static final String IMAGE = """
+    static final String IMAGE = """
             {"images":{"6:7":"https://images.example/render"}}
             """;
-    private static final String PNG =
+    static final String PNG =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     private static final Node FRAME = new Node("abc123", "6:7", "41");
     private final List<ClientRequest> calls = new ArrayList<>();

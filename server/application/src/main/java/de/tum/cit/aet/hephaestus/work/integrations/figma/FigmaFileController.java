@@ -94,19 +94,24 @@ public class FigmaFileController {
     @GetMapping("/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId="getFigmaFile",summary="Open pages, a frame, comments or versions from Figma")
-    public ResponseEntity<FigmaFilePageDTO> open(WorkspaceContext workspace,@PathVariable @Min(1) long itemId,
+    public ResponseEntity<FigmaFilePageDTO> open(WorkspaceContext workspace,@PathVariable @Pattern(regexp="[1-9][0-9]{0,18}") String itemId,
             @RequestParam(defaultValue="pages") @Pattern(regexp="pages|frame|comments|versions") String part,
             @RequestParam(required=false) @Pattern(regexp="[0-9]{1,30}(:[0-9]{1,20})?") @Nullable String member,
             @RequestParam(required=false) @Pattern(regexp="[A-Za-z0-9_-]{1,128}") @Nullable String version) {
-        var id = Long.toString(itemId);
-        var address = new Address(FigmaSync.KIND,id,part,Optional.ofNullable(member),Optional.ofNullable(version));
-        for (var item : items.items(workspace.id(),Set.of(itemId))) {
+        long numericId;
+        try {
+            numericId=Long.parseLong(itemId);
+        } catch (NumberFormatException invalid) {
+            throw new EntityNotFoundException("Figma file",itemId);
+        }
+        var address = new Address(FigmaSync.KIND,itemId,part,Optional.ofNullable(member),Optional.ofNullable(version));
+        for (var item : items.items(workspace.id(),Set.of(numericId))) {
             var connection = item.connectionId();
             if (connection==null || item.removedAt()!=null || !item.kind().equals(FigmaSync.KIND)) continue;
             var reader = reads.bind(workspace.id(),connection,CurrentAccount.requireId(),Purpose.VIEW);
             var projection = reader.visibility(address);
             if (projection.isEmpty()) continue;
-            var file = file(reader,id,address);
+            var file = file(reader,itemId,address);
             if (file.isEmpty()) continue;
             var answer = reader.open(address);
             if (answer==Gap.REFUSED || !projection.equals(reader.visibility(address))) continue;
