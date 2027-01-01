@@ -26,6 +26,9 @@ class FigmaFileAccess {
     @Column(name = "item_id", nullable = false)
     private long itemId;
 
+    @Column(name = "identity_id", nullable = false)
+    private long identityId;
+
     @Column(name = "reader_subject", nullable = false)
     private String readerSubject;
 
