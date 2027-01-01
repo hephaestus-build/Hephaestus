@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -42,6 +43,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
@@ -72,7 +77,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
         long version = mine.getVersion();
-        jdbc.update("UPDATE connection SET version = version + 1 WHERE id = ?", mine.getId());
+        fixtureRows.update("UPDATE connection SET version = version + 1 WHERE id = ?", mine.getId());
 
         assertThat(locks.hold(workspaceId, mine.fencingToken()))
                 .contains(new LockedConnection(mine.fencingToken(), version + 1));
@@ -107,7 +112,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseTheGrantAfterAReconnectOrANewCredential(String generation) {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        jdbc.update("UPDATE connection SET " + generation + " = " + generation + " + 1 WHERE id = ?", mine.getId());
+        fixtureRows.update(
+                "UPDATE connection SET " + generation + " = " + generation + " + 1 WHERE id = ?", mine.getId());
 
         assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
         assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
@@ -122,7 +128,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNoConnectionThatEndedDespiteTheCachedActiveState() {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", mine.getId());
+        fixtureRows.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", mine.getId());
 
         assertThat(mine.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
@@ -148,7 +154,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(locks.shareActive(workspaceId, mine.getId())).isTrue());
         var ending = CompletableFuture.runAsync(() -> template.executeWithoutResult(
-                status -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId())));
+                status -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId())));
 
         writer.commitAfter(ending, () -> {
             assertThat(ending).isNotDone();
@@ -172,7 +178,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> assertThat(locks.hold(workspaceId, grant)).isPresent(),
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
                         mine.getId()));
         var second = CompletableFuture.supplyAsync(
@@ -194,7 +200,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var ending = HeldTransaction.holdIn(
                 template,
                 jdbc,
-                () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()));
+                () -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()));
         var writer = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(status ->
                 namesAGrant ? locks.hold(workspaceId, grant) : locks.holdActive(workspaceId, IntegrationKind.SLACK))));
         ending.commitAfter(writer, () -> {
@@ -210,8 +216,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean lockable(TransactionTemplate template, String table, long id, String mode) {
-        return !Objects.requireNonNull(template.execute(status ->
-                        jdbc.queryForList("SELECT id FROM " + table + " WHERE id = ? " + mode + " SKIP LOCKED", id)))
+        return !Objects.requireNonNull(template.execute(status -> fixtureRows.queryForList(
+                        "SELECT id FROM " + table + " WHERE id = ? " + mode + " SKIP LOCKED", id)))
                 .isEmpty();
     }
 
@@ -259,7 +265,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldAdmitOnlyChangesOfStoredDataWhileTheWorkspaceIsSuspended() {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
 
         assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
         assertThat(locks.tryShare(workspaceId, mine.fencingToken())).isFalse();
@@ -272,7 +278,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
         var grant = mine.fencingToken();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET state = 'DISCONNECTED', erase_after = now() + interval '7 days' WHERE id = ?",
                 mine.getId());
 
@@ -285,7 +291,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                         activeConnection().getWorkspaceId(), IntegrationKind.SLACK, providerAccountId(mine)))
                 .isFalse();
 
-        jdbc.update("UPDATE connection SET erase_after = NULL WHERE id = ?", mine.getId());
+        fixtureRows.update("UPDATE connection SET erase_after = NULL WHERE id = ?", mine.getId());
 
         assertThat(locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine)))
                 .isFalse();
@@ -301,7 +307,9 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var template = new TransactionTemplate(transactions);
 
         var ending = HeldTransaction.holdIn(
-                template, jdbc, () -> jdbc.queryForList("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", held));
+                template,
+                jdbc,
+                () -> fixtureRows.queryForList("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", held));
         var writer = CompletableFuture.supplyAsync(() ->
                 Objects.requireNonNull(template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken()))));
         try {
@@ -330,10 +338,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                                         ? locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine))
                                         : locks.share(workspaceId, mine.fencingToken()))
                         .isTrue(),
-                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId));
+                () -> fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId));
         var disconnect = CompletableFuture.runAsync(() -> template.executeWithoutResult(status -> {
-            jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
-            jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
+            fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
+            fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
         }));
 
         writer.commitAfter(disconnect, () -> {
@@ -363,7 +371,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                                         new ActiveBinding(providerAccountId(mine), storedAuthorizationGeneration(id))));
         assertThat(authorizations.holdActive(otherWorkspace, id)).isInstanceOf(Hold.Missing.class);
 
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", id);
+        fixtureRows.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", id);
         assertThat(authorizations.holdActive(workspaceId, id)).isInstanceOf(Hold.Missing.class);
     }
 
@@ -375,7 +383,9 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var template = new TransactionTemplate(transactions);
 
         var writer = HeldTransaction.holdIn(
-                template, jdbc, () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", id));
+                template,
+                jdbc,
+                () -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", id));
         var reader = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(
                 template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id))));
         try {
@@ -386,8 +396,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     }
 
     private long storedAuthorizationGeneration(long id) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT authorization_generation FROM connection WHERE id = ?", Long.class, id));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT authorization_generation FROM connection WHERE id = ?", Long.class, id));
     }
 
     private static String providerAccountId(Connection connection) {

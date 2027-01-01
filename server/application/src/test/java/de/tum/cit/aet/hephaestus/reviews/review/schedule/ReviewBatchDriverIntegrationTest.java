@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -96,6 +97,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

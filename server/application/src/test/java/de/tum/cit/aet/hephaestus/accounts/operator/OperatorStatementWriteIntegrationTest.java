@@ -99,7 +99,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(saved.name()).isEqualTo("Example University");
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
-        assertThat(SilentModeRows.exists(jdbc)).isFalse();
+        assertThat(SilentModeRows.exists(fixtureSql)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public_usage_policy WHERE id = 1", Long.class))
                 .isZero();
     }

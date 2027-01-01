@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -55,6 +56,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -175,7 +180,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID review = review("BOARD");
         UUID frozen = check(review, null, true);
         UUID request = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
                         + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
                 request,
@@ -185,7 +190,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
 
-        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        fixtureRows.update("DELETE FROM person_data_request WHERE id = ?", request);
         assertThat(reads.forBoard(id(course), board, review))
                 .as("the same review once no erasure holds the check")
                 .singleElement()
@@ -204,7 +209,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID restriction = restrict(student);
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
 
-        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        fixtureRows.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
         assertThat(reads.forBoard(id(course), board, review)).singleElement().satisfies(row -> {
             assertThat(row.check().id()).isEqualTo(check);
             assertThat(row.check().problems())
@@ -257,7 +262,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID restriction = restrict(student);
         assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
 
-        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        fixtureRows.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
         assertThat(reads.previousForBoard(id(course), board, current))
                 .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
     }
@@ -309,7 +314,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID previous = review("BOARD", version, first);
         UUID frozen = check(previous, null, true);
         UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
                         + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
                         + " '{}', '{}')",
@@ -329,19 +334,20 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     private UUID review(String producer, UUID reviewed, Instant sealedAt) {
         ReviewCheck base = data.check(scenario, CheckOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, reviewed.toString());
         UUID review = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update(
+                """
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'item_kind', 'design.board', 'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION',
                   'feedback_producer', ?::text, 'sealed_at', ?::timestamptz))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
                 """, review.toString(), item, producer, Timestamp.from(sealedAt), base.getReviewId(), id(course));
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*
                 FROM review_practice p WHERE p.review_id = ? AND p.workspace_id = ?
                 """, review.toString(), base.getReviewId(), id(course));
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_kind', 'design.board', 'state', 'LISTED',
                     'job_id', NULL))).*
@@ -404,7 +410,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Instant recordedAt(UUID check) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT recorded_at FROM review_check WHERE id = ? AND workspace_id = ?",
                 Instant.class,
                 check,
@@ -412,7 +418,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID problemOf(UUID check) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id = ? AND workspace_id = ?",
                 UUID.class,
                 check,

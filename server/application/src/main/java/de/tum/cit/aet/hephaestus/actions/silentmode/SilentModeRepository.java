@@ -9,8 +9,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Silent mode covers the workspaces of one organization")
+@Transactional(readOnly = true)
 interface SilentModeRepository extends Repository<SilentMode, Long> {
     @Query(
             value =
@@ -26,6 +29,7 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
     Optional<SilentModeState> findState(@Param("organizationId") long organizationId);
 
     /** One statement, so a change to off that runs at the same time cannot win against it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO silent_mode (organization_id, engaged, reason, changed_at, changed_by_account_id)
@@ -49,6 +53,7 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
      * Returns 0 when another change came first. The time moves only when silent mode was on: the outbox sends nothing
      * that was queued before it. It is from the clock of the database, as the times of the actions are.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE silent_mode SET engaged = FALSE, reason = NULL,
@@ -59,6 +64,7 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
     int turnOff(@Param("expected") UUID expected, @Param("actor") long actor);
 
     /** The first change of an organization without a row. Returns 0 when another change came first. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO silent_mode (organization_id, engaged, changed_at, changed_by_account_id)

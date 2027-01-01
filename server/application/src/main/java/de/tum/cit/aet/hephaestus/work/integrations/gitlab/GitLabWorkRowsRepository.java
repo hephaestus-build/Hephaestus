@@ -12,8 +12,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The queries of {@link GitLabWorkRows}. */
+@Transactional(readOnly = true)
 interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     /** The issues and merge requests of these ids. The two never share a row id. */
     String WORK = """

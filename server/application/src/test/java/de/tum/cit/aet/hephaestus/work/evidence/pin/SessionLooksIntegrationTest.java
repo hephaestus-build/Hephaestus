@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.SessionLooksPersonDataCatalog;
@@ -23,11 +25,13 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private static final Instant FIRST = Instant.parse("2026-11-02T08:00:00Z");
     private static final Instant LATER = Instant.parse("2026-11-20T08:00:00Z");
@@ -36,6 +40,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private SessionLooksPersonDataCatalog catalog;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

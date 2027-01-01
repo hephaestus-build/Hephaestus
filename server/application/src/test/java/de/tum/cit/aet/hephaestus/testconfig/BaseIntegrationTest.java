@@ -23,7 +23,6 @@ import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -41,6 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 // Allow bounded waits for database transactions in request tests.
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
+    FixtureSql.class,
     AuditedRequestCheck.class,
     HttpInTransactionCheck.class,
     AuditedEchoController.class,
@@ -82,7 +82,6 @@ import tools.jackson.databind.ObjectMapper;
             WorkDoor.class
         })
 @Tag("integration")
-@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 @TestPropertySource(
         properties = {
             "hephaestus.features.flags.page-experience-metrics=true",
@@ -90,6 +89,8 @@ import tools.jackson.databind.ObjectMapper;
             "hephaestus.llm.display-currency="
         })
 public abstract class BaseIntegrationTest {
+    @Autowired
+    protected FixtureSql fixtureSql;
 
     @Autowired
     protected DatabaseTestUtils databaseTestUtils;

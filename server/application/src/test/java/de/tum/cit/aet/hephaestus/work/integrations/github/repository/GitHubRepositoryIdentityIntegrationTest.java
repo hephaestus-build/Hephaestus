@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -68,6 +69,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldFollowTheArchiveAndKeepAPublicizedRepositoryPrivateUntilTheNextSync() {
@@ -259,7 +264,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                     executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
-                assertThat(jdbc.queryForObject(
+                assertThat(fixtureRows.queryForObject(
                                 "SELECT id FROM github.repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, stored))
                         .isEqualTo(stored);
             });
@@ -355,7 +360,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private String proof(long monitorId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM github.repository_proof"
                         + " WHERE monitor_id = ?",
                 String.class,

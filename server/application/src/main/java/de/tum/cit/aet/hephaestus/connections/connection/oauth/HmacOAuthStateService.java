@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -24,9 +25,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Default {@link OAuthStateService} impl: HMAC-SHA256 over
- * {@code v2 | workspaceId | kind | issuedAt | nonce | actorSegment}.
- * The seventh segment is the signature. Versioning prevents a historical display login
- * in an older signed token from being interpreted as an account id.
+ * {@code v3 | workspaceId | kind | issuedAt | nonce | actorSegment | appId}.
+ * The callback must exchange the code with the app that started this request, even if the workspace changed apps.
  *
  * <p>Verifies the MAC + freshness; rejects expired tokens (10-minute TTL by default).
  * The nonce makes every issued state unique, so even simultaneous concurrent OAuth
@@ -136,14 +136,15 @@ public class HmacOAuthStateService implements OAuthStateService {
      * tokeniser intact. It contains only a decimal account id.
      */
     @Override
-    public SignedState issue(long workspaceId, IntegrationKind kind, long actorAccountId) {
+    public SignedState issue(long workspaceId, IntegrationKind kind, long actorAccountId, @Nullable UUID appId) {
         kind.requireDeclared();
         long issuedAt = clock.instant().getEpochSecond();
         byte[] nonceBytes = new byte[12];
         RANDOM.nextBytes(nonceBytes);
         String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes);
         String actorSegment = encodeActor(actorAccountId);
-        String payload = "v2|" + workspaceId + "|" + kind.name() + "|" + issuedAt + "|" + nonce + "|" + actorSegment;
+        String payload = "v3|" + workspaceId + "|" + kind.name() + "|" + issuedAt + "|" + nonce + "|" + actorSegment
+                + "|" + (appId == null ? "" : appId);
         String sig = hmac(payload);
         // Persist the nonce BEFORE returning so a fast OAuth roundtrip can't race the
         // first consume to an empty row. Skipped when no store is wired (test path).
@@ -169,7 +170,7 @@ public class HmacOAuthStateService implements OAuthStateService {
         }
         // -1 keeps empty segments, so a value with more separators fails the arity check.
         String[] parts = decoded.split("\\|", -1);
-        if (parts.length != 7 || !"v2".equals(parts[0])) {
+        if (parts.length != 8 || !"v3".equals(parts[0])) {
             throw new IllegalArgumentException("The OAuth state has an incorrect format.");
         }
         String workspaceIdStr = parts[1];
@@ -177,8 +178,8 @@ public class HmacOAuthStateService implements OAuthStateService {
         String issuedAtStr = parts[3];
         String nonce = parts[4];
         String actorSegment = parts[5];
-        String suppliedSig = parts[6];
-        String payload = "v2|" + workspaceIdStr + "|" + kindStr + "|" + issuedAtStr + "|" + nonce + "|" + actorSegment;
+        String suppliedSig = parts[7];
+        String payload = decoded.substring(0, decoded.lastIndexOf('|'));
         String expectedSig = hmac(payload);
         if (!MessageDigest.isEqual(
                 expectedSig.getBytes(StandardCharsets.UTF_8), suppliedSig.getBytes(StandardCharsets.UTF_8))) {
@@ -207,7 +208,8 @@ public class HmacOAuthStateService implements OAuthStateService {
             throw new IllegalArgumentException("The workspaceId value of the OAuth state has an incorrect format.", e);
         }
         long actorAccountId = decodeActor(actorSegment);
-        ConnectAttempt binding = new ConnectAttempt(workspaceId, kind, issued, actorAccountId);
+        UUID appId = parts[6].isEmpty() ? null : UUID.fromString(parts[6]);
+        ConnectAttempt binding = new ConnectAttempt(workspaceId, kind, issued, actorAccountId, null, 0, appId);
         // Single-use enforcement via atomic UPDATE inside tryConsume. The HMAC + TTL are
         // already verified — any forged or stale token has been rejected.
         if (nonceStore != null && !nonceStore.tryConsume(nonce, binding)) {

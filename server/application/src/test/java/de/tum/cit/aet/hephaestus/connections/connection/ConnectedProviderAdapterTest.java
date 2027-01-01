@@ -180,7 +180,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 IntegrationKind.OUTLINE,
                                 null,
                                 new OutlineConfig("https://docs.example.org", null)),
-                        new WorkspaceConfigRow(11L, 2L, IntegrationKind.FIGMA, null, new TestTool.Settings(null))));
+                        new WorkspaceConfigRow(11L, 2L, TestTool.KIND, null, new TestTool.Settings(null))));
 
         assertThat(adapter.findAll(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(

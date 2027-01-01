@@ -15,12 +15,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for the mirrored {@link OutlineDocument} rows — the only place the agent read path resolves
  * Outline content from; nothing here reaches the Outline API. Every finder carries the {@code workspace_id}
  * predicate the tenancy {@code StatementInspector} requires.
  */
+@Transactional(readOnly = true)
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
     record Binding(long id, long itemId, long connectionId) {}
 
@@ -54,6 +57,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             """)
     List<Long> itemIds(long workspaceId, long connectionId, Long[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE outline.document SET item_id=NULL WHERE workspace_id=:workspaceId
@@ -111,6 +115,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     boolean existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(Long workspaceId, Long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
     /** Live document counts by collection — one query for a whole connection. Each element is {@code [collectionId, count]}. */
@@ -366,6 +371,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. It must not clear
      * the persistence context, because a workspace purge goes on to change the workspace it loaded.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(
             value =
@@ -481,6 +487,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * Staleness drop: delete every tombstoned row whose {@code deleted_at} is older than {@code cutoff} for
      * one workspace — the hard ceiling on how long a vanished document lingers as a marker. Idempotent.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceIdAndDeletedAtBefore(Long workspaceId, Instant cutoff);
 
     /**

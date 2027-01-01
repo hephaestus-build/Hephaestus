@@ -5,10 +5,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Only {@link DeletedItems} calls it: a read or a write without the lock can miss a concurrent one. */
 @WorkspaceAgnostic(
         "SCM mirror rows are shared across workspaces; callers take the repository from the event or the sync")
+@Transactional(readOnly = true)
 interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Key> {
 
     String LOCK_KEY = "(hashtextextended('deleted-item:' || CAST(:repositoryId AS text) || ':' || :kind || ':'"
@@ -29,6 +32,7 @@ interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Key>
             """, nativeQuery = true)
     long count(@Param("repositoryId") long repositoryId, @Param("kind") String kind, @Param("nativeId") long nativeId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "Records the provider's ID of an item deleted in one shared repository, taken from the event or sync")
     @Modifying

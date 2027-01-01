@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -45,6 +46,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
     private ReviewRequestTransactions transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private EmergencyStopReviews emergency;

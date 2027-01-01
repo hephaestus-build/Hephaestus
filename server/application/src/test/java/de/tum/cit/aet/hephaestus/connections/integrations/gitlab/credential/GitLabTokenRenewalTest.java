@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig.TokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal.NoAnswer;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,8 +31,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 class GitLabTokenRenewalTest extends BaseUnitTest {
     private static final LocalDate END = LocalDate.of(2027, 3, 22);
-    private static final Token TOKEN =
-            new Token(1L, new GitLabConfig("https://gitlab.example.com", 42L, null), "glpat-stored");
+    private static final Token TOKEN = new Token(
+            1L, new GitLabConfig("https://gitlab.example.com", 42L, null), new BearerToken("glpat-stored", null));
     private static final Credentials SENT = new Credentials(1L, "https://gitlab.example.com", "glpat-stored");
 
     @Mock
@@ -51,7 +53,9 @@ class GitLabTokenRenewalTest extends BaseUnitTest {
         when(client.belongsToProjectBot(SENT)).thenReturn(true);
 
         assertThat(renewal.look(TOKEN)).isEqualTo(new Look.Accepted(END, true));
-        assertThat(renewal.renew(TOKEN, END)).isEqualTo(new Renewal.Renewed("glpat-new", END));
+        assertThat(renewal.renew(TOKEN, END))
+                .isEqualTo(new Renewal.Renewed(
+                        new BearerToken("glpat-new", END.atStartOfDay().toInstant(ZoneOffset.UTC))));
     }
 
     @Test
@@ -59,7 +63,7 @@ class GitLabTokenRenewalTest extends BaseUnitTest {
         var known = new GitLabConfig("https://gitlab.example.com", 42L, new TokenMetadata(END, Instant.EPOCH, false));
         when(client.probe(SENT)).thenReturn(new TokenInfo(1L, 2L, END));
 
-        assertThat(renewal.look(new Token(1L, known, "glpat-stored"))).isEqualTo(new Look.Accepted(END, false));
+        assertThat(renewal.look(new Token(1L, known, TOKEN.credential()))).isEqualTo(new Look.Accepted(END, false));
 
         verify(client, never()).belongsToProjectBot(any());
     }

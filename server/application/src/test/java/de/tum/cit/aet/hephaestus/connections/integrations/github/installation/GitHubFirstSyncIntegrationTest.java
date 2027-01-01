@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -169,6 +170,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private WebTestClient client;
 
     @Autowired
@@ -236,7 +241,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         long connection = WorkspaceTestFixtures.sourceId(workspaceId);
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT connection_id FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?",
                         Long.class,
                         workspaceId,
@@ -255,8 +260,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         User reader = member(workspace, "reader-" + accountId);
         User other = member(workspace, "other-" + accountId);
-        long repositoryId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
+        long repositoryId = Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
         WorkspaceTestFixtures.completeListing(
                 jdbc,
                 repositoryId,
@@ -312,7 +317,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         event("created", false);
         assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
                 .isEmpty();
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE oauth_state_nonce SET issued_at = now() - make_interval(secs => ?) WHERE workspace_id = ?",
                 (double) stateProperties.ttl().plusMinutes(3).toSeconds(),
                 attempting);
@@ -387,7 +392,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         event("created", false);
         long id = connected();
         String slug = workspaces.findById(id).orElseThrow().getWorkspaceSlug();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source, status, created_at, cancel_requested)
                 SELECT workspace_id, connection_id, kind, 'BACKFILL', 'MANUAL', 'PENDING', now(), false
                 FROM sync_job WHERE workspace_id = ?
@@ -396,7 +401,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         lifecycle.resumeWorkspace(slug);
         assertJobs(id, INITIAL, "BACKFILL");
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE sync_job SET status = 'SUCCEEDED', finished_at = now() WHERE workspace_id = ? AND type = 'BACKFILL'",
                 id);
         var retry = ResubmissionOptions.defaults().withMinAge(Duration.ZERO);
@@ -543,7 +548,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** Each item of the stored issue under the import of its repository, once for each connection that reads it. */
     private List<Long> itemsReadBy(long connection, ObjectNode issue) {
-        var found = jdbc.queryForList(
+        var found = fixtureRows.queryForList(
                 """
                 SELECT i.id AS item, x.connection_id AS connection
                 FROM github.issue stored
@@ -602,7 +607,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<@Nullable String> monitored() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
                 String.class,
                 connected());
@@ -664,7 +669,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The shared test executor runs the requested syncs inline. */
     private void assertJobs(long workspaceId, String... types) {
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT type FROM sync_job WHERE workspace_id = ? ORDER BY id", String.class, workspaceId))
                 .containsExactly(types);
     }

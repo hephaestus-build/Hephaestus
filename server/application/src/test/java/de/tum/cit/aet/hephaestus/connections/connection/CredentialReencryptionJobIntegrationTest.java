@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionCon
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -39,6 +40,10 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldCommitHealthyRowsAndExcludeCorruptRowsFromLaterBatches() {
@@ -96,8 +101,8 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
         long unreadable =
                 ConnectionFixtures.storeUnreadable(jdbc, connectionRepository, workspace.getId(), QUARANTINED_AT);
         try {
-            var context = EncryptionContext.forConnectionCredentials(workspace.getId(), "FIGMA", "unreadable");
-            jdbc.update(
+            var context = EncryptionContext.forConnectionCredentials(workspace.getId(), "RETIRED", "unreadable");
+            fixtureRows.update(
                     "UPDATE connection SET credentials_encrypted = ?, credentials_key_version = 1"
                             + " WHERE workspace_id = ? AND id = ?",
                     oldConverter.encrypt(TOKEN, context),
@@ -106,7 +111,7 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
 
             transactionTemplate.executeWithoutResult(__ -> job().rotateBatch());
 
-            byte[] rotated = jdbc.queryForObject(
+            byte[] rotated = fixtureRows.queryForObject(
                     "SELECT credentials_encrypted FROM connection"
                             + " WHERE workspace_id = ? AND id = ? AND credentials_key_version = 2",
                     byte[].class,

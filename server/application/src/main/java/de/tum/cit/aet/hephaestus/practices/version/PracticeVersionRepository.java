@@ -10,9 +10,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 @WorkspaceAgnostic("Versions are read through a tenant-validated owning practice")
+@Transactional(readOnly = true)
 public interface PracticeVersionRepository extends JpaRepository<PracticeVersion, Long> {
     Optional<PracticeVersion> findFirstByPracticeIdOrderByNumberDesc(Long practiceId);
 
@@ -163,11 +166,13 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             @Nullable Long workflowVersionId,
             @Nullable String workflowPracticeKey) {}
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(Long workspaceId);
 
     /** Takes a proposed version out of {@link #proposals}. Returns 0 when it is out already. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE practice_version SET dismissed_at = CURRENT_TIMESTAMP
@@ -175,6 +180,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             """, nativeQuery = true)
     int dismissProposal(long workspaceId, long versionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE practice_version SET dismissed_at = NULL

@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance LLM model catalog is global (app_admin-owned), not tenant-scoped.")
+@Transactional(readOnly = true)
 public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
     Optional<LlmModel> findByConnectionIdAndSlug(Long connectionId, String slug);
 
@@ -60,6 +63,7 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
     Optional<LlmModel> findVisibleById(@Param("id") Long id, @Param("workspaceId") Long workspaceId);
 
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE LlmModel m SET m.discoveredContextWindow = :contextWindow,"
             + " m.discoveredMaxOutputTokens = :maxOutputTokens"

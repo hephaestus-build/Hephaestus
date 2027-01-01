@@ -409,7 +409,7 @@ function subjectIn(
 
 /** The router decodes words in a fragment, but preserves escaped separators and percent signs. */
 function workTarget(hash: string): { part?: string; at?: Arrival } {
-	if (!/^(?:file|section|sticky|message|passage|at):/u.test(hash)) {
+	if (!/^(?:file|frame|section|sticky|message|passage|at):/u.test(hash)) {
 		return {};
 	}
 	let anchor;

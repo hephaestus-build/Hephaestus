@@ -8,13 +8,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The derived methods need the bound workspace, or row security hides every row and refuses every write. The queries go
  * through a database function that takes the workspace, so they answer in the transaction of a person or a team too.
  */
+@Transactional(readOnly = true)
 interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long> {
     /** A key with any history or a selection already belongs to the workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         WITH installed AS (
@@ -33,6 +37,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     void installShipped(long workspaceId, String release);
 
     /** Adds the selection row of a key. It changes nothing when the key has one. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision)

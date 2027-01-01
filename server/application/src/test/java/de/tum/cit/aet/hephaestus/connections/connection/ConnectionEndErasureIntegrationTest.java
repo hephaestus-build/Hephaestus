@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -97,6 +98,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private RestoredDisconnects restored;
 
     private Scenario scenario;
@@ -145,7 +150,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var keptFeedback = feedbackOn(kept);
         for (long shared : new long[] {root, work})
             assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence)
                 VALUES (gen_random_uuid(),?,?,'gitlab.merge_request.opened','v1',now(),'WEBHOOK','{"title":"review"}')
                 """, ws, work);
@@ -173,7 +178,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(monitor -> assertThat(monitor.getConnectionId()).isEqualTo(peer.getId()));
         assertThat(storedProjects.findById(project.id())).isPresent();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM item WHERE workspace_id=? AND id IN (?,?) AND removed_at IS NULL",
                         Long.class,
                         ws,
@@ -182,7 +187,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(root, work);
         for (long shared : new long[] {root, work})
             assertThat(readersOf(shared)).containsExactly(peer.getId());
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
                         Long.class,
                         ws))
@@ -207,7 +212,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
         long handled = StoredEventHandling.leased(inbox, jdbc, id, subject);
         assertThat(inbox.complete(handled, 1)).isTrue();
-        jdbc.update("UPDATE provider_event SET ended_at = ended_at - interval '1 day' WHERE id = ?", handled);
+        fixtureRows.update("UPDATE provider_event SET ended_at = ended_at - interval '1 day' WHERE id = ?", handled);
         long held = StoredEventHandling.leased(inbox, jdbc, id, subject);
         long other = StoredEventHandling.stored(inbox, jdbc, id, "outline.subscription.documents~update");
         long unassigned = StoredEventHandling.stored(inbox, jdbc, null, subject);
@@ -215,14 +220,15 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var ended = endAccess();
         assertThat(erasures.eraseDue(id, ended.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
 
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                 SELECT id FROM provider_event WHERE id IN (?,?,?) AND state = 'DONE'
                 AND octet_length(payload) = 0 AND leased_until IS NULL AND error_class IS NULL AND ended_at IS NOT NULL
                 """, Long.class, queued, held, failed))
                 .containsExactlyInAnyOrder(queued, held, failed);
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                 SELECT id FROM provider_event WHERE id IN (?,?) AND state = 'QUEUED' AND octet_length(payload) > 0
-                """, Long.class, other, unassigned)).containsExactlyInAnyOrder(other, unassigned);
+                """, Long.class, other, unassigned))
+                .containsExactlyInAnyOrder(other, unassigned);
         assertThat(count(
                         "SELECT count(*) FROM provider_event WHERE id = ? AND ended_at < clock_timestamp() - interval '23 hours'",
                         handled))
@@ -245,7 +251,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 Tx.stopping(
                         () -> Objects.requireNonNull(transactions.execute(status -> {
                             assertThat(inbox.claimStep(held, 1, "member")).isTrue();
-                            return Objects.requireNonNull(jdbc.queryForObject(
+                            return Objects.requireNonNull(fixtureRows.queryForObject(
                                     "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, id));
                         })),
                         "INSERT INTO provider_event_step"),
@@ -381,14 +387,14 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedbackOn(UUID basis) {
         var id = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
                 SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=check_row.item_id AND i.workspace_id=check_row.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
                 FROM review_check AS check_row WHERE id = ?
                 """, id, basis);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
                 SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM review_check WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
@@ -397,7 +403,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The connections that read the import now, or the import above this work. */
     private List<Long> readersOf(long item) {
-        return jdbc.query(
+        return fixtureRows.query(
                 "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
                 (row, number) -> row.getLong(1),
                 workspace.getId(),
@@ -411,6 +417,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String sql, Object... arguments) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+        return Objects.requireNonNull(fixtureRows.queryForObject(sql, Long.class, arguments));
     }
 }

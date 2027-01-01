@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -97,6 +98,10 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ItemEventLedgerProperties properties;
@@ -202,7 +207,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             var rows = store.export(selection, subject);
             // Ending a review in the same erasure transaction must preserve the account owner.
             decisions.pendingAt(second.workspaceId(), second.itemId(), "v2");
-            assertThat(jdbc.queryForObject("SELECT public.current_owner_account()", Long.class))
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_account()", Long.class))
                     .isEqualTo(requester.getId());
             return rows;
         });
@@ -271,7 +276,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var sweep = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 2));
         sweep.commitAfter(
                 CompletableFuture.completedFuture(null),
-                () -> assertThat(jdbc.queryForList(
+                () -> assertThat(fixtureRows.queryForList(
                                 "SELECT id FROM item_event WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
                                 UUID.class,
                                 first.workspaceId(),
@@ -358,7 +363,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void review(ItemEventInput work, UUID event) {
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,event_id,ordered_at,version_kind,audience)
                 VALUES (?,?,?,'gitlab.work_item','ITEM','test-version','EVENT',?,now(),'ITEM_REVISION','PERSONAL')
                 """, UUID.randomUUID(), work.workspaceId(), work.itemId(), event);
@@ -389,7 +394,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             int hours, ItemEventState state, @Nullable ReviewRequestReason reason) {
         var input = input();
         long delivery = StoredEventHandling.leased(inbox, jdbc, input.workspaceId(), "gitlab.?connection.7.note");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(hours => ?) WHERE id = ?",
                 hours,
                 delivery);
@@ -443,7 +448,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
             assertThat(event.getOccurredAt()).isEqualTo(input.occurredAt());
             assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT retry_at=decided_at+make_interval(secs=>?) FROM review_occasion WHERE id=?",
                             Boolean.class,
                             properties.pendingRetryAfter().toSeconds(),
@@ -520,7 +525,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(writer.record(input)).isEqualTo(id);
             var terminal = decisions.find(input.workspaceId(), id).orElseThrow();
             assertThat(terminal.state()).isEqualTo(terminalState);
-            assertThat(jdbc.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, id))
+            assertThat(fixtureRows.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, id))
                     .isEqualTo(reason == null ? null : reason.name());
             assertThat(terminal.occurredAt()).isEqualTo(input.occurredAt());
             assertThat(decisions.decide(input.workspaceId(), id, terminalState, ItemEventState.STARTED, null))
@@ -568,7 +573,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             pass.advance(now);
             var expired = decisions.find(old.workspaceId(), expiredId).orElseThrow();
             assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
-            assertThat(jdbc.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
+            assertThat(fixtureRows.queryForObject(
+                            "SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
                     .isEqualTo(expiredReason.name());
             assertThat(expired.itemVersion()).isEqualTo(old.itemVersion());
             assertThat(expired.occurredAt()).isEqualTo(old.occurredAt());

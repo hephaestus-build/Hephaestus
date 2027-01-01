@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackUpd
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -73,10 +74,14 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     /** Another class on this context can leave Silent Mode engaged, and it withholds every email. */
     @BeforeEach
     void releaseSilentMode() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @AfterEach
@@ -259,7 +264,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> publications(UUID id) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT id FROM event_publication WHERE event_type = ? AND serialized_event LIKE ?",
                         UUID.class,

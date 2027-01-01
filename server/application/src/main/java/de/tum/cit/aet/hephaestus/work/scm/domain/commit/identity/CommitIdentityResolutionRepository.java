@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The queue of emails that wait for a provider's answer. It spans workspaces, because commits are shared rows. */
 @Repository
+@Transactional(readOnly = true)
 public interface CommitIdentityResolutionRepository extends JpaRepository<CommitIdentityResolution, Long> {
     interface CommitRepositoryRow {
         Long getRepositoryId();
@@ -81,6 +82,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         JOIN git_repository r ON r.id = q.repository_id
         ORDER BY q.attempts, q.id
         """, nativeQuery = true)
+    @Transactional(readOnly = true)
     List<PendingRepository> findPendingRepositories();
 
     /** @param everyActor also look at committers and co-authors, not only at authors */
@@ -99,6 +101,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
                        WHERE c.repository_id = r.id AND cc.role = 'CO_AUTHOR' AND cc.user_id IS NULL
                          AND cc.email IS NOT NULL)))
         """, nativeQuery = true)
+    @Transactional(readOnly = true)
     List<CommitRepositoryRow> findRepositoriesWithUnlinkedPeople(
             @Param("providerIds") Collection<Long> providerIds, @Param("everyActor") boolean everyActor);
 
@@ -199,6 +202,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         ORDER BY q.attempts, q.id
         LIMIT :limit
         """, nativeQuery = true)
+    @Transactional(readOnly = true)
     List<PendingEmail> findPendingEmails(
             @Param("repositoryId") long repositoryId,
             @Param("limit") int limit,
@@ -230,6 +234,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
 
     @WorkspaceAgnostic("Keyed read of one row of the shared repair queue")
     @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)
+    @Transactional(readOnly = true)
     Optional<Long> findCommitId(@Param("id") long id);
 
     /** Provider corrections lock the queue before changing commit links. */

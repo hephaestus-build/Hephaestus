@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -121,6 +122,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private WebTestClient client;
@@ -222,7 +227,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         });
         assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
                 .isNotNull();
-        jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
+        fixtureRows.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
         givenGitHubConfirms("User");
 
         ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
@@ -354,7 +359,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 organizationService
                         .upsertIdentity(accountId, login, githubProviderId())
                         .getId());
-        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        fixtureRows.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
         installationCreated(GitHubAccountType.ORGANIZATION);
@@ -486,7 +491,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Account admin = persistInstanceAdmin("Former admin");
         givenGitHubConfirms("Organization");
         doAnswer(asked -> {
-                    assertThat(jdbc.update("UPDATE account SET app_role = 'USER' WHERE id = ?", id(admin)))
+                    assertThat(fixtureRows.update("UPDATE account SET app_role = 'USER' WHERE id = ?", id(admin)))
                             .isOne();
                     return confirmed("Organization");
                 })
@@ -816,7 +821,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Workspace workspace = administeredBy(admin, "named-" + accountId);
         givenTheCodeProvesOwnership(4242L, true);
         doAnswer(call -> {
-                    jdbc.update(
+                    fixtureRows.update(
                             "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                             workspace.getId(),
                             admin.getId());

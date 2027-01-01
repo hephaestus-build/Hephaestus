@@ -27,6 +27,7 @@ erDiagram
         TEXT object_version
         JSONB metadata
         TIMESTAMPTZ erased_at
+        BIGINT organization_id FK "NOT NULL"
     }
 
     ArtifactDependency {
@@ -263,6 +264,40 @@ erDiagram
         TIMESTAMPTZ issue_dependencies_synced_at
         BIGINT id PK
         BIGINT connection_id FK
+    }
+
+    FigmaFile {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT item_id FK,UK "NOT NULL"
+        UUID selection_id FK "NOT NULL"
+        TEXT name "NOT NULL"
+        VARCHAR(255) editor_type "NOT NULL"
+        VARCHAR(255) version "NOT NULL"
+        VARCHAR(255) reported_version "NOT NULL"
+        VARCHAR(255) version_author_subject
+        TIMESTAMPTZ comments_checked_at "NOT NULL"
+        TIMESTAMPTZ last_touched_at "NOT NULL"
+        BIGINT revision "NOT NULL"
+    }
+
+    FigmaFileAccess {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT item_id FK,UK "NOT NULL"
+        BIGINT identity_id FK "NOT NULL"
+        VARCHAR(255) reader_subject UK "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+    }
+
+    FigmaSelection {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(255) scope UK "NOT NULL"
+        BOOLEAN workspace_visible "NOT NULL"
     }
 
     GithubComment {
@@ -1075,18 +1110,23 @@ erDiagram
 
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
+    FigmaMemberGrant["FigmaMemberGrant · Connections"]
     GitRepository["GitRepository · Tables without an entity"]
+    Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
+    Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     ItemConnection ||--|| Item : references
+    ItemConnection ||--|| FigmaFile : references
     GitRepository ||--|| GithubRepository : has
     GithubReviewComment ||--|| GithubReviewThread : reviewed
     GitRepository ||--|| GitlabProject : has
 
     %% One-to-Many relationships
+    Organization ||--o{ Artifact : has
     Artifact ||--o{ ArtifactDependency : references
     Artifact ||--o{ ArtifactReference : references
     ItemConnection ||--o{ ArtifactReference : references
@@ -1118,6 +1158,11 @@ erDiagram
     IntegrationServer ||--o{ User : references
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
+    FigmaSelection ||--o{ FigmaFile : references
+    Identity ||--o{ FigmaFileAccess : has
+    FigmaMemberGrant ||--o{ FigmaFileAccess : references
+    FigmaFile ||--o{ FigmaFileAccess : references
+    Connection ||--o{ FigmaSelection : references
     User ||--o{ GithubComment : commented_on
     GithubIssue ||--o{ GithubComment : commented_on
     GithubPullRequest ||--o{ GithubComment : commented_on
@@ -1289,8 +1334,11 @@ erDiagram
 
     class Account referenceEntity
     class Connection referenceEntity
+    class FigmaMemberGrant referenceEntity
     class GitRepository referenceEntity
+    class Identity referenceEntity
     class IntegrationServer referenceEntity
+    class Organization referenceEntity
     class Workspace referenceEntity
     class User primaryEntity
     class GithubConnectedRepository metadataEntity

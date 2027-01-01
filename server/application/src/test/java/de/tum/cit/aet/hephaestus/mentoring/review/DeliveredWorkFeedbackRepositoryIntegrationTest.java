@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -56,6 +57,7 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
     DeliveredWorkFeedbackRepository ledger;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Test

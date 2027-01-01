@@ -11,11 +11,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The statements of {@link IssueActions} and {@link IssueRemovals}. The issues of product-feedback reports belong to the
  * instance, not to a workspace, so no row has one.
  */
+@Transactional(readOnly = true)
 interface IssueActionRepository extends Repository<AgentAction, UUID> {
     String COLUMNS = """
              a.id AS id, split_part(a.lane_key, ':', 2) AS report, a.idempotency_key AS "key", a.wanted AS wanted,
@@ -83,6 +86,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<Row> lock(@Param("reports") Collection<String> reports, @Param("account") @Nullable Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Updates one claimed issue action by its id and epoch")
     @Modifying
     @Query(value = """
@@ -91,6 +95,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int keepPlace(@Param("id") UUID id, @Param("epoch") long epoch, @Param("place") @Nullable String place);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Updates one instance-owned issue action by its id")
     @Modifying
     @Query(value = """
@@ -105,6 +110,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
      * check counts as possibly written, because the backup can predate the mark, and so does one that the check found.
      * Once it ended, that needs a place: a refused publication drops its place, because its read found no issue.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Turns one instance-owned issue action into its removal by its id")
     @Modifying
     @Query(value = """
@@ -132,6 +138,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
     record Removal(String lane, String payload, String place, int maxAttempts, long within) {}
 
     /** The next attempt waits as after {@link #remove}, and the place stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Gives one instance-owned issue action a new wish by its id")
     @Modifying
     @Query(value = """
@@ -146,6 +153,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int replace(@Param("id") UUID id, @Param("payload") String payload, @Param("grace") long graceSeconds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Inserts one instance-owned removal; the idempotency key is unique across the instance")
     @Modifying
     @Query(value = """
@@ -162,6 +170,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
             @Param("deliveryKey") String deliveryKey,
             @Param("r") Removal removal);
 
+    @Transactional
     @WorkspaceAgnostic("Deletes instance-owned issue actions by their ids")
     @Modifying
     @Query(value = "DELETE FROM agent_action WHERE id IN (:ids) AND kind = 'FILE_ISSUE'", nativeQuery = true)
@@ -189,6 +198,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = "SELECT COUNT(*) FROM agent_action a WHERE" + STEP, nativeQuery = true)
     long countSteps();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Marks the removals that left a step for an instance admin as announced")
     @Query(value = """
             WITH due AS (
@@ -199,6 +209,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<UUID> announce(@Param("limit") int limit);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Deletes one removal that left a step for an instance admin")
     @Query(value = "DELETE FROM agent_action a WHERE" + STEP + "AND a.id = :id RETURNING" + COLUMNS, nativeQuery = true)
     Optional<Row> finishStep(@Param("id") UUID id);

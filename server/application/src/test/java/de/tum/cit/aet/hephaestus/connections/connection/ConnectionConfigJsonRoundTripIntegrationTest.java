@@ -83,7 +83,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(product).extracting(type -> type.settings().getName()).containsExactlyInAnyOrderElementsOf(written);
         assertThat(product)
                 .extracting(ConnectionSettingsType::storedName)
-                .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE");
+                .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE", "FIGMA");
     }
 
     @Test

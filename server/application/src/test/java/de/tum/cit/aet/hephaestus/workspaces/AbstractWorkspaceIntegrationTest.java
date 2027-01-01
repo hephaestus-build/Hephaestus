@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle;
@@ -80,7 +81,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private WorkspaceRepository fixtureWorkspaces;
 
     @Autowired
-    private JdbcTemplate fixtureJdbc;
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private GitProviderRegistry fixtureActors;
@@ -140,25 +142,29 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected IdentityProvider ensureGitHubProvider() {
-        return IdentityProviderFixtures.gitHub(gitProviderRepository);
+        return fixtureSql.read(jdbc -> IdentityProviderFixtures.gitHub(gitProviderRepository));
     }
 
     protected IdentityProvider ensureGitLabProvider() {
-        return gitProviderRepository
+        return fixtureSql.read(jdbc -> gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
                 .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com"))));
     }
 
     protected Account persistAccount(String displayName) {
-        return accountRepository.save(new Account(displayName));
+        return fixtureSql.read(jdbc -> accountRepository.save(new Account(displayName)));
     }
 
     protected Account persistInstanceAdmin(String displayName) {
-        return accountRepository.save(AccountFixtures.instanceAdmin(displayName));
+        return fixtureSql.read(jdbc -> accountRepository.save(AccountFixtures.instanceAdmin(displayName)));
     }
 
     protected User persistUser(String login) {
+        return fixtureSql.read(jdbc -> insertUser(login));
+    }
+
+    private User insertUser(String login) {
         IdentityProvider provider = ensureGitHubProvider();
         User user = new User();
         long nativeId = userIdGenerator.incrementAndGet();
@@ -189,8 +195,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
         Workspace workspace = WorkspaceTestFixtures.saveWithSettings(
-                fixtureWorkspaces, fixtureJdbc, Workspace.create(slug, displayName, accountLogin, accountType));
-        workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
+                fixtureWorkspaces, fixtureSql, Workspace.create(slug, displayName, accountLogin, accountType));
+        fixtureSql.write(jdbc -> workspaceMembershipService.createMembership(
+                workspace, accountId(owner), Membership.WorkspaceRole.OWNER));
         return workspace;
     }
 
@@ -200,7 +207,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         var workspace = Objects.requireNonNull(fixtureTransactions.execute(status ->
                 workspaceService.createForAccount(slug, displayName, account, AccountType.ORG, accountId(owner))));
         TokenConnections.connect(fixtureBeans, workspace.getId(), config, account, token);
-        WorkspaceTestFixtures.chooseTestBudgets(fixtureJdbc, workspace.getId());
+        WorkspaceTestFixtures.chooseTestBudgets(fixtureRows, workspace.getId());
         // The connection became the member source after the workspace was read.
         return fixtureWorkspaces.findById(workspace.getId()).orElseThrow();
     }
@@ -213,7 +220,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected long accountId(User user) {
-        return workspaceMembershipService.accountIdForUser(Objects.requireNonNull(user.getId()));
+        return fixtureSql.read(
+                jdbc -> workspaceMembershipService.accountIdForUser(Objects.requireNonNull(user.getId())));
     }
 
     /** The account that {@link #createWorkspace} made the owner. */
@@ -240,7 +248,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-        assertThat(fixtureJdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT failure_reason FROM auth_event WHERE acting_account_id = ? AND account_id = ?"
                                 + " AND event_type = ? AND result = 'FAILURE'",
                         String.class,

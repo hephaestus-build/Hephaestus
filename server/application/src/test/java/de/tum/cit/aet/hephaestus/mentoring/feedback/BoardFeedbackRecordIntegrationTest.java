@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -72,6 +73,10 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -214,7 +219,8 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
                 .getId();
-        jdbc.sql("UPDATE review SET feedback_producer = 'BOARD' WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE review SET feedback_producer = 'BOARD' WHERE id = :id")
                 .param("id", personal)
                 .update();
         for (UUID review : List.of(personal, UUID.randomUUID())) {
@@ -292,10 +298,14 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
             port.delivered(workspace, purged);
         });
 
-        jdbc.sql("DELETE FROM review_item WHERE review_id = :id")
+        fixtureRows
+                .sql("DELETE FROM review_item WHERE review_id = :id")
                 .param("id", deleted)
                 .update();
-        jdbc.sql("DELETE FROM review WHERE id = :id").param("id", deleted).update();
+        fixtureRows
+                .sql("DELETE FROM review WHERE id = :id")
+                .param("id", deleted)
+                .update();
 
         assertThat(recorded(deleted)).isEmpty();
         assertThat(recorded(purged)).hasSize(1);
@@ -312,7 +322,8 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
                 .review()
                 .getId();
         new BoardReviewRows(jdbc).asBoardReview(review);
-        jdbc.sql("UPDATE review SET feedback_producer = CAST(:producer AS varchar) WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE review SET feedback_producer = CAST(:producer AS varchar) WHERE id = :id")
                 .param("producer", producer)
                 .param("id", review)
                 .update();

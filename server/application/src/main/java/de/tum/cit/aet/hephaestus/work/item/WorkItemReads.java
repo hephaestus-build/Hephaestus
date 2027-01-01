@@ -16,7 +16,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @Override
     default Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {

@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface CommitRepository extends JpaRepository<Commit, Long> {
     Optional<Commit> findByShaAndRepositoryId(String sha, Long repositoryId);
 

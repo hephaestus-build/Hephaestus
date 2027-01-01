@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -23,6 +24,7 @@ import org.springframework.data.jpa.repository.Query;
  */
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation;"
         + " the instance catalog reads workspace IDs to count where an offer is in use")
+@Transactional(readOnly = true)
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -49,6 +50,10 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -102,14 +107,14 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
                 providers.saveAndFlush(new IdentityProvider(tool, "https://" + UUID.randomUUID() + ".example.com"));
         var change = StoredWorkFixtures.work(jdbc, place(provider), true, 15, "The change", null);
         message(change, user("reviewer", provider), "Retained discussion", "10:00");
-        jdbc.update("UPDATE " + change.table() + " SET deleted_at = now() WHERE id = ?", change.id());
+        fixtureRows.update("UPDATE " + change.table() + " SET deleted_at = now() WHERE id = ?", change.id());
 
         var captured = capture(change);
         assertThat(captured.files()).isEmpty();
         assertThat(List.copyOf(captured.stateOverrides().values()))
                 .containsExactly(new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND));
 
-        jdbc.update("UPDATE " + change.table() + " SET deleted_at = NULL WHERE id = ?", change.id());
+        fixtureRows.update("UPDATE " + change.table() + " SET deleted_at = NULL WHERE id = ?", change.id());
         assertThat(comments(change).get(0).path("body").asString()).isEqualTo("Retained discussion");
     }
 

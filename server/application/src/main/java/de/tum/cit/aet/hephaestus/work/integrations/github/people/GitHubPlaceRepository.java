@@ -8,11 +8,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * GitHub's organizations and teams, which the workspaces of one server share. Each query starts from the organizations
  * that the workspace connected, so an id from a request reaches nothing else.
  */
+@Transactional(readOnly = true)
 interface GitHubPlaceRepository extends Repository<User, Long> {
     interface Reader extends StoredAccount {
         long getRepositoryId();
@@ -225,6 +228,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
     Set<Long> hidden(long workspaceId);
 
     /** Returns 0 if the workspace did not connect the organization of the team. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO github.workspace_team (workspace_id, team_id, hidden)

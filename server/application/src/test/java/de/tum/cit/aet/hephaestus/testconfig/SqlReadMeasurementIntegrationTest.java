@@ -17,6 +17,7 @@ class SqlReadMeasurementIntegrationTest extends AbstractWorkspaceIntegrationTest
     private SqlReadMeasurement reads;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

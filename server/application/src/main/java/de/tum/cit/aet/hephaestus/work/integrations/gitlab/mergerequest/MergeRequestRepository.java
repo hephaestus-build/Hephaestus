@@ -17,10 +17,13 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The merge requests of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic(
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
     @Query(value = """
             SELECT m.id FROM gitlab.merge_request m JOIN item i ON i.server_id=m.provider_id
@@ -71,6 +74,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
      * severe one. A whole read writes only if the gap is the one that it saw before it began, so it does not clear what
      * a webhook recorded meanwhile.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -89,6 +93,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("seen") @Nullable UnstoredNotes seen);
 
     /** A webhook can report a gap. Only a whole read can clear it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -124,6 +129,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("nativeId") long nativeId);
 
     /** Two writers can both find an empty number. Only the insert that took it reports a creation. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.merge_request (provider_id, native_id, project_id, iid)

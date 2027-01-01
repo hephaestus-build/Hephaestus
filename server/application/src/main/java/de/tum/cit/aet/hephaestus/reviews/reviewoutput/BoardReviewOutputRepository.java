@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The checks of a board review. */
+@Transactional(readOnly = true)
 interface BoardReviewOutputRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
         SELECT s.* FROM review_check s

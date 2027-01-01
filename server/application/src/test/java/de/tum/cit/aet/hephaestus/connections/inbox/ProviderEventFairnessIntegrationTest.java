@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers.Slots;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Assignment;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -50,6 +51,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @BeforeEach
@@ -61,7 +66,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name))
                 .getId());
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO provider_event
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 SELECT ?, 'github', 'github.' || ? || '.repo' || n || '.issues', ? || ':repo' || n, 'event-' || n,
@@ -182,7 +187,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @ValueSource(ints = {1, 1000})
     void shouldLeaseTheOldestDueEventWithManyWorkspaces(int count) {
         long first = enqueue("oldest", 3000);
-        jdbc.update("""
+        fixtureRows.update("""
                 WITH added AS (
                   INSERT INTO workspace (slug, display_name, account_login, account_type, status)
                   SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
@@ -192,10 +197,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                   (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                 SELECT id, 'github', 'github.other.repo.issues', id || ':repo', 'one', '{}'::bytea, 'QUEUED', 0, 0, 0 FROM added
                 """, count);
-        jdbc.execute("ANALYZE provider_event");
-        jdbc.execute("ANALYZE workspace");
+        fixtureRows.execute("ANALYZE provider_event");
+        fixtureRows.execute("ANALYZE workspace");
         explain(count, "first", false);
-        assertThat(jdbc.queryForObject("""
+        assertThat(fixtureRows.queryForObject("""
                 SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = 'event-1'
                 """, String.class, first)).isEqualTo("LEASED");
         assertThat(new Slots(8, resolver)
@@ -205,7 +210,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                         .workspaceId())
                 .isEqualTo(first);
         explain(count, "at share", false);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'LEASED'", Integer.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_event WHERE state = 'LEASED'", Integer.class))
                 .isEqualTo(count == 1 ? 2 : 3);
         if (count == 1) explain(count, "spare capacity", true);
     }
@@ -265,7 +271,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long other = enqueue("other", 10);
         WorkspaceTestFixtures.connectGitLab(
                 connections, workspaces.findById(other).orElseThrow(), "https://gitlab.example.org");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                 other);
         var gitlab = server.claim(store, LEASE).orElseThrow();
@@ -290,7 +296,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         for (int i = 0; i < servers.size(); i++) {
             enqueue("held-" + i, 6);
             long other = enqueue("held-other-" + i, 1);
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                     other);
             for (int slot = 0; slot < 7; slot++)
@@ -298,7 +304,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         }
         // Each server has one slot left. The quiet workspace has already had a turn on both.
         long quiet = enqueue("returning", 3);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET provider = 'slack', subject = 'slack.T1.C1.message' WHERE workspace_id = ?",
                 quiet);
         for (var server : servers) {
@@ -308,10 +314,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         }
         enqueue("github-busy", 32);
         long gitlab = enqueue("gitlab-busy", 32);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.2.push' WHERE workspace_id = ?",
                 gitlab);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET available_at = clock_timestamp() WHERE workspace_id = ? AND state = 'QUEUED'",
                 quiet);
 
@@ -347,7 +353,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                 connections, workspaces.findById(busy).orElseThrow(), "https://gitlab.example.org");
         assertThat(server.claim(store, LEASE)).isEmpty();
         long other = enqueue("gitlab-quiet", 1);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                 other);
         assertThat(server.claim(store, LEASE).orElseThrow().event().workspaceId())
@@ -375,12 +381,12 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipAnUncommittedClaimWithoutTakingItsSuccessor() throws Exception {
         long id = enqueue("rolling", 2);
-        jdbc.update("UPDATE provider_event SET scope_key = 'rolling:one' WHERE workspace_id = ?", id);
+        fixtureRows.update("UPDATE provider_event SET scope_key = 'rolling:one' WHERE workspace_id = ?", id);
         // The other server has leased the head but has not committed yet.
         var old = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            assertThat(jdbc.queryForObject("SELECT " + MaintenanceBarrier.LIFTED, Boolean.class))
+            assertThat(fixtureRows.queryForObject("SELECT " + MaintenanceBarrier.LIFTED, Boolean.class))
                     .isTrue();
-            assertThat(jdbc.update("""
+            assertThat(fixtureRows.update("""
                     UPDATE provider_event SET state = 'LEASED', lease_epoch = 1, attempt = 1,
                       leased_until = now() + interval '2 minutes'
                     WHERE workspace_id = ? AND delivery_key = 'event-1'
@@ -398,7 +404,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long first = enqueue("first", 3);
         long second = enqueue("second", 3);
         long third = enqueue("third", 3);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                 third);
         var server = new Slots(1, resolver);
@@ -420,7 +426,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
             assertThat(store.claimStep(old.id(), old.leaseEpoch(), "step-" + i)).isTrue();
         var survivor = new Slots(8, resolver);
         assertThat(survivor.claim(store, LEASE)).isEmpty();
-        jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", old.id());
+        fixtureRows.update(
+                "UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", old.id());
         store.reapExpired(10);
         var resumed = survivor.claim(store, LEASE).orElseThrow().event();
         assertThat(resumed.id()).isEqualTo(old.id());

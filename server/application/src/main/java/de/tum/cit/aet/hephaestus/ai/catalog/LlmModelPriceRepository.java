@@ -9,8 +9,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance model price history is global (app_admin-owned), not tenant-scoped.")
+@Transactional(readOnly = true)
 public interface LlmModelPriceRepository extends JpaRepository<LlmModelPrice, Long> {
     Optional<LlmModelPrice> findByIdAndModelId(Long id, Long modelId);
 

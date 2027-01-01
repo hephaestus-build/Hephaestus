@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.RegistryProbeConfiguration
 import de.tum.cit.aet.hephaestus.actions.notification.RegistryProbeConfiguration.ProbeListener;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -50,6 +51,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
     private FailedEventPublications failedPublications;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

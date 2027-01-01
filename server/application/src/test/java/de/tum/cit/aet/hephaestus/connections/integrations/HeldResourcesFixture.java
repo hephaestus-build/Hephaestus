@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaHeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubHeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineHeldResources;
@@ -13,6 +14,7 @@ public final class HeldResourcesFixture {
 
     public static List<HeldResources> ofEachKind(PublicApiUrls urls) {
         return List.of(
+                new FigmaHeldResources(),
                 new GitHubHeldResources(),
                 new GitLabHeldResources(),
                 new OutlineHeldResources(urls),

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.Map;
@@ -20,6 +21,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @BeforeEach

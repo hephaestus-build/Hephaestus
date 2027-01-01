@@ -9,7 +9,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface RepositoryObservationQueries extends org.springframework.data.repository.Repository<Repository, Long> {
 
     record Snapshot(long monitorId, long nativeId, long proofGeneration) {}
@@ -53,6 +56,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
 
     // The mirror trigger invalidates the matching public proofs in the same transaction.
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A verified provider-wide loss narrows one shared mirror identified by provider and repository id")
     @Modifying(flushAutomatically = true)
@@ -68,6 +72,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("repositoryId") long repositoryId,
             @Param("checkedAt") Instant checkedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Collaborator sync stamps the shared mirror row whose collaborators it has just replaced")
     @Modifying
     @Query(
@@ -77,6 +82,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("listedFrom") Instant listedFrom,
             @Param("generation") long generation);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A provider access change invalidates listings of the affected shared repositories")
     @Modifying
     @Query("""
@@ -89,6 +95,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("nativeIds") List<Long> nativeIds,
             @Param("clearProof") boolean clearProof);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Collaborator sync clears the proof on the shared mirror row it could not list completely")
     @Modifying
     @Query(
