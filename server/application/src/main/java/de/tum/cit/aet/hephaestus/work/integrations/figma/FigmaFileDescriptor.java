@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 public class FigmaFileDescriptor implements ItemDescriptor {
     public static final ItemKind FILE = new ItemKind(FigmaSync.KIND);
     public static final ItemEventName UPDATED = new ItemEventName("figma.file.updated");
-    private static final SourceKind PAGES = new SourceKind("design.file.pages");
+    static final SourceKind PAGES = new SourceKind("design.file.pages");
 
     @Override
     public ItemKind kind() {
