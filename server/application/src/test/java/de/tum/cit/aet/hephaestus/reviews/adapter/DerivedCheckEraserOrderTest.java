@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
@@ -50,6 +51,18 @@ class DerivedCheckEraserOrderTest {
     private final List<Object> events = new ArrayList<>();
     private final DerivedCheckEraser eraser = new DerivedCheckEraser(
             rows, Optional.empty(), termination, reviews, erasure, checks, context, items, events::add);
+
+    @Test
+    void shouldEraseOnlyConnectedFigmaFilesWhenTheWorkspaceAlsoHasSubmittedBoards() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.FIGMA, WORKSPACE, null, 27L);
+        var disconnect = new ConnectionCheckErasure(eraser, mock(EndedConnections.class));
+        when(items.imports(source)).thenReturn(List.of(56L));
+        assertThat(disconnect.covers(IntegrationKind.FIGMA)).isTrue();
+        disconnect.erase(source);
+        verify(rows).lockReviews(WORKSPACE, null, false, new Long[] {56L}, null, null);
+        verify(rows).eraseCases(WORKSPACE, null, new Long[] {56L});
+        verify(rows).checkIds(WORKSPACE, null, false, new Long[] {56L}, null);
+    }
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
