@@ -33,6 +33,7 @@ const REPORTS = [
 	`ci-tests.yml: Retain dependency verification reports (server-integration-\${{ env.INTEGRATION_SHARD }}-dependency-verification-\${{ github.run_attempt }})`,
 	`ci-tests.yml: Retain raw test reports (server-\${{ env.TEST_TIER }}-reports-\${{ github.run_attempt }})`,
 	`ci-tests.yml: Retain raw test reports (server-integration-\${{ env.INTEGRATION_SHARD }}-reports-\${{ github.run_attempt }})`,
+	`ci-tests.yml: Retain the failed course trace (integration-course-traces-\${{ github.run_attempt }})`,
 	"cicd.yml: Keep the gate result (feedback-eval-gate)",
 	"cicd.yml: Retain runtime qualification summary (runtime-qualification-summary)",
 	"extension-provider-slots.yml: Keep each provider result (extension-provider-slots)",
