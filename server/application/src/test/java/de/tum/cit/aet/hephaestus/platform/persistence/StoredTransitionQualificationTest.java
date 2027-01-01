@@ -25,8 +25,10 @@ class StoredTransitionQualificationTest {
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                 VALUES(997112,'w997112','W997112','w997112','ORG','ACTIVE');
-            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
-                VALUES(997112,997112,'GITHUB','997112','ACTIVE','https://github.com','https://github.com',997112,
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_id,server_url,origin,github_installation_id,config)
+                VALUES(997112,997112,'GITHUB','997112','ACTIVE',
+                            (SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),
+                            'https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
             INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
                 VALUES(997112,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
@@ -46,8 +48,8 @@ class StoredTransitionQualificationTest {
             SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM "user" WHERE id = 997120""";
 
     /** The selection of an erasure step that names a feedback of account 978003. */
-    private static final String SELECTED_FEEDBACK = """
-            {"feedback":{"rows":[{"columns":{"id":"00000000-0000-0000-0000-000000978041"}}]}}""";
+    private static final String SELECTED_CHECK = """
+            {"review_check":{"rows":[{"columns":{"id":"00000000-0000-0000-0000-000000978021"}}]}}""";
 
     private static final String BROWSER_TOKEN = """
             INSERT INTO account(id,display_name) VALUES(997121,'Browser owner'),(997122,'Other account');
@@ -125,8 +127,10 @@ class StoredTransitionQualificationTest {
                     "connected_repository UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
-                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
-                        VALUES(997110,997110,'GITHUB','997110','ACTIVE','https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_id,server_url,origin,github_installation_id,config)
+                        VALUES(997110,997110,'GITHUB','997110','ACTIVE',
+                            (SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),
+                            'https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
                         VALUES(997110,997110,997110,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
@@ -141,8 +145,10 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
-                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
-                        VALUES(997111,997111,'GITHUB','997111','ACTIVE','https://github.com','https://github.com',997111,'{"mode":"GITHUB_APP"}');
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_id,server_url,origin,github_installation_id,config)
+                        VALUES(997111,997111,'GITHUB','997111','ACTIVE',
+                            (SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),
+                            'https://github.com','https://github.com',997111,'{"mode":"GITHUB_APP"}');
                     INSERT INTO integration_server(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
@@ -172,8 +178,10 @@ class StoredTransitionQualificationTest {
                         UPDATE connection SET problems = '{"CREDENTIAL_REFUSED":{"revision":1}}' WHERE id = 997112;
                         INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                             VALUES(997113,'w997113','W997113','w997113','ORG','ACTIVE');
-                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
-                        VALUES(997113,997113,'GITHUB','997113','ACTIVE','https://github.com','https://github.com',997113,'{"mode":"GITHUB_APP"}')\
+                        INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_id,server_url,origin,github_installation_id,config)
+                        VALUES(997113,997113,'GITHUB','997113','ACTIVE',
+                            (SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),
+                            'https://github.com','https://github.com',997113,'{"mode":"GITHUB_APP"}')\
                         """,
                     """
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
@@ -283,12 +291,12 @@ class StoredTransitionQualificationTest {
             new StoredTransition(
                     "a stopped erasure that selects more expires the ready export of a person whom it now names",
                     stoppedErasure("{}"),
-                    "UPDATE person_data_request SET selections_json = '" + SELECTED_FEEDBACK
+                    "UPDATE person_data_request SET selections_json = '" + SELECTED_CHECK
                             + "' WHERE id = '00000000-0000-0000-0000-000000978091'",
                     "SELECT status = 'EXPIRED' AND payload IS NULL FROM account_export WHERE account_id = 978003"),
             new StoredTransition(
                     "a stopped erasure that writes the same selection expires no export",
-                    stoppedErasure(SELECTED_FEEDBACK),
+                    stoppedErasure(SELECTED_CHECK),
                     """
                     UPDATE person_data_request SET selections_json = selections_json
                     WHERE id = '00000000-0000-0000-0000-000000978091'""",
