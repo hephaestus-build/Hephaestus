@@ -92,6 +92,12 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     @BeforeEach
     void setUp() {
+        // The setup, and the requests of an admin and a member. The restore and the jobs start without an organization.
+        data = fixtureSql.asCaller(data);
+        admissions = fixtureSql.asCaller(admissions);
+        stop = fixtureSql.asCaller(stop);
+        conversations = fixtureSql.asCaller(conversations);
+        silentMode = fixtureSql.asCaller(silentMode);
         clearRestore();
         SilentModeRows.turnOff(fixtureSql);
         scenario = data.scenario();
