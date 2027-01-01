@@ -49,7 +49,7 @@ class IntegrationRoutingTest {
                 .isEmpty();
         when(members.activeRole(1, 4)).thenReturn(Optional.of(WorkspaceRole.MEMBER));
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
-                .forEach(route -> routing.apply(route, principal));
+                .forEach(route -> routing.apply(route, principal, Optional.empty()));
         assertThat(events)
                 .containsExactly(
                         new Observation.DirectMessage(new Observation.DirectSession(1, 2, 4, "D1"), cause, "m", true));
