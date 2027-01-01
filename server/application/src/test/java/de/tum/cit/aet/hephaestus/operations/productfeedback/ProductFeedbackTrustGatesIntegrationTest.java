@@ -170,6 +170,17 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @BeforeEach
     void setUp() {
+        destinationService = fixtureSql.asCaller(destinationService);
+        settings = fixtureSql.asCaller(settings);
+        routing = fixtureSql.asCaller(routing);
+        filing = fixtureSql.asCaller(filing);
+        feedbackService = fixtureSql.asCaller(feedbackService);
+        reports = fixtureSql.asCaller(reports);
+        feedbackErasure = fixtureSql.asCaller(feedbackErasure);
+        destinationRows = fixtureSql.asCaller(destinationRows);
+        filings = fixtureSql.asCaller(filings);
+        accounts = fixtureSql.asCaller(accounts);
+        transactionTemplate = fixtureSql.asCaller(transactionTemplate);
         rows = new IssueRows(jdbc, actions, reportIssues, transactionTemplate);
         // Filing and follow-up scan the whole instance. These tests reuse the same issue IDs.
         transactionTemplate.executeWithoutResult(status -> feedbackErasure.selected(jdbc.query(

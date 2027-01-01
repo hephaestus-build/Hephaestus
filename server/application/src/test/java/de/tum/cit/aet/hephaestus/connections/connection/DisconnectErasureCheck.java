@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -113,44 +114,48 @@ public class DisconnectErasureCheck {
                 .filteredOn(category -> category != Kept.PROVIDER_CONTENT && category != Kept.CONVERSATIONS)
                 .containsExactlyInAnyOrderElementsOf(kept.keySet());
 
-        var keptBefore = counts(kept);
-        assertThat(keptBefore)
-                .allSatisfy((category, rows) ->
-                        assertThat(rows).as("seeded rows of %s", category).isPositive());
-        var withWords = tablesWithWords();
+        // As in the request that disconnects.
+        OrganizationJobs.workspace(connection.getWorkspaceId()).run(() -> {
+            var keptBefore = counts(kept);
+            assertThat(keptBefore)
+                    .allSatisfy((category, rows) ->
+                            assertThat(rows).as("seeded rows of %s", category).isPositive());
+            var withWords = tablesWithWords();
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            var deletedBefore = deletedRows();
-            ConnectionFixtures.disconnect(
-                    connections,
-                    erasures,
-                    connection,
-                    Cause.byAccount(
-                            "DISCONNECT", "ADMIN", admin, UUID.randomUUID().toString(), null),
-                    strategy);
-            Objects.requireNonNull(entities).flush();
-            jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                var deletedBefore = deletedRows();
+                ConnectionFixtures.disconnect(
+                        connections,
+                        erasures,
+                        connection,
+                        Cause.byAccount(
+                                "DISCONNECT", "ADMIN", admin, UUID.randomUUID().toString(), null),
+                        strategy);
+                Objects.requireNonNull(entities).flush();
+                jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
 
-            assertThat(tablesWithWords())
-                    .as("tables that still have a text that must go")
-                    .isEmpty();
-            assertThat(counts(kept)).as("rows that must stay").isEqualTo(keptBefore);
+                assertThat(tablesWithWords())
+                        .as("tables that still have a text that must go")
+                        .isEmpty();
+                assertThat(counts(kept)).as("rows that must stay").isEqualTo(keptBefore);
 
-            var lost = new HashSet<>(withWords);
-            deletedRows().forEach((table, rows) -> {
-                if (rows > deletedBefore.getOrDefault(table, 0L)) lost.add(table);
+                var lost = new HashSet<>(withWords);
+                deletedRows().forEach((table, rows) -> {
+                    if (rows > deletedBefore.getOrDefault(table, 0L)) lost.add(table);
+                });
+                var named = tables.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+                assertThat(named)
+                        .as("a table that lost data belongs to a declared category")
+                        .containsAll(lost);
+                assertThat(withDependents(lost))
+                        .as("the disconnect erases every table of a declared category")
+                        .containsAll(named);
+                assertThat(tables)
+                        .allSatisfy((category, own) -> assertThat(own)
+                                .as("seeded data of %s", category)
+                                .containsAnyElementsOf(lost));
             });
-            var named = tables.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
-            assertThat(named)
-                    .as("a table that lost data belongs to a declared category")
-                    .containsAll(lost);
-            assertThat(withDependents(lost))
-                    .as("the disconnect erases every table of a declared category")
-                    .containsAll(named);
-            assertThat(tables)
-                    .allSatisfy((category, own) ->
-                            assertThat(own).as("seeded data of %s", category).containsAnyElementsOf(lost));
         });
     }
 
@@ -220,8 +225,8 @@ public class DisconnectErasureCheck {
 
     private Map<Kept, Long> counts(Map<Kept, String> queries) {
         var counts = new EnumMap<Kept, Long>(Kept.class);
-        queries.forEach(
-                (category, sql) -> counts.put(category, Objects.requireNonNull(jdbc.queryForObject(sql, Long.class))));
+        queries.forEach((category, sql) -> counts.put(
+                category, fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject(sql, Long.class)))));
         return counts;
     }
 
@@ -241,7 +246,11 @@ public class DisconnectErasureCheck {
     }
 
     private Set<String> tablesWithWords() {
-        String everyTable = jdbc.queryForList("""
+        return fixtureSql.read(DisconnectErasureCheck::tablesWithWords);
+    }
+
+    private static Set<String> tablesWithWords(JdbcTemplate rows) {
+        String everyTable = rows.queryForList("""
                         SELECT c.oid::regclass::text FROM pg_class c
                         WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
                           AND c.relkind IN ('r', 'p') AND NOT c.relispartition
@@ -252,7 +261,7 @@ public class DisconnectErasureCheck {
                             SELECT 1 FROM %1$s whole_row WHERE whole_row::text LIKE '%%%2$s%%')
                         """.formatted(table, WORDS))
                 .collect(Collectors.joining(" UNION ALL "));
-        return new HashSet<>(jdbc.queryForList(everyTable, String.class));
+        return new HashSet<>(rows.queryForList(everyTable, String.class));
     }
 
     /** These tables and each table whose rows cannot outlive theirs: its foreign key keeps no row without the parent. */

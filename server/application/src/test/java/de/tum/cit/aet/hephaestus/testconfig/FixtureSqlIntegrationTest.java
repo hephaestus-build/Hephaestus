@@ -7,12 +7,14 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @UnboundEntryPoint
@@ -99,6 +101,26 @@ class FixtureSqlIntegrationTest extends RealAuthIntegrationTest {
         var other = new OrganizationContext(fixtureSql.first().id() + 1_000_000, "other.example.com", false);
         assertThat(other.bind().call(() -> rows.queryForObject(accounts, Long.class)))
                 .isZero();
+    }
+
+    @Test
+    void aDirectCallHasACallerAndAScheduledMethodBindsItsOwnOrganization() {
+        var service = fixtureSql.asCaller(new Service());
+
+        assertThat(service.direct()).contains(fixtureSql.first());
+        assertThat(service.scheduled()).isEmpty();
+        assertUnbound();
+    }
+
+    static class Service {
+        Optional<OrganizationContext> direct() {
+            return OrganizationContext.current();
+        }
+
+        @Scheduled(fixedDelay = 1)
+        Optional<OrganizationContext> scheduled() {
+            return OrganizationContext.current();
+        }
     }
 
     private void assertUnbound() {

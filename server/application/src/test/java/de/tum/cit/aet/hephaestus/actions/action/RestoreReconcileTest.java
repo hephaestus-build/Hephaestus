@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -55,12 +56,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
@@ -209,12 +212,37 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private RestoreChecks restoreChecks() {
-        return new RestoreChecks(checks, mapper, adapters(), new SimpleMeterRegistry());
+        return scheduled(adapters());
+    }
+
+    /** With its schedule's advice, and with the beans that bind no caller. */
+    private RestoreChecks scheduled(List<ActionAdapter> adapters) {
+        var proxy = new AspectJProxyFactory(new RestoreChecks(
+                context.getBean(RestoreCheckStore.class), mapper, adapters, new SimpleMeterRegistry()));
+        proxy.setProxyTargetClass(true);
+        proxy.addAspect(context.getBean(OrganizationJobAspect.class));
+        return proxy.getProxy();
     }
 
     private ActionExecutor executor() {
         return new ActionExecutor(
-                store, mapper, context.getBean(Workspaces.class), adapters(), new SimpleMeterRegistry());
+                context.getBean(ActionStore.class),
+                mapper,
+                context.getBean(Workspaces.class),
+                adapters(),
+                new SimpleMeterRegistry());
+    }
+
+    @BeforeEach
+    void callTheServicesInTheOrganization() {
+        store = fixtureSql.asCaller(store);
+        repository = fixtureSql.asCaller(repository);
+        actions = fixtureSql.asCaller(actions);
+        barrier = fixtureSql.asCaller(barrier);
+        checks = fixtureSql.asCaller(checks);
+        declared = fixtureSql.asCaller(declared);
+        connections = fixtureSql.asCaller(connections);
+        transactions = fixtureSql.asCaller(transactions);
     }
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */
@@ -327,7 +355,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private Optional<ActionResult> runStamp(String lane) {
         ActionTestSupport.due(jdbc, lane);
-        return ActionTestSupport.runLane(context, context.getBean(ActionExecutor.class), jdbc, lane);
+        return ActionTestSupport.runLane(
+                context, fixtureSql.asCaller(context.getBean(ActionExecutor.class)), jdbc, lane);
     }
 
     /** The outbox row and the row of the proposed action, as a backup holds them. */
@@ -362,12 +391,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                     backup.action());
         });
         raise(List.of(backup.id()));
-        new RestoreChecks(
-                        checks,
-                        mapper,
-                        List.copyOf(context.getBean(ActionKinds.class).adapters()),
-                        new SimpleMeterRegistry())
-                .runDue();
+        scheduled(List.copyOf(context.getBean(ActionKinds.class).adapters())).runDue();
     }
 
     @UnboundEntryPoint
@@ -1494,7 +1518,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Carries out one action now, as the executor would, so that no row of another test runs. */
     private void runNow(UUID id) {
-        executor().run(store.claim(id, LEASE).orElseThrow());
+        var claim = store.claim(id, LEASE).orElseThrow();
+        fixtureSql.asCaller(executor()).run(claim);
     }
 
     private long workspace() {

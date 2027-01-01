@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.actions.action;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -140,6 +141,10 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                     var sql = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
                     // A held lock must fail this test; it must not wait for the task's timeout.
                     sql.execute("SET LOCAL lock_timeout = '30s'");
+                    sql.queryForObject(
+                            "SELECT set_config('hephaestus.organization_id', ?, true)",
+                            String.class,
+                            Long.toString(OrganizationJobs.requireCurrent().id()));
                     sql.execute("ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind");
                     sql.update(
                             """

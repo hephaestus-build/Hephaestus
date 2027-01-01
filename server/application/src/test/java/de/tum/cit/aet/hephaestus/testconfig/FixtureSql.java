@@ -18,14 +18,17 @@ import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -104,6 +107,23 @@ public class FixtureSql {
 
     public void write(Consumer<JdbcTemplate> change) {
         selected().bind().run(() -> transactions.executeWithoutResult(status -> change.accept(jdbc)));
+    }
+
+    /**
+     * The same service for a test of an unbound entry point that also calls it directly, in place of a caller. Each call
+     * runs in the organization. A scheduled method is an entry point, so it runs without one. Never pass the result to
+     * the code under test.
+     */
+    @SuppressWarnings("unchecked") // The proxy has the class or the interfaces of the service.
+    public <T> T asCaller(T service) {
+        var proxy = new ProxyFactory(service);
+        proxy.setProxyTargetClass(!Proxy.isProxyClass(service.getClass()));
+        proxy.addAdvice((MethodInterceptor) call -> AnnotatedElementUtils.hasAnnotation(
+                        AopUtils.getMostSpecificMethod(call.getMethod(), AopUtils.getTargetClass(service)),
+                        Scheduled.class)
+                ? call.proceed()
+                : selected().bind().call(call::proceed));
+        return (T) proxy.getProxy();
     }
 
     /** Spring starts a test transaction before JUnit invokes the service caller under FirstOrganization. */

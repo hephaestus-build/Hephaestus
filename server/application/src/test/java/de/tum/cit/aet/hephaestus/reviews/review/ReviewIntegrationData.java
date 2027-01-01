@@ -86,6 +86,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 
@@ -380,6 +381,8 @@ public class ReviewIntegrationData {
 
     String revision(Scenario scenario) {
         long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        // A transaction of the caller began before this binding.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) owners.keepWorkspaceJob(workspace);
         var current = OrganizationJobs.workspace(workspace)
                 .call(() -> productItems.currentWorkVersion(
                         workspace, scenario.item().getId()));
