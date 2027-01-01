@@ -92,15 +92,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "46cf3f83ac1fa5ccea236a1fc14f89354b7a67b7b90c6b2bdc10a21537aba8c4",
-			executable: "c57e3eb805299862ac4f2bbc4329f27d49813f80324194f4dfb5b91ec3d44204",
+			source: "b0b877d14337dfda1ed066028950b0ff1539c2d51cb686f0ca0402a8bf18fe2e",
+			executable: "d5cd25a9902d4d8421218e47bf5b597055db8d5ac0b0088a281ccb21d98cf875",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "16f9f690c0f02c862aa153c71023fcd3d599254eaf279fa5505c3521c033bd7b",
-			executable: "7f8758691742756ef3ad1a5d0bb534e8e3163339b864c52af572134e890a0293",
+			source: "d0260803bc4315939f53091839bc2546f2d461361659a629b7d8802834159ca9",
+			executable: "e50274d80f215817a2cd34fdb2f35ae94bfff795cc9b2506e44870a7de19376e",
 		},
 	],
 	[

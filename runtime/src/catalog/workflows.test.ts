@@ -54,12 +54,11 @@ const target: Target = {
 	about: { kind: "account", id: "author", role: "author" },
 	problems: [],
 };
-function page(path: string, body: unknown, author = "author"): Page {
+function page(path: string, body: unknown): Page {
 	const text = typeof body === "string" ? body : JSON.stringify(body);
 	return {
 		path,
 		id: path,
-		author,
 		text,
 		plain: text,
 		source: path,
@@ -817,7 +816,7 @@ await test("each question problem and example must start with the target author'
 		},
 	};
 	const reply = {
-		...page("answer", "In settings.", "peer"),
+		...page("answer", "In settings."),
 		byline: {
 			serverId: "chat",
 			subject: "U2",
@@ -840,7 +839,7 @@ await test("each question problem and example must start with the target author'
 		assert.equal(result.outcome, "partial");
 		assert.equal(result.calls.length, 0);
 	}
-	const missing = await run(questions, { messages: [{ ...reply, author: "author" }] });
+	const missing = await run(questions, { messages: [reply] });
 	assert.equal(missing.outcome, "partial");
 	for (const bad of [
 		verdict(reply, true),
@@ -918,16 +917,29 @@ await test("open and unknown issues need no model after the whole read, closed o
 	}
 });
 
+const reviewer = {
+	serverId: "first-server",
+	teamId: "private-team",
+	subject: "native-reviewer",
+	time: "2026-01-01T00:00:00Z",
+	version: "review-version",
+};
+function attributed(member: string, values: Record<string, unknown>, byline?: Page["byline"]) {
+	return fields(member, values).map((part) => ({ ...part, ...(byline && { byline }) }));
+}
 const approved = {
-	author: "reviewer",
+	byline: reviewer,
 	byAuthor: false,
 	state: "APPROVED",
 	submittedAt: "2026-01-01T00:00:00Z",
 	bot: false,
 };
 const request = { ...approved, state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T00:00:00Z" };
-const history = (rows: readonly Record<string, unknown>[]) =>
-	rows.flatMap((row, index) => fields(`r:${index}`, { dismissed: false, ...row }));
+const laterApproval = { ...approved, submittedAt: "2026-01-02T10:00:00Z" };
+const history = (rows: readonly (Record<string, unknown> & { byline?: Page["byline"] })[]) =>
+	rows.flatMap(({ byline, ...row }, index) =>
+		attributed(`r:${index}`, { dismissed: false, ...row }, byline),
+	);
 const merged = fields("", {
 	state: "MERGED",
 	mergedAt: "2026-01-03T00:00:00Z",
@@ -946,8 +958,11 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 	for (const [rows, expected] of [
 		[[approved], "MET"],
 		[[request, approved], "NOT_MET"],
-		[[request, { ...approved, author: "other" }], "NOT_MET"],
-		[[{ ...approved, submittedAt: "2026-01-02T10:00:00Z" }, request], "MET"],
+		[[request, { ...approved, byline: { ...reviewer, subject: "other" } }], "NOT_MET"],
+		[[{ ...approved, byline: undefined }], "COULD_NOT_DETERMINE"],
+		[[request, { ...laterApproval, byline: { ...reviewer, serverId: "other" } }], "NOT_MET"],
+		[[request, { ...laterApproval, byline: { ...reviewer, teamId: "other" } }], "NOT_MET"],
+		[[laterApproval, request], "MET"],
 		[[approved, { ...request, submittedAt: approved.submittedAt }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, dismissed: true }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, submittedAt: "2026-01-03T00:00:00Z" }], "COULD_NOT_DETERMINE"],
@@ -995,29 +1010,38 @@ await test("a change that has not merged needs no model after the whole read", a
 	}
 });
 await test("review gates join inline replies, holds, later approvals and waivers by time and reviewer", async () => {
-	const reviews = history([request, { ...approved, submittedAt: "2026-01-02T10:00:00Z" }]);
+	const reviews = history([request, laterApproval]);
 	const threadsAtMerge = [
 		thread("1", "UNRESOLVED", approved.submittedAt, null),
 		thread("2", "RESOLVED", "2026-01-04T00:00:00Z", "2026-01-05T00:00:00Z"),
 		thread("3", "RESOLVED", approved.submittedAt, "2026-01-03T00:00:00Z"),
 	];
-	const inline = fields("inline", {
-		thread: "1",
-		body: "Hold this",
-		createdAt: request.submittedAt,
-		author: "reviewer",
-	});
-	const waiver = fields("general", {
-		body: "I withdraw my hold",
-		author: "reviewer",
-		createdAt: "2026-01-02T21:00:00Z",
-	});
-	const answer = fields("answer", {
-		body: "Done",
-		author: "author",
-		byAuthor: true,
-		createdAt: "2026-01-02T21:30:00Z",
-	});
+	const inline = attributed(
+		"inline",
+		{
+			thread: "1",
+			body: "Hold this",
+			createdAt: request.submittedAt,
+		},
+		reviewer,
+	);
+	const waiver = attributed(
+		"general",
+		{
+			body: "I withdraw my hold",
+			createdAt: "2026-01-02T21:00:00Z",
+		},
+		reviewer,
+	);
+	const answer = attributed(
+		"answer",
+		{
+			body: "Done",
+			byAuthor: true,
+			createdAt: "2026-01-02T21:30:00Z",
+		},
+		{ ...reviewer, subject: "native-author" },
+	);
 	const result = await run(threads, {
 		reviews,
 		description: merged,
@@ -1028,6 +1052,8 @@ await test("review gates join inline replies, holds, later approvals and waivers
 	assert.match(prompts, /"status":"open"/u);
 	assert.match(prompts, /"status":"unknown"/u);
 	assert.match(prompts, /"laterApproval":1/u);
+	assert.doesNotMatch(prompts, /native-reviewer|native-author|private-team|first-server/u);
+	assert.match(prompts, /"author":"1".*"author":"1".*"author":"2"/u);
 	for (const call of result.calls) {
 		assert.ok([...inline, ...waiver].every((p) => call.pages.includes(p)));
 	}
@@ -1039,7 +1065,7 @@ await test("review gates join inline replies, holds, later approvals and waivers
 });
 
 await test("group split declarations by source, line and name and retain authors and preview hosts", async () => {
-	const view = page("A.swift", "+ struct ViewA:\n+ View {", "peer");
+	const view = page("A.swift", "+ struct ViewA:\n+ View {");
 	const host = page("B.swift", "+ HStack { ViewA() }");
 	const candidate = { name: "ViewA", quotes: [quote(view)] };
 	const result = await run(preview, { change: [view, host, page("notes", "none")] }, (call) => {

@@ -65,7 +65,8 @@ export default (async (kit) => {
 			};
 		}
 		const pages = evidence.filter((r) => r.receipt.scope === "reviews").flatMap((r) => r.pages);
-		const rows: unknown[] = members(pages);
+		const people = new Map<string, string>();
+		const rows: unknown[] = members(pages, people);
 		if (!rows.every(validDecision)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
@@ -83,10 +84,10 @@ function cite({ source, revision, from, to, text }: Page): Quote {
 function object(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function members(pages: Page[]) {
+function members(pages: Page[], people: Map<string, string>) {
 	const groups = Map.groupBy(pages, (p) => p.path.slice(0, p.path.lastIndexOf(":")));
-	return [...groups.values()].map((group) =>
-		Object.fromEntries<string | boolean | undefined>(
+	return [...groups.values()].map((group) => {
+		const fields = Object.fromEntries<string | boolean | undefined>(
 			group.map((page) => {
 				const key = page.path.slice(page.path.lastIndexOf(":") + 1);
 				if (!["bot", "byAuthor", "dismissed"].includes(key)) {
@@ -96,14 +97,20 @@ function members(pages: Page[]) {
 					page.text === "true" || page.text === "false" ? page.text === "true" : undefined;
 				return [key, value] as const;
 			}),
-		),
-	);
+		);
+		const byline = group[0]?.byline;
+		const key = byline && JSON.stringify([byline.serverId, byline.teamId, byline.subject]);
+		if (key !== undefined && !people.has(key)) {
+			people.set(key, String(people.size + 1));
+		}
+		fields.author = key === undefined ? undefined : people.get(key);
+		return fields;
+	});
 }
 
 interface Decision {
 	state: string;
 	author?: string;
-	authorId?: number;
 	byAuthor?: boolean;
 	bot: boolean;
 	submittedAt?: string;
@@ -118,7 +125,6 @@ function validDecision(d: unknown): d is Decision {
 		["COMMENTED", "APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(d.state) &&
 		typeof d.bot === "boolean" &&
 		(d.dismissed === undefined || typeof d.dismissed === "boolean") &&
-		(d.authorId === undefined || typeof d.authorId === "number") &&
 		(d.byAuthor === undefined || typeof d.byAuthor === "boolean") &&
 		[d.author, d.submittedAt, d.observedAt, d.body].every(
 			(item) => item === undefined || typeof item === "string",
