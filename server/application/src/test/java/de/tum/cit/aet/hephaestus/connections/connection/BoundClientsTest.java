@@ -91,7 +91,7 @@ class BoundClientsTest {
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 1)).thenReturn(Optional.of(7L));
         var next = mock(Transport.class);
-        var principal = transport.principal();
+        var principal = new Principal(1, 2, 3, "notebook", "book", "bot");
         when(next.principal()).thenReturn(principal);
         when(endpoint.bind(
                         receiver,
