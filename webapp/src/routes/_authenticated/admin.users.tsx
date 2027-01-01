@@ -208,11 +208,8 @@ function AdminUsersPage() {
 	const forceSignOut = useMutation({
 		...adminRevokeUserSessionsMutation(),
 		onSuccess: (data) => {
-			const count = data.revoked;
 			toast.success(
-				count === 0
-					? "No active sessions to sign out."
-					: `Revoked ${count} session${count === 1 ? "" : "s"}.`,
+				data.revoked === 0 ? "No active sessions to sign out." : "Signed out everywhere.",
 			);
 			setSignOutTarget(null);
 		},

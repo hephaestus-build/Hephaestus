@@ -314,6 +314,16 @@ describe("instance users route", () => {
 		expect(screen.queryByText(/could not sign the account out/u)).toBeNull();
 	});
 
+	it("says that a forced sign-out ended every session, without a count of devices", async () => {
+		server.use(http.delete("*/admin/users/:id/sessions", () => HttpResponse.json({ revoked: 2 })));
+
+		renderRouteAt("/admin/users");
+		const user = await chooseRowAction("Actions for Ada Lovelace", "Force sign out");
+		await user.click(await screen.findByRole("button", { name: "Force sign out" }));
+
+		await screen.findByText("Signed out everywhere.");
+	});
+
 	it("blocks an account after confirmation and then offers to unblock it", async () => {
 		let account: AdminAccountView = {
 			id: 7,
