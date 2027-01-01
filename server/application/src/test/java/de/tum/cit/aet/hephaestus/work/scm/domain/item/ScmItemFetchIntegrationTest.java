@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -80,6 +82,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Co
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -275,6 +278,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> write.get()));
     }
 
+    private ItemSnapshot pin(ItemRef item) {
+        return OrganizationJobs.workspace(item.workspaceId()).call(() -> sources.pin(item, null));
+    }
+
     private ConnectionFencingToken grant(ItemRef item) {
         return sourceConnections
                 .findActive(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
@@ -295,7 +302,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private String gitLabParentId(ItemRef item) {
         long id = StoredWorkFixtures.mirrorId(item);
-        boolean change = item.kind().equals(ScmItemEvents.PULL_REQUEST);
+        boolean change = item.kind().equals(ScmItemEvents.MERGE_REQUEST);
         GitLabWork parent =
                 change ? pulls.findById(id).orElseThrow() : issues.findById(id).orElseThrow();
         return "gid://gitlab/" + (change ? "MergeRequest/" : "Issue/") + parent.getNativeId();
@@ -327,7 +334,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
                         List.of())));
-        var pinned = sources.pin(item, null);
+        var pinned = pin(item);
 
         assertThat(sources.fetchMissing(pinned)).isTrue();
 
@@ -462,8 +469,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         var check = meetings.meet(
                 Tx.stopping(
-                        () -> issueSync.processFromSync(
-                                synced, ProcessingContext.forSync(item.workspaceId(), fixture.project())),
+                        () -> OrganizationJobs.workspace(item.workspaceId())
+                                .call(() -> issueSync.processFromSync(
+                                        synced, ProcessingContext.forSync(item.workspaceId(), fixture.project()))),
                         "for no key update"),
                 Tx.running(() -> discussionReader()
                         .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
@@ -548,6 +556,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"true, INTERNAL_NOTE", "false, INTERNAL_NOTE", "true, NOTE_NOT_STORED", "false, NOTE_NOT_STORED"})
     void shouldStopRepairAfterOneFullReadEvenWhenAnUnstoredNoteLimitsCapture(boolean mergeRequest, String reason) {
         var fixture = fixture();
+        OrganizationJobs.workspace(fixture.workspaceId()).run(() -> assertRepairStops(fixture, mergeRequest, reason));
+    }
+
+    private void assertRepairStops(Fixture fixture, boolean mergeRequest, String reason) {
         long workspaceId = fixture.workspaceId();
         var repository = fixture.project();
         String path = repository.getPathWithNamespace();
@@ -614,7 +626,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 item,
                 mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(Map.of("project", projectData), List.of())));
-        sources.fetchMissing(sources.pin(item, null));
+        sources.fetchMissing(pin(item));
         assertThat(transactionAtProvider).containsExactly(false);
 
         repair.repairCompletedRepositories(workspaceId, handle);
@@ -629,7 +641,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         String address = UUID.randomUUID() + "@example.com";
         var pullRef = pullRequestItem(fixture());
         commitsNameTheirAuthor(address);
-        var pinned = sources.pin(pullRef, null);
+        var pinned = pin(pullRef);
 
         assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
 
@@ -655,7 +667,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
-        var pinned = sources.pin(pullRequestItem(fixture()), null);
+        var pinned = pin(pullRequestItem(fixture()));
 
         assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
         assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
@@ -683,7 +695,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         .forEachCommitSignature(any(), anyString(), anyString(), any());
             default -> {}
         }
-        var pinned = sources.pin(pullRequestItem(fixture()), null);
+        var pinned = pin(pullRequestItem(fixture()));
 
         try (var logs = new LogCapture(ScmReviewHold.class)) {
             assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMITS_UNREADABLE);
@@ -700,7 +712,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNothingWhenTheServerReadsNoClone() {
         when(git.isEnabled()).thenReturn(false);
 
-        assertThat(hold.hold(sources.pin(pullRequestItem(fixture()), null), null))
+        assertThat(hold.hold(pin(pullRequestItem(fixture())), null))
                 .isEmpty();
 
         verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
@@ -708,23 +720,28 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldNoIssue() {
-        assertThat(hold.hold(sources.pin(issueItem(fixture()), null), null)).isEmpty();
+        assertThat(hold.hold(pin(issueItem(fixture())), null)).isEmpty();
 
         verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
     }
 
     @Test
     void shouldReadTheCommitsAndTheNamedIssuesOfAMergeRequest() {
+        var fixture = fixture();
+        OrganizationJobs.workspace(fixture.workspaceId()).run(() -> assertCommitAndIssueReads(fixture));
+    }
+
+    private void assertCommitAndIssueReads(Fixture fixture) {
         mirrorHolds(true);
         sources = pipeline(git).sources();
         String address = UUID.randomUUID() + "@example.com";
-        var fixture = fixture();
         var pullRef = pullRequestItem(fixture);
         var author = author(pullRef);
         author.setEmail(address);
         users.saveAndFlush(author);
         jdbc.update(
-                "UPDATE gitlab.merge_request SET description='See #7 and #9' WHERE id=?",
+                "UPDATE gitlab.merge_request SET description=? WHERE id=?",
+                "See #7 and #9",
                 StoredWorkFixtures.mirrorId(pullRef));
         long issue = StoredWorkFixtures.mirrorId(issueItem(fixture));
         doAnswer(call -> {
@@ -756,7 +773,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .forEachCommitBetween(any(), anyString(), anyString(), any());
-        var pinned = sources.pin(pullRef, null);
+        var pinned = pin(pullRef);
 
         var mentions = sources.issueMentions(pinned, true).orElseThrow();
         assertThat(mentions.commits()).isTrue();
@@ -801,7 +818,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private User author(ItemRef pullRef) {
         return users.findById(Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT author_id FROM gitlab.merge_request WHERE id=?",
+                        "SELECT m.author_id FROM gitlab.merge_request m WHERE m.id=?",
                         Long.class,
                         StoredWorkFixtures.mirrorId(pullRef))))
                 .orElseThrow();
@@ -829,6 +846,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         project.setVisibility(ProjectVisibility.PUBLIC);
         project = projects.saveAndFlush(project);
         long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
+        WorkFixtures.registerServer(workspace.getId(), connectionId);
         var row = new ConnectedProject();
         row.setWorkspaceId(workspace.getId());
         row.setConnectionId(connectionId);
