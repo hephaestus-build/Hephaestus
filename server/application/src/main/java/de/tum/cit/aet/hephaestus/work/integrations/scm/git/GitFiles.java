@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.git;
+package de.tum.cit.aet.hephaestus.work.integrations.scm.git;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;

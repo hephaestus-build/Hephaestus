@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
-import de.tum.cit.aet.hephaestus.work.git.GitCommits;
-import de.tum.cit.aet.hephaestus.work.git.GitFiles;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status.GitLabIntegrationSyncRunner;

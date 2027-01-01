@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -36,12 +35,6 @@ import org.springframework.stereotype.Component;
 public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     private static final ItemReadRule READS =
             new ItemReadRule(Map.of(CapturedBoardDescriptor.BOARD, ItemReadRule.Kind.BOARD));
-
-    /** The captured version, as the server's projection of its elements. */
-    public static final SourceKind ELEMENTS = new SourceKind("design.work.elements");
-
-    /** The same submitted elements as the common design read. */
-    public static final SourceKind CONTENT = new SourceKind("design.content");
 
     /** Where the board's text is staged; the path without {@code inputs/} is the one that a citation names. */
     static final String SNAPSHOT_PREFIX = "inputs/context/snapshot/";

@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
-import de.tum.cit.aet.hephaestus.work.git.GitCommits;
-import de.tum.cit.aet.hephaestus.work.git.GitFiles;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitCommits;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;

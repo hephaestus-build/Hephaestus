@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.git;
+package de.tum.cit.aet.hephaestus.work.integrations.scm.git;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;

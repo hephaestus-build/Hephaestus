@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.BoardElements;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -54,7 +55,7 @@ public class BoardElementsAdapter implements BoardElements {
 
     @Override
     public Optional<String> snapshotKey(String cited, String path) {
-        return cited.equals(CapturedWorkSource.ELEMENTS.value()) && path.equals(CITED_PATH)
+        return cited.equals(SourceKind.BOARD_ELEMENTS.value()) && path.equals(CITED_PATH)
                 ? Optional.of(CapturedWorkSource.SNAPSHOT_KEY)
                 : Optional.empty();
     }

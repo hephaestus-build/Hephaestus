@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.BoardElementsAdapter;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.work.submission.capture.BoardReviewGate;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
@@ -118,7 +118,7 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
                 null,
                 null,
                 List.of(),
-                CapturedWorkSource.ELEMENTS,
+                SourceKind.BOARD_ELEMENTS,
                 null,
                 // A board shows at most a display name. Its sender is an account, which the proof carries.
                 List.of());

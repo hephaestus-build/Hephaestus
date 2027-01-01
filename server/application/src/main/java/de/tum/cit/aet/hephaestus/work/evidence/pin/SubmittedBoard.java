@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,7 +36,7 @@ final class SubmittedBoard {
         int start = Integer.parseInt(cursor);
         if (start >= record.entries().size()) return gap("unsupported");
         var manifest = UUID.fromString(work.pin().at("/manifest/id").asString());
-        var board = CapturedBoardDescriptor.BOARD;
+        var board = new ItemKind(ItemKind.CAPTURED_BOARD);
         var result = EvidenceService.JSON
                 .createObjectNode()
                 .put("state", "opened")
@@ -56,7 +56,7 @@ final class SubmittedBoard {
         int remaining = 32 * 1024;
         for (int i = start; i < record.entries().size(); i++) {
             var entry = record.entries().get(i);
-            if (!entry.kind().equals(CapturedWorkSource.ELEMENTS)
+            if (!entry.kind().equals(SourceKind.BOARD_ELEMENTS)
                     || !snapshot.revision().equals(entry.revision())) return gap("refused");
             if (content.size() == 25 || entry.text().length() > remaining) {
                 if (content.isEmpty()) return gap("too_large");
@@ -67,7 +67,7 @@ final class SubmittedBoard {
             remaining -= entry.text().length();
         }
         if (record.status().equals("partial")) result.put("gap", "incomplete");
-        var source = part.equals("record") ? CapturedWorkSource.ELEMENTS : CapturedWorkSource.CONTENT;
+        var source = part.equals("record") ? SourceKind.BOARD_ELEMENTS : SourceKind.DESIGN_CONTENT;
         return new WorkTools.Answer(result, List.of(), source, Optional.of(manifest));
     }
 

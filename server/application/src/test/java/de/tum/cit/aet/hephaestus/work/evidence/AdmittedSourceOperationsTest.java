@@ -399,7 +399,7 @@ class AdmittedSourceOperationsTest {
                 null,
                 null,
                 List.of(),
-                CapturedWorkSource.ELEMENTS,
+                SourceKind.BOARD_ELEMENTS,
                 null,
                 List.of());
         try (var logged = new LogCapture(SourceOperation.class)) {
@@ -424,7 +424,7 @@ class AdmittedSourceOperationsTest {
                             Map.entry("integration.kind", TOOL.name()),
                             Map.entry("source.rule", "SOURCE_NOT_ALLOWED"),
                             Map.entry("source.section", "document"),
-                            Map.entry("source.kind", CapturedWorkSource.ELEMENTS.value()));
+                            Map.entry("source.kind", SourceKind.BOARD_ELEMENTS.value()));
         }
     }
 

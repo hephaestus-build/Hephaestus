@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -22,7 +23,7 @@ import org.springframework.stereotype.Component;
 public class CapturedBoardDescriptor implements ItemDescriptor {
     public static final ItemKind BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
     public static final ReviewPart CONTENT = new ReviewPart(
-            CapturedWorkSource.CONTENT,
+            SourceKind.DESIGN_CONTENT,
             "content",
             "Design in reading order",
             false,
@@ -62,7 +63,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        return new ItemEvidence("contracts/items/design/board.schema.json", CapturedWorkSource.ELEMENTS, Set.of());
+        return new ItemEvidence("contracts/items/design/board.schema.json", SourceKind.BOARD_ELEMENTS, Set.of());
     }
 
     @Override
@@ -84,7 +85,7 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
         return List.of(
                 CONTENT,
                 new ReviewPart(
-                        CapturedWorkSource.ELEMENTS,
+                        SourceKind.BOARD_ELEMENTS,
                         "record",
                         "Captured work",
                         false,

@@ -33,22 +33,8 @@ work.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the 
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
-work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> StoredWorkReader#messages | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.IssueContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.IssueContentSource#capture -> StoredWorkReader#issue | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#closedBy | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> StoredWorkReader#issues | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#loadComments -> StoredWorkReader#lineComments | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#commentsForRead -> StoredWorkReader#lineComments | HELD ChangeEvidence uses the change returned for the item in this workspace and connection
 work.scm.domain.capture.ReviewRepositoryPreparer#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
-work.scm.domain.capture.ReviewThreadContentSource#capture -> StoredWorkReader#change | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#capture -> StoredWorkReader#discussion | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#collect -> StoredWorkReader#reviewsOf | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ReviewThreadContentSource#collect -> StoredWorkReader#threads | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place

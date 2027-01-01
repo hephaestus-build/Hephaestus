@@ -9,6 +9,12 @@ import java.util.regex.Pattern;
 public record SourceKind(String value) implements Comparable<SourceKind> {
     private static final Pattern FORMAT = Pattern.compile("[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9-]*)+");
 
+    /** The captured version, as the server's projection of its elements. */
+    public static final SourceKind BOARD_ELEMENTS = new SourceKind("design.work.elements");
+
+    /** The same submitted elements as the common design read. */
+    public static final SourceKind DESIGN_CONTENT = new SourceKind("design.content");
+
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public SourceKind {
         Objects.requireNonNull(value, "value");

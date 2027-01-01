@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
@@ -37,7 +38,7 @@ final class SnapshotCheck {
             for (var unread : section.unread())
                 if (unread.reference().isBlank() || unread.reference().length() > 1024) throw EvidenceQuery.invalid();
             for (var entry : section.entries()) {
-                if (entry.kind().value().equals("design.work.elements") && !board) throw new SecurityException();
+                if (entry.kind().equals(SourceKind.BOARD_ELEMENTS) && !board) throw new SecurityException();
                 EvidenceQuery.path(entry.path());
                 if (entry.source().isBlank()
                         || entry.revision().isBlank()

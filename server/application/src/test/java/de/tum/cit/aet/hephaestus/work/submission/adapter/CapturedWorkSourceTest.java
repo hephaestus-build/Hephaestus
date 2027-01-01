@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -30,6 +31,6 @@ class CapturedWorkSourceTest extends BaseUnitTest {
         when(facts.boardId(board)).thenReturn(Optional.of(7L));
 
         assertThat(source.permits(board, purpose))
-                .isEqualTo(ReviewDescriptors.all().isSourceUsePermitted(CapturedWorkSource.ELEMENTS, purpose));
+                .isEqualTo(ReviewDescriptors.all().isSourceUsePermitted(SourceKind.BOARD_ELEMENTS, purpose));
     }
 }

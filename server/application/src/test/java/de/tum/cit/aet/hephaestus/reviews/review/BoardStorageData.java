@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.BoardElementsAdapter;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
@@ -187,7 +187,7 @@ public class BoardStorageData {
             String marker,
             Instant recordedAt) {
         var quote = new EvidenceCitation(
-                CapturedWorkSource.ELEMENTS,
+                SourceKind.BOARD_ELEMENTS,
                 "inputs/" + BoardElementsAdapter.CITED_PATH,
                 BoardElementsAdapter.CITED_PATH,
                 null,
