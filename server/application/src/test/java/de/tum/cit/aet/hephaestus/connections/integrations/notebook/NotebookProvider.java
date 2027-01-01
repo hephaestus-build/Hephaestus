@@ -209,7 +209,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     }
 
     @Override
-    public Optional<Target> parse(URI uri) {
+    public Optional<Target> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
         if (!uri.getPath().matches("/[a-z]+")) return Optional.empty();
         return Optional.of(new Target(
                 uri.getPath().substring(1),
@@ -218,8 +218,8 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     }
 
     @Override
-    public URI link(Target target) {
-        return ORIGIN.resolve(
+    public URI link(ItemAccess<Visibility> access, URI origin, Target target) {
+        return origin.resolve(
                 "/" + target.item() + target.version().map(v -> "?" + v).orElse("")
                         + target.place().map(p -> "#" + p).orElse(""));
     }
