@@ -70,7 +70,7 @@ class KnownWork {
                                 .put("target", before.getTarget().toString())
                                 .put("revision", before.getRevision());
                         var named = last.putArray("problems");
-                        findings.findSeen(workspace, List.of(before.getResult())).stream()
+                        findings.findSeen(workspace, List.of(before.getCheck())).stream()
                                 .map(Finding::requireProblemId)
                                 .filter(told::contains)
                                 .forEach(problem -> named.add(problem.toString()));
