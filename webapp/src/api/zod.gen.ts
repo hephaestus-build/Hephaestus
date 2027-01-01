@@ -3315,16 +3315,6 @@ export const zMessage = z.object({
 	text: z.string(),
 });
 
-export const zCalibrationSessionView = z.object({
-	caseId: z.uuid().optional(),
-	messages: z.array(zMessage),
-	position: z.int(),
-	sessionId: z.uuid(),
-	sourceRun: z.uuid().optional(),
-	state: z.string(),
-	workflow: z.string(),
-});
-
 export const zMessageMatch = z.object({
 	at: z.string(),
 	conversation: z.string(),
@@ -6367,10 +6357,6 @@ export const zSelectFigmaFiles = z.object({
 	workspaceVisible: z.boolean(),
 });
 
-export const zSession = z.object({
-	sessionId: z.uuid(),
-});
-
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({
@@ -6731,8 +6717,8 @@ export const zStateBasis = zClaimBasis.and(
 );
 
 export const zSteer = z.object({
+	conversationId: z.uuid(),
 	requestKey: z.uuid(),
-	sessionId: z.uuid(),
 	text: z.string().min(0).max(16384),
 });
 
@@ -7340,11 +7326,11 @@ export const zTriggerSyncJobRequest = z.object({
 
 export const zTryVersion = z.object({
 	caseId: z.uuid(),
+	conversationId: z.uuid().optional(),
 	mode: z.string().regex(/full|step|from|fault|probe/),
 	path: z.string().min(0).max(512).optional(),
 	practiceVersion: z.string().regex(/[1-9][0-9]{0,17}/),
 	requestKey: z.uuid(),
-	sessionId: z.uuid().optional(),
 	source: z.string().min(0).max(262144).optional(),
 	sourceRun: z.uuid().optional(),
 	version: z.string().regex(/[1-9][0-9]{0,17}/),
@@ -10866,6 +10852,20 @@ export const zSavePracticeDraftRequest = z.object({
 	shared: z.array(zSharedWorkflowTarget).min(0).max(100).optional(),
 	workflow: zWorkflowChoice.optional(),
 	workflowBase: zWorkflowBase.optional(),
+});
+
+export const zWorkflowConversationRef = z.object({
+	conversationId: z.uuid(),
+});
+
+export const zWorkflowConversationView = z.object({
+	caseId: z.uuid().optional(),
+	conversationId: z.uuid(),
+	messages: z.array(zMessage),
+	position: z.int(),
+	sourceRun: z.uuid().optional(),
+	state: z.string(),
+	workflow: z.string(),
 });
 
 export const zWorkflowFacts = z.object({

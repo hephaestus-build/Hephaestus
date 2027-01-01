@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Start a calibration session
+ * Start a conversation about a workflow
  */
 export const calibrationOpen = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationOpenData, ThrowOnError>,

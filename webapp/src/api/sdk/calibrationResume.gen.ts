@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Resume this session
+ * Resume this conversation
  */
 export const calibrationResume = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationResumeData, ThrowOnError>,

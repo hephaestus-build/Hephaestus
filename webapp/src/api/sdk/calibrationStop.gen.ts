@@ -10,7 +10,7 @@ import type {
 } from "../types.gen";
 
 /**
- * Stop this session and its trials
+ * Stop this conversation and its trials
  */
 export const calibrationStop = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationStopData, ThrowOnError>,

@@ -10001,6 +10001,47 @@ paths:
       summary: Open your two latest trials for this case and practice version
       tags:
       - Calibration
+  /workspaces/{workspaceSlug}/calibration/conversation:
+    post:
+      operationId: workflowConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowConversationRef"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowConversationView"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your conversation
+      tags:
+      - Calibration
   /workspaces/{workspaceSlug}/calibration/edit:
     post:
       operationId: calibrationEdit
@@ -10066,7 +10107,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CalibrationSessionView"
+                $ref: "#/components/schemas/WorkflowConversationView"
           description: OK
         "4XX":
           content:
@@ -10080,7 +10121,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Start a calibration session
+      summary: Start a conversation about a workflow
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/report:
@@ -10141,14 +10182,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Session"
+              $ref: "#/components/schemas/WorkflowConversationRef"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CalibrationSessionView"
+                $ref: "#/components/schemas/WorkflowConversationView"
           description: OK
         "4XX":
           content:
@@ -10162,48 +10203,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Resume this session
-      tags:
-      - Calibration
-  /workspaces/{workspaceSlug}/calibration/session:
-    post:
-      operationId: calibrationSession
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Session"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CalibrationSessionView"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read your session
+      summary: Resume this conversation
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/setting:
@@ -10271,7 +10271,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CalibrationSessionView"
+                $ref: "#/components/schemas/WorkflowConversationView"
           description: OK
         "4XX":
           content:
@@ -10305,14 +10305,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Session"
+              $ref: "#/components/schemas/WorkflowConversationRef"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CalibrationSessionView"
+                $ref: "#/components/schemas/WorkflowConversationView"
           description: OK
         "4XX":
           content:
@@ -10326,7 +10326,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Stop this session and its trials
+      summary: Stop this conversation and its trials
       tags:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/test-cases:
@@ -31069,35 +31069,6 @@ components:
           minItems: 1
       required:
       - faults
-    CalibrationSessionView:
-      type: object
-      properties:
-        caseId:
-          type: string
-          format: uuid
-        messages:
-          type: array
-          items:
-            $ref: "#/components/schemas/Message"
-        position:
-          type: integer
-          format: int64
-        sessionId:
-          type: string
-          format: uuid
-        sourceRun:
-          type: string
-          format: uuid
-        state:
-          type: string
-        workflow:
-          type: string
-      required:
-      - messages
-      - position
-      - sessionId
-      - state
-      - workflow
     CapturedExtent:
       type: string
       enum:
@@ -50654,14 +50625,6 @@ components:
       required:
       - scope
       - workspaceVisible
-    Session:
-      type: object
-      properties:
-        sessionId:
-          type: string
-          format: uuid
-      required:
-      - sessionId
     SessionClient:
       type: string
       enum:
@@ -51476,10 +51439,10 @@ components:
     Steer:
       type: object
       properties:
-        requestKey:
+        conversationId:
           type: string
           format: uuid
-        sessionId:
+        requestKey:
           type: string
           format: uuid
         text:
@@ -51487,8 +51450,8 @@ components:
           maxLength: 16384
           minLength: 0
       required:
+      - conversationId
       - requestKey
-      - sessionId
       - text
     Step:
       type: object
@@ -52354,6 +52317,9 @@ components:
         caseId:
           type: string
           format: uuid
+        conversationId:
+          type: string
+          format: uuid
         mode:
           type: string
           pattern: full|step|from|fault|probe
@@ -52365,9 +52331,6 @@ components:
           type: string
           pattern: "[1-9][0-9]{0,17}"
         requestKey:
-          type: string
-          format: uuid
-        sessionId:
           type: string
           format: uuid
         source:
@@ -54838,6 +54801,43 @@ components:
       - digest
       - files
       - name
+    WorkflowConversationRef:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+      required:
+      - conversationId
+    WorkflowConversationView:
+      type: object
+      properties:
+        caseId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        position:
+          type: integer
+          format: int64
+        sourceRun:
+          type: string
+          format: uuid
+        state:
+          type: string
+        workflow:
+          type: string
+      required:
+      - conversationId
+      - messages
+      - position
+      - state
+      - workflow
     WorkflowFacts:
       type: object
       properties:

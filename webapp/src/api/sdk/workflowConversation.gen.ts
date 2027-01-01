@@ -4,20 +4,20 @@ import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
 import type {
-	CalibrationSessionData,
-	CalibrationSessionErrors,
-	CalibrationSessionResponses,
+	WorkflowConversationData,
+	WorkflowConversationErrors,
+	WorkflowConversationResponses,
 } from "../types.gen";
 
 /**
- * Read your session
+ * Read your conversation
  */
-export const calibrationSession = <ThrowOnError extends boolean = false>(
-	options: Options<CalibrationSessionData, ThrowOnError>,
-): RequestResult<CalibrationSessionResponses, CalibrationSessionErrors, ThrowOnError> =>
+export const workflowConversation = <ThrowOnError extends boolean = false>(
+	options: Options<WorkflowConversationData, ThrowOnError>,
+): RequestResult<WorkflowConversationResponses, WorkflowConversationErrors, ThrowOnError> =>
 	(options.client ?? client).post<
-		CalibrationSessionResponses,
-		CalibrationSessionErrors,
+		WorkflowConversationResponses,
+		WorkflowConversationErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -27,7 +27,7 @@ export const calibrationSession = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/calibration/session",
+		url: "/workspaces/{workspaceSlug}/calibration/conversation",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

@@ -803,16 +803,6 @@ export type BrowserFaultsReport = {
 	faults: Array<BrowserFault>;
 };
 
-export type CalibrationSessionView = {
-	caseId?: string;
-	messages: Array<Message>;
-	position: number;
-	sessionId: string;
-	sourceRun?: string;
-	state: string;
-	workflow: string;
-};
-
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
 /**
@@ -11658,10 +11648,6 @@ export type SelectFigmaFiles = {
 	workspaceVisible: boolean;
 };
 
-export type Session = {
-	sessionId: string;
-};
-
 export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 export type SessionView = {
@@ -12169,8 +12155,8 @@ export type StateDimension = {
 };
 
 export type Steer = {
+	conversationId: string;
 	requestKey: string;
-	sessionId: string;
 	text: string;
 };
 
@@ -12681,11 +12667,11 @@ export type TriggerSyncJobRequest = {
 
 export type TryVersion = {
 	caseId: string;
+	conversationId?: string;
 	mode: string;
 	path?: string;
 	practiceVersion: string;
 	requestKey: string;
-	sessionId?: string;
 	source?: string;
 	sourceRun?: string;
 	version: string;
@@ -14271,6 +14257,20 @@ export type WorkflowContent = {
 	};
 	meta?: WorkflowMeta;
 	name: string;
+};
+
+export type WorkflowConversationRef = {
+	conversationId: string;
+};
+
+export type WorkflowConversationView = {
+	caseId?: string;
+	conversationId: string;
+	messages: Array<Message>;
+	position: number;
+	sourceRun?: string;
+	state: string;
+	workflow: string;
 };
 
 export type WorkflowFacts = {
@@ -24228,6 +24228,42 @@ export type ListCalibrationReportsResponses = {
 export type ListCalibrationReportsResponse =
 	ListCalibrationReportsResponses[keyof ListCalibrationReportsResponses];
 
+export type WorkflowConversationData = {
+	body: WorkflowConversationRef;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/conversation";
+};
+
+export type WorkflowConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WorkflowConversationError =
+	WorkflowConversationErrors[keyof WorkflowConversationErrors];
+
+export type WorkflowConversationResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowConversationView;
+};
+
+export type WorkflowConversationResponse =
+	WorkflowConversationResponses[keyof WorkflowConversationResponses];
+
 export type CalibrationEditData = {
 	body: Edit;
 	path: {
@@ -24291,7 +24327,7 @@ export type CalibrationOpenResponses = {
 	/**
 	 * OK
 	 */
-	200: CalibrationSessionView;
+	200: WorkflowConversationView;
 };
 
 export type CalibrationOpenResponse = CalibrationOpenResponses[keyof CalibrationOpenResponses];
@@ -24332,7 +24368,7 @@ export type CalibrationReportResponse =
 	CalibrationReportResponses[keyof CalibrationReportResponses];
 
 export type CalibrationResumeData = {
-	body: Session;
+	body: WorkflowConversationRef;
 	path: {
 		/**
 		 * Workspace slug
@@ -24360,46 +24396,11 @@ export type CalibrationResumeResponses = {
 	/**
 	 * OK
 	 */
-	200: CalibrationSessionView;
+	200: WorkflowConversationView;
 };
 
 export type CalibrationResumeResponse =
 	CalibrationResumeResponses[keyof CalibrationResumeResponses];
-
-export type CalibrationSessionData = {
-	body: Session;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/calibration/session";
-};
-
-export type CalibrationSessionErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CalibrationSessionError = CalibrationSessionErrors[keyof CalibrationSessionErrors];
-
-export type CalibrationSessionResponses = {
-	/**
-	 * OK
-	 */
-	200: CalibrationSessionView;
-};
-
-export type CalibrationSessionResponse =
-	CalibrationSessionResponses[keyof CalibrationSessionResponses];
 
 export type CalibrationSettingData = {
 	body: Setting;
@@ -24465,13 +24466,13 @@ export type CalibrationSteerResponses = {
 	/**
 	 * OK
 	 */
-	200: CalibrationSessionView;
+	200: WorkflowConversationView;
 };
 
 export type CalibrationSteerResponse = CalibrationSteerResponses[keyof CalibrationSteerResponses];
 
 export type CalibrationStopData = {
-	body: Session;
+	body: WorkflowConversationRef;
 	path: {
 		/**
 		 * Workspace slug
@@ -24499,7 +24500,7 @@ export type CalibrationStopResponses = {
 	/**
 	 * OK
 	 */
-	200: CalibrationSessionView;
+	200: WorkflowConversationView;
 };
 
 export type CalibrationStopResponse = CalibrationStopResponses[keyof CalibrationStopResponses];

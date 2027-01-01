@@ -1458,41 +1458,6 @@ export const BrowserFaultsReportSchema = {
 	required: ["faults"],
 } as const;
 
-export const CalibrationSessionViewSchema = {
-	type: "object",
-	properties: {
-		caseId: {
-			type: "string",
-			format: "uuid",
-		},
-		messages: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/Message",
-			},
-		},
-		position: {
-			type: "integer",
-			format: "int64",
-		},
-		sessionId: {
-			type: "string",
-			format: "uuid",
-		},
-		sourceRun: {
-			type: "string",
-			format: "uuid",
-		},
-		state: {
-			type: "string",
-		},
-		workflow: {
-			type: "string",
-		},
-	},
-	required: ["messages", "position", "sessionId", "state", "workflow"],
-} as const;
-
 export const CapturedExtentSchema = {
 	type: "string",
 	enum: ["WHOLE_PAGE", "PART_OF_PAGE"],
@@ -25313,17 +25278,6 @@ export const SelectFigmaFilesSchema = {
 	required: ["scope", "workspaceVisible"],
 } as const;
 
-export const SessionSchema = {
-	type: "object",
-	properties: {
-		sessionId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["sessionId"],
-} as const;
-
 export const SessionClientSchema = {
 	type: "string",
 	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
@@ -26280,11 +26234,11 @@ export const StateDimensionSchema = {
 export const SteerSchema = {
 	type: "object",
 	properties: {
-		requestKey: {
+		conversationId: {
 			type: "string",
 			format: "uuid",
 		},
-		sessionId: {
+		requestKey: {
 			type: "string",
 			format: "uuid",
 		},
@@ -26294,7 +26248,7 @@ export const SteerSchema = {
 			minLength: 0,
 		},
 	},
-	required: ["requestKey", "sessionId", "text"],
+	required: ["conversationId", "requestKey", "text"],
 } as const;
 
 export const StepSchema = {
@@ -27308,6 +27262,10 @@ export const TryVersionSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		conversationId: {
+			type: "string",
+			format: "uuid",
+		},
 		mode: {
 			type: "string",
 			pattern: "full|step|from|fault|probe",
@@ -27322,10 +27280,6 @@ export const TryVersionSchema = {
 			pattern: "[1-9][0-9]{0,17}",
 		},
 		requestKey: {
-			type: "string",
-			format: "uuid",
-		},
-		sessionId: {
 			type: "string",
 			format: "uuid",
 		},
@@ -30229,6 +30183,52 @@ export const WorkflowContentSchema = {
 		},
 	},
 	required: ["digest", "files", "name"],
+} as const;
+
+export const WorkflowConversationRefSchema = {
+	type: "object",
+	properties: {
+		conversationId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["conversationId"],
+} as const;
+
+export const WorkflowConversationViewSchema = {
+	type: "object",
+	properties: {
+		caseId: {
+			type: "string",
+			format: "uuid",
+		},
+		conversationId: {
+			type: "string",
+			format: "uuid",
+		},
+		messages: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Message",
+			},
+		},
+		position: {
+			type: "integer",
+			format: "int64",
+		},
+		sourceRun: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			type: "string",
+		},
+		workflow: {
+			type: "string",
+		},
+	},
+	required: ["conversationId", "messages", "position", "state", "workflow"],
 } as const;
 
 export const WorkflowFactsSchema = {

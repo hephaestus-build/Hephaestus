@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen";
 
 /**
- * Resume this session
+ * Resume this conversation
  */
 export const calibrationResumeMutation = (
 	options?: Partial<Options<CalibrationResumeData>>,

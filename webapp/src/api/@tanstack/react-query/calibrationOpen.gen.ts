@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen";
 
 /**
- * Start a calibration session
+ * Start a conversation about a workflow
  */
 export const calibrationOpenMutation = (
 	options?: Partial<Options<CalibrationOpenData>>,

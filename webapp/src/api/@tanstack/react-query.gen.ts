@@ -266,7 +266,6 @@ export { calibrationEditMutation } from "./react-query/calibrationEdit.gen";
 export { calibrationOpenMutation } from "./react-query/calibrationOpen.gen";
 export { calibrationReportMutation } from "./react-query/calibrationReport.gen";
 export { calibrationResumeMutation } from "./react-query/calibrationResume.gen";
-export { calibrationSessionMutation } from "./react-query/calibrationSession.gen";
 export { calibrationSettingMutation } from "./react-query/calibrationSetting.gen";
 export { calibrationSteerMutation } from "./react-query/calibrationSteer.gen";
 export { calibrationStopMutation } from "./react-query/calibrationStop.gen";
@@ -1455,6 +1454,7 @@ export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.g
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen";
 export { withdrawInstallationAppMutation } from "./react-query/withdrawInstallationApp.gen";
 export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen";
+export { workflowConversationMutation } from "./react-query/workflowConversation.gen";
 export { workspaceCreateLlmConnectionMutation } from "./react-query/workspaceCreateLlmConnection.gen";
 export { workspaceCreateLlmModelMutation } from "./react-query/workspaceCreateLlmModel.gen";
 export { workspaceDeleteLlmConnectionMutation } from "./react-query/workspaceDeleteLlmConnection.gen";

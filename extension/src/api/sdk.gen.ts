@@ -291,9 +291,6 @@ import type {
 	CalibrationResumeData,
 	CalibrationResumeErrors,
 	CalibrationResumeResponses,
-	CalibrationSessionData,
-	CalibrationSessionErrors,
-	CalibrationSessionResponses,
 	CalibrationSettingData,
 	CalibrationSettingErrors,
 	CalibrationSettingResponses,
@@ -1760,6 +1757,9 @@ import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeErrors,
 	WithdrawPersonalAiScopeResponses,
+	WorkflowConversationData,
+	WorkflowConversationErrors,
+	WorkflowConversationResponses,
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionErrors,
 	WorkspaceCreateLlmConnectionResponses,
@@ -7796,6 +7796,32 @@ export const listCalibrationReports = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Read your conversation
+ */
+export const workflowConversation = <ThrowOnError extends boolean = false>(
+	options: Options<WorkflowConversationData, ThrowOnError>,
+): RequestResult<WorkflowConversationResponses, WorkflowConversationErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		WorkflowConversationResponses,
+		WorkflowConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/conversation",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Save a workflow draft
  */
 export const calibrationEdit = <ThrowOnError extends boolean = false>(
@@ -7818,7 +7844,7 @@ export const calibrationEdit = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Start a calibration session
+ * Start a conversation about a workflow
  */
 export const calibrationOpen = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationOpenData, ThrowOnError>,
@@ -7866,7 +7892,7 @@ export const calibrationReport = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Resume this session
+ * Resume this conversation
  */
 export const calibrationResume = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationResumeData, ThrowOnError>,
@@ -7884,32 +7910,6 @@ export const calibrationResume = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/calibration/resume",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read your session
- */
-export const calibrationSession = <ThrowOnError extends boolean = false>(
-	options: Options<CalibrationSessionData, ThrowOnError>,
-): RequestResult<CalibrationSessionResponses, CalibrationSessionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CalibrationSessionResponses,
-		CalibrationSessionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/calibration/session",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7966,7 +7966,7 @@ export const calibrationSteer = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Stop this session and its trials
+ * Stop this conversation and its trials
  */
 export const calibrationStop = <ThrowOnError extends boolean = false>(
 	options: Options<CalibrationStopData, ThrowOnError>,
