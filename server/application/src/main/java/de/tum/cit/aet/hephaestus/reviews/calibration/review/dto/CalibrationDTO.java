@@ -100,7 +100,7 @@ public final class CalibrationDTO {
             @Nullable UUID sourceRun,
             @Nullable @Size(max = 512) String path,
             @Nullable @Size(max = 262144) String source,
-            @Nullable UUID sessionId,
+            @Nullable UUID conversationId,
             @NotNull UUID requestKey) {}
 
     public record ReportDTO(
@@ -112,10 +112,10 @@ public final class CalibrationDTO {
             @Nullable UUID sourceRun,
             @NotNull UUID requestKey) {}
 
-    public record SessionDTO(@NotNull UUID sessionId) {}
+    public record ConversationDTO(@NotNull UUID conversationId) {}
 
     public record SteerDTO(
-            @NotNull UUID sessionId,
+            @NotNull UUID conversationId,
             @NotBlank @Size(max = 16384) String text,
             @NotNull UUID requestKey) {}
 
@@ -297,8 +297,8 @@ public final class CalibrationDTO {
             @Nullable UUID stoppedRun,
             @Nullable UUID newRun) {}
 
-    public record CalibrationSessionViewDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) UUID sessionId,
+    public record WorkflowConversationViewDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) UUID conversationId,
             @Schema(requiredMode = RequiredMode.REQUIRED) String workflow,
             @Nullable UUID caseId,
             @Nullable UUID sourceRun,

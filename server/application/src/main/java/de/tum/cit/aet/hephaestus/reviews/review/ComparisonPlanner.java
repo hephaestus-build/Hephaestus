@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -48,24 +48,24 @@ class ComparisonPlanner {
             Set<SourceKind> sources,
             AdmittedRunModel model) {}
 
-    List<Selection> select(Capture capture, List<Long> versions) {
-        long ws = capture.workspace();
+    List<Selection> select(SavedCase savedCase, List<Long> versions) {
+        long ws = savedCase.workspace();
         var workspace = workspaces.findById(ws).orElseThrow(AvailableCases::unknown);
         var pinned =
-                cases.material(capture).orElseThrow(AvailableCases::unknown).snapshot();
-        if (!pinned.version().value().equals(capture.version())
+                cases.material(savedCase).orElseThrow(AvailableCases::unknown).snapshot();
+        if (!pinned.version().value().equals(savedCase.version())
                 || pinned.item().workspaceId() != ws
-                || pinned.item().itemId() != capture.item()) throw AvailableCases.unknown();
+                || pinned.item().itemId() != savedCase.item()) throw AvailableCases.unknown();
         var selections = new ArrayList<Selection>();
         for (long version : versions) {
             var request = ReviewRequest.builder()
                     .kind(ReviewKind.TRIAL)
                     .origin(ReviewOrigin.TRIAL)
                     .workspaceId(ws)
-                    .requestedById(capture.account())
-                    .itemId(capture.item())
+                    .requestedById(savedCase.account())
+                    .itemId(savedCase.item())
                     .version(pinned.version())
-                    .practiceIds(List.of(capture.dependencies().practiceId()))
+                    .practiceIds(List.of(savedCase.dependencies().practiceId()))
                     .practiceVersionId(version)
                     .build();
             var plan = planner.savedTrial(request, workspace, pinned);
@@ -81,10 +81,10 @@ class ComparisonPlanner {
     }
 
     /** What the tests would cost at the current prices. It reserves nothing, and nothing depends on it later. */
-    ComparisonPlanDTO estimate(Capture capture, List<Long> versions) {
+    ComparisonPlanDTO estimate(SavedCase savedCase, List<Long> versions) {
         var shown = new ArrayList<ComparisonPlanDTO.Version>();
         BigDecimal total = BigDecimal.ZERO;
-        for (var selection : select(capture, versions)) {
+        for (var selection : select(savedCase, versions)) {
             var version = selection.plan().planned().getFirst().version();
             var model = selection.model();
             var scope =
@@ -92,15 +92,16 @@ class ComparisonPlanner {
             shown.add(new ComparisonPlanDTO.Version(
                     Long.toString(version.id()),
                     version.number(),
-                    scope.isEmpty() ? capture.dependencies().kind() : scope,
+                    scope.isEmpty() ? savedCase.dependencies().kind() : scope,
                     model.upstreamModelId()));
-            var cost = reviews.lastTrialForEstimate(capture.workspace(), capture.account(), version.id())
-                    .map(id -> runtime.usage(capture.workspace(), id))
+            var cost = reviews.lastTrialForEstimate(savedCase.workspace(), savedCase.account(), version.id())
+                    .map(id -> runtime.usage(savedCase.workspace(), id))
                     .filter(usage -> usage.calls() > 0 && !usage.includesUpperBound())
                     .flatMap(usage -> prices.cost(model.price(), usage.inputTokens(), usage.outputTokens()));
             total = total == null || cost.isEmpty() ? null : total.add(cost.get());
         }
-        return new ComparisonPlanDTO(total, "USD", shown, capture.dependencies().limitations());
+        return new ComparisonPlanDTO(
+                total, "USD", shown, savedCase.dependencies().limitations());
     }
 
     private AdmittedRunModel model(long ws, List<Long> roles) {

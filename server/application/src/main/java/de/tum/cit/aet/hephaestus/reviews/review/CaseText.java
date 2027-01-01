@@ -30,7 +30,7 @@ class CaseText implements TextErasure.Store {
 
     @Override
     public Set<String> tables() {
-        return Set.of("calibration_capture");
+        return Set.of("evaluation_case");
     }
 
     @Override

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowConversationViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
@@ -46,13 +46,13 @@ class CalibrationAccessTest {
     private static final long ADMIN = 7;
     private static final UUID CASE = UUID.randomUUID();
     private static final UUID RUN = UUID.randomUUID();
-    private static final UUID SESSION = UUID.randomUUID();
+    private static final UUID CONVERSATION = UUID.randomUUID();
     private static final String PATH = "[\"check\"]";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final CalibrationTrials trials = mock(CalibrationTrials.class);
     private final TrialHistory history = mock(TrialHistory.class);
-    private final CalibrationSessions sessions = mock(CalibrationSessions.class);
+    private final WorkflowConversations conversations = mock(WorkflowConversations.class);
     private final OpenCases open = mock(OpenCases.class);
     private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
     private final CalibrationOperations operations = new CalibrationOperations(
@@ -60,7 +60,7 @@ class CalibrationAccessTest {
             mock(WorkflowAdoption.class),
             trials,
             history,
-            sessions,
+            conversations,
             open,
             access,
             mock(WorkspaceAdminAssurance.class),
@@ -97,17 +97,17 @@ class CalibrationAccessTest {
                         List.of(),
                         null));
         when(history.detail(eq(WS), eq(ADMIN), any(), eq(RUN), any())).thenReturn("the words of the step");
-        when(sessions.savedCase(WS, ADMIN, SESSION)).thenReturn(Optional.of(CASE));
-        var view = new CalibrationSessionViewDTO(
-                SESSION,
+        when(conversations.savedCase(WS, ADMIN, CONVERSATION)).thenReturn(Optional.of(CASE));
+        var view = new WorkflowConversationViewDTO(
+                CONVERSATION,
                 "review",
                 CASE,
                 null,
                 "idle",
                 1,
                 List.of(new CalibrationDTO.MessageDTO(1, "assistant", "The cup is named.", "sent", null, null)));
-        when(sessions.view(WS, ADMIN, SESSION)).thenReturn(view);
-        when(sessions.event(eq(WS), eq(ADMIN), eq(SESSION), any(), any(), any()))
+        when(conversations.view(WS, ADMIN, CONVERSATION)).thenReturn(view);
+        when(conversations.event(eq(WS), eq(ADMIN), eq(CONVERSATION), any(), any(), any()))
                 .thenReturn(view);
     }
 
@@ -157,26 +157,26 @@ class CalibrationAccessTest {
                 new CalibrationDTO.OpenDTO("review", CASE, null, key),
                 new CalibrationDTO.OpenDTO("review", null, RUN, key)))
             assertThatThrownBy(() -> operations.open(WS, ADMIN, body)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> operations.steer(WS, ADMIN, new CalibrationDTO.SteerDTO(SESSION, "Go on", key)))
+        assertThatThrownBy(() -> operations.steer(WS, ADMIN, new CalibrationDTO.SteerDTO(CONVERSATION, "Go on", key)))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> operations.resume(WS, ADMIN, new CalibrationDTO.SessionDTO(SESSION)))
+        assertThatThrownBy(() -> operations.resume(WS, ADMIN, new CalibrationDTO.ConversationDTO(CONVERSATION)))
                 .isInstanceOf(EntityNotFoundException.class);
 
         verifyNoInteractions(trials);
-        verify(sessions, never()).open(anyLong(), anyLong(), any());
-        verify(sessions, never()).event(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(conversations, never()).open(anyLong(), anyLong(), any());
+        verify(conversations, never()).event(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
     void shouldStopASessionButHideItsMessagesWhenTheAdminCannotOpenTheWorkAnyMore() {
-        var body = new CalibrationDTO.SessionDTO(SESSION);
+        var body = new CalibrationDTO.ConversationDTO(CONVERSATION);
         opens(true);
-        assertThat(operations.session(WS, ADMIN, body).messages()).hasSize(1);
+        assertThat(operations.conversation(WS, ADMIN, body).messages()).hasSize(1);
 
         opens(false);
 
-        assertThat(operations.session(WS, ADMIN, body).messages()).isEmpty();
+        assertThat(operations.conversation(WS, ADMIN, body).messages()).isEmpty();
         assertThat(operations.stop(WS, ADMIN, body).messages()).isEmpty();
-        verify(sessions).event(eq(WS), eq(ADMIN), eq(SESSION), eq("stop"), any(), any());
+        verify(conversations).event(eq(WS), eq(ADMIN), eq(CONVERSATION), eq("stop"), any(), any());
     }
 }

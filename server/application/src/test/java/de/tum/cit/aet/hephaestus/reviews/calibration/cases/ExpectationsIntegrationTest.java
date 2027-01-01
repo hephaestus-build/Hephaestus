@@ -79,7 +79,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
                 VALUES(?,?,?,?,'version',now(),
                   jsonb_build_object('practiceId',?,'kind','github.pull_request','identities','[]'::jsonb,
                     'repositories','[]'::jsonb,'roles','[]'::jsonb,'writers','[]'::jsonb))
@@ -215,7 +215,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         expectations.write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0));
 
         owner.queryForObject(
-                "SELECT public.erase_calibration_captures(?,ARRAY[?]::uuid[])", Long.class, workspace, work.caseId());
+                "SELECT public.erase_evaluation_cases(?,ARRAY[?]::uuid[])", Long.class, workspace, work.caseId());
 
         assertThat(stored()).isZero();
     }
@@ -223,7 +223,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     private List<UUID> casesToEraseFor(long account) {
         return owner
                 .queryForList(
-                        "SELECT id FROM public.person_calibration_captures(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
+                        "SELECT id FROM public.person_evaluation_cases(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
                         UUID.class,
                         account)
                 .stream()
@@ -267,7 +267,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 .untilAsserted(
                         () -> assertThat(accounts.findById(second).orElseThrow().getStatus())
                                 .isEqualTo(Account.Status.DELETED));
-        assertThat(owner.queryForList("SELECT id FROM calibration_capture WHERE workspace_id=?", UUID.class, workspace))
+        assertThat(owner.queryForList("SELECT id FROM evaluation_case WHERE workspace_id=?", UUID.class, workspace))
                 .containsExactly(work.caseId());
         assertThat(expectations.ofCases(workspace, List.of(own.caseId(), aboutThem.caseId(), work.caseId())))
                 .containsOnlyKeys(work.caseId())

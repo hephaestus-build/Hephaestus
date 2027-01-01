@@ -14,10 +14,10 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @PersonOwned
-@Table(name = "calibration_session")
+@Table(name = "workflow_conversation")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class CalibrationSession {
+class WorkflowConversation {
     @Id
     private UUID id;
 
@@ -39,7 +39,7 @@ class CalibrationSession {
     @Column(nullable = false)
     private boolean stopped;
 
-    CalibrationSession(
+    WorkflowConversation(
             UUID id, long ws, long account, String key, @Nullable UUID saved, @Nullable UUID run, Instant at) {
         this.id = id;
         workspaceId = ws;

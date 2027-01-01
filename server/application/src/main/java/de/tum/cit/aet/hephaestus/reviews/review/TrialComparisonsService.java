@@ -50,11 +50,11 @@ class TrialComparisonsService implements TrialComparisons {
         String digest = body.hex();
         if (admission.replay(ws, trialKey(id, 1), digest, ReviewKind.TRIAL).isPresent())
             return new ComparisonStartedDTO(id, reports.reviewIds(ws, owner, id));
-        var capture = cases.forTrial(ws, owner, request.caseRef());
-        var material = rows.material(capture).orElseThrow(AvailableCases::unknown);
+        var savedCase = cases.forTrial(ws, owner, request.caseRef());
+        var material = rows.material(savedCase).orElseThrow(AvailableCases::unknown);
         int position = 0;
-        for (var selection : planner.select(capture, versions)) {
-            recordTrial(ws, selection, trialKey(id, ++position), digest, capture, material, null);
+        for (var selection : planner.select(savedCase, versions)) {
+            recordTrial(ws, selection, trialKey(id, ++position), digest, savedCase, material, null);
         }
         return new ComparisonStartedDTO(id, reports.reviewIds(ws, owner, id));
     }
@@ -82,7 +82,7 @@ class TrialComparisonsService implements TrialComparisons {
             ComparisonPlanner.Selection selection,
             UUID key,
             String digest,
-            CaseAccess.Capture capture,
+            CaseAccess.SavedCase savedCase,
             CaseRows.Material material,
             @Nullable JsonNode experiment) {
         var trial = selection.request().toBuilder()
@@ -96,7 +96,7 @@ class TrialComparisonsService implements TrialComparisons {
         var plan = admitted.checkBudget(selection.plan());
         plan.checks().put("savedTrial", true);
         if (experiment != null) plan.checks().set("experiment", experiment);
-        var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, capture.id());
+        var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, savedCase.id());
         pin(ws, review, material.pin());
         return review;
     }

@@ -21,20 +21,20 @@ import tools.jackson.databind.JsonNode;
 @RawCheckAccess
 @Getter
 @Table(
-        name = "calibration_capture",
+        name = "evaluation_case",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uk_calibration_capture_owner",
+                    name = "uk_evaluation_case_owner",
                     columnNames = {"id", "workspace_id", "account_id"}),
             @UniqueConstraint(
-                    name = "uk_calibration_capture_workspace",
+                    name = "uk_evaluation_case_workspace",
                     columnNames = {"id", "workspace_id"}),
         },
         indexes = {
-            @Index(name = "idx_calibration_capture_list", columnList = "account_id,workspace_id,captured_at,id"),
-            @Index(name = "idx_calibration_capture_item", columnList = "workspace_id,item_id")
+            @Index(name = "idx_evaluation_case_list", columnList = "account_id,workspace_id,captured_at,id"),
+            @Index(name = "idx_evaluation_case_item", columnList = "workspace_id,item_id")
         })
-public class CalibrationCapture {
+public class EvaluationCase {
     @Id
     private UUID id;
 

@@ -57,7 +57,7 @@ class CaseAccess {
         }
     }
 
-    record Capture(
+    record SavedCase(
             UUID id,
             long workspace,
             long account,
@@ -75,14 +75,14 @@ class CaseAccess {
     }
 
     /** Access is current. The item itself can have moved on since capture. */
-    Access check(Capture capture, boolean hold) {
-        long ws = capture.workspace();
-        long owner = capture.account();
+    Access check(SavedCase savedCase, boolean hold) {
+        long ws = savedCase.workspace();
+        long owner = savedCase.account();
         var now = clock.instant();
-        var deps = capture.dependencies();
-        if (!capture.expiresAt().isAfter(now) || !admins.mayAdminister(ws, owner) || people.anyRefuses(deps))
+        var deps = savedCase.dependencies();
+        if (!savedCase.expiresAt().isAfter(now) || !admins.mayAdminister(ws, owner) || people.anyRefuses(deps))
             return Access.ENDED;
-        var item = items.find(ws, capture.item()).orElse(null);
+        var item = items.find(ws, savedCase.item()).orElse(null);
         if (item == null || !deps.kind().equals(item.kind().value())) return Access.ENDED;
         if ((item.kind().isDocument() || item.kind().isRepositoryWork())
                 && (item.connectionId() == null || !item.connectionId().equals(deps.connection()))) return Access.ENDED;
@@ -98,19 +98,19 @@ class CaseAccess {
         ItemVersion version = null;
         if (item.kind().isCapturedWork()) {
             var ref = SubmittedVersions.Ref.of(
-                    items.submissionId(ws, item.itemId()).orElse(null), capture.version());
+                    items.submissionId(ws, item.itemId()).orElse(null), savedCase.version());
             if (ref == null) return Access.ENDED;
             var held = hold
                     ? versions.hold(ws, ref)
                     : versions.states(ws, List.of(ref)).get(ref);
             if (held != SubmittedVersions.State.AVAILABLE) return Access.ENDED;
-            version = new ItemVersion(capture.version(), null);
+            version = new ItemVersion(savedCase.version(), null);
         }
         try {
             var current = items.pin(item, version);
             if (!Objects.equals(connection(current), deps.connection())
                     || !items.refusingWriters(current).isEmpty()) return Access.ENDED;
-            return hold && !current.version().value().equals(capture.version()) ? Access.PAUSED : Access.AVAILABLE;
+            return hold && !current.version().value().equals(savedCase.version()) ? Access.PAUSED : Access.AVAILABLE;
         } catch (ItemCaptureException failure) {
             return switch (failure.code()) {
                 case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD -> Access.ENDED;

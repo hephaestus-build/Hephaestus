@@ -88,7 +88,7 @@ export const WITHOUT_A_ROW: Reasons = {
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
 		"account_public_activity_hidden_by_default",
-		"calibration_session",
+		"workflow_conversation",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",

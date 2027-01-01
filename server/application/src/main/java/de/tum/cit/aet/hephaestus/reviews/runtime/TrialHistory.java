@@ -192,24 +192,26 @@ public class TrialHistory {
         });
     }
 
-    public void stopSession(long ws, long account, UUID session) {
-        var active = transactions.readOfWorkspace(ws, () -> runs.sessionRuns(ws, account, session.toString()));
-        for (var run : active) cancel(ws, account, run, session);
+    public void stopConversation(long ws, long account, UUID conversation) {
+        var active =
+                transactions.readOfWorkspace(ws, () -> runs.conversationRuns(ws, account, conversation.toString()));
+        for (var run : active) cancel(ws, account, run, conversation);
     }
 
-    public boolean cancel(long ws, long account, UUID run, UUID session) {
+    public boolean cancel(long ws, long account, UUID run, UUID conversation) {
         return held(ws, run, locked -> {
             check(locked, account);
-            if (!session.toString()
+            if (!conversation
+                    .toString()
                     .equals(locked.review()
                             .getChecks()
-                            .at("/experiment/sessionId")
+                            .at("/experiment/conversationId")
                             .asString(""))) throw unknown();
             return termination.cancel(ws, locked.review().getId());
         });
     }
 
-    /** @param act the request of the person who reads the step. A calibration session has none. */
+    /** @param act the request of the person who reads the step. A workflow conversation has none. */
     public String detail(long ws, long account, @Nullable PersonAct act, UUID run, JsonNode ref) {
         var id = ref.required("id").asString();
         held(ws, run, locked -> {

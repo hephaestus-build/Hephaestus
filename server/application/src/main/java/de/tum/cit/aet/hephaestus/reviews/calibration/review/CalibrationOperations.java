@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.TrialViewDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowConversationViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
@@ -42,7 +42,7 @@ public class CalibrationOperations {
     private final WorkflowAdoption adoption;
     private final CalibrationTrials trials;
     private final TrialHistory history;
-    private final CalibrationSessions sessions;
+    private final WorkflowConversations conversations;
     private final OpenCases openCases;
     private final StandingWorkspaceAccess access;
     private final WorkspaceAdminAssurance assurance;
@@ -181,7 +181,8 @@ public class CalibrationOperations {
 
     TrialViewDTO experiment(long ws, long account, CalibrationDTO.TryVersionDTO body, @Nullable UUID testRun) {
         validate(body);
-        if (body.sessionId() != null) sessions.scope(ws, account, body.sessionId(), body.workflow(), body.caseId());
+        if (body.conversationId() != null)
+            conversations.scope(ws, account, body.conversationId(), body.workflow(), body.caseId());
         var state = drafts.read(ws, account, body.workflow(), body.version(), false);
         var spec = json.createObjectNode()
                 .put("workflow", body.workflow())
@@ -192,7 +193,8 @@ public class CalibrationOperations {
                 .put("practiceVersion", body.practiceVersion());
         if (state.active() != null) spec.put("base", state.active());
         spec.set("practices", json.valueToTree(state.practices()));
-        if (body.sessionId() != null) spec.put("sessionId", body.sessionId().toString());
+        if (body.conversationId() != null)
+            spec.put("conversationId", body.conversationId().toString());
         if (testRun != null) spec.put("testRun", testRun.toString());
         if (body.mode().equals("probe") != (body.source() != null)) throw invalid();
         if (body.source() != null)
@@ -224,12 +226,12 @@ public class CalibrationOperations {
                 new CalibrationTrials.Start(
                         body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec));
         var run = history.run(ws, review);
-        if (body.sessionId() != null) {
-            // A stop can race the commit that makes the new run visible to stopSession.
+        if (body.conversationId() != null) {
+            // A stop can race the commit that makes the new run visible to stopConversation.
             try {
-                sessions.scope(ws, account, body.sessionId(), body.workflow(), body.caseId());
+                conversations.scope(ws, account, body.conversationId(), body.workflow(), body.caseId());
             } catch (IllegalArgumentException denied) {
-                history.cancel(ws, account, run, body.sessionId());
+                history.cancel(ws, account, run, body.conversationId());
                 throw denied;
             }
         }
@@ -269,14 +271,14 @@ public class CalibrationOperations {
                 saved -> openable(ws, List.of(saved)).contains(saved));
     }
 
-    /** A test for a session or for a person whose access to the work was just checked. */
+    /** A test for a conversation or for a person whose access to the work was just checked. */
     TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
         return inspect(ws, account, run, path, null);
     }
 
     /**
      * @param reader whether the admin who reads this report can open the work of the case now. Who cannot reads the
-     *     outcomes without the summaries and the steps. A session has no reader.
+     *     outcomes without the summaries and the steps. A conversation has no reader.
      */
     private TrialViewDTO inspect(
             long ws, long account, UUID run, @Nullable String path, @Nullable Predicate<UUID> reader) {
@@ -362,45 +364,51 @@ public class CalibrationOperations {
                 spec.required("practiceVersion").asString());
     }
 
-    public CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
+    public WorkflowConversationViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
         authorize(ws, account, body, true);
         if (body.caseId() != null) requireOpen(ws, body.caseId());
         if (body.sourceRun() != null)
             requireOpen(ws, history.read(ws, account, body.sourceRun()).caseId());
-        return sessions.open(ws, account, body);
+        return conversations.open(ws, account, body);
     }
 
-    public CalibrationSessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public WorkflowConversationViewDTO conversation(long ws, long account, CalibrationDTO.ConversationDTO body) {
         authorize(ws, account, body, false);
-        return shown(ws, sessions.view(ws, account, body.sessionId()));
+        return shown(ws, conversations.view(ws, account, body.conversationId()));
     }
 
-    public CalibrationSessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
+    public WorkflowConversationViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
         authorize(ws, account, body, true);
-        requireOpenSession(ws, account, body.sessionId());
-        return sessions.event(ws, account, body.sessionId(), "say", body.text(), body.requestKey());
+        requireOpenConversation(ws, account, body.conversationId());
+        return conversations.event(ws, account, body.conversationId(), "say", body.text(), body.requestKey());
     }
 
-    public CalibrationSessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public WorkflowConversationViewDTO stop(long ws, long account, CalibrationDTO.ConversationDTO body) {
         authorize(ws, account, body, false);
-        return shown(ws, sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID()));
+        return shown(ws, conversations.event(ws, account, body.conversationId(), "stop", null, UUID.randomUUID()));
     }
 
-    public CalibrationSessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
+    public WorkflowConversationViewDTO resume(long ws, long account, CalibrationDTO.ConversationDTO body) {
         authorize(ws, account, body, true);
-        requireOpenSession(ws, account, body.sessionId());
-        return sessions.event(ws, account, body.sessionId(), "resume", null, UUID.randomUUID());
+        requireOpenConversation(ws, account, body.conversationId());
+        return conversations.event(ws, account, body.conversationId(), "resume", null, UUID.randomUUID());
     }
 
-    private void requireOpenSession(long ws, long account, UUID session) {
-        sessions.savedCase(ws, account, session).ifPresent(saved -> requireOpen(ws, saved));
+    private void requireOpenConversation(long ws, long account, UUID conversation) {
+        conversations.savedCase(ws, account, conversation).ifPresent(saved -> requireOpen(ws, saved));
     }
 
-    /** The messages can quote the work. Who cannot open it now can still stop the session. */
-    private CalibrationSessionViewDTO shown(long ws, CalibrationSessionViewDTO view) {
+    /** The messages can quote the work. Who cannot open it now can still stop the conversation. */
+    private WorkflowConversationViewDTO shown(long ws, WorkflowConversationViewDTO view) {
         var saved = view.caseId();
         if (saved == null || openable(ws, List.of(saved)).contains(saved)) return view;
-        return new CalibrationSessionViewDTO(
-                view.sessionId(), view.workflow(), saved, view.sourceRun(), view.state(), view.position(), List.of());
+        return new WorkflowConversationViewDTO(
+                view.conversationId(),
+                view.workflow(),
+                saved,
+                view.sourceRun(),
+                view.state(),
+                view.position(),
+                List.of());
     }
 }

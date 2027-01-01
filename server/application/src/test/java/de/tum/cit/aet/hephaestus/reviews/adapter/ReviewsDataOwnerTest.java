@@ -29,7 +29,7 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         var reviewers = stores("review_person", "review_target", "evidence_author");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
-        var stores = stores("calibration_capture", "calibration_session");
+        var stores = stores("evaluation_case", "workflow_conversation");
         var occasion = stores("review_occasion");
         when(cases.contributors()).thenReturn(stores);
         when(occasions.contributors()).thenReturn(occasion);

@@ -33,7 +33,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 class CalibrationCallbacks implements SessionCallbacks {
-    private final CalibrationSessions sessions;
+    private final WorkflowConversations conversations;
     private final CalibrationOperations operations;
     private final WorkflowDrafts drafts;
     private final ReviewPracticeQueries practices;
@@ -49,26 +49,26 @@ class CalibrationCallbacks implements SessionCallbacks {
         return "calibration";
     }
 
-    private UUID session(Binding binding) {
+    private UUID conversation(Binding binding) {
         if (!"OPERATIONAL".equals(binding.audience())
                 || binding.generation() != 1
-                || !binding.owner().startsWith("calibration:")) throw CalibrationSessions.denied();
+                || !binding.owner().startsWith("calibration:")) throw WorkflowConversations.denied();
         return UUID.fromString(binding.owner().substring("calibration:".length()));
     }
 
     @Override
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
-        return sessions.held(b.workspace(), b.account(), session(b), false, row -> {
+        return conversations.held(b.workspace(), b.account(), conversation(b), false, row -> {
             var answer = members.mayServeHeld(new Members.Work(
                     b.workspace(),
                     new Members.People(Set.of(b.account())),
                     ServingUse.PERSONAL_QUESTION,
                     row.getCreatedAt()));
-            if (!(answer instanceof ServingAnswer.Go go)) throw CalibrationSessions.denied();
+            if (!(answer instanceof ServingAnswer.Go go)) throw WorkflowConversations.denied();
             var route = routes.route(b.workspace(), RunModelUse.PRACTICE_REVIEW, b.account())
                     .filter(r -> go.models().contains(r.tier()))
-                    .orElseThrow(CalibrationSessions::denied);
+                    .orElseThrow(WorkflowConversations::denied);
             return charge.apply(route);
         });
     }
@@ -76,25 +76,26 @@ class CalibrationCallbacks implements SessionCallbacks {
     @Override
     @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
-        var id = session(b);
+        var id = conversation(b);
         long ws = b.workspace();
         long account = b.account();
         if (!id.toString().equals(body.at("/owner/id").asString(""))
-                || !"case".equals(body.at("/owner/kind").asString(""))) throw CalibrationSessions.denied();
+                || !"case".equals(body.at("/owner/kind").asString(""))) throw WorkflowConversations.denied();
         var input = body.required("input");
-        if (!(input instanceof ObjectNode data)) throw CalibrationSessions.denied();
-        var row = sessions.held(ws, account, id, op.equals("cancel"), Function.identity());
+        if (!(input instanceof ObjectNode data)) throw WorkflowConversations.denied();
+        var row = conversations.held(ws, account, id, op.equals("cancel"), Function.identity());
         var workflow = row.getWorkflowKey();
         var saved = row.getCaseId();
         return switch (op) {
             case "context" -> {
                 if (data.hasNonNull("run")) {
                     var run = UUID.fromString(data.required("run").asString());
-                    if (saved == null) throw CalibrationSessions.denied();
+                    if (saved == null) throw WorkflowConversations.denied();
                     history.requireScope(ws, account, run, workflow, saved);
                     var trial = json.valueToTree(operations.inspect(
                             ws, account, run, data.path("path").asString(null)));
-                    // The session has the input and the output of the step. The requests repeat them at full length.
+                    // The conversation has the input and the output of the step. The requests repeat them at full
+                    // length.
                     for (var step : trial.path("steps")) {
                         if (step instanceof ObjectNode entry
                                 && entry.path("detail").isString()) {
@@ -123,14 +124,14 @@ class CalibrationCallbacks implements SessionCallbacks {
                 yield view;
             }
             case "find", "open", "search", "follow" -> {
-                if (saved == null || data.has("op")) throw CalibrationSessions.denied();
+                if (saved == null || data.has("op")) throw WorkflowConversations.denied();
                 var pin = trials.pin(ws, account, saved);
                 var result = evidence.readCase(
                         new PinnedSources.Access(ws, account, "case", saved.toString(), 1, "OPERATIONAL"),
                         saved,
                         pin,
                         data.deepCopy().put("op", op));
-                sessions.scope(ws, account, id, workflow, saved);
+                conversations.scope(ws, account, id, workflow, saved);
                 yield result;
             }
             case "edit" -> {
@@ -139,13 +140,13 @@ class CalibrationCallbacks implements SessionCallbacks {
                 yield json.createObjectNode().put("state", savedEdit ? "saved" : "conflict");
             }
             case "trial" -> {
-                if (saved == null) throw CalibrationSessions.denied();
+                if (saved == null) throw WorkflowConversations.denied();
                 String key = body.required("key").asString();
-                if (key.isBlank() || key.length() > 512) throw CalibrationSessions.denied();
+                if (key.isBlank() || key.length() > 512) throw WorkflowConversations.denied();
                 var trial = data.deepCopy()
                         .put("workflow", workflow)
                         .put("caseId", saved.toString())
-                        .put("sessionId", id.toString())
+                        .put("conversationId", id.toString())
                         .put(
                                 "requestKey",
                                 UUID.nameUUIDFromBytes((id + "/" + key).getBytes(StandardCharsets.UTF_8))

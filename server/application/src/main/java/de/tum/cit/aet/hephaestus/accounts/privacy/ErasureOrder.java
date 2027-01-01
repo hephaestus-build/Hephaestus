@@ -34,9 +34,9 @@ final class ErasureOrder {
 
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
-            new Step(REVIEWS, "calibration_session"),
+            new Step(REVIEWS, "workflow_conversation"),
             // Remove captures while the reviews still identify the copies of the person.
-            new Step(REVIEWS, "calibration_capture"),
+            new Step(REVIEWS, "evaluation_case"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),

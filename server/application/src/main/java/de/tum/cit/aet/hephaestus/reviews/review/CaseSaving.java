@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
-import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
@@ -92,21 +92,21 @@ class CaseSaving {
                         references.entries(),
                         references.repositories(),
                         List.of());
-                var capture = new Capture(
+                var savedCase = new SavedCase(
                         id, ws, owner, item.itemId(), pinned.version().value(), at, retention.historyEnd(at), deps);
                 return transactions.write(() -> {
                     hold.hold(act, ws);
-                    if (access.check(capture, true) != Access.AVAILABLE
+                    if (access.check(savedCase, true) != Access.AVAILABLE
                             || !planner.plan(request, workspaces.findById(ws).orElseThrow(), item, pinned, Map.of())
                                     .gatedVersions()
                                     .equals(plan.gatedVersions()))
                         throw new ReviewRequestRejected(
                                 ReviewRequestRejected.Reason.VERSION_CHANGED,
                                 "The work or the practice changed. Save the case again.");
-                    rows.insert(capture, note);
-                    rows.attach(capture, new CaseRows.Material(pinned, pin));
+                    rows.insert(savedCase, note);
+                    rows.attach(savedCase, new CaseRows.Material(pinned, pin));
                     evidence.commitCase(ws, id);
-                    return cases.saved(capture).orElseThrow(CaseHold::unknown);
+                    return cases.saved(savedCase).orElseThrow(CaseHold::unknown);
                 });
             } catch (RuntimeException failure) {
                 try {

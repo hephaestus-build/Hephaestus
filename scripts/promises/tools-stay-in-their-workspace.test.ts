@@ -141,7 +141,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"sourceRun",
 		"caseId",
 	],
-	"This suite does not open a calibration session.": ["sessionId"],
+	"This suite does not open a workflow conversation.": ["conversationId"],
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 

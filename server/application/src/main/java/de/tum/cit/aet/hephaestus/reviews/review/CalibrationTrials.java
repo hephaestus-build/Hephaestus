@@ -41,14 +41,14 @@ public class CalibrationTrials {
     @Transactional
     public UUID start(long ws, long account, Start trial) {
         hold.trial(ws, account);
-        var capture = cases.forTrial(ws, account, trial.caseId());
-        var material = rows.material(capture);
+        var savedCase = cases.forTrial(ws, account, trial.caseId());
+        var material = rows.material(savedCase);
         if (material.isEmpty()) throw AvailableCases.unknown();
         var replay = admission.replay(ws, trial.key(), trial.digest(), ReviewKind.TRIAL);
         if (replay.isPresent()) return replay.orElseThrow();
-        var selection = planner.select(capture, List.of(trial.practice())).getFirst();
+        var selection = planner.select(savedCase, List.of(trial.practice())).getFirst();
         return comparisons.recordTrial(
-                ws, selection, trial.key(), trial.digest(), capture, material.orElseThrow(), trial.experiment());
+                ws, selection, trial.key(), trial.digest(), savedCase, material.orElseThrow(), trial.experiment());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

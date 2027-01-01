@@ -179,7 +179,7 @@ Add it when a transaction takes it together with a lock that is.
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 9b | The removal of GitLab groups (`GroupRepository.lockForRemoval`) | Exclusive | The erasure of a connection that lets a group or an organization go, a purge, a group sync that deletes groups, the deletion of a group in GitLab |
 | 10 | The turn, its run | The turn `FOR UPDATE`. The run shared, or exclusive to change it. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved captures (`calibration_capture`), the results, the problems that an erasure takes from results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved cases (`evaluation_case`), the results, the problems that an erasure takes from results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 11a | Trials of saved work, then the captures | Lock all linked reviews in UUID order in one query. Lock the captures in ID order before the results in step 11. | Deletion by the owner, retention, workspace purge and person or source erasure |
 | 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A worker claims the occasion under the item lock. It releases both locks before it reads the source. It locks the occasion again to check the claim before it records a review. | The event listener, the occasion pass and its worker, the request of an event review |
 | 11c | The number of an item's news (`item_news_head`), after the item and its results | `FOR UPDATE`, for more than one item in the order of the item IDs | Each step on the feedback plan of an item (`ItemPlans`, `ItemSends`), the claim of an account, an erasure |
@@ -205,7 +205,7 @@ Add it when a transaction takes it together with a lock that is.
 | 28 | Workspace notices (`notice`) | Lock existing rows by tool and cause after the workspace (5) and its connections in ID order (7). | After commit, a listener reads the current reports with the same locks as the hourly check. A purge holds the workspace exclusively. |
 
 A save holds the person data copy fence, the workspace, the account and the shared context lock.
-Workspace purge and account merge lock saved captures after the reviews and before the results.
+Workspace purge and account merge lock saved cases after the reviews and before the results.
 Both erasure functions lock captures in ID order with `FOR UPDATE` before deletion.
 
 A comparison starts under the same locks as a save.
@@ -215,7 +215,7 @@ Deletion of a capture clears `review.saved_case_id` on each trial.
 For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
 The workspace lock excludes a new trial until the deletion commits.
 Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
-Only `CasePersonDataCatalog.CaseCaptures.erase` calls `calibration_reviews`.
+Only `CasePersonDataCatalog.Cases.erase` calls `evaluation_case_reviews`.
 The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
 If a new trial appeared, the erasure must retry in a new transaction.
 For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.

@@ -80,9 +80,9 @@ public class CaseRetention {
         long ws = owner.workspaceId();
         // A start must take the same lock before it creates a Run. Read the last activity under that lock.
         if (workspaces.tryHold(ws) == WorkspaceLocks.Hold.BUSY || !transactions.tryShareContext(ws)) return false;
-        var capture = cases.findCapture(ws, owner.accountId(), id).orElse(null);
-        if (capture == null) return false;
-        var state = access.check(capture, false);
+        var savedCase = cases.findCase(ws, owner.accountId(), id).orElse(null);
+        if (savedCase == null) return false;
+        var state = access.check(savedCase, false);
         if (state == CaseAccess.Access.AVAILABLE || state == CaseAccess.Access.PAUSED) return false;
         return cases.delete(ws, owner.accountId(), id);
     }

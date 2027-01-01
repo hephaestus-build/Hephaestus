@@ -378,7 +378,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var id = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
                 VALUES(?,?,?,?,'version',now(),CAST(? AS jsonb),'note',now())
                 """,
                 id,
@@ -408,7 +408,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private boolean hasCase(UUID id) {
         return !PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
-                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                        "SELECT id FROM evaluation_case WHERE workspace_id=? AND id=?",
                         UUID.class,
                         workspace.getId(),
                         id)
@@ -2053,8 +2053,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
      * Each row goes with the person.
      */
     private static final List<String> GONE_WITH_THE_PERSON = List.of(
-            "calibration_capture",
-            "calibration_session",
+            "evaluation_case",
+            "workflow_conversation",
             "feedback_plan",
             "feedback_plan_ended_session",
             "feedback_plan_problem",

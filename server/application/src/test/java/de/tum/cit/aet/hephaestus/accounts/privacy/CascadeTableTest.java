@@ -315,7 +315,7 @@ class CascadeTableTest extends BaseUnitTest {
      * store.
      */
     static final Set<String> STORE_ROWS = Set.of(
-            "Calibration sessions",
+            "Workflow conversations",
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
@@ -398,8 +398,8 @@ class CascadeTableTest extends BaseUnitTest {
             "config_audit_event_acting_account",
             "config_audit_event_membership_subject",
             "captured_version",
-            "calibration_capture",
-            "calibration_session",
+            "evaluation_case",
+            "workflow_conversation",
             "connection_audit",
             "consent_decision",
             "event_publication",

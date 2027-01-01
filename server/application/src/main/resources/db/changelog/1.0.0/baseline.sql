@@ -1401,31 +1401,31 @@ BEGIN
     RETURN NULL;
 END $$;
 
-CREATE FUNCTION public.calibration_owners() RETURNS TABLE(workspace_id bigint, account_id bigint)
+CREATE FUNCTION public.evaluation_owners() RETURNS TABLE(workspace_id bigint, account_id bigint)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+    SELECT c.workspace_id,c.account_id FROM public.evaluation_case c
     JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
-    UNION SELECT s.workspace_id,s.account_id FROM public.calibration_session s
+    UNION SELECT s.workspace_id,s.account_id FROM public.workflow_conversation s
     JOIN public.workspace w ON w.id=s.workspace_id AND w.organization_id=public.current_organization()
     ORDER BY 1,2
 $$;
 
-ALTER FUNCTION public.calibration_owners() OWNER TO hephaestus_owner;
+ALTER FUNCTION public.evaluation_owners() OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.calibration_reviews(captures uuid[]) RETURNS TABLE(workspace_id bigint, review_id uuid)
+CREATE FUNCTION public.evaluation_case_reviews(cases uuid[]) RETURNS TABLE(workspace_id bigint, review_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT r.workspace_id, r.id
-    FROM public.calibration_capture c
+    FROM public.evaluation_case c
     JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     JOIN public.review r ON (r.workspace_id,r.requested_by_id,r.saved_case_id)=(c.workspace_id,c.account_id,c.id)
-    WHERE c.id=ANY(captures) AND r.saved_case_id IS NOT NULL
+    WHERE c.id=ANY(cases) AND r.saved_case_id IS NOT NULL
 $$;
 
-ALTER FUNCTION public.calibration_reviews(captures uuid[]) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.evaluation_case_reviews(cases uuid[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.captured_version_export_changed() RETURNS trigger
     LANGUAGE plpgsql
@@ -1961,35 +1961,35 @@ CREATE FUNCTION public.enforce_review_item_scope() RETURNS trigger
     AS $$
 BEGIN PERFORM check_review_item_scope(NEW.review_id,NEW.practice_id,NEW.item_id); RETURN NULL; END $$;
 
-CREATE FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) RETURNS bigint
+CREATE FUNCTION public.erase_evaluation_cases(ws bigint, cases uuid[]) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.evaluation_case c
         JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
-        WHERE c.workspace_id=ws AND c.id=ANY(captures) ORDER BY c.id FOR UPDATE OF c),
-    gone AS (DELETE FROM public.calibration_capture c USING locked l
+        WHERE c.workspace_id=ws AND c.id=ANY(cases) ORDER BY c.id FOR UPDATE OF c),
+    gone AS (DELETE FROM public.evaluation_case c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
     SELECT count(*) FROM gone
 $$;
 
-ALTER FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.erase_evaluation_cases(ws bigint, cases uuid[]) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[]) RETURNS bigint
+CREATE FUNCTION public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[]) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.evaluation_case c
         JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
         WHERE c.workspace_id=ws
         AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE OF c),
-    gone AS (DELETE FROM public.calibration_capture c USING locked l
+    gone AS (DELETE FROM public.evaluation_case c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
     SELECT count(*) FROM gone
 $$;
 
-ALTER FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[]) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
@@ -3255,11 +3255,11 @@ $$;
 
 ALTER FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb) RETURNS TABLE(workspace_id bigint, id uuid)
+CREATE FUNCTION public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb) RETURNS TABLE(workspace_id bigint, id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    SELECT c.workspace_id,c.id FROM public.evaluation_case c
     JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     WHERE c.account_id=person_account OR EXISTS (
         SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
@@ -3278,7 +3278,7 @@ CREATE FUNCTION public.person_calibration_captures(person_account bigint, people
     ORDER BY c.workspace_id,c.id
 $$;
 
-ALTER FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb) OWNER TO hephaestus_owner;
+ALTER FUNCTION public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_feedback_copy_locations(identities jsonb) RETURNS TABLE(id bigint, workspace_id bigint, copy_id uuid, locator text, recorded_at timestamp with time zone, own boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -5798,7 +5798,7 @@ CREATE TABLE public.board_feedback_source (
     CONSTRAINT ck_board_feedback_source_one CHECK ((num_nonnulls(check_id, version_id) = 1))
 );
 
-CREATE TABLE public.calibration_capture (
+CREATE TABLE public.evaluation_case (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     account_id bigint NOT NULL,
@@ -5809,12 +5809,12 @@ CREATE TABLE public.calibration_capture (
     note character varying(4000),
     note_edited_at timestamp with time zone,
     runtime_case jsonb,
-    CONSTRAINT ck_calibration_capture_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
-    CONSTRAINT ck_calibration_capture_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
-    CONSTRAINT ck_calibration_capture_shape CHECK ((((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE))
+    CONSTRAINT ck_evaluation_case_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
+    CONSTRAINT ck_evaluation_case_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
+    CONSTRAINT ck_evaluation_case_shape CHECK ((((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE))
 );
 
-CREATE TABLE public.calibration_session (
+CREATE TABLE public.workflow_conversation (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     account_id bigint NOT NULL,
@@ -8943,11 +8943,11 @@ ALTER TABLE ONLY public.board_feedback
 ALTER TABLE ONLY public.board_feedback_source
     ADD CONSTRAINT "board_feedback_sourcePK" PRIMARY KEY (feedback_id, ordinal);
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT calibration_capture_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT evaluation_case_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.calibration_session
-    ADD CONSTRAINT calibration_session_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.workflow_conversation
+    ADD CONSTRAINT workflow_conversation_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT captured_version_pkey PRIMARY KEY (id);
@@ -9390,11 +9390,11 @@ ALTER TABLE ONLY public.board_feedback
 ALTER TABLE ONLY public.board_feedback
     ADD CONSTRAINT uk_board_feedback_workspace UNIQUE (id, workspace_id);
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT uk_calibration_capture_owner UNIQUE (id, workspace_id, account_id);
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT uk_evaluation_case_owner UNIQUE (id, workspace_id, account_id);
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT uk_evaluation_case_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT uk_captured_version_request UNIQUE (workspace_id, account_id, request_key);
@@ -10020,13 +10020,13 @@ CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source US
 
 CREATE INDEX idx_board_feedback_source_version ON public.board_feedback_source USING btree (version_id, workspace_id);
 
-CREATE INDEX idx_calibration_capture_item ON public.calibration_capture USING btree (workspace_id, item_id);
+CREATE INDEX idx_evaluation_case_item ON public.evaluation_case USING btree (workspace_id, item_id);
 
-CREATE INDEX idx_calibration_capture_list ON public.calibration_capture USING btree (account_id, workspace_id, captured_at, id);
+CREATE INDEX idx_evaluation_case_list ON public.evaluation_case USING btree (account_id, workspace_id, captured_at, id);
 
-CREATE INDEX idx_calibration_session_owner ON public.calibration_session USING btree (account_id, workspace_id, case_id);
+CREATE INDEX idx_workflow_conversation_owner ON public.workflow_conversation USING btree (account_id, workspace_id, case_id);
 
-CREATE INDEX idx_calibration_session_workspace ON public.calibration_session USING btree (workspace_id);
+CREATE INDEX idx_workflow_conversation_workspace ON public.workflow_conversation USING btree (workspace_id);
 
 CREATE INDEX idx_captured_version_account ON public.captured_version USING btree (account_id);
 
@@ -11559,23 +11559,23 @@ ALTER TABLE ONLY public.board_feedback_source
 ALTER TABLE ONLY public.board_feedback_source
     ADD CONSTRAINT sfk_board_feedback_source_version FOREIGN KEY (version_id, workspace_id) REFERENCES public.captured_version(id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT sfk_calibration_capture_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT sfk_evaluation_case_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT sfk_calibration_capture_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT sfk_evaluation_case_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.calibration_capture
-    ADD CONSTRAINT sfk_calibration_capture_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.evaluation_case
+    ADD CONSTRAINT sfk_evaluation_case_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.calibration_session
-    ADD CONSTRAINT sfk_calibration_session_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.workflow_conversation
+    ADD CONSTRAINT sfk_workflow_conversation_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.calibration_session
-    ADD CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id, workspace_id, account_id) REFERENCES public.calibration_capture(id, workspace_id, account_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.workflow_conversation
+    ADD CONSTRAINT sfk_workflow_conversation_case FOREIGN KEY (case_id, workspace_id, account_id) REFERENCES public.evaluation_case(id, workspace_id, account_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.calibration_session
-    ADD CONSTRAINT sfk_calibration_session_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.workflow_conversation
+    ADD CONSTRAINT sfk_workflow_conversation_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.captured_version
     ADD CONSTRAINT sfk_captured_version_work FOREIGN KEY (work_id, workspace_id) REFERENCES public.captured_work(id, workspace_id) ON DELETE CASCADE;
@@ -11587,7 +11587,7 @@ ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_about FOREIGN KEY (about_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.case_expectation
-    ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id) REFERENCES public.calibration_capture(id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id) REFERENCES public.evaluation_case(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_changed_by FOREIGN KEY (changed_by) REFERENCES public.account(id) ON DELETE SET NULL;
@@ -12060,7 +12060,7 @@ ALTER TABLE ONLY public.review
     ADD CONSTRAINT sfk_review_runtime_manifest FOREIGN KEY (workspace_id, runtime_manifest_id) REFERENCES public.artifact(workspace_id, id);
 
 ALTER TABLE ONLY public.review
-    ADD CONSTRAINT sfk_review_saved_case FOREIGN KEY (saved_case_id, workspace_id, requested_by_id) REFERENCES public.calibration_capture(id, workspace_id, account_id) ON DELETE SET NULL (saved_case_id);
+    ADD CONSTRAINT sfk_review_saved_case FOREIGN KEY (saved_case_id, workspace_id, requested_by_id) REFERENCES public.evaluation_case(id, workspace_id, account_id) ON DELETE SET NULL (saved_case_id);
 
 ALTER TABLE ONLY public.review_schedule
     ADD CONSTRAINT sfk_review_schedule_creator FOREIGN KEY (created_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
@@ -12312,15 +12312,15 @@ ALTER TABLE public.board_feedback_source ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY board_feedback_source_owner ON public.board_feedback_source TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.evaluation_case ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY calibration_capture_owner ON public.calibration_capture TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY evaluation_case_owner ON public.evaluation_case TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 
 
-ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.workflow_conversation ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY workflow_conversation_owner ON public.workflow_conversation TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
 
 ALTER TABLE public.captured_version ENABLE ROW LEVEL SECURITY;
 
@@ -12746,9 +12746,9 @@ GRANT ALL ON FUNCTION gitlab.store_project_readers(p_workspace bigint, p_connect
 REVOKE ALL ON FUNCTION gitlab.work_keeps_authored_text_erased() FROM PUBLIC;
 GRANT ALL ON FUNCTION gitlab.work_keeps_authored_text_erased() TO hephaestus_app;
 
-REVOKE ALL ON FUNCTION public.calibration_owners() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.evaluation_owners() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.calibration_reviews(captures uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.evaluation_case_reviews(cases uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) FROM PUBLIC;
 
@@ -12770,9 +12770,9 @@ REVOKE ALL ON FUNCTION public.due_review_occasions(due timestamp with time zone,
 
 REVOKE ALL ON FUNCTION public.end_mentoring_plan_names() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.erase_evaluation_cases(ws bigint, cases uuid[]) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) FROM PUBLIC;
 
@@ -12808,7 +12808,7 @@ REVOKE ALL ON FUNCTION public.oldest_review_wake() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.person_feedback_copy_locations(identities jsonb) FROM PUBLIC;
 
@@ -12974,14 +12974,14 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE outline.document TO hephaestus_app;
 
 GRANT ALL ON SEQUENCE outline.document_id_seq TO hephaestus_app;
 
-REVOKE ALL ON TABLE public.calibration_capture FROM hephaestus_app;
-GRANT SELECT,INSERT,DELETE ON TABLE public.calibration_capture TO hephaestus_app;
+REVOKE ALL ON TABLE public.evaluation_case FROM hephaestus_app;
+GRANT SELECT,INSERT,DELETE ON TABLE public.evaluation_case TO hephaestus_app;
 
-GRANT UPDATE(note) ON TABLE public.calibration_capture TO hephaestus_app;
+GRANT UPDATE(note) ON TABLE public.evaluation_case TO hephaestus_app;
 
-GRANT UPDATE(note_edited_at) ON TABLE public.calibration_capture TO hephaestus_app;
+GRANT UPDATE(note_edited_at) ON TABLE public.evaluation_case TO hephaestus_app;
 
-GRANT UPDATE(runtime_case) ON TABLE public.calibration_capture TO hephaestus_app;
+GRANT UPDATE(runtime_case) ON TABLE public.evaluation_case TO hephaestus_app;
 
 
 REVOKE UPDATE ON public.item FROM hephaestus_app;

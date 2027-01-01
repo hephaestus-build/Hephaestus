@@ -73,22 +73,22 @@ public class SavedTrialInputs {
             if (row.getKind() == ReviewKind.TRIAL && people.withholdsCopy(row)) return State.GONE;
             return source.live(row);
         }
-        var state = capture(row).map(this::stateOf).orElse(State.GONE);
+        var state = savedCase(row).map(this::stateOf).orElse(State.GONE);
         if (state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED
                 && !row.getCreatedAt().plus(MAX_PAUSED_AGE).isAfter(clock.instant())) return State.GONE;
         return state;
     }
 
-    private State stateOf(CaseAccess.Capture capture) {
-        return switch (access.check(capture, false)) {
+    private State stateOf(CaseAccess.SavedCase savedCase) {
+        return switch (access.check(savedCase, false)) {
             case AVAILABLE -> State.READY;
             case PAUSED -> State.PAUSED;
             case ENDED, DISCUSSION_CHANGED -> State.GONE;
         };
     }
 
-    private Optional<CaseAccess.Capture> capture(Review review) {
+    private Optional<CaseAccess.SavedCase> savedCase(Review review) {
         var owner = review.getRequestedById();
         var saved = review.getSavedCaseId();
         if (owner == null || saved == null || !review.isSavedTrial()) return Optional.empty();
@@ -106,9 +106,9 @@ public class SavedTrialInputs {
         return readable(workspace, reviewId).expiresAt();
     }
 
-    private CaseAccess.Capture readable(long workspace, UUID reviewId) {
+    private CaseAccess.SavedCase readable(long workspace, UUID reviewId) {
         return transactions.read(() -> reviews.findByIdAndWorkspaceId(reviewId, workspace)
-                .flatMap(this::capture)
+                .flatMap(this::savedCase)
                 .map(c -> switch (access.check(c, false)) {
                     case AVAILABLE -> c;
                     case PAUSED -> throw new ReviewSourceNotReadyException("Access to this case is paused.");

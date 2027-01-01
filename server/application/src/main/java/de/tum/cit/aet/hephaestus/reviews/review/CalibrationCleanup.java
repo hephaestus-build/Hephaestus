@@ -47,22 +47,22 @@ public class CalibrationCleanup {
         read.setReadOnly(true);
     }
 
-    public record Removed(long workspaceId, long accountId, UUID sessionId) {}
+    public record Removed(long workspaceId, long accountId, UUID conversationId) {}
 
     public record CaseRemoved(long workspaceId, UUID caseId, long itemId) {}
 
     private List<UUID> addresses(long ws, long account, boolean includeUnbound) {
         return Objects.requireNonNull(read.execute(status -> {
             owners.ofJob(account);
-            return cases.findSessionIds(ws, account, includeUnbound);
+            return cases.findConversationIds(ws, account, includeUnbound);
         }));
     }
 
-    void capture(long ws, long account, UUID capture) {
-        for (var id : cases.findSessionIdsOfCase(ws, account, capture))
+    void deleting(long ws, long account, UUID savedCase) {
+        for (var id : cases.findConversationIdsOfCase(ws, account, savedCase))
             events.publishEvent(new Removed(ws, account, id));
-        cases.findCapture(ws, account, capture)
-                .ifPresent(row -> events.publishEvent(new CaseRemoved(ws, capture, row.itemId())));
+        cases.findCase(ws, account, savedCase)
+                .ifPresent(row -> events.publishEvent(new CaseRemoved(ws, savedCase, row.itemId())));
     }
 
     /** The copy belongs to the workspace, and the transaction that deletes the case belongs to a person. */
@@ -102,8 +102,9 @@ public class CalibrationCleanup {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void deliver(Removed command) {
         long ws = command.workspaceId();
-        UUID id = command.sessionId();
-        // A source purge can leave unrelated cases intact. A delayed or repeated event cannot erase a live session.
+        UUID id = command.conversationId();
+        // A source purge can leave unrelated cases intact. A delayed or repeated event cannot erase a live
+        // conversation.
         if (Boolean.TRUE.equals(read.execute(status -> {
             owners.ofJob(command.accountId());
             return cases.existsSession(ws, command.accountId(), id);

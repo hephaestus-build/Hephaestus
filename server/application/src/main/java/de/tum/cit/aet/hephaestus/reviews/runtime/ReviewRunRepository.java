@@ -45,10 +45,10 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     @Query(value = """
         SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
         WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:account AND r.kind='TRIAL'
-        AND r.status IN ('QUEUED','RUNNING') AND r.checks->'experiment'->>'sessionId'=:session
+        AND r.status IN ('QUEUED','RUNNING') AND r.checks->'experiment'->>'conversationId'=:conversation
         ORDER BY a.run_id
         """, nativeQuery = true)
-    List<UUID> sessionRuns(long workspaceId, long account, String session);
+    List<UUID> conversationRuns(long workspaceId, long account, String conversation);
 
     @Query(value = """
         SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id

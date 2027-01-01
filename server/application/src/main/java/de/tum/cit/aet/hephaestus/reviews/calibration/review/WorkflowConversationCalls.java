@@ -13,24 +13,24 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The calls of a calibration session to its object in the runtime. */
+/** The calls of a workflow conversation to its object in the runtime. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
-class CalibrationSessionCalls {
+class WorkflowConversationCalls {
     private final RuntimeClient client;
     private final JsonMapper json;
     private final Clock clock;
 
-    private JsonNode post(String op, CalibrationSession row, String key, JsonNode body) {
+    private JsonNode post(String op, WorkflowConversation row, String key, JsonNode body) {
         var reply = client.post(
                 op, row.getWorkspaceId(), "calibration:" + row.getId(), "account:" + row.getAccountId(), key, body);
         if (!reply.path("ok").asBoolean(false)) throw new IllegalArgumentException("conflict");
         return reply.required("value");
     }
 
-    void event(CalibrationSession row, String kind, @Nullable String text, UUID key) {
+    void event(WorkflowConversation row, String kind, @Nullable String text, UUID key) {
         var body = json.createObjectNode();
         body.putObject("to").put("kind", "case").put("id", row.getId().toString());
         body.putObject("cause")
@@ -47,10 +47,10 @@ class CalibrationSessionCalls {
         post("event", row, key.toString(), body);
     }
 
-    /** The session as the runtime holds it. */
+    /** The conversation as the runtime holds it. */
     record Inspected(String state, long position, List<CalibrationDTO.MessageDTO> messages) {}
 
-    Inspected inspect(CalibrationSession row) {
+    Inspected inspect(WorkflowConversation row) {
         var body = json.createObjectNode().put("after", 0);
         body.putObject("owner").put("kind", "case").put("id", row.getId().toString());
         var response = post("inspect", row, row.getId().toString(), body);

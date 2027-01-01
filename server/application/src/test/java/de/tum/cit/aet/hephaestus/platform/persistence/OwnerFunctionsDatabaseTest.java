@@ -221,8 +221,8 @@ class OwnerFunctionsDatabaseTest {
     private static void seedCaptures(TestDatabase database) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
-            insertCapture(owner, 903, 11, 1, 1);
-            insertCapture(owner, 904, 12, 2, 400);
+            insertCase(owner, 903, 11, 1, 1);
+            insertCase(owner, 904, 12, 2, 400);
         }
     }
 
@@ -259,8 +259,8 @@ class OwnerFunctionsDatabaseTest {
                     space = PersonalSpaceFixtures.insert(owner, 13);
                     owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", space);
                     insertPlace(owner, space, "cal", 13);
-                    insertCapture(owner, 901, 13, space, 1);
-                    insertCapture(owner, 902, 11, 1, 1);
+                    insertCase(owner, 901, 13, space, 1);
+                    insertCase(owner, 902, 11, 1, 1);
                 }
                 sweepAsApplication(database, rule, space, null);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
@@ -276,8 +276,8 @@ class OwnerFunctionsDatabaseTest {
                 // One call deletes at most a batch, and a work goes only with its last version.
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
                     JdbcTemplate owner = jdbc(connection);
-                    for (int n = 0; n < 21; n++) insertCapture(owner, 900 + n, 11, 1, 400);
-                    insertCapture(owner, 950, 12, 1, 1);
+                    for (int n = 0; n < 21; n++) insertCase(owner, 900 + n, 11, 1, 400);
+                    insertCase(owner, 950, 12, 1, 1);
                 }
                 try (Connection connection = connect(PostgreSQLTestContainer.asApplication(database))) {
                     assertThat(sweep(jdbc(connection), rule, null, null)).isEqualTo(20);
@@ -323,7 +323,7 @@ class OwnerFunctionsDatabaseTest {
                 // Deleting Ada's captured version, through its trigger, expires her export that is still in its window.
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
                     JdbcTemplate owner = jdbc(connection);
-                    insertCapture(owner, 901, 11, 1, 1);
+                    insertCase(owner, 901, 11, 1, 1);
                     owner.update("DELETE FROM captured_version WHERE work_id = 901");
                     assertThat(owner.queryForObject("SELECT status FROM account_export WHERE id = 23", String.class))
                             .isEqualTo("EXPIRED");
@@ -661,7 +661,7 @@ class OwnerFunctionsDatabaseTest {
     }
 
     /** A captured work with one version that is this old and expires 90 days after its capture. */
-    private static void insertCapture(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
+    private static void insertCase(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
         owner.update(
                 "INSERT INTO captured_work (id, workspace_id, kind, source_key, created_at)"
                         + " VALUES (?, ?, 'design.board', gen_random_uuid(), now())",

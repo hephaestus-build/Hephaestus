@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowConversationViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnAgentRuntime
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-class CalibrationSessions {
+class WorkflowConversations {
     private final OwnerScope owners;
     private final PersonDataCopyFence fence;
     private final Removals removals;
@@ -42,16 +42,16 @@ class CalibrationSessions {
     private final CalibrationTrials trials;
     private final TrialHistory history;
     private final Clock clock;
-    private final CalibrationSessionCalls calls;
+    private final WorkflowConversationCalls calls;
 
     static IllegalArgumentException denied() {
         return new IllegalArgumentException("denied");
     }
 
-    <T> T held(long ws, long account, UUID id, boolean allowStopped, Function<CalibrationSession, T> action) {
+    <T> T held(long ws, long account, UUID id, boolean allowStopped, Function<WorkflowConversation, T> action) {
         return Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
-            var row = em.find(CalibrationSession.class, id, LockModeType.PESSIMISTIC_WRITE);
+            var row = em.find(WorkflowConversation.class, id, LockModeType.PESSIMISTIC_WRITE);
             if (row == null
                     || row.getWorkspaceId() != ws
                     || row.getAccountId() != account
@@ -73,7 +73,7 @@ class CalibrationSessions {
         return held(ws, account, id, true, row -> Optional.ofNullable(row.getCaseId()));
     }
 
-    CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO input) {
+    WorkflowConversationViewDTO open(long ws, long account, CalibrationDTO.OpenDTO input) {
         drafts.read(ws, account, input.workflow(), null, false);
         var source = input.sourceRun() == null ? null : history.read(ws, account, input.sourceRun());
         if (source != null
@@ -90,9 +90,9 @@ class CalibrationSessions {
                     || !removals.holdForAccount(account, Removals.AccountWrite.RECORD)
                     || !access.mayAdminister(ws, account)) throw denied();
             if (saved != null) trials.pin(ws, account, saved);
-            var row = em.find(CalibrationSession.class, id);
+            var row = em.find(WorkflowConversation.class, id);
             if (row == null)
-                em.persist(new CalibrationSession(
+                em.persist(new WorkflowConversation(
                         id, ws, account, input.workflow(), saved, input.sourceRun(), clock.instant()));
             else if (row.getAccountId() != account
                     || row.getWorkspaceId() != ws
@@ -104,18 +104,18 @@ class CalibrationSessions {
         return event(ws, account, id, "open", null, input.requestKey());
     }
 
-    CalibrationSessionViewDTO event(long ws, long account, UUID id, String kind, @Nullable String text, UUID key) {
+    WorkflowConversationViewDTO event(long ws, long account, UUID id, String kind, @Nullable String text, UUID key) {
         var row = held(ws, account, id, true, s -> {
             if (kind.equals("stop") || kind.equals("resume")) s.stop(kind.equals("stop"));
             if (s.isStopped() && kind.equals("say")) throw denied();
             return s;
         });
         calls.event(row, kind, text, key);
-        if (kind.equals("stop")) history.stopSession(ws, account, id);
+        if (kind.equals("stop")) history.stopConversation(ws, account, id);
         return view(ws, account, id);
     }
 
-    CalibrationSessionViewDTO view(long ws, long account, UUID id) {
+    WorkflowConversationViewDTO view(long ws, long account, UUID id) {
         var row = held(ws, account, id, true, Function.identity());
         var inspected = calls.inspect(row);
         return held(
@@ -123,7 +123,7 @@ class CalibrationSessions {
                 account,
                 id,
                 true,
-                current -> new CalibrationSessionViewDTO(
+                current -> new WorkflowConversationViewDTO(
                         id,
                         current.getWorkflowKey(),
                         current.getCaseId(),

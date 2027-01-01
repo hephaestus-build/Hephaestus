@@ -109,27 +109,27 @@ class OrganizationIsolationDatabaseTest {
                                 identities))
                         .containsExactly(copyA);
                 assertThat(jdbc.queryForList(
-                                "SELECT id FROM person_calibration_captures(NULL, CAST(? AS jsonb), '{}', '[]')",
+                                "SELECT id FROM person_evaluation_cases(NULL, CAST(? AS jsonb), '{}', '[]')",
                                 UUID.class,
                                 identities))
                         .containsExactly(first);
-                assertThat(jdbc.queryForList("SELECT workspace_id FROM calibration_owners()", Long.class))
+                assertThat(jdbc.queryForList("SELECT workspace_id FROM evaluation_owners()", Long.class))
                         .containsExactly(a.workspace());
                 // Erasure retries if any trial is absent from the rows it can lock through row security.
                 var locked = jdbc.queryForList("""
                         SELECT r.id FROM review r
-                        JOIN calibration_reviews(ARRAY[?,?]) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
+                        JOIN evaluation_case_reviews(ARRAY[?,?]) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
                         ORDER BY r.id FOR UPDATE OF r
                         """, UUID.class, first, second);
                 assertThat(locked).hasSize(1);
                 assertThat(jdbc.queryForList(
-                                "SELECT review_id FROM calibration_reviews(ARRAY[?,?])", UUID.class, first, second))
+                                "SELECT review_id FROM evaluation_case_reviews(ARRAY[?,?])", UUID.class, first, second))
                         .containsExactlyElementsOf(locked);
                 assertThat(jdbc.queryForObject(
-                                "SELECT erase_calibration_sources(?, NULL, NULL)", Long.class, b.workspace()))
+                                "SELECT erase_evaluation_case_sources(?, NULL, NULL)", Long.class, b.workspace()))
                         .isZero();
                 assertThat(jdbc.queryForObject(
-                                "SELECT erase_calibration_captures(?, ARRAY[?])", Long.class, b.workspace(), second))
+                                "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, b.workspace(), second))
                         .isZero();
                 assertThat(jdbc.queryForObject(
                                 "SELECT erase_person_feedback_copy_locations(CAST(? AS jsonb), ARRAY[?,?])",
@@ -139,16 +139,19 @@ class OrganizationIsolationDatabaseTest {
                                 copyB))
                         .isOne();
                 assertThat(jdbc.queryForObject(
-                                "SELECT erase_calibration_captures(?, ARRAY[?])", Long.class, a.workspace(), first))
+                                "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, a.workspace(), first))
                         .isOne();
                 assertThat(jdbc.queryForList(
-                                "SELECT workspace_id FROM calibration_reviews(ARRAY[?,?])", Long.class, first, second))
+                                "SELECT workspace_id FROM evaluation_case_reviews(ARRAY[?,?])",
+                                Long.class,
+                                first,
+                                second))
                         .isEmpty();
             });
         }
         assertThat(owner.queryForList("SELECT id FROM feedback_copy_location", Long.class))
                 .containsExactly(copyB);
-        assertThat(owner.queryForList("SELECT id FROM calibration_capture", UUID.class))
+        assertThat(owner.queryForList("SELECT id FROM evaluation_case", UUID.class))
                 .containsExactly(second);
         assertThat(owner.queryForList("SELECT saved_case_id FROM review WHERE saved_case_id IS NOT NULL", UUID.class))
                 .containsExactly(second);
@@ -160,7 +163,7 @@ class OrganizationIsolationDatabaseTest {
                 VALUES (?, 'github.pull_request', ?, 'GITHUB', '123') RETURNING id
                 """, customer.workspace(), customer.server());
         owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
                 VALUES(?,?,?,?,'1',now(),CAST(? AS jsonb))
                 """, capture, customer.workspace(), customer.account(), item, """
                 {"kind":"github.pull_request","identities":[{"providerType":"GITHUB","serverId":%d,"subject":"321"}],

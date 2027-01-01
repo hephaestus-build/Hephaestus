@@ -2792,9 +2792,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID requestId = preview.request().getId();
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
-        // The runtime holds what the person typed into their calibration session.
+        // The runtime holds what the person typed into their workflow conversation.
         var held = mapper.createObjectNode().put("ok", true);
-        held.putObject("value").putArray("inputs").add("The input of the calibration session");
+        held.putObject("value").putArray("inputs").add("The input of the workflow conversation");
         doReturn(held)
                 .when(runtime)
                 .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/export"), any());
@@ -2876,12 +2876,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
-        var calibration = export.path("stores").path("calibration_session");
+        var calibration = export.path("stores").path("workflow_conversation");
         assertThat(calibration)
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("inputs"))
                         .extracting(JsonNode::asString)
-                        .containsExactly("The input of the calibration session"));
+                        .containsExactly("The input of the workflow conversation"));
         assertThat(export.path("stores").path("review_target")).singleElement().satisfies(row -> {
             assertThat(row.path("person_account_id").asLong()).isEqualTo(targetId);
             assertThat(row.path("check_id").asString())

@@ -216,7 +216,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var id = save(tried).caseRef();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                UPDATE calibration_capture SET captured_at=now()-interval '25 months'
+                UPDATE evaluation_case SET captured_at=now()-interval '25 months'
                 WHERE id=?
                 """, id);
         assertThat(storedCases(tried)).isOne();
@@ -343,7 +343,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
         var person = new PersonScope(tried.admin(), List.of(), List.of());
-        var store = store(captures, "calibration_capture");
+        var store = store(captures, "evaluation_case");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
@@ -563,9 +563,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private long storedCases(Tried tried) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "SELECT count(*) FROM calibration_capture WHERE workspace_id=?",
-                        Long.class,
-                        tried.workspace()));
+                        "SELECT count(*) FROM evaluation_case WHERE workspace_id=?", Long.class, tried.workspace()));
     }
 
     private Tried tried(Kind kind) throws Exception {

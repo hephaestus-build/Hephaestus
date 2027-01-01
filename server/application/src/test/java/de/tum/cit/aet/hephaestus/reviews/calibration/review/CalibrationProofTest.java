@@ -139,7 +139,7 @@ class CalibrationProofTest {
                 mock(WorkflowAdoption.class),
                 trials,
                 history,
-                mock(CalibrationSessions.class),
+                mock(WorkflowConversations.class),
                 mock(OpenCases.class),
                 mock(StandingWorkspaceAccess.class),
                 mock(WorkspaceAdminAssurance.class),

@@ -32,23 +32,23 @@ class CalibrationCleanupTest {
         var evidence = mock(CaseEvidence.Removal.class);
         var cleanup = new CalibrationCleanup(
                 mock(OwnerScope.class), cases, client, evidence, events, mock(PlatformTransactionManager.class));
-        var capture = UUID.randomUUID();
+        var savedCase = UUID.randomUUID();
         var session = UUID.randomUUID();
-        when(cases.findSessionIdsOfCase(7, 3, capture)).thenReturn(List.of(session));
-        when(cases.findCapture(7, 3, capture))
+        when(cases.findConversationIdsOfCase(7, 3, savedCase)).thenReturn(List.of(session));
+        when(cases.findCase(7, 3, savedCase))
                 .thenReturn(Optional.of(
-                        new SavedCaseRepository.CaptureRow(capture, 7, 3, 4, "a", Instant.EPOCH, Instant.EPOCH, "{}")));
-        cleanup.capture(7, 3, capture);
+                        new SavedCaseRepository.CaseRow(savedCase, 7, 3, 4, "a", Instant.EPOCH, Instant.EPOCH, "{}")));
+        cleanup.deleting(7, 3, savedCase);
         verify(events).publishEvent(new CalibrationCleanup.Removed(7, 3, session));
-        var removed = new CalibrationCleanup.CaseRemoved(7, capture, 4);
+        var removed = new CalibrationCleanup.CaseRemoved(7, savedCase, 4);
         verify(events).publishEvent(removed);
         verifyNoMoreInteractions(events);
-        verify(cases).findSessionIdsOfCase(7, 3, capture);
-        verify(cases).findCapture(7, 3, capture);
+        verify(cases).findConversationIdsOfCase(7, 3, savedCase);
+        verify(cases).findCase(7, 3, savedCase);
         verifyNoMoreInteractions(cases);
         verifyNoInteractions(client, evidence);
         cleanup.remove(removed);
-        verify(evidence).removeCase(7, capture, 4);
+        verify(evidence).removeCase(7, savedCase, 4);
     }
 
     @Test
@@ -64,7 +64,7 @@ class CalibrationCleanupTest {
         var id = UUID.randomUUID();
         when(cases.findOwners())
                 .thenReturn(List.of(new SavedCaseRepository.Owner(8, 3), new SavedCaseRepository.Owner(7, 3)));
-        when(cases.findSessionIds(7, 3, true)).thenReturn(List.of(id));
+        when(cases.findConversationIds(7, 3, true)).thenReturn(List.of(id));
         cleanup.workspace(7, false);
         verifyNoInteractions(events);
         cleanup.workspace(7, true);

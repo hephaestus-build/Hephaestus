@@ -48,11 +48,11 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
-            "public.calibration_owners()",
-            "public.calibration_reviews(captures uuid[])",
-            "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
-            "public.erase_calibration_captures(ws bigint, captures uuid[])",
-            "public.erase_calibration_sources(ws bigint, kinds text, items bigint[])",
+            "public.evaluation_owners()",
+            "public.evaluation_case_reviews(cases uuid[])",
+            "public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
+            "public.erase_evaluation_cases(ws bigint, cases uuid[])",
+            "public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[])",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
             "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
@@ -138,17 +138,17 @@ class DefinerFunctionAllowlistDatabaseTest {
         var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unguarded_" + probeName, INSTALLED);
         try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
             jdbc(connection).execute("""
-                    CREATE OR REPLACE FUNCTION public.calibration_owners()
+                    CREATE OR REPLACE FUNCTION public.evaluation_owners()
                     RETURNS TABLE(workspace_id bigint, account_id bigint)
                     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-                        SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+                        SELECT c.workspace_id,c.account_id FROM public.evaluation_case c
                         JOIN public.workspace w ON w.id=c.workspace_id WHERE %s
                     $$
                     """.formatted(condition));
         }
         assertThatThrownBy(() -> assertOrganizationGuards(probe))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("public.calibration_owners");
+                .hasMessageContaining("public.evaluation_owners");
     }
 
     private static void assertOrganizationGuards(TestDatabase database) throws SQLException {

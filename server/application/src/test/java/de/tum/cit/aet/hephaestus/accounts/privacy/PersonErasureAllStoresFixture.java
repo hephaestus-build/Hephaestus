@@ -52,8 +52,8 @@ final class PersonErasureAllStoresFixture {
             "outline.comment",
             "outline.revision",
             "gitlab.project_access",
-            "calibration_capture",
-            "calibration_session",
+            "evaluation_case",
+            "workflow_conversation",
             "captured_work",
             "captured_version",
             "slack.channel_member",
@@ -820,7 +820,7 @@ final class PersonErasureAllStoresFixture {
                 .itemId();
         UUID capture = UUID.randomUUID();
         row(
-                "calibration_capture",
+                "evaluation_case",
                 "id",
                 capture,
                 "workspace_id",
@@ -859,7 +859,7 @@ final class PersonErasureAllStoresFixture {
                 "note_edited_at",
                 now);
         row(
-                "calibration_session",
+                "workflow_conversation",
                 "id",
                 UUID.randomUUID(),
                 "workspace_id",
@@ -1782,12 +1782,12 @@ final class PersonErasureAllStoresFixture {
         UUID saved = seedCaseOf(account, workspace, author, mapper);
         UUID session = UUID.randomUUID();
         owner.update("""
-                INSERT INTO calibration_session(id,workspace_id,account_id,workflow_key,case_id,created_at,stopped)
+                INSERT INTO workflow_conversation(id,workspace_id,account_id,workflow_key,case_id,created_at,stopped)
                 VALUES (?,?,?,?,?,now(),false)
                 """, session, workspace, account, workflow, saved);
         seeded.add(new SeededRow("workflow_decision", Map.of("workflow_key", workflow)));
-        seeded.add(new SeededRow("calibration_capture", Map.of("id", saved)));
-        seeded.add(new SeededRow("calibration_session", Map.of("id", session)));
+        seeded.add(new SeededRow("evaluation_case", Map.of("id", saved)));
+        seeded.add(new SeededRow("workflow_conversation", Map.of("id", session)));
     }
 
     private List<String> strings(String sql, Object... arguments) {
@@ -1861,7 +1861,7 @@ final class PersonErasureAllStoresFixture {
                 none);
         UUID saved = UUID.randomUUID();
         owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies,note,note_edited_at)
                 VALUES(?,?,?,?,'version',now(),CAST(? AS jsonb),'kept note',now())
                 """, saved, workspace, account, item, mapper.writeValueAsString(dependencies));
         return saved;
@@ -1870,7 +1870,7 @@ final class PersonErasureAllStoresFixture {
     /** The saved cases of the account that still have their note. */
     List<@Nullable UUID> completeCasesOf(long account) {
         return owner.queryForList("""
-                SELECT c.id FROM calibration_capture c
+                SELECT c.id FROM evaluation_case c
                 WHERE c.account_id=? AND c.note='kept note'
                 """, UUID.class, account);
     }
@@ -1911,7 +1911,7 @@ final class PersonErasureAllStoresFixture {
                         .as("feedback that rests on an erased version")
                         .isEmpty();
             // The content of a file is binary, so the canary below does not find a kept one.
-            if (row.table().startsWith("calibration_"))
+            if (row.table().equals("evaluation_case") || row.table().equals("workflow_conversation"))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
             if (row.table().equals("llm_usage_event")) assertThat(remaining).hasSize(1);
             // A copied identity holds only a provider identity, so no canary or reference finds a kept one.

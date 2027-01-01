@@ -10,7 +10,7 @@ import {
 	calibrationOpen,
 	calibrationResume,
 	calibrationStop,
-	calibrationSession,
+	workflowConversation,
 	calibrationSteer,
 } from "@/api/sdk.gen";
 import type { WorkflowView } from "@/api/types.gen";
@@ -275,7 +275,7 @@ function Guidance({ workspaceSlug, workflow }: { workspaceSlug: string; workflow
 				});
 				return response.data;
 			}
-			const options = { path, body: { sessionId: id }, throwOnError: true } as const;
+			const options = { path, body: { conversationId: id }, throwOnError: true } as const;
 			if (kind === "stop") {
 				const response = await calibrationStop(options);
 				return response.data;
@@ -287,15 +287,15 @@ function Guidance({ workspaceSlug, workflow }: { workspaceSlug: string; workflow
 			if (kind === "say") {
 				const response = await calibrationSteer({
 					...options,
-					body: { sessionId: id, text, requestKey: crypto.randomUUID() },
+					body: { conversationId: id, text, requestKey: crypto.randomUUID() },
 				});
 				return response.data;
 			}
-			const response = await calibrationSession(options);
+			const response = await workflowConversation(options);
 			return response.data;
 		},
 		onSuccess: (data, kind) => {
-			setId(data.sessionId);
+			setId(data.conversationId);
 			if (kind === "say") {
 				write("");
 			}

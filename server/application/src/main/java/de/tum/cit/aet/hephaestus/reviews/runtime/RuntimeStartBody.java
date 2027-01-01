@@ -68,7 +68,7 @@ class RuntimeStartBody {
             var mode = spec.path("mode").asString("full");
             var trial = body.putObject("trial").put("mode", mode);
             trial.set("version", version);
-            if (spec.hasNonNull("sessionId")) body.set("session", spec.path("sessionId"));
+            if (spec.hasNonNull("conversationId")) body.set("session", spec.path("conversationId"));
             if (mode.equals("full") || mode.equals("probe")) {
                 trial.set("pin", pin);
                 if (mode.equals("probe")) {

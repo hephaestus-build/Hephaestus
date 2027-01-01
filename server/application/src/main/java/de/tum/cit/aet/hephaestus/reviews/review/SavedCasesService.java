@@ -61,8 +61,8 @@ class SavedCasesService implements SavedCases {
         var admitted = page.stream()
                 .limit(size)
                 .filter(r -> {
-                    var capture = r.data();
-                    return capture != null && access.check(capture, false) == Access.AVAILABLE;
+                    var savedCase = r.data();
+                    return savedCase != null && access.check(savedCase, false) == Access.AVAILABLE;
                 })
                 .toList();
         var visible = cases.shown(workspaceId, admitted);
@@ -74,21 +74,21 @@ class SavedCasesService implements SavedCases {
     @Override
     public SavedCaseDTO editNote(PersonAct act, long ws, UUID id, String note) {
         return edited(act, ws, () -> {
-            var capture = editable(ws, hold.hold(act, ws), id);
-            rows.editNote(capture, note);
-            return capture;
+            var savedCase = editable(ws, hold.hold(act, ws), id);
+            rows.editNote(savedCase, note);
+            return savedCase;
         });
     }
 
-    private SavedCaseDTO edited(PersonAct act, long ws, Supplier<CaseAccess.Capture> change) {
+    private SavedCaseDTO edited(PersonAct act, long ws, Supplier<CaseAccess.SavedCase> change) {
         var saved = transactions.write(() -> cases.saved(change.get()).orElseThrow(CaseHold::unknown));
         return shown(act, ws, List.of(saved)).getFirst();
     }
 
-    private CaseAccess.Capture editable(long ws, long owner, UUID id) {
-        var capture = rows.find(ws, owner, id).orElseThrow(CaseHold::unknown);
-        if (access.check(capture, false) != Access.AVAILABLE) throw CaseHold.unknown();
-        return capture;
+    private CaseAccess.SavedCase editable(long ws, long owner, UUID id) {
+        var savedCase = rows.find(ws, owner, id).orElseThrow(CaseHold::unknown);
+        if (access.check(savedCase, false) != Access.AVAILABLE) throw CaseHold.unknown();
+        return savedCase;
     }
 
     @Override

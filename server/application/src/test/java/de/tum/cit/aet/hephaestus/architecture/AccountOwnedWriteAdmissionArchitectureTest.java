@@ -70,8 +70,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
-                        "calibration_capture",
-                        "calibration_session",
+                        "evaluation_case",
+                        "workflow_conversation",
                         "captured_version",
                         "mentoring_plan_person_milestone");
         assertThat(classes.stream()

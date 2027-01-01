@@ -206,26 +206,26 @@ public class CalibrationController {
     @PostMapping("/open")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
-    @Operation(operationId = "calibrationOpen", summary = "Start a calibration session")
-    public CalibrationDTO.CalibrationSessionViewDTO open(
+    @Operation(operationId = "calibrationOpen", summary = "Start a conversation about a workflow")
+    public CalibrationDTO.WorkflowConversationViewDTO open(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.OpenDTO body) {
         return operations.open(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
-    @PostMapping("/session")
+    @PostMapping("/conversation")
     @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
-    @Operation(operationId = "calibrationSession", summary = "Read your session")
-    public CalibrationDTO.CalibrationSessionViewDTO session(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
-        return operations.session(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+    @Operation(operationId = "workflowConversation", summary = "Read your conversation")
+    public CalibrationDTO.WorkflowConversationViewDTO conversation(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
+        return operations.conversation(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/steer")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationSteer", summary = "Send an instruction")
-    public CalibrationDTO.CalibrationSessionViewDTO steer(
+    public CalibrationDTO.WorkflowConversationViewDTO steer(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SteerDTO body) {
         return operations.steer(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
@@ -233,18 +233,18 @@ public class CalibrationController {
     @PostMapping("/stop")
     @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
-    @Operation(operationId = "calibrationStop", summary = "Stop this session and its trials")
-    public CalibrationDTO.CalibrationSessionViewDTO stop(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
+    @Operation(operationId = "calibrationStop", summary = "Stop this conversation and its trials")
+    public CalibrationDTO.WorkflowConversationViewDTO stop(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
         return operations.stop(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/resume")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
-    @Operation(operationId = "calibrationResume", summary = "Resume this session")
-    public CalibrationDTO.CalibrationSessionViewDTO resume(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
+    @Operation(operationId = "calibrationResume", summary = "Resume this conversation")
+    public CalibrationDTO.WorkflowConversationViewDTO resume(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.ConversationDTO body) {
         return operations.resume(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 }

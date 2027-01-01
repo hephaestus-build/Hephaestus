@@ -113,20 +113,20 @@ class CalibrationTools {
         {"type":"object","additionalProperties":false,"required":["workflow","requestKey"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"caseId":{"type":"string","format":"uuid"},"sourceRun":{"type":"string","format":"uuid"},"requestKey":{"type":"string","format":"uuid"}}}
         """;
 
-    private static final String SESSION = """
-        {"type":"object","additionalProperties":false,"required":["sessionId"],"properties":{"sessionId":{"type":"string","format":"uuid"}}}
+    private static final String CONVERSATION = """
+        {"type":"object","additionalProperties":false,"required":["conversationId"],"properties":{"conversationId":{"type":"string","format":"uuid"}}}
         """;
 
     private static final String INSPECT = """
-        {"type":"object","additionalProperties":false,"required":["sessionId"],"properties":{"sessionId":{"type":"string","format":"uuid"},"cursor":{"type":"string"}}}
+        {"type":"object","additionalProperties":false,"required":["conversationId"],"properties":{"conversationId":{"type":"string","format":"uuid"},"cursor":{"type":"string"}}}
         """;
 
     private static final String STEER = """
-        {"type":"object","additionalProperties":false,"required":["sessionId","text","requestKey"],"properties":{"sessionId":{"type":"string","format":"uuid"},"text":{"type":"string","maxLength":16384},"requestKey":{"type":"string","format":"uuid"}}}
+        {"type":"object","additionalProperties":false,"required":["conversationId","text","requestKey"],"properties":{"conversationId":{"type":"string","format":"uuid"},"text":{"type":"string","maxLength":16384},"requestKey":{"type":"string","format":"uuid"}}}
         """;
 
     private static final String TRYVERSION = """
-        {"type":"object","additionalProperties":false,"required":["sessionId","workflow","version","caseId","practiceVersion","mode","requestKey"],"properties":{"sessionId":{"type":"string","format":"uuid"},"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"caseId":{"type":"string","format":"uuid"},"practiceVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"mode":{"type":"string","enum":["full","step","from","fault","probe"]},"sourceRun":{"type":"string","format":"uuid"},"path":{"type":"string"},"source":{"type":"string"},"requestKey":{"type":"string","format":"uuid"}}}
+        {"type":"object","additionalProperties":false,"required":["conversationId","workflow","version","caseId","practiceVersion","mode","requestKey"],"properties":{"conversationId":{"type":"string","format":"uuid"},"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"caseId":{"type":"string","format":"uuid"},"practiceVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"mode":{"type":"string","enum":["full","step","from","fault","probe"]},"sourceRun":{"type":"string","format":"uuid"},"path":{"type":"string"},"source":{"type":"string"},"requestKey":{"type":"string","format":"uuid"}}}
         """;
 
     @Component
@@ -140,7 +140,7 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("open_calibration", "Open a private Calibration session", OPEN, false);
+            return tools.describe("open_calibration", "Open a private conversation about a workflow", OPEN, false);
         }
 
         @Override
@@ -148,7 +148,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.open(workspace(), account(), tools.input(args, CalibrationDTO.OpenDTO.class));
-            return tools.receipt(value, "sessionId", "workflow", "state", "position");
+            return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }
 
@@ -158,7 +158,7 @@ class CalibrationTools {
     @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
-            method = "session",
+            method = "conversation",
             scope = McpScope.PRACTICES_WRITE,
             savesNothing = true)
     @RequiredArgsConstructor
@@ -167,15 +167,15 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("inspect_calibration", "Read your Calibration session", INSPECT, true);
+            return tools.describe("inspect_calibration", "Read your conversation", INSPECT, true);
         }
 
         @Override
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value = tools.operations.session(
-                    workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
+            var value = tools.operations.conversation(
+                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
             tools.grants.requireCurrentAdmin(
                     workspace(), WorkspaceContextHolder.getContext().slug(), account());
             return tools.read(args, value);
@@ -193,7 +193,7 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("steer_calibration", "Send an instruction to your session", STEER, false);
+            return tools.describe("steer_calibration", "Send an instruction to your conversation", STEER, false);
         }
 
         @Override
@@ -202,7 +202,7 @@ class CalibrationTools {
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
                     tools.operations.steer(workspace(), account(), tools.input(args, CalibrationDTO.SteerDTO.class));
-            return tools.receipt(value, "sessionId", "workflow", "state", "position");
+            return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }
 
@@ -217,16 +217,17 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("stop_calibration", "Stop active work and keep the session", SESSION, false);
+            return tools.describe(
+                    "stop_calibration", "Stop active work and keep the conversation", CONVERSATION, false);
         }
 
         @Override
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value =
-                    tools.operations.stop(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
-            return tools.receipt(value, "sessionId", "workflow", "state", "position");
+            var value = tools.operations.stop(
+                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
+            return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }
 
@@ -241,16 +242,16 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("resume_calibration", "Resume your Calibration session", SESSION, false);
+            return tools.describe("resume_calibration", "Resume your conversation", CONVERSATION, false);
         }
 
         @Override
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value =
-                    tools.operations.resume(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
-            return tools.receipt(value, "sessionId", "workflow", "state", "position");
+            var value = tools.operations.resume(
+                    workspace(), account(), tools.input(args, CalibrationDTO.ConversationDTO.class));
+            return tools.receipt(value, "conversationId", "workflow", "state", "position");
         }
     }
 
@@ -265,7 +266,8 @@ class CalibrationTools {
 
         @Override
         public McpSchema.Tool definition() {
-            return tools.describe("run_calibration", "Run a Test in your session without posting", TRYVERSION, false);
+            return tools.describe(
+                    "run_calibration", "Run a Test in your conversation without posting", TRYVERSION, false);
         }
 
         @Override

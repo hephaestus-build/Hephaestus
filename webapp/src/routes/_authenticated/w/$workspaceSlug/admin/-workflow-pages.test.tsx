@@ -813,11 +813,11 @@ it.each([
 	},
 );
 
-it("keeps Guidance in the same session through a stop and resume", async () => {
-	const sessionId = "a4af694e-a2c2-48f6-bc13-2e12d1337717";
+it("keeps Guidance in the same conversation through a stop and resume", async () => {
+	const conversationId = "a4af694e-a2c2-48f6-bc13-2e12d1337717";
 	const commands: unknown[] = [];
 	const respond = (state: string, text: string) =>
-		HttpResponse.json({ sessionId, state, messages: [{ position: 1, text }] });
+		HttpResponse.json({ conversationId, state, messages: [{ position: 1, text }] });
 	server.use(
 		http.post("*/workspaces/acme/calibration/workflow", async ({ request }) => {
 			const body: unknown = await request.json();
@@ -862,7 +862,11 @@ it("keeps Guidance in the same session through a stop and resume", async () => {
 	await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 	await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
 	await screen.findByText("Resumed.");
-	expect(commands).toMatchObject([{ sessionId, text }, { sessionId }, { sessionId }]);
+	expect(commands).toMatchObject([
+		{ conversationId, text },
+		{ conversationId },
+		{ conversationId },
+	]);
 });
 
 const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });

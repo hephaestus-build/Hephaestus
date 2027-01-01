@@ -32,11 +32,11 @@ import tools.jackson.databind.node.ObjectNode;
 /** The saved cases of admins and the captured work in them. */
 @Component
 @PersonDataStores(
-        value = {"calibration_capture", "calibration_session"},
-        dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "calibration_capture"))
+        value = {"evaluation_case", "workflow_conversation"},
+        dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "evaluation_case"))
 @ErasesColumns({
-    "calibration_session.account_id",
-    "calibration_capture.account_id",
+    "workflow_conversation.account_id",
+    "evaluation_case.account_id",
     // The case of an expected answer goes for the admin who wrote the answer and for the person it is about.
     "case_expectation.about_account_id",
     "case_expectation.changed_by"
@@ -67,12 +67,12 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new CaseCaptures(),
+                new Cases(),
                 new LiveJdbcPersonDataStore(
                         namedJdbc,
                         mapper,
-                        "calibration_session",
-                        "calibration_session",
+                        "workflow_conversation",
+                        "workflow_conversation",
                         "t.account_id=:account",
                         "id,workspace_id,workflow_key,case_id,source_run,created_at,stopped",
                         "id,workspace_id",
@@ -110,23 +110,23 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
     void eraseOwnedCases(long account) {
         calibration.ifAvailable(c -> c.account(account));
         var scope = new PersonScope(account, List.of(), List.of());
-        var cases = new CaseCaptures();
+        var cases = new Cases();
         cases.erase(cases.select(scope), scope);
     }
 
     boolean hasOwnedCases(long account) {
         var scope = new PersonScope(account, List.of(), List.of());
-        return !new CaseCaptures().select(scope).rows().isEmpty();
+        return !new Cases().select(scope).rows().isEmpty();
     }
 
     /** Erasure reaches every copy of a person. Export intersects that selection with the owner's own rows. */
-    private final class CaseCaptures extends JdbcPersonDataStore {
-        CaseCaptures() {
+    private final class Cases extends JdbcPersonDataStore {
+        Cases() {
             super(
                     namedJdbc,
                     CasePersonDataCatalog.this.mapper,
-                    "calibration_capture",
-                    "calibration_capture",
+                    "evaluation_case",
+                    "evaluation_case",
                     "t.account_id=:account",
                     "id,workspace_id,item_id,item_version,captured_at,note,note_edited_at",
                     "id,workspace_id",
@@ -137,7 +137,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
         public PersonDataSelection select(PersonScope person) {
             return new PersonDataSelection(CasePersonDataCatalog.this.jdbc.query(
                     """
-                    SELECT workspace_id,id FROM public.person_calibration_captures(?,CAST(? AS jsonb),?,CAST(? AS jsonb))
+                    SELECT workspace_id,id FROM public.person_evaluation_cases(?,CAST(? AS jsonb),?,CAST(? AS jsonb))
                     """,
                     (rs, n) -> new PersonDataSelection.RowKey(
                             Map.of("workspace_id", rs.getString(1), "id", rs.getString(2))),
@@ -164,11 +164,11 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
             var locked =
                     CasePersonDataCatalog.this.jdbc.queryForList("""
                 SELECT r.id FROM review r
-                JOIN public.calibration_reviews(?) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
+                JOIN public.evaluation_case_reviews(?) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
                 ORDER BY r.id FOR UPDATE OF r
                 """, UUID.class, new SqlArrayValue("uuid", selected));
             var current = CasePersonDataCatalog.this.jdbc.queryForList(
-                    "SELECT review_id FROM public.calibration_reviews(?)",
+                    "SELECT review_id FROM public.evaluation_case_reviews(?)",
                     UUID.class,
                     new SqlArrayValue("uuid", selected));
             if (!Set.copyOf(locked).containsAll(current))
@@ -183,7 +183,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                         .toArray();
                 calibration.ifAvailable(c -> c.workspace(Long.parseLong(entry.getKey()), false));
                 count += Objects.requireNonNull(CasePersonDataCatalog.this.jdbc.queryForObject(
-                        "SELECT public.erase_calibration_captures(?,?)",
+                        "SELECT public.erase_evaluation_cases(?,?)",
                         Long.class,
                         Long.parseLong(entry.getKey()),
                         new SqlArrayValue("uuid", ids)));

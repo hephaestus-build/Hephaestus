@@ -1727,6 +1727,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/calibration/conversation",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/calibration/edit",
 		"access": "internal"
 	},
@@ -1740,10 +1744,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/calibration/resume",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/calibration/session",
 		"access": "internal"
 	},
 	{

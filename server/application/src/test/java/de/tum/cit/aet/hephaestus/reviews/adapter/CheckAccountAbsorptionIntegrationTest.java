@@ -192,7 +192,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .itemId();
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
+                INSERT INTO evaluation_case(id,workspace_id,account_id,item_id,item_version,captured_at,dependencies)
                 VALUES(gen_random_uuid(),?,?,?,'1',now(),
                 '{"kind":"github.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
                 """, link.workspace(), account, item);
@@ -202,7 +202,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                                ordered_at,version_kind,audience,saved_case_id)
             SELECT ?,workspace_id,item_id,'github.pull_request','TRIAL','1','TRIAL',account_id,'RUNNING',now(),
                    'ITEM_REVISION','OPERATIONAL',id
-            FROM calibration_capture WHERE workspace_id=? AND account_id=?
+            FROM evaluation_case WHERE workspace_id=? AND account_id=?
             """, trial, link.workspace(), link.source());
         assertThatThrownBy(() ->
                         transactions.executeWithoutResult(status -> contributor.finish(link.target(), link.source())))
@@ -213,9 +213,7 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         "SELECT saved_case_id FROM review WHERE workspace_id=? AND id=?", link.workspace(), trial))
                 .containsEntry("saved_case_id", null);
         assertThat(owner.queryForList(
-                        "SELECT account_id FROM calibration_capture WHERE workspace_id=?",
-                        Long.class,
-                        link.workspace()))
+                        "SELECT account_id FROM evaluation_case WHERE workspace_id=?", Long.class, link.workspace()))
                 .containsExactly(link.target());
     }
 

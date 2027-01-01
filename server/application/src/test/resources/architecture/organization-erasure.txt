@@ -10,8 +10,8 @@ artifact_reference
 artifact_trace
 board_feedback
 board_feedback_source
-calibration_capture
-calibration_session
+evaluation_case
+workflow_conversation
 captured_version
 captured_work
 case_expectation

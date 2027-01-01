@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
-import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
-import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaseRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
@@ -37,9 +37,9 @@ class CaseRows {
     private final OwnerScope owners;
     private final Optional<CalibrationCleanup> cleanup;
 
-    void insert(Capture c, @Nullable String note) {
-        store.insertCapture(
-                new CaptureRow(
+    void insert(SavedCase c, @Nullable String note) {
+        store.insertCase(
+                new CaseRow(
                         c.id(),
                         c.workspace(),
                         c.account(),
@@ -53,13 +53,13 @@ class CaseRows {
 
     record Material(ItemSnapshot snapshot, JsonNode pin) {}
 
-    void attach(Capture c, Material data) {
+    void attach(SavedCase c, Material data) {
         if (store.attach(c.workspace(), c.account(), c.id(), json.writeValueAsString(data)) != 1)
             throw CaseHold.unknown();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Optional<Material> material(Capture c) {
+    public Optional<Material> material(SavedCase c) {
         owners.ofJob(c.account());
         return store.material(c.workspace(), c.account(), c.id()).map(raw -> json.readValue(raw, Material.class));
     }
@@ -68,21 +68,21 @@ class CaseRows {
             UUID id,
             Instant capturedAt,
             Details details,
-            @Nullable Capture data) {
+            @Nullable SavedCase data) {
         SavedCaseDTO dto(ProviderReference reference) {
             return shown(Objects.requireNonNull(data), details, reference);
         }
     }
 
-    private static SavedCaseDTO shown(Capture capture, Details details, ProviderReference reference) {
+    private static SavedCaseDTO shown(SavedCase savedCase, Details details, ProviderReference reference) {
         return new SavedCaseDTO(
-                capture.id(),
-                Long.toString(capture.item()),
+                savedCase.id(),
+                Long.toString(savedCase.item()),
                 reference,
-                capture.version(),
-                capture.capturedAt(),
-                capture.expiresAt(),
-                capture.dependencies().limitations(),
+                savedCase.version(),
+                savedCase.capturedAt(),
+                savedCase.expiresAt(),
+                savedCase.dependencies().limitations(),
                 details.note(),
                 details.noteEditedAt());
     }
@@ -91,18 +91,18 @@ class CaseRows {
         return note == null || note.isBlank() ? null : note;
     }
 
-    void editNote(Capture c, String note) {
+    void editNote(SavedCase c, String note) {
         store.updateNote(c.workspace(), c.account(), c.id(), text(note));
     }
 
     /** The case with its note, as only its owner sees it. */
-    Optional<Listed> saved(Capture capture) {
-        return store.findDetails(capture.workspace(), capture.account(), capture.id())
-                .map(details -> new Listed(capture.id(), capture.capturedAt(), details, capture));
+    Optional<Listed> saved(SavedCase savedCase) {
+        return store.findDetails(savedCase.workspace(), savedCase.account(), savedCase.id())
+                .map(details -> new Listed(savedCase.id(), savedCase.capturedAt(), details, savedCase));
     }
 
-    private Capture capture(CaptureRow row) {
-        return new Capture(
+    private SavedCase savedCase(CaseRow row) {
+        return new SavedCase(
                 row.id(),
                 row.workspaceId(),
                 row.accountId(),
@@ -113,13 +113,13 @@ class CaseRows {
                 json.readValue(row.dependencies(), Dependencies.class));
     }
 
-    Optional<Capture> find(long workspace, long owner, UUID id) {
-        return store.findCapture(workspace, owner, id).map(this::readable);
+    Optional<SavedCase> find(long workspace, long owner, UUID id) {
+        return store.findCase(workspace, owner, id).map(this::readable);
     }
 
     // The transaction of a trial's caller can belong to the workspace. The case belongs to a person.
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public Optional<Capture> findForTrial(long workspace, long owner, UUID id) {
+    public Optional<SavedCase> findForTrial(long workspace, long owner, UUID id) {
         owners.ofJob(owner);
         return find(workspace, owner, id);
     }
@@ -133,15 +133,15 @@ class CaseRows {
                         cursor == null ? null : cursor.id(),
                         limit)
                 .stream()
-                .map(row -> new Listed(row.id(), row.capturedAt(), row.details(), readable(row.capture())))
+                .map(row -> new Listed(row.id(), row.capturedAt(), row.details(), readable(row.savedCase())))
                 .toList();
     }
 
-    private @Nullable Capture readable(CaptureRow row) {
+    private @Nullable SavedCase readable(CaseRow row) {
         try {
-            return capture(row);
+            return savedCase(row);
         } catch (JacksonException invalid) {
-            log.warn("case.read: cannot read saved capture {}", row.id());
+            log.warn("case.read: cannot read saved case {}", row.id());
             return null;
         }
     }
@@ -150,18 +150,18 @@ class CaseRows {
         return store.findOwners();
     }
 
-    /** SET NULL updates these same trials. As for source erasure, take their locks before the capture. */
-    boolean delete(long workspace, long owner, UUID capture) {
-        store.lockTrials(workspace, owner, capture);
-        cleanup.ifPresent(c -> c.capture(workspace, owner, capture));
-        return store.deleteCapture(workspace, owner, capture) == 1;
+    /** SET NULL updates these same trials. As for source erasure, take their locks before the case. */
+    boolean delete(long workspace, long owner, UUID savedCase) {
+        store.lockTrials(workspace, owner, savedCase);
+        cleanup.ifPresent(c -> c.deleting(workspace, owner, savedCase));
+        return store.deleteCase(workspace, owner, savedCase) == 1;
     }
 
     List<UUID> captureIds(long workspace, long owner) {
         return store.findCaptureIds(workspace, owner);
     }
 
-    Optional<Capture> findCapture(long workspace, long owner, UUID id) {
-        return store.findCapture(workspace, owner, id).map(this::capture);
+    Optional<SavedCase> findCase(long workspace, long owner, UUID id) {
+        return store.findCase(workspace, owner, id).map(this::savedCase);
     }
 }

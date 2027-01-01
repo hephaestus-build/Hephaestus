@@ -334,7 +334,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 			"POST /calibration/tests version",
 			"PUT /practice-drafts/{practiceSlug} practices",
 		],
-	"This suite does not open a calibration session.": ["sessionId"],
+	"This suite does not open a workflow conversation.": ["conversationId"],
 	"This suite has no Outline collection or group.": [
 		"GET /work/outline/collections/{id}/members id",
 		"GET /work/outline/groups/{id}/members id",

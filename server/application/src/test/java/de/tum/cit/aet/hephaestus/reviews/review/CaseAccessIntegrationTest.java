@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
-import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.SavedCase;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -85,7 +85,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     private ItemRef item;
     private long pullRequest;
     private long comment;
-    private Capture capture;
+    private SavedCase savedCase;
 
     @BeforeEach
     void save() {
@@ -95,7 +95,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
         var scope = OrganizationJobs.workspace(ws);
         item = scope.call(
                 () -> items.require(ws, Objects.requireNonNull(scenario.item().getId())));
-        capture = scope.call(() -> {
+        savedCase = scope.call(() -> {
             pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
             comment =
                     Objects.requireNonNull(fixtureRows.queryForObject("""
@@ -127,7 +127,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                     Set.of(repository),
                     List.of());
             var now = clock.instant();
-            var saved = new Capture(
+            var saved = new SavedCase(
                     UUID.randomUUID(),
                     ws,
                     account,
@@ -147,8 +147,8 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
 
     @Test
     void erasesTheQuoteInTheNoteWithoutLosingAnUnrelatedCase(@Autowired CaseText text) {
-        var author = new PersonScope(capture.account(), List.of(), List.of());
-        var request = new TextErasure.Request(UUID.randomUUID(), capture.workspace(), author);
+        var author = new PersonScope(savedCase.account(), List.of(), List.of());
+        var request = new TextErasure.Request(UUID.randomUUID(), savedCase.workspace(), author);
         var notes = new ArrayList<String>();
         text.collect(request, notes::add);
         assertThat(notes).contains("A note");
@@ -163,10 +163,10 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     private void assertRemoved() {
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(
-                                "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                                "SELECT id FROM evaluation_case WHERE workspace_id=? AND id=?",
                                 UUID.class,
-                                capture.workspace(),
-                                capture.id()))
+                                savedCase.workspace(),
+                                savedCase.id()))
                 .isEmpty();
     }
 
@@ -178,7 +178,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                 new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
-        long connection = Objects.requireNonNull(capture.dependencies().connection());
+        long connection = Objects.requireNonNull(savedCase.dependencies().connection());
         assertThat(accessThrough(connection)).isEqualTo(Access.AVAILABLE);
         assertThat(accessThrough(peer.getId())).isEqualTo(Access.ENDED);
     }
@@ -194,22 +194,22 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
                 List.of(),
                 List.of(),
                 Set.of(),
-                capture.dependencies().sourceRepositories(),
+                savedCase.dependencies().sourceRepositories(),
                 List.of());
-        var saved = new Capture(
-                capture.id(),
-                capture.workspace(),
-                capture.account(),
+        var saved = new SavedCase(
+                savedCase.id(),
+                savedCase.workspace(),
+                savedCase.account(),
                 item.itemId(),
                 "a".repeat(40),
-                capture.capturedAt(),
-                capture.expiresAt(),
+                savedCase.capturedAt(),
+                savedCase.expiresAt(),
                 dependencies);
         return transactions.read(() -> access.check(saved, false));
     }
 
     private Access decision() {
-        return transactions.read(() -> access.check(capture, false));
+        return transactions.read(() -> access.check(savedCase, false));
     }
 
     @Test
@@ -247,11 +247,11 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(
-                                "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                                "SELECT id FROM evaluation_case WHERE workspace_id=? AND id=?",
                                 UUID.class,
                                 item.workspaceId(),
-                                capture.id()))
-                .containsExactly(capture.id());
+                                savedCase.id()))
+                .containsExactly(savedCase.id());
     }
 
     @ParameterizedTest
@@ -259,7 +259,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     void shouldEndTheCaseWhenTheProviderRemovesAComment(boolean paused, @Autowired ConnectionProblemRecorder problems) {
         if (paused) {
             problems.report(
-                    Objects.requireNonNull(capture.dependencies().connection()),
+                    Objects.requireNonNull(savedCase.dependencies().connection()),
                     item.workspaceId(),
                     ConnectionProblemType.PROVIDER_SUSPENDED,
                     false);

@@ -43,10 +43,10 @@ class ComparisonReports {
         long owner = owners.fromPrincipal(act);
         var trials = trials(ws, owner, comparison);
         var first = trials.getFirst();
-        var capture = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
+        var savedCase = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
         var ids = ids(trials);
         return new Report(
-                cases.saved(capture).orElseThrow(AvailableCases::unknown),
+                cases.saved(savedCase).orElseThrow(AvailableCases::unknown),
                 first.getCreatedAt(),
                 ids,
                 runtime.usageByReview(ws, Set.copyOf(ids)),

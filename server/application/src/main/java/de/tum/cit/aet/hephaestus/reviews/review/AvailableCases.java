@@ -20,10 +20,10 @@ class AvailableCases {
     private final CaseAccess access;
     private final CaseRepositoryAccess references;
 
-    /** Call only after CaseAccess admits the capture. A reference describes the item today, not the saved copy. */
-    Optional<SavedCaseDTO> saved(CaseAccess.Capture capture) {
-        return cases.saved(capture)
-                .map(row -> shown(capture.workspace(), List.of(row)).getFirst());
+    /** Call only after CaseAccess admits the case. A reference describes the item today, not the saved copy. */
+    Optional<SavedCaseDTO> saved(CaseAccess.SavedCase savedCase) {
+        return cases.saved(savedCase)
+                .map(row -> shown(savedCase.workspace(), List.of(row)).getFirst());
     }
 
     List<SavedCaseDTO> shown(long ws, List<CaseRows.Listed> admitted) {
@@ -36,21 +36,21 @@ class AvailableCases {
                         .toList());
         return admitted.stream()
                 .map(row -> {
-                    var capture = Objects.requireNonNull(row.data());
-                    return row.dto(reference(capture, items.get(capture.item())));
+                    var savedCase = Objects.requireNonNull(row.data());
+                    return row.dto(reference(savedCase, items.get(savedCase.item())));
                 })
                 .toList();
     }
 
     private static ProviderReference reference(
-            CaseAccess.Capture capture, ProductReferenceQuery.@Nullable ReferencedItem item) {
-        var connection = capture.dependencies().connection();
+            CaseAccess.SavedCase savedCase, ProductReferenceQuery.@Nullable ReferencedItem item) {
+        var connection = savedCase.dependencies().connection();
         if (item == null
                 || !item.active()
                 || connection == null
-                || item.ref().workspaceId() != capture.workspace()
+                || item.ref().workspaceId() != savedCase.workspace()
                 || !connection.equals(item.ref().connectionId())
-                || !capture.dependencies().kind().equals(item.ref().kind().value())
+                || !savedCase.dependencies().kind().equals(item.ref().kind().value())
                 || !(item.reference().reference() instanceof ProviderReference.Visible visible)
                 || !"AVAILABLE".equals(visible.availability())
                 || !connection.toString().equals(visible.origin().sourceKey())
@@ -58,13 +58,13 @@ class AvailableCases {
         return visible;
     }
 
-    CaseAccess.Capture forTrial(long ws, long owner, UUID ref) {
+    CaseAccess.SavedCase forTrial(long ws, long owner, UUID ref) {
         return cases.findForTrial(ws, owner, ref)
                 .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
                 .orElseThrow(AvailableCases::unknown);
     }
 
-    CaseAccess.Capture require(long ws, long owner, UUID ref) {
+    CaseAccess.SavedCase require(long ws, long owner, UUID ref) {
         return cases.find(ws, owner, ref)
                 .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
                 .orElseThrow(AvailableCases::unknown);
