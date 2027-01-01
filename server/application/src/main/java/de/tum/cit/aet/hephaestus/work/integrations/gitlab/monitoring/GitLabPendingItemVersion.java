@@ -37,8 +37,12 @@ class GitLabPendingItemVersion {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventVersionRequested request) {
+        OrganizationJobs.workspace(request.workspaceId()).run(() -> resolveWhileConnected(request));
+    }
+
+    private void resolveWhileConnected(ItemEventVersionRequested request) {
         try {
-            OrganizationJobs.workspace(request.workspaceId()).run(() -> resolve(request));
+            resolve(request);
         } catch (ConnectionEndedException ended) {
             // A later pin request can use a renewed credential. This read cannot move to another import.
             log.debug(

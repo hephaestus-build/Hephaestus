@@ -124,6 +124,12 @@ public record ItemContent(String item, String version, List<Part> parts) {
         public Destination {
             if (key.isBlank() || part.isBlank()) throw new IllegalArgumentException("Invalid destination");
         }
+
+        /** A link can hold a private address, so a log line names only the part. */
+        @Override
+        public String toString() {
+            return "Destination[part=" + part + "]";
+        }
     }
 
     @NamedInterface(name = "spi", propagate = false)

@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemImports {
     private final JdbcClient jdbc;
 
-    void words(ItemRef item, String text) {
+    public void words(ItemRef item, String text) {
         jdbc.sql("""
                 WITH projection AS MATERIALIZED (SELECT public.item_words(nullif(?, '')) AS terms)
                 UPDATE item_connection SET words = projection.terms FROM projection

@@ -239,7 +239,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    boolean visibleToProjectReaders(ItemAccess<Scope> grant, long project, Address target) {
+    public boolean visibleToProjectReaders(ItemAccess<Scope> grant, long project, Address target) {
         // The system grant alone says nothing about who can open the project's issues or files.
         var query = visible(grant, false, """
                 AND i.id=? AND r.id=? AND i.kind=?
