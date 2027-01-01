@@ -74,7 +74,9 @@ const item = {
 };
 const candidates = obj({
 	state: lit("candidates"),
-	items: arr(obj({ ...item, version: opt(str()) }), { maxItems: 100 }),
+	items: arr(obj({ ...item, version: opt(str()), sourcePlaces: opt(arr(str())) }), {
+		maxItems: 100,
+	}),
 	cursor: opt(str()),
 	gap: opt(gap),
 	completeAt: opt(str()),
