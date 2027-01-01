@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,8 @@ import org.junit.jupiter.api.Test;
  * committed. So only the named classes read it: they compare it with the captured work. A class that shows a
  * quote to people takes {@link EvidenceCitation#shownQuote()} or an {@code EvidenceCitationDTO}.
  *
- * <p>The second test finds the name of the JSON field in the source. A class that hands on the whole stored JSON of a
- * citation names no field, and no test here finds it.
+ * <p>The second test finds the JSON field name and SQL that converts evidence rows to JSON. It cannot see a
+ * class that passes on JSON it received from another class.
  */
 class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
     private static final String BASE = "de.tum.cit.aet.hephaestus.";
@@ -43,11 +44,28 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "reviews.runtime.PinnedTextProbe");
     }
 
+    private static final Pattern EVIDENCE_ROWS = Pattern.compile("(?i)\\b(?:from|join)\\s+(?:public\\.)?evidence\\b");
+    private static final Pattern ROW_JSON = Pattern.compile("(?i)\\b(?:to_jsonb?|row_to_json)\\s*\\(");
+
+    private static boolean readsQuote(String source) {
+        return source.contains("\"quote\"")
+                || (EVIDENCE_ROWS.matcher(source).find()
+                        && ROW_JSON.matcher(source).find());
+    }
+
+    @Test
+    void shouldSeeAnExportOfWholeEvidenceRowsWithoutTheFieldName() {
+        assertThat(readsQuote("SELECT to_jsonb(proof) FROM evidence proof")).isTrue();
+        assertThat(readsQuote("select row_to_json(x) from public.evidence as x"))
+                .isTrue();
+        assertThat(readsQuote("select id from evidence")).isFalse();
+    }
+
     @Test
     void shouldLetOnlyTheNamedReadersNameTheQuoteInJson() throws IOException {
         try (Stream<Path> files = Files.walk(PRODUCTION_SOURCES)) {
             var naming = files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> read(path).contains("\"quote\""))
+                    .filter(path -> readsQuote(read(path)))
                     .map(path -> PRODUCTION_SOURCES.relativize(path).toString().replace('\\', '/'))
                     .toList();
             String base = BASE.replace('.', '/');

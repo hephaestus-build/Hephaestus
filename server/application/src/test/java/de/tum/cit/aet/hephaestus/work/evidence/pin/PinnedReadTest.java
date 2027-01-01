@@ -34,6 +34,23 @@ class PinnedReadTest {
     }
 
     @Test
+    void aFrameCaptionKeepsItsNativePlaceWithoutClaimingToHaveOpenedTheImage() {
+        var query = PartReceipt.query("open", JSON.readTree("""
+                {"item":"1","part":"pages"}
+                """));
+        var opened = JSON.readTree("""
+                {"state":"opened","version":"head","content":[
+                {"place":"6:7","kind":"frame","content":"FRAME Checkout"},
+                {"place":"6:8","kind":"image","content":"No picture"}]}
+                """);
+        var answer = PartReceipt.answer(fixture(), query, opened);
+        assertThat(answer.path("pages").size()).isOne();
+        assertThat(answer.at("/pages/0/path").asString()).isEqualTo("6:7");
+        assertThat(answer.at("/pages/0/text").asString()).isEqualTo("FRAME Checkout");
+        assertThat(answer.has("image")).isFalse();
+    }
+
+    @Test
     void refusesInvalidPathsAndLineRanges() {
         for (String path :
                 List.of("../file", "dir/../file", "dir//file", "./file", "/file", "dir\\file", "a".repeat(1025)))

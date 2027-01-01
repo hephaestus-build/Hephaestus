@@ -9,10 +9,10 @@ const NOW = "2026-09-26T12:00:00Z";
 
 const ITEM = {
 	id: "1",
-	kind: "scm.issue",
+	kind: "github.issue",
 	reference: codeReference({
 		id: "issue-1",
-		kind: "scm.issue",
+		kind: "github.issue",
 		provider: "GITHUB",
 		host: "github.com",
 		path: "org/repo",

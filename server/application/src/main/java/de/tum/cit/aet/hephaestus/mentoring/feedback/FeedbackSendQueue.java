@@ -24,7 +24,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -72,18 +71,6 @@ public class FeedbackSendQueue {
         // The read comes after the lock, because it has to see an attempt that took the send before.
         revisions.lockLiveByKeyPrefix(workspaceId, ownerPrefix(feedbackId));
         return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
-                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
-    }
-
-    /**
-     * The newest send that is no retraction, among those that were queued before this time of the database's clock, or
-     * among all of them without a time.
-     */
-    @Transactional
-    public Optional<FeedbackSend> currentWithoutRetraction(
-            long workspaceId, UUID feedbackId, @Nullable Instant before) {
-        return actions.newestWithKeyPrefixExcept(
-                        workspaceId, ownerPrefix(feedbackId), ":" + FeedbackSendAction.RETRACT.name(), before)
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
 

@@ -14,18 +14,11 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 import { hoursBefore } from "@/stories/story-clock";
-import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
 import { resultSummary } from "./check-words";
-import {
-	notFoundOnWork,
-	RETRACTABLE_AND_UNKNOWN,
-	UNACKNOWLEDGED_REMOVAL,
-	unknownWriteOnWork,
-	withdrawnFromWork,
-} from "./feedback-delivery-fixtures";
+import { notFoundOnWork } from "./feedback-delivery-fixtures";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import {
@@ -54,9 +47,6 @@ const ready = (feedback: ReviewFeedbackDetail) => ({ status: "ready" as const, f
 /** A card shown on the developer's practice pages; its text is theirs alone. */
 const practicePageCard = feedbackDetail("44444444-5555-5555-5555-555555555555");
 
-const UNKNOWN_ON_WORK_NOW =
-	"A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.";
-
 const meta = preview.meta({
 	component: FeedbackLevel,
 	loaders: [feedbackMarkdownLoader],
@@ -74,10 +64,6 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),
-		onRetryRemoval: fn(),
-		isRetryingRemoval: false,
-		onCheckDelivery: fn(),
-		isCheckingDelivery: false,
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
@@ -302,6 +288,7 @@ export const DeliveryFailed = meta.story({
 
 function withheldAfterChange(
 	reason:
+		| "UNCORROBORATED"
 		| "REVIEWED_VERSION_CHANGED"
 		| "PRACTICE_CHANGED"
 		| "WORK_CHANGED"
@@ -356,6 +343,16 @@ export const WithheldAfterBothChanged = meta.story({
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
+	},
+});
+
+export const VersionUnavailable = meta.story({
+	args: { feedback: withheldAfterChange("UNCORROBORATED") },
+	play: async () => {
+		const events = history(await settledDrawerPanel());
+		await expect(
+			events.getByText("Hephaestus could not check whether this version is still current."),
+		).toBeVisible();
 	},
 });
 
@@ -450,90 +447,6 @@ export const Restored = meta.story({
 	},
 });
 
-/**
- * The removal stopped trying while the provider had not acknowledged removing the comments at specific places. The
- * withdrawal stands, the receipts stay posted, and the admin can try the removal again.
- */
-export const WithdrawalNotConfirmed = meta.story({
-	args: {
-		feedback: ready(
-			withdrawnFromWork(UNACKNOWLEDGED_REMOVAL, {
-				state: "DONE",
-				attemptCount: 8,
-				lastError: "Provider visibility is unknown.",
-			}),
-		),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expectHeaderChip(panelElement, "Delivered");
-		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(
-			/2 copies may still be on the work\. At least one removal is unconfirmed\. Check each copy above for details\./u,
-		);
-		const events = history(panelElement);
-		events.getByText("Retraction incomplete");
-		await expect(events.queryByText("Retracted")).toBeNull();
-		await expect(events.getAllByText("Provider correction is not confirmed.")).toHaveLength(2);
-		events.getByText("Provider visibility is unknown.");
-		await expect(panel.getByRole("button", { name: "Retry removal" })).toBeEnabled();
-	},
-});
-
-/**
- * The workspace changed its token to another account, which may not change the comments at specific places. The page
- * names no account, and it says how a person can remove the notes.
- */
-export const WithdrawalStoppedByAnotherAccount = meta.story({
-	args: {
-		feedback: ready(
-			withdrawnFromWork(
-				{
-					state: "POSTED",
-					readback: null,
-					stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT",
-					lastError: "Another account than the current one wrote the posted copy.",
-				},
-				{ state: "DONE", attemptCount: 1, lastError: null },
-			),
-		),
-	},
-	play: async ({ args, userEvent }) => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The checks behind it are unchanged.",
-		);
-		const events = history(panelElement);
-		events.getByText("Retraction incomplete");
-		await expect(
-			events.getAllByText(
-				"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not remove it.",
-			),
-		).toHaveLength(2);
-		await expect(events.queryByText("Last error")).toBeNull();
-		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
-		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
-	},
-});
-
-/**
- * A check behind the feedback is marked as incorrect, and its comment can still be on the work.
- * The page says no more, also while a try runs.
- */
-export const MarkedCommentOnWork = meta.story({
-	args: { feedback: ready({ ...deliveredFeedbackDetail, markedComment: "ON_WORK" }) },
-	play: async ({ args, userEvent }) => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		panel.getByText(/can still be on the work\./u);
-		await expect(panel.queryByText(/retract/iu)).toBeNull();
-		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
-		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
-	},
-});
-
 /** Hephaestus took the comment back, so nothing is left to try. */
 export const MarkedCommentTakenBack = meta.story({
 	args: {
@@ -547,48 +460,6 @@ export const MarkedCommentTakenBack = meta.story({
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Hephaestus took back each comment that rests on a check marked as incorrect.");
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
-	},
-});
-
-/**
- * Both recoveries apply when one removal is unacknowledged and another write is unknown. A check in
- * flight holds the retry too: both queue the feedback's one send.
- */
-export const CheckingWhileRetractable = meta.story({
-	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isCheckingDelivery: true },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry removal" }));
-	},
-});
-
-/** A retry in flight holds the check the same way. */
-export const RetryingRemovalWhileUnknown = meta.story({
-	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isRetryingRemoval: true },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry removal" }));
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
-	},
-});
-
-/**
- * The post stopped trying while the provider never confirmed whether the summary appeared. Reading
- * the work again is offered, not another write.
- */
-export const DeliveryUnknownOnWork = meta.story({
-	args: { feedback: ready(unknownWriteOnWork("DONE")) },
-	play: async ({ args, userEvent }) => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expectHeaderChip(panelElement, "Delivery unconfirmed");
-		panel.getByText(UNKNOWN_ON_WORK_NOW);
-		await expect(panel.queryByText(/conversation linked/iu)).toBeNull();
-		history(panelElement).getByText("Summary writing");
-		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
-		await userEvent.click(panel.getByRole("button", { name: "Check delivery" }));
-		await expect(args.onCheckDelivery).toHaveBeenCalledOnce();
 	},
 });
 

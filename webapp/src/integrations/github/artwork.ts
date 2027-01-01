@@ -29,7 +29,7 @@ import {
 	CommentDiscussionIcon,
 } from "@primer/octicons-react";
 import { createElement, lazy } from "react";
-import { nativeViews, type Glyph, type Artwork } from "@/integrations/define-integration";
+import type { Glyph, Artwork } from "@/integrations/define-integration";
 import {
 	checks,
 	suiteChecks,
@@ -170,7 +170,6 @@ export const adapter = {
 		};
 	},
 	...tool,
-	...nativeViews(async () => import("@/integrations/github/components/Preview")),
 	namesByLogin: true,
 
 	kind(kind: string, traits?: readonly { code: string }[]) {

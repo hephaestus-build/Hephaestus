@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
@@ -37,7 +38,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class ScmPersonSourceIdentityContributor implements SourcePeople {
+public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed {
     private final JdbcTemplate jdbc;
     private final ScmItemQueryRepository selections;
     private final RecordedConnections connections;
@@ -46,6 +47,19 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
 
     /** Whose work the change of a pull request is: its author, and who wrote or committed its commits. */
     private static final Set<Part> CHANGE = Set.of(Part.AUTHOR, Part.COMMIT_AUTHOR, Part.COMMITTER);
+
+    @Override
+    public Map<ItemRef, Long> selectedSources(long workspaceId, List<ItemRef> items) {
+        Map<ItemRef, Long> found = new LinkedHashMap<>();
+        var ids = items.stream().map(ItemRef::itemId).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+        for (var row : selections.nodes(workspaceId, ids)) {
+            var item = new ItemRef(
+                    row.getWorkspaceId(), row.getId(), new ItemKind(row.getKind()), row.getConnectionId());
+            found.put(item, row.getRowId());
+        }
+        return found;
+    }
 
     @Override
     public PersonSourceScope scope() {
@@ -176,7 +190,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!new ItemKind(itemKind).isIssue() && !new ItemKind(itemKind).isChange())
-            return SourcePeople.super.identitiesForSources(workspaceId, itemKind, sourceIds);
+            return SourcePeople.Indexed.super.identitiesForSources(workspaceId, itemKind, sourceIds);
         return rolesForSources(EnumSet.allOf(Part.class), workspaceId, itemKind, sourceIds);
     }
 

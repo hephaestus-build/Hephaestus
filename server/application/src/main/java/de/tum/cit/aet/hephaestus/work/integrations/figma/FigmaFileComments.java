@@ -57,7 +57,8 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
     ItemParts.Content discussion(String item, String member) {
         var message = get(member).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));
         if (text(message, "parent_id").isEmpty()) return thread(member).content(item);
-        return content(item, List.of(message));
+        var root = get(required(message, "parent_id")).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));
+        return new FigmaFileComments(server, List.of(root, message)).content(item, List.of(message));
     }
 
     String revision() {

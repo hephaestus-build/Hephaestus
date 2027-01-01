@@ -169,7 +169,7 @@ public class ChangeDiscussion {
     public Said read(
             ItemRef item, StoredChange change, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         long changeId = change.work().id();
-        var posted = deliveries.findForPullRequest(item.workspaceId(), changeId, ScmItemEvents.PULL_REQUEST);
+        var posted = deliveries.findForPullRequest(item.workspaceId(), changeId);
         Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();

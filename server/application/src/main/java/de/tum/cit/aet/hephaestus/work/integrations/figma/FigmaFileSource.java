@@ -52,11 +52,13 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
         return item.connectionId() != null && item.kind().equals(FigmaFileDescriptor.FILE);
     }
 
-    private record Version(
+    record Version(
             FigmaFiles.Selected file,
             long server,
-            String account,
-            @Nullable String author) {
+            @Nullable String team,
+            @Nullable String author,
+            long lifecycle,
+            long credential) {
         ItemLabel label() {
             String name = file.name().isBlank() ? "Design" : file.name();
             var link = new FigmaFileLink(file.key(), Optional.empty(), Optional.of(file.version()));
@@ -80,13 +82,19 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
                 .toArray(Long[]::new);
         if (ids.length == 0) return Map.of();
         var result = new HashMap<Long, Version>();
-        jdbc.sql(FigmaFiles.COLUMNS + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject "
+        jdbc.sql(FigmaFiles.COLUMNS
+                        + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
                         + FigmaFiles.SHARED_FROM + " AND s.workspace_visible AND f.item_id=ANY(CAST(? AS bigint[]))")
                 .params(workspace, ids)
                 .query((row, index) -> Map.entry(
                         new ItemRef(workspace, row.getLong(1), FigmaFileDescriptor.FILE, row.getLong(9)),
                         new Version(
-                                FigmaFiles.read(row, index), row.getLong(10), row.getString(11), row.getString(12))))
+                                FigmaFiles.read(row, index),
+                                row.getLong(10),
+                                row.getString(11),
+                                row.getString(12),
+                                row.getLong(13),
+                                row.getLong(14))))
                 .list()
                 .forEach(entry -> {
                     if (items.contains(entry.getKey()))
@@ -102,7 +110,7 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
         return result;
     }
 
-    private Optional<Version> current(ItemRef item) {
+    public Optional<Version> current(ItemRef item) {
         return Optional.ofNullable(selected(item.workspaceId(), Set.of(item)).get(item.itemId()));
     }
 
@@ -130,7 +138,7 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
                     ItemCaptureCode.SOURCE_NOT_READY, "Figma has not confirmed the author of this version.");
         var writer = new RoleHolder(AboutRole.AUTHOR, new PersonIdentity(row.server(), author, null), true, false);
         var source = new WorkspaceConnectionRef(
-                IntegrationKind.FIGMA, item.workspaceId(), row.account(), Objects.requireNonNull(item.connectionId()));
+                IntegrationKind.FIGMA, item.workspaceId(), row.team(), Objects.requireNonNull(item.connectionId()));
         return new ItemSnapshot(item, version, source, Map.of(), List.of(writer), row.label());
     }
 

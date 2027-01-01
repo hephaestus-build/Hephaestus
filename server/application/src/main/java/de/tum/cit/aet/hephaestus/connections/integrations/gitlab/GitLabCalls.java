@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.RestWrite;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
@@ -64,7 +64,7 @@ public interface GitLabCalls extends RepositoryLimits {
         return configured.endsWith("/") ? configured.substring(0, configured.length() - 1) : configured;
     }
 
-    interface Access {
+    interface Access extends RestWrite {
         /** The address of the server that is asked, without a slash at its end. A person may see it. */
         String serverUrl();
 
@@ -87,24 +87,6 @@ public interface GitLabCalls extends RepositoryLimits {
          * @param uri as for {@link #read}
          */
         void checkLimit(HttpMethod method, String uri);
-
-        /**
-         * Sends a write once. After an outage it may have arrived, so only its writer can read GitLab and decide.
-         *
-         * @param longest for the answer, once the request leaves
-         * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
-         *     out as it is
-         * @param uri as for {@link #read}
-         */
-        <T> ResponseEntity<T> send(
-                Duration longest,
-                ProviderWriteGuard guard,
-                String operation,
-                HttpMethod method,
-                @Nullable Object payload,
-                Class<T> body,
-                String uri,
-                Object... variables);
 
         /**
          * GraphQL for reads. It refuses a mutation. Each execution ends as {@link #read} does, but the client puts the

@@ -7,11 +7,11 @@ export const WEB_APP = "https://hephaestus.example.test";
 
 export const GITLAB_ITEM = {
 	id: "4009",
-	kind: "scm.pull_request",
+	kind: "gitlab.merge_request",
 	parentId: "4001",
 	reference: codeReference({
 		id: "mr-42",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		provider: "GITLAB",
 		host: "gitlab.fixture.invalid",
 		nativeLabel: "!1",
@@ -35,7 +35,7 @@ export const OWN_TRACE: OwnItemTrace = {
 	},
 	events: [
 		{
-			name: "scm.pull_request.ready",
+			name: "gitlab.merge_request.ready",
 			displayName: "Marked ready for review",
 			occurredAt: minutesBefore(50),
 		},
@@ -70,9 +70,10 @@ export const READY_ADMIN: ReadyContext = {
 
 const GITHUB_ITEM = {
 	...GITLAB_ITEM,
+	kind: "github.pull_request",
 	reference: codeReference({
 		id: "pr-42",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
 		host: "github.com",
 		nativeLabel: "#1",
@@ -84,6 +85,7 @@ const GITHUB_ITEM = {
 
 export const GITHUB_TRACE: OwnItemTrace = {
 	...OWN_TRACE,
+	events: OWN_TRACE.events.map((event) => ({ ...event, name: "github.pull_request.ready" })),
 	item: GITHUB_ITEM,
 	review: { ...OWN_TRACE.review, item: GITHUB_ITEM },
 };

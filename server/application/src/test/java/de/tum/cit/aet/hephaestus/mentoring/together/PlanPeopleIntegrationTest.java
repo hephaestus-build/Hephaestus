@@ -92,6 +92,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long ws;
     private long item;
+    private long sourceConnection;
     private long maya;
     private long jonas;
     private String work;
@@ -105,7 +106,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jonas = accountId(persistUser("people-jonas"));
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        item = WorkFixtures.supply(ws, WorkFixtures.active(ws, selectedKind), selectedKind, "7101", null)
+        sourceConnection = WorkFixtures.active(ws, selectedKind);
+        item = WorkFixtures.supply(ws, sourceConnection, selectedKind, "7101", null)
                 .itemId();
         work = Sessions.shared(item);
     }
@@ -200,7 +202,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
         assertThat(send("w2", new EntryKey(P3, People.toolAccount(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
-        plans.quiet(ws, "q1", personal, maya, Instant.now().plus(1, ChronoUnit.DAYS));
+        var quietUntil = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        plans.quiet(ws, "q1", personal, maya, quietUntil);
+        owner.update("""
+                INSERT INTO agreed_moment(id,workspace_id,item_id,connection_id,account_id,destination,cause_id,due_at,step,delivered)
+                VALUES(gen_random_uuid(),?,?,?,?,'follow-up','later',now()+interval '2 days',gen_random_uuid()::text,false)
+                """, ws, item, sourceConnection, maya);
         owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
@@ -224,7 +231,15 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     var store = (PersonDataCatalog.Store) contributor;
                     var selected = store.select(person);
                     assertThat(selected.rows()).as(store.store()).isNotEmpty();
-                    assertThat(store.export(selected, person)).as(store.store()).hasSameSizeAs(selected.rows());
+                    var exported = store.export(selected, person);
+                    assertThat(exported).as(store.store()).hasSameSizeAs(selected.rows());
+                    if (store.store().equals("person_quiet")) {
+                        assertThat(exported).singleElement().satisfies(row -> {
+                            assertThat(Instant.parse(row.required("due_at").asString()))
+                                    .isEqualTo(quietUntil);
+                            assertThat(row.has("moment_id")).isFalse();
+                        });
+                    }
                     assertThat(store.erase(selected, person))
                             .as(store.store())
                             .isEqualTo(selected.rows().size());
@@ -242,7 +257,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(told(work))
                 .extracting(SessionSubject::subject, SessionSubject::now)
                 .containsExactlyInAnyOrder(tuple(People.person(maya), null), tuple(People.toolAccount(maya), null));
-        // The person's own Mentor ends as a whole.
+        // The person's personal session ends as a whole.
         assertThat(told(personal)).isEmpty();
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);

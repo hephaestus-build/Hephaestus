@@ -1,25 +1,25 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_CODE;
 
 import org.junit.jupiter.api.Test;
 
-/**
- * The mentor reaches a provider only through a port in {@code mentoring.spi} that the provider's integration implements,
- * for its provider calls. So the mentor imports no integration type, and a provider's store and client
- * stay its integration's own. The module declaration of {@code mentor} allows no integration either
- * ({@link ModulithVerificationTest}); this rule names the direction on its own.
- */
+/** Mentoring can use the published contracts of lower modules. A provider adapter stays private to its provider. */
 class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureTest {
     @Test
-    void shouldKeepTheMentorFreeOfIntegrationTypes() {
+    void shouldKeepProviderCodeAndInternalIntegrationTypesOutOfMentoring() {
         noClasses()
                 .that(MentoringModules.CODE)
                 .should()
-                .dependOnClassesThat(resideInAnyPackage(INTEGRATION_CODE))
-                .because("a provider reaches the mentor only through a port in mentoring.spi")
+                .dependOnClassesThat(resideInAnyPackage(PROVIDER_CODE)
+                        .or(resideInAnyPackage(BASE_PACKAGE + ".connections.inbox.."))
+                        .or(resideInAnyPackage(INTEGRATION_CODE).and(not(PublishedTypes.PUBLISHED_VALUES))))
+                .because("mentoring reads through published contracts and never calls provider adapters")
                 .check(classes);
     }
 }

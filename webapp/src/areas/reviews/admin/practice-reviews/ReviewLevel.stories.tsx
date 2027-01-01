@@ -41,7 +41,6 @@ import {
 	reviewDetailTimed,
 	reviewDetailTimedOut,
 	reviewDetailWithoutRuns,
-	reviewFeedbackChecksOf,
 	reviewTraceOf,
 	reviewCostTwoAttempts,
 	reviewUsageTwoAttempts,
@@ -97,7 +96,6 @@ const meta = preview.meta({
 		path: drawerPath,
 		review: ready(reviewDetailCompleted),
 		eventLabel,
-		feedbackChecks: { status: "ready", checks: [] },
 		cancellation: { onCancel: fn(), pending: false },
 		onRequestReview: fn(),
 	},
@@ -843,70 +841,6 @@ export const CostPerAttempt = meta.story({
 			"href",
 			"/w/demo/admin/usage",
 		);
-	},
-});
-
-export const WithFeedbackChecks = meta.story({
-	args: {
-		feedbackChecks: { status: "ready", checks: reviewFeedbackChecksOf(reviewDetailCompleted) },
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Feedback checks of the review" });
-	},
-});
-
-export const FeedbackChecksLoading = meta.story({
-	args: { feedbackChecks: { status: "loading" } },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Feedback checks of the review" });
-	},
-});
-
-/** A saved fold must not conceal a later failed read or its retry. */
-export const FoldedFeedbackChecksFail = meta.story({
-	args: {
-		feedbackChecks: { status: "ready", checks: reviewFeedbackChecksOf(reviewDetailCompleted) },
-	},
-	play: async ({ args, mount, userEvent }) => {
-		await mount();
-		let panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Feedback checks of the review" }));
-		await expect(
-			panel.getByRole("button", { name: "Feedback checks of the review" }),
-		).toHaveAttribute("aria-expanded", "false");
-		const retry = fn();
-		await mount(
-			<InLevelStack entry={reviewLevel(reviewDetailCompleted.id)} path={args.path}>
-				{(level) => (
-					<ReviewLevel
-						{...args}
-						{...level}
-						feedbackChecks={{
-							status: "error",
-							pending: false,
-							error: { status: 500 },
-							onRetry: retry,
-						}}
-					/>
-				)}
-			</InLevelStack>,
-		);
-		panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("We could not load the feedback checks")).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
-		await mount(
-			<InLevelStack entry={reviewLevel(reviewDetailCompleted.id)} path={args.path}>
-				{(level) => <ReviewLevel {...args} {...level} />}
-			</InLevelStack>,
-		);
-		panel = within(await settledDrawerPanel());
-		const restored = panel.getByRole("button", { name: "Feedback checks of the review" });
-		await expect(restored).toHaveAttribute("aria-expanded", "false");
-		await userEvent.click(restored);
-		await expect(restored).toHaveAttribute("aria-expanded", "true");
 	},
 });
 

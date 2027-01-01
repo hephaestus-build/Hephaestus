@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
-/** Workspace reads for the Mentor and research. A missing or foreign ID has no answer. */
+/** Workspace reads for Hephaestus and research. A missing or foreign ID has no answer. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor

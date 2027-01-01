@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -94,9 +93,6 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActions actions;
-
-    @Autowired
-    private IntegrationActions providerActions;
 
     @Autowired
     private ApplicationContext context;
@@ -180,15 +176,16 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         address.putObject("owner")
                 .put("workspace", issue.workspaceId())
                 .put("connection", source.getId().longValue());
+        var kind = ActionTestSupport.integrationKind(context);
         String key = "integration:" + UUID.randomUUID();
         var options = new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()));
-        UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(
-                providerActions.kind(), issue.workspaceId(), key, key, payload, options));
+        UUID pending = actions.enqueue(
+                ActionRequest.keyedByIdempotency(kind, issue.workspaceId(), key, key, payload, options));
         String started = key + ":started";
-        UUID sending = actions.enqueue(ActionRequest.keyedByIdempotency(
-                providerActions.kind(), issue.workspaceId(), started, started, payload, options));
+        UUID sending = actions.enqueue(
+                ActionRequest.keyedByIdempotency(kind, issue.workspaceId(), started, started, payload, options));
         var send = ActionTestSupport.claim(context, executor, sending).orElseThrow();
-        var result = send.apply(ActionTestSupport.adapter(providerActions.kind(), attempt -> {
+        var result = send.apply(ActionTestSupport.adapter(kind, attempt -> {
             assertThat(attempt.fence().beginWrite()).isTrue();
             transactions.executeWithoutResult(
                     status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))

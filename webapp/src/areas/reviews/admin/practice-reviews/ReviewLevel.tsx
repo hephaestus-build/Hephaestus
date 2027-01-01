@@ -5,7 +5,6 @@ import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type {
-	FeedbackCheck,
 	ReviewDetail,
 	ReviewCheckCounts,
 	ReviewCalls as CallJournal,
@@ -14,7 +13,6 @@ import type {
 	ReviewUsage,
 	RunSummary,
 } from "@/api/types.gen";
-import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	FOUND_BY_DESCRIPTIONS,
 	FOUND_BY_LABELS,
@@ -98,7 +96,6 @@ export interface ReviewLevelProps {
 	/** Set when the latest read failed, so the sheet shows the last known state and says so. */
 	refreshFailure?: RefreshFailure;
 	eventLabel: (name: string) => string;
-	feedbackChecks?: PanelState<{ checks: FeedbackCheck[] }>;
 	/** Why the review posted nothing on the work, where all of its feedback for the work was withheld. */
 	nothingPosted?: string;
 	cancellation: ReviewActionsProps;
@@ -174,7 +171,6 @@ export function ReviewLevel({
 	review: state,
 	refreshFailure,
 	eventLabel,
-	feedbackChecks,
 	nothingPosted,
 	cancellation,
 	onRequestReview,
@@ -320,7 +316,6 @@ export function ReviewLevel({
 							/>
 						)
 					)}
-					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
 					<SheetTechnical
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
@@ -820,30 +815,4 @@ function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
 		},
 		{ label: "Input from cache", value: inputFromCacheText(cache) },
 	].map((fact) => (pending ? { ...fact, value: "Not recorded yet" } : fact));
-}
-
-function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackCheck[] }> }) {
-	if (state.status === "ready" && state.checks.length === 0) {
-		return null;
-	}
-	return (
-		<Section
-			level={3}
-			size="lg"
-			title="Feedback checks of the review"
-			foldKey={state.status === "error" ? undefined : levelFoldKey("review", "feedback-checks")}
-			className="min-w-0"
-		>
-			{state.status === "loading" && <LevelBodySkeleton />}
-			{state.status === "error" && (
-				<QueryErrorAlert
-					error={state.error}
-					title="We could not load the feedback checks"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			)}
-			{state.status === "ready" && <FeedbackChecks checks={state.checks} />}
-		</Section>
-	);
 }

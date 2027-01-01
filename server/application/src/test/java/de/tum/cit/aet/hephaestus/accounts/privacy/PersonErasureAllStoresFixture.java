@@ -1658,7 +1658,9 @@ final class PersonErasureAllStoresFixture {
                 Timestamp.from(Instant.now().plusSeconds(300)));
     }
 
-    void seedFigma(long workspace, long provider, long identity, String subject) {
+    record FigmaFile(long workspace, long connection, long item, UUID app) {}
+
+    FigmaFile seedFigma(long workspace, long provider, String subject) {
         UUID app = UUID.randomUUID();
         owner.update("""
                 INSERT INTO integration_app(id,type,server_url,client_id,client_secret,scopes,version)
@@ -1682,18 +1684,23 @@ final class PersonErasureAllStoresFixture {
                                        reported_version,version_author_subject,comments_checked_at,last_touched_at,revision)
                 VALUES (?,?,?,?,'Checkout','figma','native-version','native-version',?,now(),now(),1)
                 """, workspace, connection, item, selection, subject);
+        seeded.add(new SeededRow("figma.file", Map.of("item_id", item)));
+        return new FigmaFile(workspace, connection, item, app);
+    }
+
+    void seedFigmaReader(FigmaFile file, long identity, String subject) {
         owner.update("""
                 INSERT INTO figma.member_grant(id,workspace_id,connection_id,identity_id,app_id,lifecycle,revision,
                                                credentials_encrypted,key_version,state_hash)
                 VALUES (gen_random_uuid(),?,?,?,?,1,1,decode('cafe','hex'),1,?)
-                """, workspace, connection, identity, app, CANARY);
+                """, file.workspace(), file.connection(), identity, file.app(), CANARY);
         owner.update("""
                 INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,figma_user_id,expires_at)
                 VALUES (?,?,?,?,?,now()+interval '15 minutes')
-                """, workspace, connection, item, identity, subject);
-        seeded.add(new SeededRow("figma.file", Map.of("item_id", item)));
-        seeded.add(new SeededRow("figma.member_grant", Map.of("connection_id", connection)));
-        seeded.add(new SeededRow("figma.file_access", Map.of("item_id", item)));
+                """, file.workspace(), file.connection(), file.item(), identity, subject);
+        seeded.add(new SeededRow(
+                "figma.member_grant", Map.of("connection_id", file.connection(), "identity_id", identity)));
+        seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 
     void seedOutline(long workspace, long connection, String subject) {

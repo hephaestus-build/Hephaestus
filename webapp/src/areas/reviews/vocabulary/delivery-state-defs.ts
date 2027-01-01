@@ -3,7 +3,6 @@ import {
 	ClockIcon,
 	EyeOffIcon,
 	HistoryIcon,
-	HourglassIcon,
 	MessageSquareDashedIcon,
 	UserRoundIcon,
 	XCircleIcon,
@@ -104,12 +103,6 @@ const CONVERSATION_OVERRIDES = {
 		...DELIVERY_STATE_DEFS.UNCONFIRMED,
 		description: "The conversation linked this feedback, but its appearance was not recorded.",
 	},
-	EXPIRED: {
-		label: "Withheld, never raised",
-		icon: HourglassIcon,
-		badgeVariant: "warning",
-		description: "It stayed ready for conversation until it expired. Hephaestus never raised it.",
-	},
 } as const satisfies Record<string, StatusDef>;
 
 // Practice-page feedback is delivered when its developer opens the page; conversation feedback waits for a turn.
@@ -145,7 +138,7 @@ const WITHDRAWN_READY: StatusDef = {
 };
 
 export function deliveryOutcome(feedback: DeliveryFacts): StatusDef {
-	const { destination, state, stopReason } = feedback;
+	const { destination, state } = feedback;
 	// Withdrawn, it keeps this outcome and gains the withdrawal mark, as delivered feedback does.
 	if (isPartialDelivery(feedback)) {
 		return definitionFor(OWN_DELIVERY_STATE_DEFS, state);
@@ -162,9 +155,6 @@ export function deliveryOutcome(feedback: DeliveryFacts): StatusDef {
 		}
 		if (state === "UNCONFIRMED") {
 			return CONVERSATION_OVERRIDES.UNCONFIRMED;
-		}
-		if (stopReason === "CONVERSATION_EXPIRED") {
-			return CONVERSATION_OVERRIDES.EXPIRED;
 		}
 	}
 	if (state === "READY") {

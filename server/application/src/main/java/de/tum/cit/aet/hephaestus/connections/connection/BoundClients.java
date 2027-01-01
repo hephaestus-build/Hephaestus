@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
@@ -35,16 +36,18 @@ class BoundClients implements ConnectionClients {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
+    private final ConnectionLocks locks;
     private final ObjectProvider<WorkspaceApps> apps;
     private final TransactionTemplate transactions;
     private final ObjectProvider<ProviderTransport> transports;
     private final ObjectProvider<Integration<?, ?, ?, ?>> providers;
+    private final ObjectProvider<ConnectionUpkeep> upkeep;
 
     private record Bound(ConnectionClient client, Grant grant) {}
 
     private record Grant(
             Receiver receiver,
-            String kind,
+            IntegrationKind kind,
             String provider,
             long server,
             URI origin,
@@ -85,7 +88,7 @@ class BoundClients implements ConnectionClients {
                 throw new SecurityException("Connection credential unavailable");
             return new Grant(
                     receiver,
-                    kind.name(),
+                    kind,
                     provider,
                     server,
                     origin,
@@ -105,13 +108,13 @@ class BoundClients implements ConnectionClients {
 
     private boolean holds(Grant grant, boolean syncing) {
         var receiver = grant.receiver();
-        if (!workspaces.holdActive(receiver.workspaceId())) return false;
-        var revision = connections.shareGrant(
+        var revision = locks.shareRevision(
                 receiver.workspaceId(),
-                receiver.connectionId(),
-                grant.kind(),
-                grant.version().lifecycle(),
-                grant.version().credential());
+                new ConnectionFencingToken(
+                        receiver.connectionId(),
+                        grant.kind(),
+                        grant.version().lifecycle(),
+                        grant.version().credential()));
         if (revision.isEmpty() || !appAvailable(receiver, grant.config())) return false;
         if (revision.orElseThrow() == grant.revision()) return true;
         // A sync checks each selection at the point where it saves that read. A name or permission change
@@ -136,6 +139,54 @@ class BoundClients implements ConnectionClients {
     private Bound bind(Receiver receiver, boolean syncing) {
         outside();
         var grant = snapshot(receiver);
+        if (grant.credential().orElse(null) instanceof CredentialBundle.OAuthToken token
+                && grant.config().renewsToken()
+                && upkeep.getObject()
+                        .refreshExpired(
+                                receiver.workspaceId(),
+                                new ConnectionFencingToken(
+                                        receiver.connectionId(),
+                                        grant.config().kind(),
+                                        grant.version().lifecycle(),
+                                        grant.version().credential()),
+                                token.expiresAt())) {
+            var next = replacement(grant);
+            var renewed = prepare(next, syncing);
+            check(next, syncing);
+            return renewed;
+        }
+        var bound = prepare(grant, syncing);
+        if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, syncing)))) return bound;
+
+        // A token can rotate during the provider identity check. The caller has not used the client yet.
+        var next = replacement(grant);
+        var renewed = prepare(next, syncing);
+        if (!bound.client().principal().equals(renewed.client().principal()))
+            throw new SecurityException("The connection principal changed");
+        check(next, syncing);
+        return renewed;
+    }
+
+    private Grant replacement(Grant grant) {
+        var next = snapshot(grant.receiver());
+        if (next.version().lifecycle() != grant.version().lifecycle()
+                || next.version().credential() <= grant.version().credential()
+                || next.server() != grant.server()
+                || !next.team().equals(grant.team())
+                || !next.kind().equals(grant.kind())
+                || !next.origin().equals(grant.origin())
+                || !(next.config().equals(grant.config())
+                        || (grant.config().renewsToken()
+                                && next.config()
+                                        .withNewToken()
+                                        .equals(grant.config().withNewToken())))
+                || !next.operations().equals(grant.operations()))
+            throw new SecurityException("The connection grant changed");
+        return next;
+    }
+
+    private Bound prepare(Grant grant, boolean syncing) {
+        var receiver = grant.receiver();
         var integration = one(providers.stream()
                 .filter(p -> grant.provider().equals(p.provider()))
                 .toList());
@@ -155,7 +206,6 @@ class BoundClients implements ConnectionClients {
                 || !identity.integration().equals(grant.provider())
                 || !identity.team().equals(grant.team()))
             throw new SecurityException("Transport bound to a different connection");
-        check(grant, syncing);
         var checked = new Transport() {
             @Override
             public Principal principal() {

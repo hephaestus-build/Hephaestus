@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
@@ -100,14 +99,6 @@ class PointsOnWork {
                 .distinct()
                 .toList();
         if (!ids.isEmpty()) freshness.sync(workspaceId, checks.findByWorkspaceIdAndIdIn(workspaceId, ids));
-    }
-
-    /** The newest review of each problem. */
-    @Transactional(readOnly = true)
-    public Set<UUID> reviews(long workspaceId, Collection<UUID> problems) {
-        return findings.newest(workspaceId, problems).values().stream()
-                .map(Said::reviewId)
-                .collect(Collectors.toSet());
     }
 
     private Points decide(
@@ -192,6 +183,7 @@ class PointsOnWork {
             case INSTANCE_SILENCED, WORKSPACE_DISABLED, WORKSPACE_DELIVERY_PAUSED ->
                 "the workspace sends no feedback now";
             case WORK_CHANGED, ISSUE_SNAPSHOT_CHANGED, SOURCE_BRANCH_MISSING -> "the work changed after the review";
+            case UNCORROBORATED -> "Hephaestus could not check whether this version is still current";
             case PRACTICE_CHANGED -> "the practice changed after the review";
             case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the check still holds";
             case CHECK_MARKED_INCORRECT -> "the check is marked as incorrect";

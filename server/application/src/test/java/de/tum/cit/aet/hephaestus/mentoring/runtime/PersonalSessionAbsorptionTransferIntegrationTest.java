@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 
-/** One Mentor takes in the conversations of two others. */
+/** One personal session takes in the conversations of two others. */
 @Tag("integration")
 class PersonalSessionAbsorptionTransferIntegrationTest
         implements IdempotentListenerIntegrationTest<PersonalSessionAbsorption, Transfer> {

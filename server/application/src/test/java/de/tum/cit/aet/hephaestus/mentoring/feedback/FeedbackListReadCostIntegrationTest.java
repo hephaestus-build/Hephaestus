@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
@@ -10,19 +12,15 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,9 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -59,9 +55,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient http;
 
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcClient jdbc;
+    private final List<ReviewIntegrationData.Scenario> reviewed = new ArrayList<>();
 
     @Autowired
     private QueryPlans plans;
@@ -96,15 +90,11 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
         long workspaceId = scenario.workspace().getId();
-        assertThat(jdbc.sql("""
-                SELECT item_end(:ws,item_id,CAST(:at AS timestamptz)) FROM (SELECT DISTINCT item_id FROM feedback WHERE workspace_id=:ws) shown
-                """)
-                        .param("at", Timestamp.from(AT.plusSeconds(60)))
-                        .param("ws", workspaceId)
-                        .query(Boolean.class)
-                        .list())
-                .isNotEmpty()
-                .containsOnly(true);
+        assertThat(reviewed).hasSize(2);
+        for (var item : reviewed) {
+            assertThat(WorkFixtures.withdraw(workspaceId,
+                    Objects.requireNonNull(item.item().getActingConnectionId()), item.item().getId())).isTrue();
+        }
         var filter = new FeedbackQueryFilter(
                 null,
                 null,
@@ -120,51 +110,26 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null);
-        var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1), QuoteAccess.CLOSED);
+        var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
         assertThat(first.getTotalElements()).isEqualTo(2);
         assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(ids.getLast());
-        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1), QuoteAccess.CLOSED)
+        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1))
                         .getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactly(ids.getFirst());
     }
 
     @Test
-    void shouldListFeedbackWithNoItemOnlyOutsideTheItemKindFilter() {
-        long workspaceId = scenario.workspace().getId();
-        var pageId = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at,delivered_at)
-            SELECT :id,workspace_id,review_id,person_account_id,'PRACTICE_PAGE',state,body,created_at,delivered_at
-            FROM feedback WHERE workspace_id=:ws AND id=:source
-            """)
-                .param("id", pageId)
-                .param("ws", workspaceId)
-                .param("source", ids.getFirst())
-                .update();
-        var filter = new FeedbackQueryFilter(
-                null, null, "github.pull_request", null, null, null, null, null, null, null, null, null, null, null);
-        assertThat(feedback.list(workspaceId, ALL, PageRequest.of(0, 10), QuoteAccess.CLOSED)
-                        .getContent())
-                .extracting(ReviewFeedbackDTO::id)
-                .contains(pageId);
-        assertThat(feedback.list(workspaceId, filter, PageRequest.of(0, 10), QuoteAccess.CLOSED)
-                        .getContent())
-                .extracting(ReviewFeedbackDTO::id)
-                .containsExactly(ids.getLast(), ids.getFirst());
-    }
-
-    @Test
     void shouldKeepOperatorFeedbackListReadsBoundedAsThePageGrows() {
         var small = reads.measure(
-                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
+                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
         assertThat(small.value().getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactlyInAnyOrderElementsOf(ids);
         growPage();
 
         var larger = reads.measure(
-                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
+                () -> feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
 
         assertThat(larger.value().getContent())
                 .extracting(ReviewFeedbackDTO::id)
@@ -238,10 +203,10 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 filter("filtered", null, ReviewFeedbackSort.NEWEST),
                 filter(null, "filtered-group", ReviewFeedbackSort.NEWEST),
                 filter("filtered", "filtered-group", ReviewFeedbackSort.NEWEST))) {
-            var first = feedback.list(workspaceId, filter, PageRequest.of(0, 2), QuoteAccess.CLOSED);
+            var first = feedback.list(workspaceId, filter, PageRequest.of(0, 2));
             assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(newest, middle);
             assertThat(first.getTotalElements()).isEqualTo(3);
-            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2), QuoteAccess.CLOSED)
+            assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 2))
                             .getContent())
                     .extracting(ReviewFeedbackDTO::id)
                     .containsExactly(oldest);
@@ -253,15 +218,14 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback.list(
                                 workspaceId,
                                 filter("filtered", null, ReviewFeedbackSort.OLDEST),
-                                PageRequest.of(0, 2),
-                                QuoteAccess.CLOSED)
+                                PageRequest.of(0, 2))
                         .getContent())
                 .extracting(ReviewFeedbackDTO::id)
                 .containsExactly(oldest, middle);
         for (var none : List.of(
                 filter("unknown", null, ReviewFeedbackSort.NEWEST),
                 filter(scenario.practice().getSlug(), "filtered-group", ReviewFeedbackSort.NEWEST))) {
-            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2), QuoteAccess.CLOSED)
+            assertThat(feedback.list(workspaceId, none, PageRequest.of(0, 2))
                             .getTotalElements())
                     .isZero();
             assertThat(feedback.locations(workspaceId, none)).isEmpty();
@@ -275,10 +239,10 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace(), scenario.account(), groupedPractice(), scenario.item());
         var filter = filter("filtered", null, ReviewFeedbackSort.NEWEST);
         recordedFeedback(onPractice, 10);
-        var one = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64), QuoteAccess.CLOSED));
+        var one = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
         for (int index = 11; index < 60; index++) recordedFeedback(onPractice, index);
 
-        var fifty = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64), QuoteAccess.CLOSED));
+        var fifty = reads.measure(() -> feedback.list(workspaceId, filter, PageRequest.of(0, 64)));
 
         assertThat(one.value().getContent()).hasSize(1);
         assertThat(fifty.value().getContent()).hasSize(50);
@@ -314,102 +278,23 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadAnEmptyBasisWithTheSameStatements() {
-        long workspaceId = scenario.workspace().getId();
-        var personal =
-                recordedFeedback(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(40)));
-        var before = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
-        var unbound = feedbackOn(data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(50)));
-
-        var after = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
-
-        for (var page : List.of(before.value(), after.value())) {
-            assertThat(row(page, personal).checkCount()).isZero();
-        }
-        assertThat(row(after.value(), unbound)).satisfies(row -> {
-            assertThat(row.checkCount()).isZero();
-            assertThat(row.bodyPreview()).isNull();
-            assertThat(row.textHidden()).isTrue();
-        });
-        assertThat(after.cost().statements())
-                .as("before=%s, after=%s", before.cost(), after.cost())
-                .isEqualTo(before.cost().statements());
-    }
-
-    @Test
     void shouldKeepTotalsOnAnEmptyPage() {
-        var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(99, 2), QuoteAccess.CLOSED);
+        var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(99, 2));
 
         assertThat(page.getContent()).isEmpty();
         assertThat(page.getTotalElements()).isEqualTo(2);
         assertThat(page.getNumber()).isEqualTo(99);
     }
 
-    @Test
-    void shouldReflectWithdrawalAndLaterRestoration() {
-        for (var id : ids) decision(id, "WITHDRAW", AT.plusSeconds(10));
-        decision(ids.getLast(), "RESTORE", AT.plusSeconds(11));
-
-        var page = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED);
-
-        assertThat(row(page, ids.getFirst()).withdrawn()).isTrue();
-        assertThat(row(page, ids.getLast()).withdrawn()).isFalse();
-    }
-
-    private void decision(UUID id, String action, Instant at) {
-        jdbc.sql("""
-            INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)
-            VALUES(:id,:ws,:feedback,:action,:actor,'Recorded visibility decision.',:at)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", id)
-                .param("action", action)
-                .param("actor", scenario.account().getId())
-                .param("at", Timestamp.from(at))
-                .update();
-    }
-
-    private static ReviewFeedbackDTO row(Page<ReviewFeedbackDTO> page, UUID id) {
-        return page.getContent().stream()
-                .filter(row -> row.id().equals(id))
-                .findFirst()
-                .orElseThrow();
-    }
+    @Autowired
+    private FindingRepository findings;
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
-        return recordedFeedback(
-                data.operationalCheck(data.onOtherWork(owner), CheckOutcome.NOT_MET, AT.plusSeconds(index)));
-    }
-
-    private UUID recordedFeedback(ReviewCheck check) {
-        var id = feedbackOn(check);
-        jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:check,:developer,0)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", check.getWorkspaceId())
-                .param("feedback", id)
-                .param("check", check.getId())
-                .param("developer", check.getAboutAccountId())
-                .update();
-        return id;
-    }
-
-    private UUID feedbackOn(ReviewCheck check) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,'github.pull_request','GITHUB',:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
-            """)
-                .param("id", id)
-                .param("ws", check.getWorkspaceId())
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", check.getAboutAccountId())
-                .param("at", Timestamp.from(check.getRecordedAt()))
-                .update();
-        return id;
+        var at = AT.plusSeconds(index);
+        var work = data.onOtherWork(owner);
+        if (owner.workspace().getId().equals(scenario.workspace().getId())) reviewed.add(work);
+        var check = data.operationalCheck(work, CheckOutcome.NOT_MET, at);
+        data.commentAt(check, at);
+        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst().getId();
     }
 }

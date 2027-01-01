@@ -55,8 +55,12 @@ class OrganizationTest {
     void erasureRequiresSuspensionAndCanBeCancelledForThirtyDays() {
         var organization = new Organization("School", SECOND.host(), false);
         assertThatThrownBy(() -> organization.requestErasure(NOW)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(organization::resume).isInstanceOf(IllegalStateException.class);
         organization.suspend();
+        assertThatThrownBy(organization::suspend).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> organization.cancelErasure(NOW)).isInstanceOf(IllegalStateException.class);
         organization.requestErasure(NOW);
+        assertThatThrownBy(organization::suspend).isInstanceOf(IllegalStateException.class);
         var deadline = NOW.plus(Duration.ofDays(30));
         assertThat(organization.getEraseAfter()).isEqualTo(deadline);
         assertThatThrownBy(organization::resume).isInstanceOf(IllegalStateException.class);
@@ -69,6 +73,8 @@ class OrganizationTest {
         organization.requestErasure(deadline);
         assertThatThrownBy(() -> organization.cancelErasure(deadline.plus(Duration.ofDays(30))))
                 .isInstanceOf(IllegalStateException.class);
+        assertThat(organization.getState()).isEqualTo(Organization.State.ERASING);
+        assertThat(organization.getEraseAfter()).isEqualTo(deadline.plus(Duration.ofDays(30)));
     }
 
     @ParameterizedTest

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
@@ -32,7 +33,16 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             """)
     List<PlanEntry> holdReceipt(long workspaceId, long accountId, Place place, String receipt);
 
+    @Query("""
+            SELECT DISTINCT e.receipt FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.id.itemId = :itemId AND e.id.place = :place
+                AND e.receipt IS NOT NULL AND e.tookBack = false
+            ORDER BY e.receipt
+            """)
+    List<String> present(long workspaceId, long itemId, Place place);
+
     @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query("""
             UPDATE PlanEntry e SET e.findingId = null
             WHERE e.workspaceId = :workspaceId AND e.accountId = :accountId AND e.id.place = :place

@@ -119,7 +119,7 @@ export type WorkPage = "documents" | "threads" | "boards";
 /** A filter of Work by a noun of one tool, as an address names it. */
 export type WorkFilter = "repository" | "team" | "project" | "group";
 
-export interface LibraryAdapter extends Tool {
+export interface LibraryAdapter extends Tool, Partial<ReturnType<typeof nativeViews>> {
 	workPage?: WorkPage;
 	workLink?: (workspaceSlug: string, href: string, label: ReactNode) => ReactElement | undefined;
 	memberAccess?: {
@@ -197,10 +197,6 @@ export interface Artwork {
 	activity?: (kind: string) => NativeActivity | undefined;
 	/** The tool names a person by the login, not by the full name, beside what they did. */
 	namesByLogin?: boolean;
-	citations?: () => Promise<CitationViews>;
-	preview?: ComponentType<NativeProps>;
-	evidence?: ComponentType<NativeProps>;
-
 	kind?: (kind: string, traits?: readonly { code: string }[]) => Glyph | undefined;
 	/** Receives only a confirmed provider's work. Return undefined for states you do not own. */
 	state?: (kind: string, state: string) => NativeState | undefined;

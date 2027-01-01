@@ -7,5 +7,9 @@ import java.util.UUID;
 public interface FigmaScopes {
     Map<UUID, String> selected(Receiver receiver);
 
-    record Changed(Receiver receiver) {}
+    record Changed(Receiver receiver) {
+        public long workspaceId() {
+            return receiver.workspaceId();
+        }
+    }
 }

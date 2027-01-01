@@ -282,6 +282,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         ItemKind.GITLAB_MERGE_REQUEST,
                         "chat.thread",
                         "outline.document",
+                        "figma.file",
                         "design.board");
     }
 

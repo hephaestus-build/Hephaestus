@@ -834,8 +834,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         var write = transactions.execute(status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
             var waiter = new AtomicInteger();
-            var pending =
-                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> mirrorWriter.upsertDocument(
+            var pending = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() ->
+                    Optional.ofNullable(mirrorWriter.upsertDocument(
                             queued,
                             DOC_TWO,
                             T1,
@@ -847,7 +847,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                                         eventJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                                 started.countDown();
                             },
-                            EventSteps.untracked())));
+                            EventSteps.untracked()))));
             await(started);
             // Poll on the lock holder's transaction so the blocker must be this workspace lock.
             Awaitility.await()
@@ -867,11 +867,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         });
         var result = Objects.requireNonNull(write).get(30, TimeUnit.SECONDS);
         if (suspend) {
-            assertThat(result).isNull();
+            assertThat(result).isEmpty();
             assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
                     .isEmpty();
         } else {
-            assertThat(result).isNotNull();
+            assertThat(result).isPresent();
         }
     }
 
@@ -1109,8 +1109,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         try {
             await(held);
             var attempts = new AtomicInteger();
-            CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> mirrorWriter.upsertDocument(
+            var write = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                    () -> Optional.ofNullable(mirrorWriter.upsertDocument(
                             queued,
                             DOC_TWO,
                             T1,
@@ -1119,7 +1119,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                                 doc.setCollectionId(COLLECTION_ID);
                                 doc.setTitle("Contended");
                             },
-                            EventSteps.untracked())));
+                            EventSteps.untracked()))));
             assertThatThrownBy(() -> write.get(5, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
             assertThat(attempts.get()).isEqualTo(2);
@@ -1623,8 +1623,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                     await(release);
                 })));
         await(held);
-        CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> mirrorWriter.upsertDocument(
+        var write = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> Optional.ofNullable(mirrorWriter.upsertDocument(
                         grant(),
                         DOC_TWO,
                         T1,
@@ -1632,13 +1632,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             document.setCollectionId(COLLECTION_ID);
                             document.setTitle("Written during the removal");
                         },
-                        EventSteps.untracked())));
+                        EventSteps.untracked()))));
         awaitRowLockWait("FOR SHARE", "outline.collection");
 
         release.countDown();
         removal.get(30, TimeUnit.SECONDS);
 
-        assertThat(write.get(30, TimeUnit.SECONDS)).isNull();
+        assertThat(write.get(30, TimeUnit.SECONDS)).isEmpty();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
                 .isEmpty();
     }
@@ -1674,8 +1674,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                     await(release);
                 })));
         await(held);
-        CompletableFuture<@Nullable OutlineDocumentSnapshot> write =
-                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> mirrorWriter.upsertDocument(
+        var write = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> Optional.ofNullable(mirrorWriter.upsertDocument(
                         grant(),
                         DOC_ONE,
                         T2,
@@ -1684,13 +1684,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             document.setTitle("Changed during the removal");
                             document.setOutlineUpdatedAt(T2);
                         },
-                        EventSteps.untracked())));
+                        EventSteps.untracked()))));
         awaitRowLockWait("FOR SHARE", "outline.collection");
 
         release.countDown();
         removal.get(30, TimeUnit.SECONDS);
 
-        assertThat(write.get(30, TimeUnit.SECONDS)).isNull();
+        assertThat(write.get(30, TimeUnit.SECONDS)).isEmpty();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
     }

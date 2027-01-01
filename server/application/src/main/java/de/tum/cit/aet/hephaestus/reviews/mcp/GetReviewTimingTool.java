@@ -112,8 +112,6 @@ class GetReviewTimingTool implements McpTool {
                 Result.of(timing.timing(WorkspaceContextHolder.getContext().id(), range)));
     }
 
-    // Leaves out the READ stage: when a person first read their feedback is not an operational fact
-    // of ADR 0172 decision 1, and in a small team its median is one person's reading time.
     record Result(
             Instant from,
             Instant to,

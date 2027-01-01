@@ -2,8 +2,8 @@ import { cn } from "cn";
 import { Suspense } from "react";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useArtwork } from "@/integrations/artwork";
 import type { NativeProps } from "@/integrations/native";
+import { byProvider } from "@/integrations/registry";
 import { asDate, formatDateTime } from "@/lib/dates";
 import { isRemovedReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
@@ -28,10 +28,10 @@ function Context({ to, facts }: NativeProps) {
 
 /** A read-only native preview. Navigation and copying belong to the enclosing reference. */
 export function ItemPreview({ to, facts }: NativeProps) {
-	const View = useArtwork(isRemovedReference(to) ? undefined : to.origin.provider)?.preview;
 	if (isRemovedReference(to)) {
 		return <span>Removed</span>;
 	}
+	const View = byProvider.get(to.origin.provider)?.preview;
 
 	return (
 		<div
@@ -83,12 +83,10 @@ export function PreviewCard({ description, facts, interactive, onOpen }: Preview
 }
 
 export function Citation({ to, facts }: NativeProps) {
-	const View = useArtwork(
-		isRemovedReference(to) || !facts?.evidence ? undefined : to.origin.provider,
-	)?.evidence;
 	if (isRemovedReference(to) || !facts?.evidence) {
 		return <span>Excerpt unavailable</span>;
 	}
+	const View = byProvider.get(to.origin.provider)?.evidence;
 
 	return (
 		<figure

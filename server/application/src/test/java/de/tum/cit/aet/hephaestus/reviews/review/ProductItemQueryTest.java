@@ -167,6 +167,34 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCompareThePinnedRevisionWithTheWholeCurrentVersionWithoutReadingContent() {
+        var item = new ItemRef(1, 2, new ItemKind("example.file"), 3L);
+        var version = new ItemVersion("41", "first");
+        var pinned = new ItemSnapshot(
+                item,
+                version,
+                null,
+                Map.of(),
+                List.of(),
+                new ItemLabel(2, "File", "File", "file", null, null, null, null));
+        var kinds = Set.of(new SourceKind("example.pages"), new SourceKind("example.text"));
+        var queued = query.queued(pinned, kinds, null);
+        assertThat(queued.keySet()).isEqualTo(kinds);
+        verifyNoInteractions(source);
+        when(source.supports(item)).thenReturn(true);
+        when(source.currentVersion(item))
+                .thenReturn(Optional.of(version))
+                .thenReturn(Optional.of(new ItemVersion("41", "second")))
+                .thenReturn(Optional.of(new ItemVersion("42", "first")))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Hidden"));
+        assertThat(query.read(item, kinds, null, null).fingerprints()).isEqualTo(queued);
+        assertThat(query.read(item, kinds, null, null).fingerprints()).isNotEqualTo(queued);
+        assertThat(query.read(item, kinds, null, null).fingerprints()).isNotEqualTo(queued);
+        assertThat(query.read(item, kinds, null, null).unreadReason()).isEqualTo("NO_CURRENT_WORK");
+        verify(source, never()).capture(any(), any());
+    }
+
+    @Test
     void shouldSayThatTheWorkIsGoneWhenASubmittedVersionEndsBetweenItsPinAndItsCapture() {
         var item = new ItemRef(1, 2, new ItemKind("design.board"), null);
         var version = new ItemVersion(UUID.randomUUID().toString(), null);

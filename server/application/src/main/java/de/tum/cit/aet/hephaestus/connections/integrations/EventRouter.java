@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +17,19 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "integrations", propagate = false)
 public final class EventRouter {
     private EventRouter() {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public interface Routing {
+        ConnectionClient client(Receiver receiver);
+
+        EventRouter.Facts facts(Observed event, Principal principal, Optional<State> current);
+
+        void capture(Observed event);
+
+        void apply(EventRouter.Route route, Principal principal, Optional<State> current);
+
+        void direct(Observation.DirectMessage message);
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     public record Finding(String check, String finding, ProviderVersion version) {}

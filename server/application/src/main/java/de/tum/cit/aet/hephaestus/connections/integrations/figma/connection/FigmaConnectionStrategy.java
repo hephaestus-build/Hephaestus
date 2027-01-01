@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 final class FigmaConnectionStrategy implements RedirectConnectionStrategy, TokenRenewal {
-    private static final Set<String> REQUIRED = Set.of(
+    static final Set<String> REQUIRED = Set.of(
             "current_user:read",
             "file_content:read",
             "file_metadata:read",

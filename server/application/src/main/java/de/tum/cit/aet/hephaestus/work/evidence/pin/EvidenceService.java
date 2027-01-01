@@ -254,13 +254,15 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var operation = EvidenceQuery.text(request, "op");
         var input = request.deepCopy();
         input.remove("op");
-        return tools.pinned(
-                access,
-                cause,
-                Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
-                new ItemVersion(work.snapshot().revision(), null),
-                operation,
-                input);
+        return access.audience().equals("BOARD")
+                ? SubmittedBoard.open(access, work, operation, input)
+                : tools.pinned(
+                        access,
+                        cause,
+                        Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
+                        new ItemVersion(work.snapshot().revision(), null),
+                        operation,
+                        input);
     }
 
     @Override

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Gives the feedback plans of an unclaimed account, and the notes that sessions hold about it, to the person who claims
- * it. Nobody signed in to that account, so it has no Mentor, and its entries are all for the work.
+ * it. Nobody signed in to that account, so it has no personal session, and its entries are all for the work.
  */
 @Component
 @Order(27) // After the results (20) and the feedback (25): a review plans feedback after it stored its results.

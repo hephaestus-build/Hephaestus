@@ -11,12 +11,12 @@ import org.springframework.core.task.TaskDecorator;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Resolve the directory entry before opening a job's first transaction. A publication stores only the ID. */
-@Component
+@Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 public class OrganizationJobs {

@@ -1,6 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { useArtwork } from "./artwork";
+import { itemKindNoun } from "@/lib/item-kinds";
+import { reviewKeywords } from "@/runtime/tool-navigation";
+import { useArtwork, workGlyph } from "./artwork";
 import { adapters, workType, workTypeOfKey } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
@@ -34,6 +36,16 @@ it("loads artwork for each displayed tool and leaves unknown history neutral", a
 	other.unmount();
 });
 
+it("names connected design files before the provider artwork loads", () => {
+	expect(itemKindNoun("figma.file", 2)).toBe("design files");
+	expect(workGlyph("figma.file")).not.toBe(workGlyph("unknown.item"));
+	expect(workGlyph("figma.file")).not.toBe(workGlyph("design.board"));
+});
+
+it("finds review settings by the terms of both code hosts", () => {
+	expect(reviewKeywords).toStrictEqual(expect.arrayContaining(["pull requests", "merge requests"]));
+});
+
 it("keeps native work types and their states specific to the provider", () => {
 	const merge = workType("GITLAB", "gitlab.merge_request");
 	expect(merge?.key).toBe("gitlab.merge_request");
@@ -45,6 +57,7 @@ it("keeps native work types and their states specific to the provider", () => {
 	expect(workType("SLACK", "slack.thread")?.states).toStrictEqual([]);
 	expect(workType("OUTLINE", "outline.document")?.states).toContain("ARCHIVED");
 	expect(workType("FIGMA", "figma.board")?.states).toStrictEqual([]);
+	expect(workType("FIGMA", "figma.file")?.states).toStrictEqual([]);
 });
 
 it("resolves native keys from Work addresses without guessing a provider from an API kind", () => {

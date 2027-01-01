@@ -15,6 +15,7 @@ import type {
 	Target,
 	Workflow,
 } from "#src/contract/kit.ts";
+import { design } from "#src/design.ts";
 import { investigate, tools } from "#src/investigate.ts";
 import { quote as quoteSchema, parseAnswer } from "#src/schema.ts";
 import questions from "./workflows/asks-answerable-questions.ts";
@@ -223,6 +224,7 @@ async function run(
 	}
 	const kit: Kit = {
 		pin,
+		design,
 		targets,
 		cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
 		answer,

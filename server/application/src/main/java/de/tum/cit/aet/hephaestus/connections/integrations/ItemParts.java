@@ -60,6 +60,9 @@ public interface ItemParts<A extends AccessParameters> {
 
         Optional<String> visibility(Address address);
 
+        /** The local metadata of a current item, for a member looking at a list of work. */
+        Optional<ItemContent> metadata(Address address);
+
         Answer open(Address address);
 
         ImageRead image(Address address);

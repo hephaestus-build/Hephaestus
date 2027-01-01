@@ -70,11 +70,11 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 new Rows(
                         "feedback_plan",
                         "item_id,problem_id,person,place",
-                        "item_id,workspace_id,problem_id,person,place,state,receipt,owes,took_back,unsure,elsewhere,"
+                        "item_id,workspace_id,problem_id,finding_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
-                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
+                new Rows("person_quiet", "workspace_id,account_id", "workspace_id,due_at"),
                 new Rows("agreed_moment", "workspace_id,id", "workspace_id,item_id,destination,due_at,selector"),
                 new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
                 new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
@@ -194,7 +194,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
 
     /**
      * After the row is gone nothing else knows that the session holds notes about the person, so it hears of the
-     * erasure from an event of the same transaction. The person's own Mentor hears nothing: it ends as a whole.
+     * erasure from an event of the same transaction. The person's personal session hears nothing: it ends as a whole.
      */
     private void tell(JsonNode gone, PersonScope scope) {
         long workspaceId = gone.path("workspace_id").asLong();
