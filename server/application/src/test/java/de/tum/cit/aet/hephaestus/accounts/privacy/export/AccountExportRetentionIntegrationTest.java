@@ -120,11 +120,16 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
                         "{\"pii\":true}".getBytes(UTF_8),
                         ExportRetentionSweeper.BATCH + 1);
 
-        assertThat(accountExportService.expireRetention()).isEqualTo(ExportRetentionSweeper.BATCH);
+        assertThat(fixtureSql.first().bind().call(accountExportService::expireRetention))
+                .isEqualTo(ExportRetentionSweeper.BATCH);
         assertThat(readyAmong(ids)).isEqualTo(1);
 
-        new ExportRetentionSweeper(accountExportService, new PrivacyJobMetrics(new SimpleMeterRegistry()), clock)
-                .sweep();
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> new ExportRetentionSweeper(
+                                accountExportService, new PrivacyJobMetrics(new SimpleMeterRegistry()), clock)
+                        .sweep());
 
         assertThat(readyAmong(ids)).isZero();
     }

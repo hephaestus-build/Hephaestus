@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -20,6 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonDataRequestRepository requests;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private NamedParameterJdbcTemplate jdbc;
@@ -34,15 +40,19 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
     void erasesOnlyTheExactStepActorAndKeepsCountsTimesAndAnotherAdministratorsAttribution() {
         databaseTestUtils.cleanDatabase();
         var time = Instant.parse("2026-10-02T12:00:00Z");
+        long selectedAdmin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("First")).getId());
+        long otherAdmin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Second")).getId());
         var request = new PersonDataRequest();
         request.startErasure(null);
         request.complete(time);
         request.setCompletedJson(mapper.writeValueAsString(Map.of(
-                "first", new PersonDataStoreReceipt(12, time, 42L),
-                "second", new PersonDataStoreReceipt(7, time, 84L))));
+                "first", new PersonDataStoreReceipt(12, time, selectedAdmin),
+                "second", new PersonDataStoreReceipt(7, time, otherAdmin))));
         requests.saveAndFlush(request);
         var contributor = personDataSteps.of(new PersonDataStoreAdministrationContributor(jdbc, mapper));
-        var selectedScope = new PersonScope(42L, List.of(), List.of());
+        var selectedScope = new PersonScope(selectedAdmin, List.of(), List.of());
         var selected = contributor.select(selectedScope);
         assertThat(selected.rows()).hasSize(1);
         var exported = contributor.export(selected, selectedScope);
@@ -54,7 +64,7 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
         var receipts = PersonDataStoreReceipt.read(
                 mapper, requests.findById(request.getId()).orElseThrow().getCompletedJson());
         assertThat(receipts.get("first")).isEqualTo(new PersonDataStoreReceipt(12, time, null));
-        assertThat(receipts.get("second")).isEqualTo(new PersonDataStoreReceipt(7, time, 84L));
+        assertThat(receipts.get("second")).isEqualTo(new PersonDataStoreReceipt(7, time, otherAdmin));
     }
 
     @Test
