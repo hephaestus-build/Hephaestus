@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeSession } from "../../sdk/revokeSession.gen.js";
-import type {
-	RevokeSessionData,
-	RevokeSessionError,
-	RevokeSessionResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeSession } from "../../sdk/revokeSession.gen";
+import type { RevokeSessionData, RevokeSessionError, RevokeSessionResponse } from "../../types.gen";
 
 /**
  * Revoke a single session

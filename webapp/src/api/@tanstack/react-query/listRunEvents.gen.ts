@@ -2,14 +2,10 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listRunEvents } from "../../sdk/listRunEvents.gen.js";
-import type {
-	ListRunEventsData,
-	ListRunEventsError,
-	ListRunEventsResponse,
-} from "../../types.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listRunEvents } from "../../sdk/listRunEvents.gen";
+import type { ListRunEventsData, ListRunEventsError, ListRunEventsResponse } from "../../types.gen";
 
 export const listRunEventsQueryKey = (options: Options<ListRunEventsData>) =>
 	createQueryKey("listRunEvents", options, false, ["run-history"]);

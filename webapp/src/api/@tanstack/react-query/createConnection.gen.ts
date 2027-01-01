@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createConnection } from "../../sdk/createConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createConnection } from "../../sdk/createConnection.gen";
 import type {
 	CreateConnectionData,
 	CreateConnectionError,
 	CreateConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Connect or reconnect an integration

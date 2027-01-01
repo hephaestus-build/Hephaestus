@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { confirmProductFeedbackCleanup } from "../../sdk/confirmProductFeedbackCleanup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { confirmProductFeedbackCleanup } from "../../sdk/confirmProductFeedbackCleanup.gen";
 import type {
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupError,
 	ConfirmProductFeedbackCleanupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Confirm that a maintainer finished an erased report's manual step on GitHub

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateNewWorkspaceLlmBudget } from "../../sdk/adminUpdateNewWorkspaceLlmBudget.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateNewWorkspaceLlmBudget } from "../../sdk/adminUpdateNewWorkspaceLlmBudget.gen";
 import type {
 	AdminUpdateNewWorkspaceLlmBudgetData,
 	AdminUpdateNewWorkspaceLlmBudgetError,
 	AdminUpdateNewWorkspaceLlmBudgetResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose the shared-model budget that a new workspace starts with: an amount, or no limit

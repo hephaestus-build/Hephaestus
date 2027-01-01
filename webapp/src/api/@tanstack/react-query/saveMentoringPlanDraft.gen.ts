@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveMentoringPlanDraft } from "../../sdk/saveMentoringPlanDraft.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveMentoringPlanDraft } from "../../sdk/saveMentoringPlanDraft.gen";
 import type {
 	SaveMentoringPlanDraftData,
 	SaveMentoringPlanDraftError,
 	SaveMentoringPlanDraftResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Save the draft of a Mentoring Plan

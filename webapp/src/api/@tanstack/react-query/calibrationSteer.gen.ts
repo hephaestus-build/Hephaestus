@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationSteer } from "../../sdk/calibrationSteer.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationSteer } from "../../sdk/calibrationSteer.gen";
 import type {
 	CalibrationSteerData,
 	CalibrationSteerError,
 	CalibrationSteerResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Send an instruction

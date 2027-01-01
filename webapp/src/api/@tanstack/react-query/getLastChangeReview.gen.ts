@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getLastChangeReview } from "../../sdk/getLastChangeReview.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getLastChangeReview } from "../../sdk/getLastChangeReview.gen";
 import type {
 	GetLastChangeReviewData,
 	GetLastChangeReviewError,
 	GetLastChangeReviewResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getLastChangeReviewQueryKey = (options: Options<GetLastChangeReviewData>) =>
 	createQueryKey("getLastChangeReview", options, false, ["practice-review-output"]);

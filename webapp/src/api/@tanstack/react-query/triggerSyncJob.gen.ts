@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { triggerSyncJob } from "../../sdk/triggerSyncJob.gen.js";
+import type { Options } from "../../sdk.gen";
+import { triggerSyncJob } from "../../sdk/triggerSyncJob.gen";
 import type {
 	TriggerSyncJobData,
 	TriggerSyncJobError,
 	TriggerSyncJobResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Trigger a manual sync or backfill

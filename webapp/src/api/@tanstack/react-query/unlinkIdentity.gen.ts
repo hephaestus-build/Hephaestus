@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { unlinkIdentity } from "../../sdk/unlinkIdentity.gen.js";
+import type { Options } from "../../sdk.gen";
+import { unlinkIdentity } from "../../sdk/unlinkIdentity.gen";
 import type {
 	UnlinkIdentityData,
 	UnlinkIdentityError,
 	UnlinkIdentityResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Unlink one of the current user's linked identity providers

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationSetting } from "../../sdk/calibrationSetting.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationSetting } from "../../sdk/calibrationSetting.gen";
 import type {
 	CalibrationSettingData,
 	CalibrationSettingError,
 	CalibrationSettingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Change the adoption setting

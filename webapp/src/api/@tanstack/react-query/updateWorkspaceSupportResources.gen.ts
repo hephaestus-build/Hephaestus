@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateWorkspaceSupportResources } from "../../sdk/updateWorkspaceSupportResources.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateWorkspaceSupportResources } from "../../sdk/updateWorkspaceSupportResources.gen";
 import type {
 	UpdateWorkspaceSupportResourcesData,
 	UpdateWorkspaceSupportResourcesError,
 	UpdateWorkspaceSupportResourcesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Set or clear the workspace's own support resources

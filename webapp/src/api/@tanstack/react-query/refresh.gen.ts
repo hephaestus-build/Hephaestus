@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { refresh } from "../../sdk/refresh.gen.js";
-import type { RefreshData, RefreshError, RefreshResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { refresh } from "../../sdk/refresh.gen";
+import type { RefreshData, RefreshError, RefreshResponse } from "../../types.gen";
 
 /**
  * Renew the browser session

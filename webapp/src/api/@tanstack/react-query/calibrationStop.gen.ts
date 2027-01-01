@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationStop } from "../../sdk/calibrationStop.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationStop } from "../../sdk/calibrationStop.gen";
 import type {
 	CalibrationStopData,
 	CalibrationStopError,
 	CalibrationStopResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop this session and its trials

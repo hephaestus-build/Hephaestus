@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetRelease } from "../../sdk/adminGetRelease.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetRelease } from "../../sdk/adminGetRelease.gen";
 import type {
 	AdminGetReleaseData,
 	AdminGetReleaseError,
 	AdminGetReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetReleaseQueryKey = (options?: Options<AdminGetReleaseData>) =>
 	createQueryKey("adminGetRelease", options, false, ["Instance Release"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminPreviewPersonData } from "../../sdk/adminPreviewPersonData.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminPreviewPersonData } from "../../sdk/adminPreviewPersonData.gen";
 import type {
 	AdminPreviewPersonDataData,
 	AdminPreviewPersonDataError,
 	AdminPreviewPersonDataResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Resolve exact identities and preview every personal-data store

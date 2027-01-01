@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { submitConversationTurn } from "../../sdk/submitConversationTurn.gen.js";
+import type { Options } from "../../sdk.gen";
+import { submitConversationTurn } from "../../sdk/submitConversationTurn.gen";
 import type {
 	SubmitConversationTurnData,
 	SubmitConversationTurnError,
 	SubmitConversationTurnResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Ask Hephaestus

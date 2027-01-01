@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getBoardEvidence } from "../../sdk/getBoardEvidence.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getBoardEvidence } from "../../sdk/getBoardEvidence.gen";
 import type {
 	GetBoardEvidenceData,
 	GetBoardEvidenceError,
 	GetBoardEvidenceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getBoardEvidenceQueryKey = (options: Options<GetBoardEvidenceData>) =>
 	createQueryKey("getBoardEvidence", options, false, ["Host"]);

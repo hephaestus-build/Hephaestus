@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { redeemHostPairing } from "../../sdk/redeemHostPairing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { redeemHostPairing } from "../../sdk/redeemHostPairing.gen";
 import type {
 	RedeemHostPairingData,
 	RedeemHostPairingError,
 	RedeemHostPairingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Redeem an approved pairing for a host session

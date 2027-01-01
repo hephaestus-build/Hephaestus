@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { includeConnectionChannels } from "../../sdk/includeConnectionChannels.gen.js";
+import type { Options } from "../../sdk.gen";
+import { includeConnectionChannels } from "../../sdk/includeConnectionChannels.gen";
 import type {
 	IncludeConnectionChannelsData,
 	IncludeConnectionChannelsError,
 	IncludeConnectionChannelsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Include channels in what a Slack connection reads

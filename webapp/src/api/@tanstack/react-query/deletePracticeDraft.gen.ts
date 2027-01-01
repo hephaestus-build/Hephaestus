@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deletePracticeDraft } from "../../sdk/deletePracticeDraft.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deletePracticeDraft } from "../../sdk/deletePracticeDraft.gen";
 import type {
 	DeletePracticeDraftData,
 	DeletePracticeDraftError,
 	DeletePracticeDraftResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete a draft practice and its trials

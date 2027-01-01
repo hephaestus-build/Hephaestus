@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminCheckRelease } from "../../sdk/adminCheckRelease.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminCheckRelease } from "../../sdk/adminCheckRelease.gen";
 import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseError,
 	AdminCheckReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Check GitHub for a newer release now

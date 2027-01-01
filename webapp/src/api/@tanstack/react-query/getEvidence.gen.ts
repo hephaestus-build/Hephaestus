@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getEvidence } from "../../sdk/getEvidence.gen.js";
-import type { GetEvidenceData, GetEvidenceError, GetEvidenceResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getEvidence } from "../../sdk/getEvidence.gen";
+import type { GetEvidenceData, GetEvidenceError, GetEvidenceResponse } from "../../types.gen";
 
 export const getEvidenceQueryKey = (options: Options<GetEvidenceData>) =>
 	createQueryKey("getEvidence", options, false, ["run-history"]);

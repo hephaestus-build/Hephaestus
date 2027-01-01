@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetConfigurationReadiness } from "../../sdk/adminGetConfigurationReadiness.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetConfigurationReadiness } from "../../sdk/adminGetConfigurationReadiness.gen";
 import type {
 	AdminGetConfigurationReadinessData,
 	AdminGetConfigurationReadinessError,
 	AdminGetConfigurationReadinessResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetConfigurationReadinessQueryKey = (
 	options?: Options<AdminGetConfigurationReadinessData>,

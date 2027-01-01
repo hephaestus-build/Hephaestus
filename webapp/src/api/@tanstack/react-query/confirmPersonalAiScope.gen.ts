@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { confirmPersonalAiScope } from "../../sdk/confirmPersonalAiScope.gen.js";
+import type { Options } from "../../sdk.gen";
+import { confirmPersonalAiScope } from "../../sdk/confirmPersonalAiScope.gen";
 import type {
 	ConfirmPersonalAiScopeData,
 	ConfirmPersonalAiScopeError,
 	ConfirmPersonalAiScopeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Confirm that your AI choice also covers personal AI conversations

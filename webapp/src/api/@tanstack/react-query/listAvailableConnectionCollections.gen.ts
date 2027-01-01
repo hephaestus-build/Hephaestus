@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listAvailableConnectionCollections } from "../../sdk/listAvailableConnectionCollections.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listAvailableConnectionCollections } from "../../sdk/listAvailableConnectionCollections.gen";
 import type {
 	ListAvailableConnectionCollectionsData,
 	ListAvailableConnectionCollectionsError,
 	ListAvailableConnectionCollectionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listAvailableConnectionCollectionsQueryKey = (
 	options: Options<ListAvailableConnectionCollectionsData>,

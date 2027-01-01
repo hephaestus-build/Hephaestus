@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveLearningGoal } from "../../sdk/saveLearningGoal.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveLearningGoal } from "../../sdk/saveLearningGoal.gen";
 import type {
 	SaveLearningGoalData,
 	SaveLearningGoalError,
 	SaveLearningGoalResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Save a learning goal

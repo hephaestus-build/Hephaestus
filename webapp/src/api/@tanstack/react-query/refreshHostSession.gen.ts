@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { refreshHostSession } from "../../sdk/refreshHostSession.gen.js";
+import type { Options } from "../../sdk.gen";
+import { refreshHostSession } from "../../sdk/refreshHostSession.gen";
 import type {
 	RefreshHostSessionData,
 	RefreshHostSessionError,
 	RefreshHostSessionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Rotate the host session's access token and refresh secret

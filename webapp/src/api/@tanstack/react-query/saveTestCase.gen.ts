@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveTestCase } from "../../sdk/saveTestCase.gen.js";
-import type { SaveTestCaseData, SaveTestCaseError, SaveTestCaseResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveTestCase } from "../../sdk/saveTestCase.gen";
+import type { SaveTestCaseData, SaveTestCaseError, SaveTestCaseResponse } from "../../types.gen";
 
 /**
  * Save work as a test case without running a test

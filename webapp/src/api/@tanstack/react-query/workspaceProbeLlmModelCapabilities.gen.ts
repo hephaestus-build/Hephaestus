@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceProbeLlmModelCapabilities } from "../../sdk/workspaceProbeLlmModelCapabilities.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceProbeLlmModelCapabilities } from "../../sdk/workspaceProbeLlmModelCapabilities.gen";
 import type {
 	WorkspaceProbeLlmModelCapabilitiesData,
 	WorkspaceProbeLlmModelCapabilitiesError,
 	WorkspaceProbeLlmModelCapabilitiesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Probe the model's forced tool-choice capability

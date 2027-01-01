@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnItemTrace } from "../../sdk/getOwnItemTrace.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnItemTrace } from "../../sdk/getOwnItemTrace.gen";
 import type {
 	GetOwnItemTraceData,
 	GetOwnItemTraceError,
 	GetOwnItemTraceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnItemTraceQueryKey = (options: Options<GetOwnItemTraceData>) =>
 	createQueryKey("getOwnItemTrace", options, false, ["Practice review trace"]);

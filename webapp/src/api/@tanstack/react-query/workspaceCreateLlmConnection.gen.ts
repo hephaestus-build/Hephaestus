@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceCreateLlmConnection } from "../../sdk/workspaceCreateLlmConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceCreateLlmConnection } from "../../sdk/workspaceCreateLlmConnection.gen";
 import type {
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionError,
 	WorkspaceCreateLlmConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Connect your own AI provider

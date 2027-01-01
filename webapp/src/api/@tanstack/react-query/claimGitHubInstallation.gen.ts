@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { claimGitHubInstallation } from "../../sdk/claimGitHubInstallation.gen.js";
+import type { Options } from "../../sdk.gen";
+import { claimGitHubInstallation } from "../../sdk/claimGitHubInstallation.gen";
 import type {
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationError,
 	ClaimGitHubInstallationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Confirm the installation that the signed-in person set up on GitHub

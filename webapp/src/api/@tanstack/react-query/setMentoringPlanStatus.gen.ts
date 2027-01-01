@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setMentoringPlanStatus } from "../../sdk/setMentoringPlanStatus.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setMentoringPlanStatus } from "../../sdk/setMentoringPlanStatus.gen";
 import type {
 	SetMentoringPlanStatusData,
 	SetMentoringPlanStatusError,
 	SetMentoringPlanStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Publish or withdraw a Mentoring Plan

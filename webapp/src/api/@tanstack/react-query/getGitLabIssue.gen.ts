@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getGitLabIssue } from "../../sdk/getGitLabIssue.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getGitLabIssue } from "../../sdk/getGitLabIssue.gen";
 import type {
 	GetGitLabIssueData,
 	GetGitLabIssueError,
 	GetGitLabIssueResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getGitLabIssueQueryKey = (options: Options<GetGitLabIssueData>) =>
 	createQueryKey("getGitLabIssue", options, false, ["git-lab-work"]);

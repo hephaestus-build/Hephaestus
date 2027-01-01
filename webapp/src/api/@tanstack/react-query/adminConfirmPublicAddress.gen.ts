@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminConfirmPublicAddress } from "../../sdk/adminConfirmPublicAddress.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminConfirmPublicAddress } from "../../sdk/adminConfirmPublicAddress.gen";
 import type {
 	AdminConfirmPublicAddressData,
 	AdminConfirmPublicAddressError,
 	AdminConfirmPublicAddressResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Confirm that this instance moved to its configured address

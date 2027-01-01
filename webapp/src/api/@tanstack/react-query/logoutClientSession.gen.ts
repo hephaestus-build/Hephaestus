@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { logoutClientSession } from "../../sdk/logoutClientSession.gen.js";
+import type { Options } from "../../sdk.gen";
+import { logoutClientSession } from "../../sdk/logoutClientSession.gen";
 import type {
 	LogoutClientSessionData,
 	LogoutClientSessionError,
 	LogoutClientSessionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End the session its refresh secret belongs to

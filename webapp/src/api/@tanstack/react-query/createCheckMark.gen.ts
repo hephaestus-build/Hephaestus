@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createCheckMark } from "../../sdk/createCheckMark.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createCheckMark } from "../../sdk/createCheckMark.gen";
 import type {
 	CreateCheckMarkData,
 	CreateCheckMarkError,
 	CreateCheckMarkResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Mark a check

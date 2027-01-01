@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { requestHostBoardReview } from "../../sdk/requestHostBoardReview.gen.js";
+import type { Options } from "../../sdk.gen";
+import { requestHostBoardReview } from "../../sdk/requestHostBoardReview.gen";
 import type {
 	RequestHostBoardReviewData,
 	RequestHostBoardReviewError,
 	RequestHostBoardReviewResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Ask for a review of a board you sent

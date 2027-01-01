@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getRestoreNotice } from "../../sdk/getRestoreNotice.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getRestoreNotice } from "../../sdk/getRestoreNotice.gen";
 import type {
 	GetRestoreNoticeData,
 	GetRestoreNoticeError,
 	GetRestoreNoticeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getRestoreNoticeQueryKey = (options?: Options<GetRestoreNoticeData>) =>
 	createQueryKey("getRestoreNotice", options, false, ["Account"]);

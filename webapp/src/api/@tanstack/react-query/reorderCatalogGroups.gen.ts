@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { reorderCatalogGroups } from "../../sdk/reorderCatalogGroups.gen.js";
+import type { Options } from "../../sdk.gen";
+import { reorderCatalogGroups } from "../../sdk/reorderCatalogGroups.gen";
 import type {
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsError,
 	ReorderCatalogGroupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const reorderCatalogGroupsMutation = (
 	options?: Partial<Options<ReorderCatalogGroupsData>>,

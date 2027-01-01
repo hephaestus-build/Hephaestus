@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { postConnectionReadersNotice } from "../../sdk/postConnectionReadersNotice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { postConnectionReadersNotice } from "../../sdk/postConnectionReadersNotice.gen";
 import type {
 	PostConnectionReadersNoticeData,
 	PostConnectionReadersNoticeError,
 	PostConnectionReadersNoticeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Post the notice about who can read a channel, in one channel or in several

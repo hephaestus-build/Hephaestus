@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceDeleteLlmConnection } from "../../sdk/workspaceDeleteLlmConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceDeleteLlmConnection } from "../../sdk/workspaceDeleteLlmConnection.gen";
 import type {
 	WorkspaceDeleteLlmConnectionData,
 	WorkspaceDeleteLlmConnectionError,
 	WorkspaceDeleteLlmConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove your AI provider connection

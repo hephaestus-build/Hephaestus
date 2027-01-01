@@ -189,6 +189,7 @@ import type {
 	ListGitLabMergeRequestsResponse,
 	ListGitLabProjectMembersResponse,
 	ListHostBoardReviewsResponse,
+	ListInstanceAppsResponse,
 	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
@@ -199,6 +200,7 @@ import type {
 	ListMyProductFeedbackResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
+	ListOrganizationAppsResponse,
 	ListOutlineCollectionMembersResponse,
 	ListOutlineDocumentsResponse,
 	ListOutlineGroupMembersResponse,
@@ -236,6 +238,7 @@ import type {
 	ListTestCasesResponse,
 	ListToolsResponse,
 	ListWorkItemsResponse,
+	ListWorkspaceAppsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceGitLabProjectsResponse,
 	ListWorkspaceNoticesResponse,
@@ -254,6 +257,9 @@ import type {
 	RecheckFeedbackDeliveryResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
+	RegisterInstanceAppResponse,
+	RegisterOrganizationAppResponse,
+	RegisterWorkspaceAppResponse,
 	RemovalCard,
 	RemoveCheckMarkResponse,
 	RemoveFeedbackCommentResponse,
@@ -303,6 +309,8 @@ import type {
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
 	UpdateFeaturesResponse,
+	UpdateInstanceAppResponse,
+	UpdateOrganizationAppResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
 	UpdateProductFeedbackDestinationsResponse,
@@ -311,6 +319,7 @@ import type {
 	UpdateReviewScheduleResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
+	UpdateWorkspaceAppResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WorkspaceCreateLlmConnectionResponse,
@@ -320,7 +329,7 @@ import type {
 	WorkspaceUpdateLlmConnectionResponse,
 	WorkspaceUpdateLlmModelResponse,
 	WriteStartedCard,
-} from "./types.gen.js";
+} from "./types.gen";
 
 const authEventViewSchemaResponseTransformer = (data: any) => {
 	data.occurredAt = new Date(data.occurredAt);
@@ -436,6 +445,61 @@ export const declineGitHubInstallationResponseTransformer = async (
 	data: any,
 ): Promise<DeclineGitHubInstallationResponse> => {
 	data = gitHubInstallationSchemaResponseTransformer(data);
+	return data;
+};
+
+const integrationAppSchemaResponseTransformer = (data: any) => {
+	data.clientSecretSetAt = new Date(data.clientSecretSetAt);
+	if (data.signingSecretSetAt) {
+		data.signingSecretSetAt = new Date(data.signingSecretSetAt);
+	}
+	return data;
+};
+
+const appRegistrationsSchemaResponseTransformer = (data: any) => {
+	data.apps = data.apps.map((item: any) => integrationAppSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listInstanceAppsResponseTransformer = async (
+	data: any,
+): Promise<ListInstanceAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerInstanceAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterInstanceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateInstanceAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateInstanceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listOrganizationAppsResponseTransformer = async (
+	data: any,
+): Promise<ListOrganizationAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerOrganizationAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterOrganizationAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateOrganizationAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateOrganizationAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3386,6 +3450,27 @@ export const submitHostCaptureResponseTransformer = async (
 	data: any,
 ): Promise<SubmitHostCaptureResponse> => {
 	data = hostCapturedVersionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listWorkspaceAppsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerWorkspaceAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterWorkspaceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateWorkspaceAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateWorkspaceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminListProductFeedback } from "../../sdk/adminListProductFeedback.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminListProductFeedback } from "../../sdk/adminListProductFeedback.gen";
 import type {
 	AdminListProductFeedbackData,
 	AdminListProductFeedbackError,
 	AdminListProductFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminListProductFeedbackQueryKey = (options?: Options<AdminListProductFeedbackData>) =>
 	createQueryKey("adminListProductFeedback", options, false, ["feedback-admin"]);

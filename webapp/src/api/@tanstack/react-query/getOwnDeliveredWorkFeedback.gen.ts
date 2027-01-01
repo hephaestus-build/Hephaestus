@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnDeliveredWorkFeedback } from "../../sdk/getOwnDeliveredWorkFeedback.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnDeliveredWorkFeedback } from "../../sdk/getOwnDeliveredWorkFeedback.gen";
 import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackError,
 	GetOwnDeliveredWorkFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnDeliveredWorkFeedbackQueryKey = (
 	options: Options<GetOwnDeliveredWorkFeedbackData>,

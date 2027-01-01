@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOwnMembership } from "../../sdk/getOwnMembership.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOwnMembership } from "../../sdk/getOwnMembership.gen";
 import type {
 	GetOwnMembershipData,
 	GetOwnMembershipError,
 	GetOwnMembershipResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOwnMembershipQueryKey = (options: Options<GetOwnMembershipData>) =>
 	createQueryKey("getOwnMembership", options, false, ["membership"]);

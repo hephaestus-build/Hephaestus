@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getFeedbackCard } from "../../sdk/getFeedbackCard.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getFeedbackCard } from "../../sdk/getFeedbackCard.gen";
 import type {
 	GetFeedbackCardData,
 	GetFeedbackCardError,
 	GetFeedbackCardResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getFeedbackCardQueryKey = (options: Options<GetFeedbackCardData>) =>
 	createQueryKey("getFeedbackCard", options, false, ["Feedback Card"]);

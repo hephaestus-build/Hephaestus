@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adoptPractice } from "../../sdk/adoptPractice.gen.js";
-import type {
-	AdoptPracticeData,
-	AdoptPracticeError,
-	AdoptPracticeResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adoptPractice } from "../../sdk/adoptPractice.gen";
+import type { AdoptPracticeData, AdoptPracticeError, AdoptPracticeResponse } from "../../types.gen";
 
 /**
  * Adopt a catalog practice

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminDeleteLlmConnection } from "../../sdk/adminDeleteLlmConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminDeleteLlmConnection } from "../../sdk/adminDeleteLlmConnection.gen";
 import type {
 	AdminDeleteLlmConnectionData,
 	AdminDeleteLlmConnectionError,
 	AdminDeleteLlmConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete an LLM connection

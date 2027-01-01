@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateNotificationPreferences } from "../../sdk/updateNotificationPreferences.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateNotificationPreferences } from "../../sdk/updateNotificationPreferences.gen";
 import type {
 	UpdateNotificationPreferencesData,
 	UpdateNotificationPreferencesError,
 	UpdateNotificationPreferencesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update your email subscriptions

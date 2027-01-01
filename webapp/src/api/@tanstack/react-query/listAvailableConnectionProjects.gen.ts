@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listAvailableConnectionProjects } from "../../sdk/listAvailableConnectionProjects.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listAvailableConnectionProjects } from "../../sdk/listAvailableConnectionProjects.gen";
 import type {
 	ListAvailableConnectionProjectsData,
 	ListAvailableConnectionProjectsError,
 	ListAvailableConnectionProjectsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listAvailableConnectionProjectsQueryKey = (
 	options: Options<ListAvailableConnectionProjectsData>,

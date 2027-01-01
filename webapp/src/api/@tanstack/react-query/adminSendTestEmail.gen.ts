@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminSendTestEmail } from "../../sdk/adminSendTestEmail.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminSendTestEmail } from "../../sdk/adminSendTestEmail.gen";
 import type {
 	AdminSendTestEmailData,
 	AdminSendTestEmailError,
 	AdminSendTestEmailResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Send a test email

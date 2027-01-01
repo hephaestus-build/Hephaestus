@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { getPasskeyRegistrationOptions } from "../../sdk/getPasskeyRegistrationOptions.gen.js";
+import type { Options } from "../../sdk.gen";
+import { getPasskeyRegistrationOptions } from "../../sdk/getPasskeyRegistrationOptions.gen";
 import type {
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsError,
 	GetPasskeyRegistrationOptionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Start passkey enrollment

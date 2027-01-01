@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionSyncJob } from "../../sdk/updateConnectionSyncJob.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionSyncJob } from "../../sdk/updateConnectionSyncJob.gen";
 import type {
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobError,
 	UpdateConnectionSyncJobResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update a running sync job
