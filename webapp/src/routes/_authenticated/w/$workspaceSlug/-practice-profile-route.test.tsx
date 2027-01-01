@@ -61,7 +61,6 @@ beforeAll(
 		loadRouteCode(
 			PAGE,
 			"/w/acme/work?view=yours",
-			"/w/acme/example",
 			"/w/acme/onboarding",
 			"/w/acme/conversation",
 			"/w/acme/admin/settings",

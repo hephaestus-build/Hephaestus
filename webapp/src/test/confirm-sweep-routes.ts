@@ -274,10 +274,6 @@ export const MEMBER_ROUTES = {
 		heading: "Mentoring",
 		mustReach: [/^Helpful \(/u, /^Not helpful \(/u],
 	},
-	"/_authenticated/w/$workspaceSlug/example": {
-		url: "/w/acme/example",
-		heading: "Example: from feedback to its evidence",
-	},
 	"/_authenticated/w/$workspaceSlug/feedback/": {
 		url: "/w/acme/feedback",
 		heading: "Mentoring",

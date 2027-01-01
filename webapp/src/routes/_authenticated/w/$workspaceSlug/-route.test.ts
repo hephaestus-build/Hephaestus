@@ -25,7 +25,6 @@ beforeAll(
 			"/w/acme/people",
 			"/workspaces/new",
 			"/login",
-			"/example",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -150,13 +149,6 @@ describe("workspace route gate", () => {
 			expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
 		},
 	);
-
-	it("leads the earlier address of the example to the public example, on the same step", async () => {
-		listWorkspaces("acme");
-		const location = await land("/w/acme/example?view=evidence&returnTo=%2Fw%2Facme%2Fwork");
-		expect(location.pathname).toBe("/example");
-		expect(location.search).toStrictEqual({ view: "evidence" });
-	});
 
 	it("opens Activity when the workspace list cannot be fetched", async () => {
 		server.use(http.get("*/workspaces", () => HttpResponse.error()));
