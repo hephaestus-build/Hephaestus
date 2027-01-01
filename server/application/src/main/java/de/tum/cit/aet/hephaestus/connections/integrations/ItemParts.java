@@ -115,6 +115,25 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
+    record Located(long connectionId, Address address) {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Matches(List<Located> items, Optional<Gap> gap) {
+        public Matches {
+            items = List.copyOf(items);
+        }
+    }
+
+    /** Choose one permitted import per item before filtering, sorting and paging. */
+    default Matches find(List<ItemAccess<A>> imports, Find find) {
+        if (imports.size() != 1) return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED));
+        var access = imports.getFirst();
+        var result = query(access, find);
+        return new Matches(result.items().stream()
+                .map(item -> new Located(access.parameters().connectionId(), item)).toList(), result.gap());
+    }
+
     Map<String, Kind> kinds();
 
     Candidates query(ItemAccess<A> access, Query query);

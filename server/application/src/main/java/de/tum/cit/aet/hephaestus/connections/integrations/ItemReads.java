@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,14 +60,33 @@ public final class ItemReads<T, E, P extends AccessParameters> {
         this.source = source;
     }
 
-    <R> R read(Request request, Function<ItemAccess<P>, R> query) {
-        var reader = grants.check(request);
+    private ItemAccess<P> authorize(Reader reader, Request request) {
         var live = grants.liveRestriction(reader, request).map(Set::copyOf);
         if (!reader.equals(grants.check(request))) throw new SecurityException("Access changed");
         var condition = rule.decide(reader, request);
         if (condition.workspaceId() != reader.workspaceId() || condition.connectionId() != reader.connectionId())
             throw new SecurityException("Wrong workspace or connection");
-        var access = new ItemAccess<>(condition, live);
+        return new ItemAccess<>(condition, live);
+    }
+
+    static <A extends AccessParameters, R> R together(
+            List<ItemReads<ItemContent, ItemContent, A>> readers, Request request,
+            Function<List<ItemAccess<A>>, R> query) {
+        var access = new ArrayList<ItemAccess<A>>();
+        try {
+            for (var reader : readers) access.add(reader.authorize(reader.grants.check(request), request));
+            var answer = query.apply(List.copyOf(access));
+            // Each PartReads grant compares with the binding that created it.
+            for (var reader : readers) reader.grants.check(request);
+            return answer;
+        } finally {
+            access.forEach(item -> item.open = false);
+        }
+    }
+
+    <R> R read(Request request, Function<ItemAccess<P>, R> query) {
+        var reader = grants.check(request);
+        var access = authorize(reader, request);
         try {
             var result = query.apply(access);
             if (!reader.equals(grants.check(request))) throw new SecurityException("Access changed");

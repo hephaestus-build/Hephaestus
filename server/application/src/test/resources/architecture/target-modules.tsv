@@ -34,6 +34,7 @@ connections.connection.ConnectionProblemQuery	Connections	published
 connections.connection.ConnectionProblemType	Connections	published
 connections.connection.CredentialUnreadableException	Connections	published
 connections.connection.ErasureProgress	Connections	published
+connections.connection.ItemReaders	Connections	published
 connections.inbox.EventTypeKey	Connections	published
 connections.inbox.StoredEvents	Connections	published
 connections.integrations.ActionDispatcher	Connections	published
