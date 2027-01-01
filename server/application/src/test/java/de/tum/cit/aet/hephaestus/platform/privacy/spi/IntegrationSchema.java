@@ -17,10 +17,12 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
 
     void checkTables(List<ProviderTable> tables) {
         var names = tables.stream().map(ProviderTable::name).toList();
-        var actual = jdbc.queryForList("""
+        // No tool owns reviews. Its module registers its own stores, and ReviewsDataOwnerTest lists them.
+        var actual =
+                jdbc.queryForList("""
             SELECT n.nspname||'.'||c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE c.relkind IN ('r','p') AND NOT c.relispartition AND n.oid IN
-            """ + OwnSchemas.OIDS + " AND n.nspname <> 'public'", String.class);
+            """ + OwnSchemas.OIDS + " AND n.nspname NOT IN ('public', 'reviews')", String.class);
         assertThat(names)
                 .as("Declare each integration table exactly once for export and erasure")
                 .doesNotHaveDuplicates()
