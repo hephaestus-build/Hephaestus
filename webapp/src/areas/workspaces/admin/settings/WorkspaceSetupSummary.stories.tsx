@@ -270,7 +270,7 @@ export const NoReviewTrigger = meta.story({
 	},
 });
 
-/** Every practice has feedback Off: reviews record observations, but nobody gets feedback. */
+/** Every practice has feedback Off: reviews record checks, but nobody gets feedback. */
 export const FeedbackOff = meta.story({
 	args: {
 		state: {
@@ -294,7 +294,7 @@ export const FeedbackOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/^Off\. Reviews still record observations/u)).toBeVisible();
+		await expect(canvas.getByText(/^Off\. Reviews still record checks/u)).toBeVisible();
 	},
 });
 
