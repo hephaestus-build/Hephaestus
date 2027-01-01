@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCata
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreAdministrationContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.PlatformPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -30,10 +31,11 @@ final class AccountsDataOwner implements DataOwner {
             ObjectMapper mapper,
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
+            PlatformPersonDataCatalog platform,
             ExportBundleAssembler accounts,
             PasskeyErasureAdapter passkeys,
             JdbcTemplate jdbc) {
-        local = OwnedStores.of(operations, coreAccount, corePrivacy);
+        local = OwnedStores.of(operations, coreAccount, corePrivacy, platform);
         this.mapper = mapper;
         this.accounts = accounts;
         this.passkeys = passkeys;

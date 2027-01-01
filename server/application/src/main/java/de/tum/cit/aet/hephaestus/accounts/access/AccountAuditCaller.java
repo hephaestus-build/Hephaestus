@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.auth.web;
+package de.tum.cit.aet.hephaestus.accounts.access;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditCaller;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActor;
@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+/** Configuration changes also need an actor in roles that do not load the authentication endpoints. */
 @Component
 public class AccountAuditCaller implements AuditCaller {
     @Override
