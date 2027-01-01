@@ -21,32 +21,32 @@ export const SOURCES = [
 ] as const;
 
 export const records = {
-	"chat.thread": {
-		...chat.thread,
-		source: "slack.conversation.thread",
-		resource: "contracts/items/chat.thread.schema.json",
-	},
-	"design.board": {
-		...design.board,
-		source: "design.work.elements",
-		resource: "contracts/items/design/board.schema.json",
-	},
-	"docs.document": {
-		...docs.document,
-		source: "docs.document.core",
-		resource: "contracts/items/docs.document.schema.json",
-	},
-	"scm.issue": {
-		...scm.issue,
-		source: "scm.issue.core",
-		resource: "contracts/items/scm/issue.schema.json",
-	},
-	"scm.pull_request": {
+	"change": {
 		...scm.pull_request,
 		source: "scm.pull-request.core",
 		resource: "contracts/items/scm/pull_request.schema.json",
 	},
-	"scm.pull_request_review": {
+	"conversation": {
+		...chat.thread,
+		source: "slack.conversation.thread",
+		resource: "contracts/items/chat.thread.schema.json",
+	},
+	"design": {
+		...design.board,
+		source: "design.work.elements",
+		resource: "contracts/items/design/board.schema.json",
+	},
+	"document": {
+		...docs.document,
+		source: "docs.document.core",
+		resource: "contracts/items/docs.document.schema.json",
+	},
+	"issue": {
+		...scm.issue,
+		source: "scm.issue.core",
+		resource: "contracts/items/scm/issue.schema.json",
+	},
+	"review": {
 		...scm.pull_request_review,
 		source: "scm.pull-request.core",
 		resource: "contracts/items/scm/pull_request_review.schema.json",
