@@ -168,6 +168,17 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         assertThat(outside).doesNotContain(app.id().toString());
+        // The organization has one row for the server, and each of its workspaces can register an app there.
+        http.post()
+                .uri(other)
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(registration())
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.id")
+                .value(String.class, id -> assertThat(id).isNotEqualTo(app.id().toString()));
         remove(other + "/" + app.id()).expectStatus().isNotFound();
         remove(path).expectStatus().isNoContent();
         remove(path).expectStatus().isNotFound();

@@ -64,25 +64,21 @@ class IntegrationAppRepository {
                 .update();
     }
 
-    long server(@Nullable Long workspace, String kind, String url) {
-        var existing = jdbc.sql("""
-            SELECT id FROM integration_server WHERE organization_id=current_organization() AND type=:kind AND server_url=:url
-            AND (workspace_id IS NULL OR workspace_id=:workspace) ORDER BY workspace_id NULLS FIRST LIMIT 1
+    /** Every app and sign-in method of an organization shares its one row of a server, whoever registers first. */
+    long server(String kind, String url) {
+        jdbc.sql("""
+            INSERT INTO integration_server(organization_id,type,server_url,outline_origin)
+            VALUES(current_organization(),:kind,:url,:origin)
+            ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING
             """)
                 .param("kind", kind)
                 .param("url", url)
-                .param("workspace", workspace)
-                .query(Long.class)
-                .optional();
-        if (existing.isPresent()) return existing.orElseThrow();
-        return jdbc.sql("""
-            INSERT INTO integration_server(organization_id,workspace_id,type,server_url,outline_origin)
-            VALUES(current_organization(),?,?,?,?) RETURNING id
-            """)
-                .param(workspace)
-                .param(kind)
-                .param(url)
-                .param(IdentityProvider.outlineOrigin(kind, url))
+                .param("origin", IdentityProvider.outlineOrigin(kind, url))
+                .update();
+        return jdbc.sql(
+                        "SELECT id FROM integration_server WHERE organization_id=current_organization() AND type=:kind AND server_url=:url")
+                .param("kind", kind)
+                .param("url", url)
                 .query(Long.class)
                 .single();
     }

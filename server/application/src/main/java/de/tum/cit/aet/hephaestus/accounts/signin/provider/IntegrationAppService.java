@@ -214,9 +214,7 @@ public class IntegrationAppService implements AppRegistrations {
         var app = organization == null
                 ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), request.serverUrl())
                 : IntegrationApp.onServer(
-                        organization,
-                        scope.workspace(),
-                        store.server(scope.workspace(), request.kind(), request.serverUrl()));
+                        organization, scope.workspace(), store.server(request.kind(), request.serverUrl()));
         app.setClientId(credential(request.clientId()));
         app.replaceClientSecret(credential(request.clientSecret()), secrets);
         if (declaration.signingSecret()) {
