@@ -224,6 +224,8 @@ For a deletion, Hephaestus erases the stored text and keeps only an empty marker
 A handled [event](#provider-events) keeps the words until its own retention ends.
 Checks, feedback and answers can still quote the message until their retention ends.
 
+The same applies to a message that Hephaestus wrote in a channel. It is stored with the thread of its question, and it goes with that thread.
+
 For an edit, Hephaestus stores the new text.
 Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.
 Deletions and edits that arrived before the Slack app was removed still apply.

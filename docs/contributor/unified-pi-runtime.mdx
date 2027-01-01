@@ -158,15 +158,22 @@ Both kinds read the practices that people of the workspace see with `practices`.
 
 A person can ask Hephaestus in a comment or in a Slack channel. The shared session of that place answers (`question.ts`).
 Each thread is one plain Pi conversation. The commit that accepts the first question of a thread also creates its conversation.
-All comments on the item itself are one conversation.
+In GitHub, a comment on the item itself opens no thread, so all of these comments are one conversation.
+In GitLab, each comment on the item opens a thread, and each thread is a conversation.
 
-**What a turn hears.** The server stores the messages. Pi gets no copy of a message that does not ask Hephaestus.
+**What a turn hears.** The session keeps no list of the messages of its place. They stay in the tool, or for Slack and Outline in the database of the server.
 At the start of a turn, the session asks the server for the news of the place (`news`, `PlaceNews`).
 The turn then gets what its conversation did not hear before:
 
 - the messages where everybody sees them,
 - one line for each other thread with new messages,
 - the new messages of its own thread, and the threads where another turn answers now.
+
+A new conversation also hears what Hephaestus said in the thread before. Later, its transcript holds its own words.
+
+Slack sends an app no usable copy of what the app wrote. So the server keeps each answer in a channel with the thread of its question (`own_messages` of `slack.thread`).
+Only the news and this comparison read it. It is no evidence, and no count contains it.
+`open` on a Slack thread does not show it.
 
 The model opens a thread with `open` to read all of it.
 If the server refuses the news, the turn gets a sentence that says so, and it can still answer.
@@ -181,9 +188,31 @@ The code decides, not the instructions (`addressed` in `place.ts`):
 - For a question from a thread, the person must ask for the top level. The model repeats these words of the person. The code looks for them in the message.
 
 **When a person changes or deletes a message.** The old words can be in a transcript, also in a thought or in the result of a tool.
-So the session drops its transcripts and builds them again from the news (`Conversations.changed`).
-A question that still waits is asked again, after the session checks that its answer was not sent.
+So the session keeps the item, the ID and a digest of each message that it was told (`Conversations.tell`).
+Before each turn, the server compares them with the messages that it can read now (`WorkTools.gone`).
+If a message is gone or has other words, the session drops its transcripts, and the notes that it wrote after it was told.
+It then builds the transcripts again from the news.
+
+- A turn that runs keeps its transcript to its end. An edit never starts a turn again.
+- An edit of a message that the session was not told drops nothing. The next turn hears the new words as news.
+- If the server cannot read all messages of an item, a missing message does not count as deleted.
+- The session compares 50 items. If it was told about more, it drops the transcripts when the next turn starts.
+
 What Hephaestus said stays. The model is told that the source can be gone.
+
+GitHub, Outline and Slack can send an event for a deletion. The session then drops its transcripts at once, also those of a turn that runs.
+A question that still waits is asked again, after the session checks that its answer was not sent.
+
+This event only makes the deletion faster. It can be lost. GitLab and Figma send none.
+Without it, the comparison finds the change. The time depends on what the server reads:
+
+| Tool | What the server reads | When it finds a change without an event |
+| --- | --- | --- |
+| GitHub, GitLab and Figma | The comments in the tool | Before the next turn in that place |
+| Outline | The stored comments | Before the next turn after the sync reads the comments of the document again. The sync runs every six hours. Each run reads the comments of 16 documents, and the document that waited longest is first |
+| Slack | The stored messages | Before the next turn after the nightly sync compares the message. [The limits of this sync](/admin/data-retention#messages-deleted-or-edited-in-slack) apply |
+
+Until the next turn, a transcript keeps the old words of an edit, and of a deletion without an event.
 
 ### A question about work [#a-question-about-work]
 
