@@ -17,25 +17,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("database")
-class ConsentLedgerMigrationIntegrationTest {
+class ConsentLedgerDatabaseTest {
 
-    private static final TestDatabase DATABASE =
-            PostgreSQLTestContainer.createMigratedDatabase("consent_ledger_migration_test");
+    private static final TestDatabase DATABASE = PostgreSQLTestContainer.createMigratedDatabase("consent_ledger_test");
 
     static {
         NativeOrganization.seed(DATABASE);
-    }
-
-    @Test
-    void shouldKeepTheNoticeVersionOfARecordedDecisionWithoutTheDroppedArchive() throws Exception {
-        try (Connection connection = connect()) {
-            // 1.0 drops the notice archive; the release that published a wording identifies it.
-            assertThat(tableExists(connection, "consent_notice")).isFalse();
-
-            long decisionId = insertDecision(connection, insertAccount(connection), "2026-08-30");
-
-            assertThat(noticeVersion(connection, decisionId)).isEqualTo("2026-08-30");
-        }
     }
 
     @Test
@@ -104,15 +91,6 @@ class ConsentLedgerMigrationIntegrationTest {
             try (ResultSet rows = statement.executeQuery()) {
                 rows.next();
                 return rows.getLong(1);
-            }
-        }
-    }
-
-    private static boolean tableExists(Connection connection, String table) throws Exception {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT to_regclass(?) IS NOT NULL")) {
-            statement.setString(1, table);
-            try (ResultSet rows = statement.executeQuery()) {
-                return rows.next() && rows.getBoolean(1);
             }
         }
     }

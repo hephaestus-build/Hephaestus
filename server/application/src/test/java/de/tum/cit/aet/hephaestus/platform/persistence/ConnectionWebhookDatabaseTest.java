@@ -17,14 +17,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 class ConnectionWebhookDatabaseTest {
     @Test
     void shouldLetTheServerAskForWebhooksWithoutAWorkspaceAndReadOnlyThoseOfItsOwn() throws Exception {
-        var owner = copy();
+        var owner = copy(true);
         var app = PostgreSQLTestContainer.asApplication(owner);
         assertThat(PracticeDatabase.column(app, "SELECT public.connection_webhook_recorded()"))
                 .containsExactly("f");
         PracticeDatabase.execute(owner, """
-                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config)
-                VALUES (971901, 971901, 'GITLAB', '1', 'DISCONNECTED', 'https://gitlab.com', 'https://gitlab.com', 1,
-                        '{"mode":"GITLAB"}');
+                UPDATE connection SET state = 'DISCONNECTED' WHERE id = 971901;
                 INSERT INTO connection_webhook_registration (id, workspace_id, connection_id, target)
                 VALUES ('00000000-0000-4000-8000-000000971901', 971901, 971901, 'PROJECT');
                 INSERT INTO connection_webhook (id, registration_id, workspace_id, target, project_id, native_id)
@@ -36,6 +34,10 @@ class ConnectionWebhookDatabaseTest {
         assertThat(PracticeDatabase.column(
                         app, "SELECT connection_id FROM public.connection_webhook_holders('PROJECT', '5')"))
                 .containsExactly("971901");
+        assertThat(PracticeDatabase.column(
+                        NativeOrganization.otherApplication(owner),
+                        "SELECT connection_id FROM public.connection_webhook_holders('PROJECT', '5')"))
+                .isEmpty();
         assertThat(PracticeDatabase.column(app, "SELECT id FROM connection_webhook"))
                 .isEmpty();
         assertThat(PracticeDatabase.column(app, "SELECT id FROM connection_webhook_registration"))
@@ -75,7 +77,7 @@ class ConnectionWebhookDatabaseTest {
 
     @Test
     void shouldAdmitANewToolWithAnAddressAndKeepTheExistingAddressRules() throws Exception {
-        var owner = copy();
+        var owner = copy(false);
         PracticeDatabase.execute(owner, """
                 INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, config)
                 VALUES (971901, 971901, 'QUILLROOM', 'fixture', 'ACTIVE', 'https://quillroom.example.test',
@@ -104,7 +106,7 @@ class ConnectionWebhookDatabaseTest {
                 UPDATE connection SET kind = 'FIGMA', config = '{"mode":"FIGMA"}' WHERE id = 971901
                 """, "ck_connection_server_url");
         assertRefused(owner, """
-                UPDATE connection SET kind = 'SLACK', config = '{"mode":"SLACK"}', provider_team_id = 'T1',
+                UPDATE connection SET state = 'DISCONNECTED', kind = 'SLACK', config = '{"mode":"SLACK"}', provider_team_id = 'T1',
                     origin = 'https://slack.com' WHERE id = 971901
                 """, "ck_connection_server_url");
         assertRefused(owner, """
@@ -115,11 +117,8 @@ class ConnectionWebhookDatabaseTest {
 
     /** A migrated database in which connection 971901 holds a group webhook. Connection 971902 has an empty registration. */
     private static TestDatabase hooks() throws Exception {
-        var owner = copy();
+        var owner = copy(true);
         PracticeDatabase.execute(owner, """
-                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config)
-                SELECT id, id, 'GITLAB', '1', 'ACTIVE', 'https://gitlab.com', 'https://gitlab.com', id, '{"mode":"GITLAB"}'
-                FROM generate_series(971901, 971902) AS id;
                 INSERT INTO connection_webhook_registration (id, workspace_id, connection_id, target)
                 VALUES ('00000000-0000-4000-8000-000000971901', 971901, 971901, 'GROUP'),
                        ('00000000-0000-4000-8000-000000971902', 971902, 971902, 'GROUP');
@@ -133,18 +132,15 @@ class ConnectionWebhookDatabaseTest {
         assertThatThrownBy(() -> PracticeDatabase.execute(database, statement)).hasStackTraceContaining(reason);
     }
 
-    private static TestDatabase copy() {
+    private static TestDatabase copy(boolean gitLab) {
         var name = "webhooks_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var migrated = PostgreSQLTestContainer.asOwner(database);
         PostgreSQLTestContainer.migrateDatabase(migrated, "prod");
         NativeOrganization.seed(migrated);
-        var owner = NativeOrganization.bind(migrated);
-        PracticeDatabase.execute(owner, """
-                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
-                SELECT id, 'hooks-' || id, 'Hooks', 'hooks', 'ORG', 'ACTIVE' FROM generate_series(971901, 971902) AS id
-                """);
-        return owner;
+        NativeOrganization.workspaces(migrated, 971901, 971902);
+        if (gitLab) NativeOrganization.gitLabConnections(migrated, 971901, 971902);
+        return NativeOrganization.bind(migrated);
     }
 }

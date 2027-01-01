@@ -50,9 +50,6 @@ class OwnerFunctionsDatabaseTest {
      */
     private static final String SEED = """
             BEGIN;
-            INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
-            VALUES (1, 'first-org', 'ORG', 'First', 'first-org', 'ACTIVE'),
-                   (2, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
             INSERT INTO account (id, display_name, status) VALUES (11, 'Ada', 'ACTIVE'), (12, 'Bo', 'UNCLAIMED'), (13, 'Cal', 'ACTIVE');
             INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
             VALUES (1, gen_random_uuid(), 'ada-1', now(), 11),
@@ -79,6 +76,7 @@ class OwnerFunctionsDatabaseTest {
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_owner_functions");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
         NativeOrganization.seed(database);
+        NativeOrganization.workspaces(database, 1, 2);
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             RowSweepAdmissionDatabaseFixture.installKey(connection);
             jdbc(connection).execute(SEED);
