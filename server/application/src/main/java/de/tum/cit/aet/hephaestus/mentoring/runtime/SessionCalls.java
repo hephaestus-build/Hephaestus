@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The calls that every kind of session makes. The kind gives its own check, which this holds through each answer. */
 @Component
@@ -47,6 +48,7 @@ class SessionCalls {
     private final SessionTurns turns;
     private final WorkTools tools;
     private final WorkReads reads;
+    private final SessionProfile profile;
 
     /**
      * @param hold locks what the session's access rests on until the transaction ends, or refuses
@@ -181,14 +183,24 @@ class SessionCalls {
         String op = text(body, "op");
         String key = text(body, "key");
         return Objects.requireNonNull(transactions.execute(status -> {
-            String model = null;
+            Optional<ModelRoute> route = Optional.empty();
             if (!ENDS.contains(op)) {
                 var go = caller.hold().get();
-                // The signed record of the text names the model that the session has now.
-                if (op.equals("say"))
-                    model = caller.route().apply(go).flatMap(models::name).orElse(null);
+                if (op.equals("say") || op.equals("look"))
+                    route = caller.route().apply(go);
             }
-            return together.call(caller.workspace(), caller.session(), op, key, body.path("request"), model);
+            // The signed record of the text names the model that the session has now.
+            String model = op.equals("say") ? route.flatMap(models::name).orElse(null) : null;
+            var request = body.path("request");
+            var answer = together.call(caller.workspace(), caller.session(), op, key, request, model);
+            if (op.equals("look") && answer instanceof ObjectNode picture && picture.has("item")) {
+                String item = request.path("matter").path("id").asString("");
+                // Nobody else writes on the item, so no other session gets them.
+                if (caller.session().equals("shared:" + item))
+                    route.ifPresent(now ->
+                            profile.addPreferences(caller.workspace(), Long.parseLong(item), now.tier(), picture));
+            }
+            return answer;
         }));
     }
 

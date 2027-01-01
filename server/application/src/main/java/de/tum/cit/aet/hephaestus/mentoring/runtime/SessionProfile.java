@@ -2,9 +2,17 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.time.Clock;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,6 +27,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 class SessionProfile {
     private final Profiles profiles;
+    private final Members members;
+    private final Clock clock;
 
     JsonNode read(long account) {
         return shape(profiles.forSession(account));
@@ -44,6 +54,30 @@ class SessionProfile {
             default -> throw new IllegalArgumentException("unsupported");
         }
         return read(account);
+    }
+
+    /**
+     * Adds how the people whom this session addresses want feedback to what it sees of its item. The words come from a
+     * private profile, so they reach only a model that serves the person's own questions.
+     */
+    void addPreferences(long workspace, long item, DataHandlingTier tier, ObjectNode picture) {
+        var allowed = new HashMap<Long, Boolean>();
+        var rows = profiles.feedbackPreferencesOn(workspace, item).stream()
+                .filter(one -> allowed.computeIfAbsent(one.getAccountId(), account -> serves(workspace, account, tier)))
+                .toList();
+        if (rows.isEmpty()) return;
+        var preferences = picture.putArray("preferences");
+        for (var one : rows) {
+            var row = preferences.addObject().put("person", People.person(one.getAccountId()));
+            if (one.getPractice() != null) row.put("practice", one.getPractice());
+            row.put("words", one.getWords());
+        }
+    }
+
+    private boolean serves(long workspace, long account, DataHandlingTier tier) {
+        var work = new Members.Work(
+                workspace, new Members.People(Set.of(account)), ServingUse.PERSONAL_QUESTION, clock.instant());
+        return members.mayServe(work) instanceof ServingAnswer.Go(var models) && models.contains(tier);
     }
 
     private static String text(JsonNode node, String field) {

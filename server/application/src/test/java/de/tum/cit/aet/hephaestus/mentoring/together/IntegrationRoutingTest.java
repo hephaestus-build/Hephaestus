@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -113,5 +116,63 @@ class IntegrationRoutingTest {
         assertThat(authority.hold(source.getValue())).isFalse();
         when(deliveries.answering(1, 4, 2, wake.id(), cause.id())).thenReturn(true);
         assertThat(authority.hold(source.getValue())).isTrue();
+    }
+
+    /** The plan keeps who wrote to Hephaestus, so the session can write to them as they want. */
+    @Test
+    void namesTheLinkedMemberWhoWroteToHephaestus() {
+        var items = mock(ObservedItems.class);
+        var accounts = mock(AccountIdentityQuery.class);
+        var members = mock(WorkspaceMemberships.class);
+        var plans = mock(PlanLock.class);
+        var routing = new IntegrationRouting(items, accounts, members, mock(), mock(), mock(), plans, mock(), mock());
+        var principal = new Principal(1, 2, 3, "notes", "team", "bot");
+        var current = Optional.of(new Integration.State(new ProviderVersion("head"), "readers", "msg", "open"));
+        when(items.hold(principal, 4)).thenReturn(Optional.of(mock(ItemKind.class)));
+        var step = mock(PlanLock.Step.class);
+        when(plans.lock(1, 4)).thenReturn(step);
+        when(step.arrived(any())).thenReturn(null);
+        when(members.activeRole(1, 7)).thenReturn(Optional.of(WorkspaceRole.MEMBER));
+        when(accounts.resolveActiveAccountId(3L, "linked", "team")).thenReturn(Optional.of(7L));
+        when(accounts.resolveActiveAccountId(3L, "left", "team")).thenReturn(Optional.of(8L));
+
+        assertThat(touches(routing, step, principal, current, "linked", Observation.Address.MENTION))
+                .containsExactly("thread:thread", "person:7");
+        for (var other : List.of("left", "unknown"))
+            assertThat(touches(routing, step, principal, current, other, Observation.Address.MENTION))
+                    .containsExactly("thread:thread");
+        assertThat(touches(routing, step, principal, current, "linked", Observation.Address.SHARED))
+                .as("they wrote to somebody else")
+                .containsExactly("thread:thread");
+    }
+
+    private static List<String> touches(
+            IntegrationRouting routing,
+            PlanLock.Step step,
+            Principal principal,
+            Optional<Integration.State> current,
+            String writer,
+            Observation.Address address) {
+        clearInvocations(step);
+        var fact = new Observation(
+                Observation.Kind.MESSAGE_ADDED,
+                "4",
+                "open",
+                Optional.of(new ProviderVersion("head")),
+                Optional.of("thread"),
+                Optional.of(new MessageId("msg")),
+                Optional.empty(),
+                Observation.Actor.PERSON,
+                Optional.of(writer),
+                Optional.empty(),
+                address);
+        var cause = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:1", Instant.EPOCH);
+        var observed = new Observation.Observed(cause, Optional.of(new DeliveryId("1")), fact);
+        EventRouter.decide(observed, routing.facts(observed, principal, current)).stream()
+                .filter(route -> route.to() == EventRouter.Destination.SHARED)
+                .forEach(route -> routing.apply(route, principal, current));
+        ArgumentCaptor<List<String>> touches = ArgumentCaptor.captor();
+        verify(step).observed(any(), any(), any(), touches.capture(), any());
+        return touches.getValue();
     }
 }

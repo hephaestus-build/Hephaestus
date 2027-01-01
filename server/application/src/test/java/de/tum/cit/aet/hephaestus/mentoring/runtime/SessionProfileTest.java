@@ -9,12 +9,21 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentoring.memory.FeedbackPreferenceOnItem;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.OwnNoteDTO;
 import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +34,56 @@ import tools.jackson.databind.json.JsonMapper;
 class SessionProfileTest {
     private final JsonMapper json = new JsonMapper();
     private final Profiles profiles = mock(Profiles.class);
-    private final SessionProfile profile = new SessionProfile(profiles);
+    private final Members members = mock(Members.class);
+    private final SessionProfile profile = new SessionProfile(profiles, members, Clock.systemUTC());
+
+    private record Preference(long getAccountId, @Nullable String getPractice, String getWords)
+            implements FeedbackPreferenceOnItem {}
+
+    /** A person who chose no AI, or only models that run in house, chose it for what they wrote in private too. */
+    @Test
+    void shouldGiveAPreferenceOnlyToAModelThatServesItsPerson() {
+        when(profiles.feedbackPreferencesOn(11, 5))
+                .thenReturn(List.of(
+                        new Preference(7, null, "Short"),
+                        new Preference(7, "Errors", "With an example"),
+                        new Preference(8, null, "Only in house"),
+                        new Preference(9, null, "No AI")));
+        when(members.mayServe(any())).thenAnswer(call -> {
+            Members.Work work = call.getArgument(0);
+            assertThat(work.workspaceId()).isEqualTo(11);
+            assertThat(work.use()).isEqualTo(ServingUse.PERSONAL_QUESTION);
+            long account =
+                    ((Members.People) work.audience()).accountIds().iterator().next();
+            return switch ((int) account) {
+                case 7 -> new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
+                case 8 -> new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE));
+                default -> new ServingAnswer.Ended(ServingAnswer.EndReason.NO_AI);
+            };
+        });
+        var other = Arrays.stream(DataHandlingTier.values())
+                .filter(tier -> tier != DataHandlingTier.IN_HOUSE)
+                .findFirst()
+                .orElseThrow();
+
+        var picture = json.createObjectNode();
+        profile.addPreferences(11, 5, other, picture);
+        assertThat(picture).isEqualTo(json.readTree("""
+                {"preferences":[{"person":"7","words":"Short"},
+                                {"person":"7","practice":"Errors","words":"With an example"}]}
+                """));
+
+        var inHouse = json.createObjectNode();
+        profile.addPreferences(11, 5, DataHandlingTier.IN_HOUSE, inHouse);
+        assertThat(inHouse.path("preferences"))
+                .extracting(one -> one.path("person").asString())
+                .containsExactly("7", "7", "8");
+
+        when(profiles.feedbackPreferencesOn(11, 5)).thenReturn(List.of(new Preference(9, null, "No AI")));
+        var none = json.createObjectNode();
+        profile.addPreferences(11, 5, DataHandlingTier.IN_HOUSE, none);
+        assertThat(none.isEmpty()).isTrue();
+    }
 
     @Test
     void shouldGiveTheProfileInTheShapeOfTheSessionContract() {

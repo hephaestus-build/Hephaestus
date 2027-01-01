@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -77,5 +80,25 @@ class GitHubCourseIntegrationTest {
                 server,
                 directory,
                 Map.of("GITHUB_RECORDING_SECRET", SECRET, "COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
+        // The words are in scripts/github-course.ts, which proved that the first comment follows them.
+        assertThat(tablesWith("Give me one sentence and no example")).containsExactly("feedback_preference");
+        assertThat(tablesWith("make me nervous")).isEmpty();
+    }
+
+    /** Every table of the application that holds this text: shared records, traces, exports and saved Cases. */
+    private static List<String> tablesWith(String words) {
+        var jdbc = COURSE.database();
+        return jdbc
+                .queryForList(
+                        "SELECT quote_ident(schemaname) || '.' || quote_ident(tablename) FROM pg_tables"
+                                + " WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1",
+                        String.class)
+                .stream()
+                .filter(table -> Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT FROM " + table + " one WHERE strpos(one::text, ?) > 0)",
+                        Boolean.class,
+                        words)))
+                .map(table -> table.replaceFirst("^public\\.", ""))
+                .toList();
     }
 }

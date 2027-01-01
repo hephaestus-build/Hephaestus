@@ -163,9 +163,10 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
     }
 
-    @Test
-    void shouldRecognizeAQuietRequestOnlyForThePersonItNames() {
-        var touch = Touch.quiet(People.person(maya));
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecognizeAQuietRequestAndAWriterOnlyForThePersonItNames(boolean quiet) {
+        var touch = quiet ? Touch.quiet(People.person(maya)) : Touch.person(maya);
         String query = "SELECT public.plan_text_names(?, ARRAY[?]::text[])";
         assertThat(owner.queryForObject(query, Boolean.class, touch, People.person(maya)))
                 .isTrue();
@@ -205,6 +206,10 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
         var quietUntil = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         plans.quiet(ws, "q1", personal, maya, quietUntil);
+        owner.update("""
+                INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops)
+                VALUES(?,?,1000,'question','MESSAGE_ADDED',ARRAY['thread:9',?,?],'ONCE')
+                """, item, ws, Touch.person(maya), Touch.person(jonas));
         owner.update("""
                 INSERT INTO agreed_moment(id,workspace_id,item_id,connection_id,account_id,destination,cause_id,due_at,step,delivered)
                 VALUES(gen_random_uuid(),?,?,?,?,'follow-up','later',now()+interval '2 days',gen_random_uuid()::text,false)
@@ -252,7 +257,9 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         || text.contains(People.toolAccount(maya))
                         || text.contains(personal)
                         || text.contains("quiet:" + maya)
-                        || text.startsWith(maya + " wants"));
+                        || text.equals(Touch.person(maya))
+                        || text.startsWith(maya + " wants"))
+                .contains("thread:9", Touch.person(jonas));
         assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
         assertThat(subjectsOf(personal)).isEmpty();
         assertThat(told(work))

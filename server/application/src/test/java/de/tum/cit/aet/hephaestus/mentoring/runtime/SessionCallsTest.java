@@ -58,6 +58,7 @@ class SessionCallsTest {
     private final AnotherLook looks = mock(AnotherLook.class);
     private final WorkTools tools = mock(WorkTools.class);
     private final WorkReads reads = mock(WorkReads.class);
+    private final SessionProfile profile = mock(SessionProfile.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             mock(WorkspaceLocks.class),
@@ -71,7 +72,8 @@ class SessionCallsTest {
                     workspaces,
                     new SessionTurns(meters),
                     tools,
-                    reads),
+                    reads,
+                    profile),
             looks,
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
@@ -167,6 +169,30 @@ class SessionCallsTest {
         verify(together).call(eq(11L), eq("shared:5"), eq("say"), eq("one"), any(), isNull());
         verify(together).call(eq(11L), eq("shared:5"), eq("say"), eq("one"), any(), eq("writer-1"));
         verify(together).call(eq(11L), eq("shared:5"), eq("inbox"), eq("one"), any(), isNull());
+    }
+
+    @Test
+    void shouldAddFeedbackPreferencesOnlyToTheItemOfTheSessionAndForItsModelNow() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var picture = json.createObjectNode();
+        picture.putObject("item");
+        when(together.call(eq(11L), eq("shared:5"), eq("look"), any(), any(), isNull()))
+                .thenReturn(picture);
+        var own = call("look");
+        own.withObject("request").putObject("matter").put("kind", "item").put("id", "5");
+        work.invoke(WORK, "together", own);
+        verify(profile, never()).addPreferences(anyLong(), anyLong(), any(), any());
+
+        var route = mock(ModelRoute.class);
+        when(route.tier()).thenReturn(DataHandlingTier.IN_HOUSE);
+        when(models.find(eq(11L), any(), any(), any())).thenReturn(Optional.of(route));
+        var other = call("look");
+        other.withObject("request").putObject("matter").put("kind", "item").put("id", "6");
+        work.invoke(WORK, "together", other);
+        verify(profile, never()).addPreferences(anyLong(), anyLong(), any(), any());
+
+        work.invoke(WORK, "together", own);
+        verify(profile).addPreferences(11, 5, DataHandlingTier.IN_HOUSE, picture);
     }
 
     @ParameterizedTest

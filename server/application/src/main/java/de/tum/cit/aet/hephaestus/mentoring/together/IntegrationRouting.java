@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,10 +51,7 @@ class IntegrationRouting implements EventRouter.Routing {
         long workspace = receiver.workspaceId();
         var fact = source.event();
 
-        var account = fact.subject()
-                .flatMap(subject -> accounts.resolveActiveAccountId(
-                        identity.server(), subject, identity.team().isEmpty() ? null : identity.team()))
-                .filter(person -> members.activeRole(workspace, person).isPresent());
+        var account = writer(source, identity);
         boolean own = fact.subject().filter(identity.account()::equals).isPresent();
         if (fact.address() == Observation.Address.DIRECT) {
             return new Facts(
@@ -92,6 +90,16 @@ class IntegrationRouting implements EventRouter.Routing {
                 account,
                 findings,
                 moments.matching(source, item));
+    }
+
+    /** The member who caused the event, if their account of the tool is linked. */
+    private Optional<Long> writer(Observed source, Principal identity) {
+        return source.event()
+                .subject()
+                .flatMap(subject -> accounts.resolveActiveAccountId(
+                        identity.server(), subject, identity.team().isEmpty() ? null : identity.team()))
+                .filter(person -> members.activeRole(source.cause().receiver().workspaceId(), person)
+                        .isPresent());
     }
 
     @Override
@@ -135,7 +143,10 @@ class IntegrationRouting implements EventRouter.Routing {
                 String what = route.finding()
                         .map(f -> "check:" + f.check() + "/finding:" + f.finding())
                         .orElse(event.kind().name());
-                var touches = event.thread().map(t -> List.of(Touch.thread(t))).orElse(List.of());
+                var touches = new ArrayList<String>();
+                event.thread().map(Touch::thread).ifPresent(touches::add);
+                if (event.message().isPresent() && route.effect() != Effect.NOTE)
+                    writer(source, principal).map(Touch::person).ifPresent(touches::add);
                 if (event.kind() == Observation.Kind.VERSION)
                     event.version().ifPresent(version -> step.head.revision(version.value()));
                 var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);

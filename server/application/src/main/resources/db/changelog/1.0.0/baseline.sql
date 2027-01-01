@@ -3668,6 +3668,7 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     AS $$
     SELECT split_part(x, '|', 2) = ANY(people)
         OR starts_with(x, 'quiet:') AND substr(x, 7) = ANY(people)
+        OR starts_with(x, 'person:') AND substr(x, 8) = ANY(people)
 $$;
 
 CREATE FUNCTION public.practice_definition_complete(d jsonb) RETURNS boolean
@@ -13887,6 +13888,50 @@ $$;
 
 REVOKE ALL ON FUNCTION public.matching_items(bigint, bigint, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.matching_items(bigint, bigint, text) TO hephaestus_app;
+
+-- How the people whom the shared session of an item addresses want feedback. The row policy of a preference lets only its
+-- owner read it. This gives the words to the workspace of the item, and only for a member whose account of the tool is linked.
+CREATE FUNCTION public.feedback_preferences_on_item(ws bigint, p_item bigint)
+    RETURNS TABLE(account_id bigint, practice text, words text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF ws IS NULL OR ws IS DISTINCT FROM public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'No matching workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY
+    WITH addressed(person) AS (
+        SELECT e.account_id FROM public.feedback_plan e
+            WHERE e.workspace_id = ws AND e.item_id = p_item AND e.place = 'WORK'
+                AND (e.state IN ('PLANNED', 'SAYING') OR e.owes)
+        UNION SELECT r.account_id FROM public.review v
+            JOIN public.review_person r ON r.workspace_id = v.workspace_id AND r.review_id = v.id AND r.role = 'AUTHOR'
+            WHERE v.workspace_id = ws AND v.item_id = p_item
+        UNION SELECT CASE WHEN starts_with(x, 'person:') THEN substr(x, 8)::bigint END
+            FROM public.item_news n CROSS JOIN LATERAL unnest(n.touches) x
+            WHERE n.workspace_id = ws AND n.item_id = p_item
+    )
+    SELECT a.id, current.name::text, f.words
+    FROM public.item i
+    JOIN public.workspace w ON w.id = i.workspace_id
+    CROSS JOIN addressed
+    JOIN public.account a ON a.id = addressed.person AND a.organization_id = w.organization_id AND a.status = 'ACTIVE'
+    JOIN public.membership m ON m.workspace_id = w.id AND m.account_id = a.id AND m.left_at IS NULL
+    JOIN public.feedback_preference f ON f.account_id = a.id
+    LEFT JOIN public.practice p ON p.workspace_id = w.id AND f.on_kind = 'practice' AND p.slug = f.on_id
+    LEFT JOIN public.practice_version current ON current.workspace_id = w.id AND current.id = p.current_version_id
+    WHERE i.id = p_item AND i.workspace_id = ws
+        -- A board comes from no tool. Its person handed it in with their own account.
+        AND (i.server_id IS NULL OR EXISTS (SELECT FROM public.identity linked
+            WHERE linked.account_id = a.id AND linked.server_id = i.server_id AND linked.disabled_at IS NULL))
+        AND (f.on_kind IS NULL OR p.id IS NOT NULL OR f.on_kind = 'item' AND f.on_id = p_item::text)
+    ORDER BY a.id, f.id;
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.feedback_preferences_on_item(bigint, bigint) TO hephaestus_app;
 
 CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);

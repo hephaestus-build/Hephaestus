@@ -22,6 +22,11 @@ public final class Touch {
         return "quiet:" + person;
     }
 
+    /** Who wrote to Hephaestus. */
+    public static String person(long account) {
+        return "person:" + People.person(account);
+    }
+
     public static String entry(EntryKey key) {
         return "entry:" + key.text();
     }

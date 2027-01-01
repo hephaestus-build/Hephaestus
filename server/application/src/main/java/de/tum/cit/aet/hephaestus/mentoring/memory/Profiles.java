@@ -71,6 +71,17 @@ public class Profiles implements ConversationContent {
                 all.note());
     }
 
+    /**
+     * How the people whom the shared session of this item addresses want feedback: the author, whom its feedback plan
+     * names, and who wrote to Hephaestus. Only for members whose account of the tool is linked. Never the rest of a
+     * profile. The caller keeps the AI choice of each person.
+     */
+    @Transactional(readOnly = true)
+    public List<FeedbackPreferenceOnItem> feedbackPreferencesOn(long workspace, long item) {
+        owners.keepWorkspaceJob(workspace);
+        return preferences.onItem(workspace, item);
+    }
+
     private ProfileDTO view(long account) {
         return new ProfileDTO(
                 goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
