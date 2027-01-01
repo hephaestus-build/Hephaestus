@@ -24,7 +24,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,13 +31,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Instance-admin LLM cost governance: the cross-workspace month rollup (spend totals only —
- * metadata, no tenant content), the per-workspace monthly cap on host-funded spend, and the cap that a new workspace
- * starts with.
- *
- * <p>Its twin at {@code PUT /workspaces/{workspaceSlug}/llm/budget} has the same body and the same
- * audit shape but writes a different column: a workspace admin must never be able to raise the host's
- * cap, so the path — not the caller's role — says whose money is being capped.
+ * What the instance admin decides about AI cost: the limit of the installation, and the budget that a new workspace
+ * starts with. {@link OrganizationLlmBudgetController} serves the budgets of an organization and its workspaces.
  */
 @RestController
 @RequestMapping("/admin")
@@ -59,9 +53,7 @@ public class LlmUsageAdminController {
     }
 
     @GetMapping("/llm/usage")
-    @Operation(
-            summary = "Monthly costs of shared models by organization and local workspace costs",
-            operationId = "adminGetLlmUsageReport")
+    @Operation(summary = "Monthly costs of shared models by organization", operationId = "adminGetLlmUsageReport")
     public ResponseEntity<AdminLlmUsageReportDTO> getReport(
             @RequestParam(required = false)
                     @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])", message = "month must be ISO yyyy-MM")
@@ -88,21 +80,6 @@ public class LlmUsageAdminController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")
     public ResponseEntity<Void> clearInstallation() {
         llmUsageAdminService.clearInstallation();
-        return ResponseEntity.noContent().build();
-    }
-
-    @PutMapping("/workspaces/{workspaceSlug}/llm/budget")
-    @Operation(
-            summary = "Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit",
-            operationId = "adminUpdateWorkspaceLlmBudget")
-    @ApiResponse(responseCode = "204", description = "Budget chosen")
-    @ApiResponse(
-            responseCode = "422",
-            description = "The body has neither an amount nor unlimited: true, or both (budget-choice-required)")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_INSTANCE_LLM_BUDGET")
-    public ResponseEntity<Void> updateBudget(
-            @PathVariable String workspaceSlug, @Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
-        llmUsageAdminService.updateBudget(workspaceSlug, request);
         return ResponseEntity.noContent().build();
     }
 
@@ -136,8 +113,8 @@ public class LlmUsageAdminController {
     @DeleteMapping("/llm/new-workspace-budget")
     @Operation(
             summary = "Clear the shared-model budget that a new workspace starts with",
-            description = "A workspace created afterwards has no choice for that budget until an instance admin makes"
-                    + " one. Existing workspaces keep their own budget.",
+            description = "A workspace created afterwards has no choice for that budget until an organization admin"
+                    + " makes one. Existing workspaces keep their own budget.",
             operationId = "adminClearNewWorkspaceLlmBudget")
     @ApiResponse(responseCode = "200", description = "The default after the change")
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")

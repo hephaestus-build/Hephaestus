@@ -8,11 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/**
- * The instance-admin cross-tenant rollup for one month. An envelope rather than a bare array because
- * {@code month} and {@code fx} are facts about the request, not about any workspace in it.
- */
-@Schema(description = "Monthly installation and workspace spending for instance administrators")
+@Schema(description = "Monthly spending on shared models for instance administrators")
 public record AdminLlmUsageReportDTO(
         @NonNull @Schema(description = "Calendar month (UTC), ISO yyyy-MM", example = "2026-07")
         String month,
@@ -22,10 +18,6 @@ public record AdminLlmUsageReportDTO(
                 description = "Display-only conversion when the instance has a display currency. "
                         + "Absent = show USD only. Applies to every USD amount in this response.")
         FxRateInfoDTO fx,
-
-        @NonNull
-        @Schema(description = "Workspaces in the acting organization, including those with no charges this month")
-        List<AdminWorkspaceLlmUsageDTO> workspaces,
 
         @NonNull @Schema(description = "Shared model costs by organization, excluding installation-only calls")
         List<OrganizationUsageDTO> organizations,

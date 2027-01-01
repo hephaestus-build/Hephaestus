@@ -18,8 +18,8 @@ public record WorkspaceLlmUsageReportDTO(
         @Nullable
         @Schema(
                 description = "Monthly cap in USD on spend the host pays for (shared models); null when the budget"
-                        + " has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace"
-                        + " admin can see it but not change it.")
+                        + " has no amount, as instanceBudgetChoice says. Set by organization admins only — a"
+                        + " workspace admin can see it but not change it.")
         BigDecimal instanceMonthlyBudgetUsd,
 
         @Nullable

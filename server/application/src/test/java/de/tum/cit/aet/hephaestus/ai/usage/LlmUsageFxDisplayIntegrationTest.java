@@ -114,7 +114,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
         seedEvent(second, "2.00");
         LocalDate today = seedTodaysRate();
 
-        AdminLlmUsageReportDTO report = adminService.getReport(CURRENT);
+        OrganizationLlmUsageReportDTO report = adminService.getOrganizationReport(CURRENT);
         String json = objectMapper.writeValueAsString(report);
 
         assertThat(report.month()).isEqualTo(CURRENT.toString());

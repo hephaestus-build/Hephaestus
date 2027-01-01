@@ -24,6 +24,6 @@ public class LlmUnpricedUsageBlockedException extends RuntimeException {
                 ? "Some usage has no price, so the server cannot check it against the cap. A workspace admin can "
                         + "add the price or choose No limit."
                 : "Some usage has no price, so the server cannot check it against the budget. An instance admin "
-                        + "can add the price or choose No limit.";
+                        + "can add the price, or an organization admin can choose No limit.";
     }
 }

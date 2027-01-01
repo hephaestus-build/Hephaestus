@@ -48,8 +48,10 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @BeforeEach
     void setUpAdminIdentity() {
-        persistUser("admin");
+        organizationAdmin = "mock-jwt-organization-admin-" + accountId(persistUser("admin"));
     }
+
+    private String organizationAdmin;
 
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
     private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
@@ -104,14 +106,14 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private AdminWorkspaceLlmUsageDTO rollupFor(Workspace workspace) {
-        AdminLlmUsageReportDTO report = webTestClient
+        OrganizationLlmUsageReportDTO report = webTestClient
                 .get()
-                .uri("/admin/llm/usage")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .uri("/admin/llm/organization-usage")
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(AdminLlmUsageReportDTO.class)
+                .expectBody(OrganizationLlmUsageReportDTO.class)
                 .returnResult()
                 .getResponseBody();
 
@@ -279,7 +281,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("monthlyBudgetUsd", "25.00"))
                 .exchange()
@@ -291,7 +293,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("unlimited", true))
                 .exchange()
@@ -319,7 +321,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange()
@@ -340,7 +342,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", "adm-no-such-workspace")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange()
@@ -356,7 +358,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("monthlyBudgetUsd", "-1.00"))
                 .exchange()
@@ -381,8 +383,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
         byte[] body = webTestClient
                 .get()
-                .uri("/admin/llm/usage")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .uri("/admin/llm/organization-usage")
+                .headers(h -> h.setBearerAuth(organizationAdmin))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -424,17 +426,19 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void settingAWorkspacesBudgetIsRefusedForBothANonAdminAndAnAnonymousCaller() {
-        webTestClient
-                .put()
-                .uri("/admin/workspaces/{slug}/llm/budget", "any-workspace")
-                .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("monthlyBudgetUsd", 1))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+    void settingAWorkspacesBudgetIsRefusedForEachCallerWhoIsNotAnOrganizationAdmin() {
+        for (var token : new String[] {MENTOR_TOKEN, ADMIN_TOKEN}) {
+            webTestClient
+                    .put()
+                    .uri("/admin/workspaces/{slug}/llm/budget", "any-workspace")
+                    .headers(h -> h.setBearerAuth(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("monthlyBudgetUsd", 1))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
 
         // 403, not the 401 the anonymous *read* above returns: a state-changing request with no
         // `Authorization: Bearer` header is cookie-shaped, so SecurityConfig#requiresCsrf refuses it

@@ -53,11 +53,23 @@ public class LlmUsageService {
         this.fxRateLookup = fxRateLookup;
     }
 
+    /** For an admin of the organization. Row security hides the workspaces of every other organization. */
+    @Transactional(readOnly = true)
+    public WorkspaceLlmUsageReportDTO getWorkspaceReport(String slug, YearMonth month) {
+        long workspaceId =
+                usageRepository.findTeamId(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+        return report(workspaceId, month);
+    }
+
     @Transactional(readOnly = true)
     public WorkspaceLlmUsageReportDTO getWorkspaceReport(Long workspaceId, YearMonth month) {
         if (workspaceQueries.findById(workspaceId).isEmpty()) {
             throw new EntityNotFoundException("Workspace", workspaceId.toString());
         }
+        return report(workspaceId, month);
+    }
+
+    private WorkspaceLlmUsageReportDTO report(long workspaceId, YearMonth month) {
         var workspace = workspaceBudgets.read(workspaceId);
         LlmBudgetService.MonthWindow window = LlmBudgetService.MonthWindow.of(month);
 

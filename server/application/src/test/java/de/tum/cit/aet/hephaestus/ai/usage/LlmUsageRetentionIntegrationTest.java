@@ -76,7 +76,7 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var report = reports.getWorkspaceReport(charged.getId(), month);
         assertThat(report.byDay()).isEmpty();
         assertThat(report.instanceTotalCostUsd()).isEqualByComparingTo(BigDecimal.TEN);
-        assertThat(adminReports.getReport(month).workspaces())
+        assertThat(adminReports.getOrganizationReport(month).workspaces())
                 .filteredOn(row -> row.workspaceSlug().equals(charged.getWorkspaceSlug()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.instanceTotalCostUsd()).isEqualByComparingTo(BigDecimal.TEN));

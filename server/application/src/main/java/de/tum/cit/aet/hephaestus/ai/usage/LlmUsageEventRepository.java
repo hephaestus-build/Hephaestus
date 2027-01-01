@@ -692,6 +692,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     List<DailyAggregate> aggregateByDay(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    @WorkspaceAgnostic("Reads the tenant root itself, by its own slug")
+    @Query(value = "SELECT w.id FROM workspace w WHERE w.slug = :slug AND w.kind = 'TEAM'", nativeQuery = true)
+    Optional<Long> findTeamId(@Param("slug") String slug);
+
     String REPORT_MONTH = "(CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date";
     String LIVE_MONTH = REPORT_MONTH + " = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date";
 

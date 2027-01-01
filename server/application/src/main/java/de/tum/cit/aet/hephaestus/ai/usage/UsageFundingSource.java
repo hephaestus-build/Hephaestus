@@ -16,7 +16,7 @@ public enum UsageFundingSource {
         return this == WORKSPACE
                 ? "Nobody has chosen a monthly cap for this workspace's own AI provider. A workspace admin chooses "
                         + "an amount or No limit under AI models → Usage and budget."
-                : "Nobody has chosen a monthly budget for this workspace's shared AI models. An instance admin "
-                        + "chooses an amount or No limit under AI models → Usage and budget.";
+                : "Nobody has chosen a monthly budget for this workspace's shared AI models. An organization "
+                        + "admin chooses an amount or No limit under AI budget.";
     }
 }

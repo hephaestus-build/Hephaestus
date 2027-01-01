@@ -65,6 +65,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.ai.usage.OrganizationLlmBudgetController", RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
             Map.entry("de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,

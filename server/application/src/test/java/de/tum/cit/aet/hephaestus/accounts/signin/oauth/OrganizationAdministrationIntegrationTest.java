@@ -147,6 +147,59 @@ class OrganizationAdministrationIntegrationTest extends RealAuthIntegrationTest 
                 .doesNotExist();
     }
 
+    /** The workspaces start with the same address, so a lookup by address alone would reach the wrong one. */
+    @Test
+    void shouldShowAndChangeTheBudgetsOfTheOwnWorkspacesOnly() throws Exception {
+        var report = "/admin/llm/organization-usage";
+        var shared = "/admin/workspaces/project/llm/";
+        for (var organization : new Organization[] {first, second}) {
+            send(HttpMethod.PUT, organization, shared + "budget", Map.of("monthlyBudgetUsd", 7))
+                    .isNoContent()
+                    .expectBody(Void.class);
+            read(organization, shared + "usage")
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.instanceMonthlyBudgetUsd")
+                    .isEqualTo(7.0);
+        }
+        read(third, report)
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaces.length()")
+                .isEqualTo(1)
+                .jsonPath("$.workspaces[0].instanceMonthlyBudgetUsd")
+                .doesNotExist();
+
+        owner.update(
+                "UPDATE workspace SET slug='second-only' WHERE id=?",
+                second.project().workspace());
+        var hidden = "/admin/workspaces/second-only/llm/";
+        for (var organization : new Organization[] {first, third}) {
+            read(organization, hidden + "usage").isNotFound().expectBody(Void.class);
+            send(HttpMethod.PUT, organization, hidden + "budget", Map.of("unlimited", true))
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        read(second, report)
+                .isOk()
+                .expectBody()
+                .jsonPath("$.workspaces.length()")
+                .isEqualTo(1)
+                .jsonPath("$.workspaces[0].workspaceSlug")
+                .isEqualTo("second-only")
+                .jsonPath("$.workspaces[0].instanceMonthlyBudgetUsd")
+                .isEqualTo(7.0);
+
+        long operator = colleague(first);
+        owner.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", operator);
+        String instanceAdmin = signIn(first.context(), operator);
+        String member = signIn(second.context(), colleague(second));
+        for (var path : new String[] {report, shared + "usage"}) {
+            read(first.context(), instanceAdmin, path).isForbidden().expectBody(Void.class);
+            read(second.context(), member, path).isForbidden().expectBody(Void.class);
+        }
+    }
+
     @Test
     void shouldReturnPublicUsageOfOneOrganizationToTheSettingOfTheInstallation() {
         var path = "/admin/settings/public-usage";
