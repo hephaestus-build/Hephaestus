@@ -4,23 +4,27 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.modulith.NamedInterface;
 
 /** One handler per action. The executor supplies a read-only client for the search. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public interface ActionHandler<T> {
     PerformResult perform(Action<T, ActionClient> action);
 
     FindResult find(Action<T, ConnectionClient> action);
 
+    @NamedInterface(name = "integrations", propagate = false)
     interface Reversible<T> extends ActionHandler<T> {
         UndoResult undo(PerformedAction<T, ActionClient> action);
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     enum Absence {
         PROVES_NO_EFFECT,
         INCONCLUSIVE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     sealed interface Binding<T> {
         String name();
 
@@ -31,18 +35,22 @@ public interface ActionHandler<T> {
         ActionHandler<T> handler();
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record ReversibleAction<T>(String name, Class<T> input, Absence absence, Reversible<T> handler)
             implements Binding<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Irreversible<T>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
             implements Binding<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     interface EditTarget {
         String originalKey();
 
         Location location();
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Edit<T extends EditTarget>(
             String name, Class<T> input, Absence absence, ActionHandler<T> handler, ReversibleAction<?> coveredBy)
             implements Binding<T> {
@@ -51,20 +59,25 @@ public interface ActionHandler<T> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Location(String object, String place) {
         public Location {
             if (object.isBlank() || place.isBlank()) throw new IllegalArgumentException("Incomplete location");
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     sealed interface PerformResult permits Performed, Failure {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     sealed interface FindResult permits Performed, Failure, FindResult.Missing {
+        @NamedInterface(name = "integrations", propagate = false)
         enum Missing implements FindResult {
             ABSENT
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Performed(List<Location> locations) implements PerformResult, FindResult {
         public Performed {
             locations = List.copyOf(locations);
@@ -72,17 +85,20 @@ public interface ActionHandler<T> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     enum Failure implements PerformResult, FindResult {
         UNKNOWN,
         REFUSED
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     enum UndoResult {
         UNDONE,
         UNKNOWN,
         REFUSED
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     final class Action<T, C> {
         private final String key;
         private final T target;
@@ -113,6 +129,7 @@ public interface ActionHandler<T> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     final class PerformedAction<T, C> {
         private final Action<T, C> original;
         private final List<Location> locations;

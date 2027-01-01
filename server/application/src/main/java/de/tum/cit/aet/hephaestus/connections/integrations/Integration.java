@@ -8,16 +8,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public record Integration<T, P, E, A extends AccessParameters>(
         Connect connect,
         Read<T, P, A> read,
         AccessRule<A> access,
         Listen<E> listen,
         List<Act<?>> actions,
-        IntegrationTables personalData) {
+        IntegrationTables personalData)
+        implements ActionDispatcher.Provider {
     public Integration {
         Objects.requireNonNull(connect);
         Objects.requireNonNull(read);
@@ -27,6 +28,21 @@ public record Integration<T, P, E, A extends AccessParameters>(
         actions = List.copyOf(actions);
         if (actions.stream().map(a -> a.binding().name()).distinct().count() != actions.size())
             throw new IllegalArgumentException("Declare each action once");
+    }
+
+    @Override
+    public String provider() {
+        return connect.provider();
+    }
+
+    @Override
+    public Set<Operation> supported(ConnectionClient client) {
+        return connect.inspect(client).supported();
+    }
+
+    @Override
+    public Optional<State> current(ConnectionClient client, String item, Optional<String> thread) {
+        return read.current(client, item, thread);
     }
 
     public interface Connect {
@@ -51,6 +67,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         Optional<State> current(ConnectionClient client, String item, Optional<String> thread);
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record State(String version, String audience, String lastMessage, String threadState) {}
 
     public interface Listen<E> {
@@ -59,6 +76,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         List<Observation> translate(E verified);
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Operation {
         COMMENT,
         REPLY,
@@ -70,6 +88,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
         ANNOUNCE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Act<T>(
             Operation operation,
             ActionHandler.Binding<T> binding,

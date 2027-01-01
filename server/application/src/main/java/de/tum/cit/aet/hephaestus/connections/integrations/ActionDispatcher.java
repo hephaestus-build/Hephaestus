@@ -13,21 +13,39 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performe
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.ReversibleAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.UndoResult;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Resolution;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 
 /** Resolve a stored action with its registered handler and the current authenticated principal. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public final class ActionDispatcher {
+    /** Actions can check a target, without access to the sync, content or credential APIs. */
+    @NamedInterface(name = "integrations", propagate = false)
+    public sealed interface Provider permits Integration {
+        String provider();
+
+        List<Act<?>> actions();
+
+        Set<Operation> supported(ConnectionClient client);
+
+        Optional<State> current(ConnectionClient client, String item, Optional<String> thread);
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
     public record Recorded(Principal owner, String kind, String deliveryId, Performed result) {}
 
     private final Map<String, Act<?>> handlers;

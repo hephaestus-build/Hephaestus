@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.actions.action;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,12 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class IntegrationActionErasure implements ConnectionDataErasure {
+class IntegrationActionErasureAdapter implements ConnectionDataErasure {
     private final AgentActionRepository actions;
+    private final List<ActionDispatcher.Provider> providers;
 
     @Override
     public boolean covers(IntegrationKind kind) {
-        return true;
+        return providers.stream().anyMatch(provider -> provider.provider().equals(kind.path()));
     }
 
     @Override
