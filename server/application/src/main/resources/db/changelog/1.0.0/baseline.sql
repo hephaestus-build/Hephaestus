@@ -6613,6 +6613,7 @@ CREATE TABLE public.item_connection (
     server_id bigint NOT NULL,
     parent_item_id bigint,
     link_keys text[],
+    words tsvector,
     CONSTRAINT ck_item_connection_parent CHECK (parent_item_id <> item_id)
 );
 
@@ -13983,6 +13984,38 @@ CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_i
 CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
     WHERE kind = 'parent';
 CREATE INDEX idx_item_connection_links ON public.item_connection USING gin (link_keys);
+CREATE INDEX idx_item_connection_words ON public.item_connection USING gin (words);
+
+-- Keep a searchable prefix if the vector exceeds PostgreSQL's one MiB limit.
+CREATE FUNCTION public.item_words(body text) RETURNS tsvector
+    LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    RETURN strip(to_tsvector('simple', body));
+EXCEPTION WHEN program_limit_exceeded THEN
+    RETURN strip(to_tsvector('simple', left(body, 32768)));
+END
+$$;
+
+-- Under row security PostgreSQL cannot use the GIN index for the @@ operator.
+CREATE FUNCTION public.matching_items(ws bigint, source bigint, terms text) RETURNS SETOF bigint
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF ws IS NULL OR ws IS DISTINCT FROM public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'No matching workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY SELECT item_id FROM public.item_connection
+        WHERE workspace_id = ws AND connection_id = source
+          AND words @@ plainto_tsquery('simple', terms);
+END
+$$;
+
+REVOKE ALL ON FUNCTION public.matching_items(bigint, bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.matching_items(bigint, bigint, text) TO hephaestus_app;
+
 CREATE INDEX idx_item_relation_pending ON public.item_relation (workspace_id, to_link) WHERE to_link IS NOT NULL;
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
