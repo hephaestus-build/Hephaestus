@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -81,7 +84,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(scenario.account().getId());
         long ws = scenario.workspace().getId();
         item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
-        pullRequest = StoredWorkFixtures.mirrorId(jdbc, ws, item.itemId());
+        pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
         fixtureRows.update("""
             INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
             SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request WHERE id=?
@@ -121,6 +124,20 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(account);
             cases.insert(capture, "A note");
         });
+        assertThat(decision()).isEqualTo(Access.AVAILABLE);
+    }
+
+    @Test
+    void erasesTheQuoteInTheNoteWithoutLosingAnUnrelatedCase(@Autowired CaseText text) {
+        var author = new PersonScope(capture.account(), List.of(), List.of());
+        var request = new TextErasure.Request(UUID.randomUUID(), capture.workspace(), author);
+        var notes = new ArrayList<String>();
+        text.collect(request, notes::add);
+        assertThat(notes).contains("A note");
+        assertThat(text.replace(request, note -> note.equals("A note") ? "[erased]" : note)).isOne();
+        notes.clear();
+        text.collect(request, notes::add);
+        assertThat(notes).contains("[erased]").doesNotContain("A note");
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 
