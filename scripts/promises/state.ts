@@ -76,7 +76,7 @@ export async function join(
 	role: "OWNER" | "ADMIN" | "MEMBER",
 ): Promise<void> {
 	await query(
-		"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
+		"INSERT INTO membership (organization_id, workspace_id, account_id, role, role_source) VALUES ((SELECT organization_id FROM workspace WHERE id=$1), $1, $2, $3, 'PERSON')",
 		[workspace.id, await accountOf(person), role],
 	);
 }
@@ -167,9 +167,9 @@ export async function teamWorkspace(
 ): Promise<TeamWorkspace> {
 	const slug = `p-${randomUUID().slice(0, 12)}`;
 	const id = await insert(
-		`INSERT INTO workspace (account_login, account_type, created_at, display_name, slug,
+		`INSERT INTO workspace (organization_id, account_login, account_type, created_at, display_name, slug,
 			status, practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-		VALUES ($1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
+		VALUES ((SELECT id FROM organization WHERE first_organization), $1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
@@ -177,25 +177,25 @@ export async function teamWorkspace(
 	await query("INSERT INTO feedback_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
 	await query(
-		`INSERT INTO identity_provider (type, server_url, created_at) VALUES ('GITLAB', $1, now())
-		ON CONFLICT (type, server_url) DO NOTHING`,
-		[gitlab],
+		`INSERT INTO integration_server (organization_id, type, server_url, created_at) SELECT organization_id, 'GITLAB', $1, now() FROM workspace WHERE id=$2
+		ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING`,
+		[gitlab, id],
 	);
 	const [provider] = await query(
-		"SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = $1",
-		[gitlab],
+		"SELECT id FROM integration_server WHERE type = 'GITLAB' AND server_url = $1 AND workspace_id IS NULL AND organization_id=(SELECT organization_id FROM workspace WHERE id=$2)",
+		[gitlab, id],
 	);
 	const providerId = String(provider?.id);
-	const group = await insert(
-		`INSERT INTO gitlab."group" (full_path, name, web_url, native_id, provider_id, created_at, updated_at)
-		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
-		[slug, `${gitlab}/${slug}`, native, providerId],
-	);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
 			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version)
 		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
 		[id, gitlab, native, slug],
+	);
+	const group = await insert(
+		`INSERT INTO gitlab."group" (workspace_id, connection_id, full_path, name, web_url, native_id, provider_id, created_at, updated_at)
+		VALUES ($5, $6, $1::text, $1::text, $2, $3, $4, now(), now())`,
+		[slug, `${gitlab}/${slug}`, native, providerId, id, connectionId],
 	);
 	await query(
 		"INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES ($1, $2, $3)",
@@ -248,12 +248,12 @@ async function linkedAccount(providerId: string, person: Person) {
 	await query(
 		`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
 		SELECT $1, p.id, $3::text, $3::text, 'USER', '', p.server_url || '/' || $3::text, now(), now()
-		FROM identity_provider p WHERE p.id = $2`,
+		FROM integration_server p WHERE p.id = $2`,
 		[id, providerId, person.name],
 	);
 	await query(
-		`INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via, linked_at)
-		VALUES ($1, $2, $3, 'SIGN_IN', now())`,
+		`INSERT INTO identity (organization_id, account_id, provider_id, provider_user_key, linked_via, linked_at)
+		VALUES ((SELECT organization_id FROM account WHERE id=$1), $1, $2, $3, 'SIGN_IN', now())`,
 		[account, providerId, id],
 	);
 	return { id, username: person.name };

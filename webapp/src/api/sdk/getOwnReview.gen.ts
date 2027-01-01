@@ -7,7 +7,7 @@ import { getOwnReviewResponseTransformer } from "../transformers.gen.js";
 import type { GetOwnReviewData, GetOwnReviewErrors, GetOwnReviewResponses } from "../types.gen.js";
 
 /**
- * Get your results from a review
+ * Get your checks from a review
  */
 export const getOwnReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnReviewData, ThrowOnError>,

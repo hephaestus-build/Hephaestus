@@ -71,7 +71,7 @@ export function workReader(item: CompositionCase): Reader {
 		id: "work",
 		person: "1",
 		place: "WORK",
-		results: observations(item).map((result, index) => ({
+		checks: observations(item).map((result, index) => ({
 			...result,
 			lineNotes:
 				item.results[index]?.problems.some((problem) =>
@@ -171,7 +171,7 @@ export function pageReader(item: CompositionCase, support: number): Reader {
 		id: "page",
 		person: "1",
 		place: "PAGE",
-		results,
+		checks: results,
 		said: [],
 		earlier:
 			prior === undefined
@@ -193,7 +193,7 @@ export function checkPage(reader: Reader, answer: Json): string | undefined {
 	}
 	const parsed = page.safeParse(answer);
 	const results = new Map(
-		reader.results.flatMap((value) => {
+		reader.checks.flatMap((value) => {
 			const result = z
 				.object({ id: z.string(), practice: z.object({ key: z.string() }) })
 				.safeParse(value).data;

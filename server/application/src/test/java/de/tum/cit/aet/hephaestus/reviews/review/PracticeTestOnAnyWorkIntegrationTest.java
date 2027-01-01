@@ -437,13 +437,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertThat(outcome(tried, trial))
-                .isEqualTo(new TrialOutcomeDTO(ResultOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
     }
 
     private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {
         var pending = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
+        admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
         UUID id = pending.review().getId();
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", id);
         // A trial of a thread is shown only while its record names whose messages it copied.

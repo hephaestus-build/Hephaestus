@@ -312,7 +312,7 @@ class OpenAPIConfigurationTest {
     void shouldOpenTheEnumsThatAPublicOperationReturnsAndKeepTheClosedOnes() {
         var listed = objectWithFields();
         listed.addProperty("status", new Schema<>().$ref("#/components/schemas/ReviewStatus"));
-        listed.addProperty("outcome", new Schema<>().$ref("#/components/schemas/ResultOutcome"));
+        listed.addProperty("outcome", new Schema<>().$ref("#/components/schemas/CheckOutcome"));
         var internal = objectWithFields();
         internal.addProperty("state", new Schema<>().$ref("#/components/schemas/QueueState"));
         var api = api(
@@ -320,7 +320,7 @@ class OpenAPIConfigurationTest {
                         .addSchemas("ResultList", listed)
                         .addSchemas("Internal", internal)
                         .addSchemas("ReviewStatus", enumSchema("RUNNING", "DONE"))
-                        .addSchemas("ResultOutcome", enumSchema("MET", "NOT_MET"))
+                        .addSchemas("CheckOutcome", enumSchema("MET", "NOT_MET"))
                         .addSchemas("QueueState", enumSchema("WAITING")),
                 responseOperation("ResultList"));
         api.getPaths().addPathItem("/internal", new PathItem().get(responseOperation("Internal")));
@@ -332,7 +332,7 @@ class OpenAPIConfigurationTest {
         List<Object> known = List.copyOf(status.getExamples());
         assertThat(known).containsExactly("RUNNING", "DONE");
         assertThat(status.getDescription()).startsWith(OPEN_ENUM_NOTE);
-        assertThat(component(api, "ResultOutcome").getEnum()).isNotNull();
+        assertThat(component(api, "CheckOutcome").getEnum()).isNotNull();
         assertThat(component(api, "QueueState").getEnum()).isNotNull();
     }
 

@@ -17,7 +17,7 @@ export const listReviewProblemsQueryKey = (options: Options<ListReviewProblemsDa
 /**
  * List review problems
  *
- * Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.
+ * Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.
  */
 export const listReviewProblemsOptions = (options: Options<ListReviewProblemsData>) =>
 	queryOptions<
@@ -45,7 +45,7 @@ export const listReviewProblemsInfiniteQueryKey = (
 /**
  * List review problems
  *
- * Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.
+ * Problems are ordered by when their check was recorded, newest first unless sort is OLDEST.
  */
 export const listReviewProblemsInfiniteOptions = (options: Options<ListReviewProblemsData>) => {
 	const opts = infiniteQueryOptions<

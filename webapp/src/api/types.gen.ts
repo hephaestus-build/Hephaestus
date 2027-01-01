@@ -140,19 +140,19 @@ export type ActiveSync = {
 export type ActiveSyncStatus = string;
 
 /**
- * Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
+ * Counts by outcome code in this review, at the time of its last result. It counts only checks that this reader may
  * read, so it can count fewer than the review recorded.
  */
 export type ActivityOutcome = {
 	/**
-	 * those of <code>resultIds</code> that are about the reader; every other one is about the work
+	 * those of <code>checkIds</code> that are about the reader; every other one is about the work
 	 */
 	aboutYou: Array<string>;
+	checkIds: Array<string>;
 	counts: {
 		[key: string]: number;
 	};
 	recordedAt: Date;
-	resultIds: Array<string>;
 	reviewId: string;
 	reviewedPerson?: ReviewedPerson;
 };
@@ -318,6 +318,7 @@ export type AdmittedWorkDetail = {
 	 */
 	actions?: Array<WorkAction>;
 	asOf: Date;
+	checks?: Array<WorkCheck>;
 	discussion?: WorkDiscussion;
 	/**
 	 * True if older events than the listed ones are stored; absent otherwise
@@ -330,7 +331,6 @@ export type AdmittedWorkDetail = {
 	item: AdmittedWorkItem;
 	outcome?: ActivityOutcome;
 	relations: Array<WorkRelation>;
-	results?: Array<WorkResult>;
 	revision?: string;
 };
 
@@ -1044,6 +1044,125 @@ export type ChannelToInclude = {
 	 */
 	nativeId: string;
 };
+
+export type CheckDetail = {
+	acceptedAt: Date | null;
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: Date | null;
+	currentness: Currentness;
+	evidence: CheckEvidence | null;
+	example: CheckExample | null;
+	explanation: string | null;
+	facts: WorkflowFacts | null;
+	feedback: Array<OwnFeedbackRef>;
+	followUps: Array<CheckFollowUp>;
+	id: string;
+	item: ItemRef;
+	itemVersion: string | null;
+	markedIncorrectAt: Date | null;
+	/**
+	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
+	 */
+	markedIncorrectReason: string | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: CheckOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	practiceVersionId: string | null;
+	practiceVersionNumber: null | number;
+	problems: Array<Problem>;
+	recordedAt: Date;
+	reviewId: string;
+	reviewedHead: string | null;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+export type CheckEvidence = {
+	citations: Array<EvidenceCitation>;
+	inapplicability: InapplicabilityWarrant | null;
+	openQuestions: Array<OpenQuestion>;
+	search: SearchWarrant | null;
+};
+
+export type CheckExample = {
+	citation: EvidenceCitation;
+	note: string;
+};
+
+/**
+ * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
+ */
+export type CheckFollowUp = {
+	checkId: string;
+	comparison: ProblemBaselineState;
+	itemVersion: string;
+	priorProblemId: string;
+	problemId?: string;
+	recordedAt: Date;
+	reviewedHead?: string;
+};
+
+export type CheckList = {
+	acceptedAt?: Date;
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing.
+	 */
+	capturedAt?: Date;
+	currentness: Currentness;
+	currentnessLabel?: Label;
+	id: string;
+	item: ItemRef;
+	markedIncorrectAt?: Date;
+	origin: ReviewOrigin;
+	originLabel?: Label;
+	outcome: CheckOutcome;
+	outcomeLabel?: Label;
+	practiceName: string;
+	practiceSlug: string;
+	problems: Array<ProblemSummary>;
+	recordedAt: Date;
+	reviewId: string;
+	severity?: Severity;
+	severityLabel?: Label;
+	summary?: string;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; absent unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason?: UnverifiableReason;
+	/**
+	 * Absent unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReasonLabel?: Label;
+};
+
+export type CheckMark = {
+	checkId: string;
+	createdAt: Date;
+	createdBy: AccountRef | null;
+	id: string;
+	kind: CheckMarkKind;
+	reason: string;
+	removalReason: string | null;
+	removedAt: Date | null;
+	removedBy: AccountRef | null;
+};
+
+export type CheckMarkKind = "INCORRECT" | "ACCEPTED";
+
+export type CheckOutcome = "MET" | "NOT_MET" | "DOES_NOT_APPLY" | "COULD_NOT_DETERMINE";
+
+export type CheckSort = "NEWEST" | "OLDEST" | "ACTIONABILITY";
 
 export type CheckState =
 	| "SUCCESS"
@@ -1942,7 +2061,7 @@ export type Conversation = {
 	 */
 	latestSeq: number;
 	/**
-	 * Mentor session position of this snapshot. Zero before the first event or outside the session.
+	 * Personal session position of this snapshot. Zero before the first event or outside the session.
 	 */
 	position: number;
 	/**
@@ -1976,7 +2095,7 @@ export type ConversationAnswerRefKind = string;
  */
 export type ConversationAnswerUse = {
 	/**
-	 * Whether a message of the answer links an observation, a problem or feedback
+	 * Whether a message of the answer links a check, a problem or feedback
 	 */
 	cited: boolean;
 	/**
@@ -2026,7 +2145,7 @@ export type ConversationEntry = {
 	 */
 	parentEntryId?: string;
 	/**
-	 * Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.
+	 * Personal session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.
 	 */
 	position: number;
 	/**
@@ -2144,7 +2263,7 @@ export type ConversationRead = {
 	 */
 	lastReadAt?: Date;
 	/**
-	 * Mentor session position of this read marker snapshot. Zero before the first event or outside the session.
+	 * Personal session position of this read marker snapshot. Zero before the first event or outside the session.
 	 */
 	position: number;
 };
@@ -2184,7 +2303,7 @@ export type ConversationShownSubject = {
 export type ConversationSubject = {
 	itemId: string;
 	/**
-	 * The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "result:<id>". Absent for the whole item.
+	 * The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "check:<id>". Absent for the whole item.
 	 */
 	part?: string;
 	/**
@@ -2231,7 +2350,7 @@ export type ConversationThreadSummary = {
 	 */
 	parentEntryId: string;
 	/**
-	 * Mentor session position of the last change in this thread. Zero before the first event or outside the session.
+	 * Personal session position of the last change in this thread. Zero before the first event or outside the session.
 	 */
 	position: number;
 	/**
@@ -2277,7 +2396,7 @@ export type ConversationTurn = {
 	 */
 	phase?: ConversationTurnPhase;
 	/**
-	 * Mentor session position of the last change to this turn. Zero before the first event or outside the session.
+	 * Personal session position of the last change to this turn. Zero before the first event or outside the session.
 	 */
 	position: number;
 	/**
@@ -2415,6 +2534,11 @@ export type CopyNote =
 export type CopyWords = {
 	notes: Array<CopyNote>;
 	summary?: string;
+};
+
+export type CreateCheckMarkRequest = {
+	kind: CheckMarkKind;
+	reason: string;
 };
 
 export type CreateConnectionRequest =
@@ -2600,11 +2724,6 @@ export type CreatePracticeRequest = {
 	kind: string;
 	position: null | number;
 	slug: string;
-};
-
-export type CreateResultMarkRequest = {
-	kind: ResultMarkKind;
-	reason: string;
 };
 
 export type CreateReviewBatchRequest = {
@@ -3441,7 +3560,7 @@ export type Expectation = {
 	 */
 	decidedAtVersion: string;
 	decidedAtVersionNumber: number;
-	expected?: ResultOutcome;
+	expected?: CheckOutcome;
 	practice: string;
 	revision: number;
 	why: string;
@@ -3452,7 +3571,7 @@ export type ExpectationRequest = {
 	/**
 	 * absent leaves the expectation open
 	 */
-	expected?: ResultOutcome;
+	expected?: CheckOutcome;
 	practiceVersion: string;
 	/**
 	 * the revision that the admin read, 0 if there was none
@@ -3467,17 +3586,6 @@ export type ExpectationSaved = {
 	 * saved, or conflict with the expectation that was saved first
 	 */
 	state: string;
-};
-
-export type ExpectedAnswer = {
-	expectationVersion: string;
-	outcome: ResultOutcome;
-	setAt: Date;
-	setByAccountId: null | number;
-};
-
-export type ExpectedAnswerRequest = {
-	outcome: ResultOutcome;
 };
 
 /**
@@ -3559,10 +3667,10 @@ export type FeedbackAfterReview = {
 };
 
 export type FeedbackBasis = {
+	check: ReviewBoundCheck;
+	checkId: string;
 	ordinal: number;
 	problemId: string | null;
-	result: ReviewBoundResult;
-	resultId: string;
 };
 
 export type FeedbackCard =
@@ -3798,16 +3906,11 @@ export type FeedbackModeRollup = {
 
 export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
 
-export type FeedbackOfResultsCopyState =
-	| "WAITING"
-	| "UNKNOWN"
-	| "POSTED"
-	| "NOT_POSTED"
-	| "REMOVED";
+export type FeedbackOfChecksCopyState = "WAITING" | "UNKNOWN" | "POSTED" | "NOT_POSTED" | "REMOVED";
 
-export type FeedbackOfResultsKind = "SUMMARY" | "LINE_NOTE" | "FILE_NOTE";
+export type FeedbackOfChecksKind = "SUMMARY" | "LINE_NOTE" | "FILE_NOTE";
 
-export type FeedbackOfResultsState =
+export type FeedbackOfChecksState =
 	| "AWAITING_APPROVAL"
 	| "READY"
 	| "DELIVERED"
@@ -4030,7 +4133,7 @@ export type FeedbackStopReason =
 	| "APPROVAL_RETIRED"
 	| "WORK_COPY_OFF"
 	| "BACKFILL_QUIET"
-	| "RESULT_MARKED_INCORRECT"
+	| "CHECK_MARKED_INCORRECT"
 	| "REVIEWED_VERSION_CHANGED"
 	| "WORK_CHANGED"
 	| "PRACTICE_CHANGED"
@@ -4357,11 +4460,11 @@ export type FolderWorkflow = {
  * The trace of a review of your work and its progress
  */
 export type FollowedItemTrace = {
+	checks: Array<CheckList>;
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
 	live: ReviewLive;
 	outcomes: Array<RunOutcome>;
-	results: Array<ResultList>;
 	review: ReviewRef;
 	runs: Array<RunSummary>;
 };
@@ -5055,7 +5158,25 @@ export type HoldRestoreSendsRequest = {
 };
 
 /**
- * An element of the board that the observation cites. A host names it by <code>label</code>.
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export type HostBoardCheck = {
+	checkId: string;
+	citations: Array<HostBoardCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
+	outcome: HostCheckOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostBoardProblem>;
+	recordedAt: Date;
+	summary?: string;
+};
+
+/**
+ * An element of the board that the check cites. A host names it by <code>label</code>.
  */
 export type HostBoardCitation = {
 	elementId: string;
@@ -5069,31 +5190,13 @@ export type HostBoardCitation = {
  * One piece of feedback for everybody who opens the board.
  */
 export type HostBoardFeedback = {
-	feedbackId: string;
 	/**
-	 * The observations of the review that the feedback rests on, in its order.
+	 * The checks of the review that the feedback rests on, in its order.
 	 */
-	observationIds: Array<string>;
+	checkIds: Array<string>;
+	feedbackId: string;
 	text: string;
 	writtenAt: Date;
-};
-
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
-export type HostBoardObservation = {
-	citations: Array<HostBoardCitation>;
-	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
-	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostObservationOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
-	recordedAt: Date;
-	summary?: string;
 };
 
 export type HostBoardProblem = {
@@ -5108,11 +5211,11 @@ export type HostBoardProblem = {
  * severity codes to style the server's text. It shows the text even when it does not recognize a code.
  */
 export type HostBoardReview = {
-	observations: Array<HostBoardObservation>;
+	checks: Array<HostBoardCheck>;
 	/**
-	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 * What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.
 	 */
-	observationsText?: string;
+	checksText?: string;
 	review: HostBoardReviewSummary;
 };
 
@@ -5143,7 +5246,7 @@ export type HostBoardReviewSummary = {
 	closed: boolean;
 	createdAt: Date;
 	/**
-	 * Absent while there is none. A closed review without it has only its observations.
+	 * Absent while there is none. A closed review without it has only its checks.
 	 */
 	feedback?: HostBoardFeedback;
 	reference: ProviderReference;
@@ -5230,7 +5333,7 @@ export type HostCapturedVersion = {
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostObservationOutcome = string;
+export type HostCheckOutcome = string;
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -5846,7 +5949,7 @@ export type LearningGoal = {
 	words: string;
 };
 
-export type LearningGoalStartedBy = "PERSON" | "MENTOR";
+export type LearningGoalStartedBy = "PERSON" | "HEPHAESTUS";
 
 export type LearningGoalState = "ACTIVE" | "REACHED" | "ENDED";
 
@@ -5862,7 +5965,7 @@ export type LineNote = {
 	startLine: number;
 };
 
-export type LineageKind = "ITEM" | "REVIEW" | "RESULT" | "PROBLEM" | "FEEDBACK";
+export type LineageKind = "ITEM" | "REVIEW" | "CHECK" | "PROBLEM" | "FEEDBACK";
 
 /**
  * A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.
@@ -6582,15 +6685,6 @@ export type MentorPosition = {
 };
 
 /**
- * Your profile: your learning goals, how you want feedback, and what you wrote about yourself
- */
-export type MentorProfile = {
-	goals: Array<LearningGoal>;
-	note?: OwnNote;
-	preferences: Array<FeedbackPreference>;
-};
-
-/**
  * A Mentoring Plan as the admins of its workspace see it.
  */
 export type MentoringPlan = {
@@ -6920,6 +7014,29 @@ export type OffsetPageDtoAdminAccountView = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoCheckList = {
+	content: Array<CheckList>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoFeedbackItem = {
 	content: Array<FeedbackItem>;
 	/**
@@ -7035,8 +7152,8 @@ export type OffsetPageDtoProviderResourceCleanup = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoResultList = {
-	content: Array<ResultList>;
+export type OffsetPageDtoReviewBatch = {
+	content: Array<ReviewBatch>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -7058,8 +7175,8 @@ export type OffsetPageDtoResultList = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoReviewBatch = {
-	content: Array<ReviewBatch>;
+export type OffsetPageDtoReviewCheck = {
+	content: Array<ReviewCheck>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -7106,29 +7223,6 @@ export type OffsetPageDtoReviewFeedback = {
  */
 export type OffsetPageDtoReviewProblem = {
 	content: Array<ReviewProblem>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
-export type OffsetPageDtoReviewResult = {
-	content: Array<ReviewResult>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -7455,9 +7549,9 @@ export type OwnItemEvent = {
 };
 
 export type OwnItemTrace = {
+	checks: Array<CheckList>;
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
-	results: Array<ResultList>;
 	review: ReviewRef;
 };
 
@@ -8138,6 +8232,7 @@ export type PracticeGroupStanding = {
 	 * The weakest basis among the practice verdicts the group standing averages. Absent without a verdict
 	 */
 	basis: StandingBasis | null;
+	checks: Array<PracticeStandingCheck>;
 	direction: TrendDirection | null;
 	feedbackSince: Date | null;
 	feedbackSpanDays: null | number;
@@ -8148,7 +8243,6 @@ export type PracticeGroupStanding = {
 	groupSlug: string;
 	guidance: string | null;
 	guidanceSource: GuidanceSource | null;
-	results: Array<PracticeStandingResult>;
 	sources: Array<FeedbackSourceCount>;
 	standing: Standing;
 	trendSupport: TrendSupport | null;
@@ -8223,9 +8317,9 @@ export type PracticePageCard =
 	  } & PracticePageCopyOnly);
 
 export type PracticePageCleanWork = {
+	checkId: string;
 	item: ItemRef;
 	recordedAt: Date;
-	resultId: string;
 	reviewId: string;
 };
 
@@ -8248,9 +8342,9 @@ export type PracticePageCopyOnly = {
 };
 
 export type PracticePageEvidence = {
+	checkId: string;
 	item: ItemRef;
 	recordedAt: Date;
-	resultId: string;
 	reviewId: string;
 	summary: string | null;
 };
@@ -8286,14 +8380,14 @@ export type PracticePageFeedback = {
 
 export type PracticeProfileOverview = {
 	/**
-	 * The newest queued or running review of a piece of work whose subject is the reader and that has recorded no result about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work
+	 * The newest queued or running review of a piece of work whose subject is the reader and that has recorded no check about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work
 	 */
 	activeReview: ProfileReviewRef | null;
 	changes: Array<ProfileChange>;
 	/**
-	 * The latest review attempt in the profile history that ended without an observation about the reader. Excludes policy decisions. A review in progress or a later observation takes precedence. The time is when the review was ordered.
+	 * The latest review attempt in the profile history that ended without a check about the reader. Excludes policy decisions. A review in progress or a later check takes precedence. The time is when the review was ordered.
 	 */
-	finishedWithoutObservations: ProfileReviewRef | null;
+	finishedWithoutChecks: ProfileReviewRef | null;
 	latestReview: ProfileReviewRef | null;
 	/**
 	 * Whether and how this workspace reviews the reader's work; null when the request names no account, so no member's readiness can be stated
@@ -8476,19 +8570,19 @@ export type PracticeStanding = {
 	name: string;
 	slug: string;
 	standing: Standing;
-	strengths: Array<PracticeStandingResult>;
-	toWorkOn: Array<PracticeStandingResult>;
+	strengths: Array<PracticeStandingCheck>;
+	toWorkOn: Array<PracticeStandingCheck>;
 	trendSupport: TrendSupport | null;
 	whatGoodLooksLike: string | null;
 	whyItMatters: string | null;
 };
 
-export type PracticeStandingResult = {
+export type PracticeStandingCheck = {
+	checkId: string;
 	deliveredFeedback: string | null;
 	item: ItemRef;
 	origin: ReviewOrigin;
-	outcome: ResultOutcome;
-	resultId: string;
+	outcome: CheckOutcome;
 	severity: Severity | null;
 	title: string;
 };
@@ -8511,12 +8605,12 @@ export type PracticeTestState = "NOT_NEEDED" | "NOT_TESTED" | "TESTED";
 
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
+	/**
+	 * The outcome counts of the review; null without a review, and for a personal review, whose checks are private
+	 */
+	checks: ReviewCheckCounts | null;
 	feedbackMode: FeedbackMode;
 	practiceSlug: string;
-	/**
-	 * The outcome counts of the review; null without a review, and for a personal review, whose observations are private
-	 */
-	results: ReviewResultCounts | null;
 	review: ReviewRef | null;
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
@@ -8751,13 +8845,14 @@ export type ProbeLlmConnectionRequest = {
 
 export type Problem = {
 	basis: DutyBasis | IntroducedBasis | StateBasis | WorsenedBasis | null;
+	checkId: string;
 	citations: Array<EvidenceCitation>;
 	explanation: string | null;
+	findingId: string;
 	id: string;
 	key: string | null;
 	nextStep: string | null;
 	position: number;
-	resultId: string;
 	severity: Severity;
 	summary: string;
 };
@@ -8956,6 +9051,15 @@ export type ProductFeedbackSharing = {
 	publicRepository?: string;
 };
 
+/**
+ * Your profile: your learning goals, how you want feedback, and what you wrote about yourself
+ */
+export type Profile = {
+	goals: Array<LearningGoal>;
+	note?: OwnNote;
+	preferences: Array<FeedbackPreference>;
+};
+
 export type ProfileChange = {
 	at: Date;
 	cleanNeeded?: number;
@@ -8986,12 +9090,12 @@ export type ProfileChangeType =
 	| "FIRST_RECORDED";
 
 export type ProfileReview = {
+	checks: Array<CheckList>;
 	feedback: Array<OwnFeedbackRef>;
 	/**
 	 * This review's place among the reader's reviews of its work, oldest first, whatever the list's filters keep
 	 */
 	positionOnWork: number;
-	results: Array<ResultList>;
 	review: ReviewRef;
 	/**
 	 * How many reviews of its work recorded something about the reader
@@ -9000,9 +9104,9 @@ export type ProfileReview = {
 };
 
 export type ProfileReviewDetail = {
+	checks: Array<CheckList>;
 	feedback: Array<OwnFeedbackRef>;
 	practiceOutcomes: OutcomeVector;
-	results: Array<ResultList>;
 	review: ReviewRef;
 	trace: OwnItemTrace;
 };
@@ -9455,7 +9559,7 @@ export type RemovalCard = {
 	item: ItemRef;
 };
 
-export type RemoveResultMarkRequest = {
+export type RemoveCheckMarkRequest = {
 	reason: string;
 };
 
@@ -9699,128 +9803,13 @@ export type RestoreSend = {
 	workspaceSlug?: string;
 };
 
-export type ResultDetail = {
-	acceptedAt: Date | null;
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: Date | null;
-	currentness: Currentness;
-	evidence: ResultEvidence | null;
-	example: ResultExample | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<OwnFeedbackRef>;
-	followUps: Array<ResultFollowUp>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: Date | null;
-	/**
-	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
-	 */
-	markedIncorrectReason: string | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<Problem>;
-	recordedAt: Date;
-	reviewId: string;
-	reviewedHead: string | null;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ResultEvidence = {
-	citations: Array<EvidenceCitation>;
-	inapplicability: InapplicabilityWarrant | null;
-	openQuestions: Array<OpenQuestion>;
-	search: SearchWarrant | null;
-};
-
-export type ResultExample = {
-	citation: EvidenceCitation;
-	note: string;
-};
-
-/**
- * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
- */
-export type ResultFollowUp = {
-	comparison: ProblemBaselineState;
-	itemVersion: string;
-	priorProblemId: string;
-	problemId?: string;
-	recordedAt: Date;
-	resultId: string;
-	reviewedHead?: string;
-};
-
-export type ResultList = {
-	acceptedAt?: Date;
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing.
-	 */
-	capturedAt?: Date;
-	currentness: Currentness;
-	currentnessLabel?: Label;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt?: Date;
-	origin: ReviewOrigin;
-	originLabel?: Label;
-	outcome: ResultOutcome;
-	outcomeLabel?: Label;
-	practiceName: string;
-	practiceSlug: string;
-	problems: Array<ProblemSummary>;
-	recordedAt: Date;
-	reviewId: string;
-	severity?: Severity;
-	severityLabel?: Label;
-	summary?: string;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; absent unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason?: UnverifiableReason;
-	/**
-	 * Absent unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReasonLabel?: Label;
-};
-
-export type ResultMark = {
-	createdAt: Date;
-	createdBy: AccountRef | null;
-	id: string;
-	kind: ResultMarkKind;
-	reason: string;
-	removalReason: string | null;
-	removedAt: Date | null;
-	removedBy: AccountRef | null;
-	resultId: string;
-};
-
-export type ResultMarkKind = "INCORRECT" | "ACCEPTED";
-
-export type ResultOutcome = "MET" | "NOT_MET" | "DOES_NOT_APPLY" | "COULD_NOT_DETERMINE";
-
-export type ResultSort = "NEWEST" | "OLDEST" | "ACTIONABILITY";
-
 export type Review = {
 	activeJobCount: number;
 	batchId: string | null;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 */
+	checks: ReviewCheckCounts | null;
 	completedAt: Date | null;
 	contentState: ReviewContentState;
 	createdAt: Date;
@@ -9836,10 +9825,6 @@ export type Review = {
 	origin: ReviewOrigin;
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
-	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
-	 */
-	results: ReviewResultCounts | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
@@ -9908,6 +9893,27 @@ export type ReviewBatchStatus =
 	| "COMPLETED"
 	| "CANCELLED";
 
+export type ReviewBoundCheck = {
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: Date | null;
+	currentness: Currentness;
+	id: string;
+	item: ItemRef;
+	outcome: CheckOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	recordedAt: Date;
+	reviewId: string;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
 export type ReviewBoundFeedback = {
 	deliveredAt: Date | null;
 	destination: FeedbackDestination;
@@ -9916,33 +9922,12 @@ export type ReviewBoundFeedback = {
 	withdrawn: boolean;
 };
 
-export type ReviewBoundResult = {
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: Date | null;
-	currentness: Currentness;
-	id: string;
-	item: ItemRef;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	recordedAt: Date;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
 /**
- * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Its checks leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
  */
 export type ReviewBucket = {
+	checks: null | number;
 	feedback: null | number;
-	results: null | number;
 	reviews: null | number;
 	start: Date;
 };
@@ -10044,7 +10029,93 @@ export type ReviewCalls = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
+ * A check on a review list.
+ */
+export type ReviewCheck = {
+	acceptedAt: Date | null;
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: Date | null;
+	currentness: Currentness;
+	feedback: ReviewFeedbackCounts;
+	id: string;
+	item: ItemRef;
+	markedIncorrectAt: Date | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: CheckOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	problemCount: number;
+	problems: Array<ProblemSummary>;
+	recordedAt: Date;
+	reviewId: string;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+	/**
+	 * whether the check's sources may not be used for this read's purpose. A null summary with
+	 * <code>withheld == false</code> means the check has no summary.
+	 */
+	withheld: boolean;
+};
+
+export type ReviewCheckCounts = {
+	couldNotDetermine: number;
+	doesNotApply: number;
+	met: number;
+	notMet: number;
+};
+
+export type ReviewCheckDetail = {
+	acceptedAt: Date | null;
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: Date | null;
+	currentness: Currentness;
+	evidence: CheckEvidence | null;
+	evidenceHidden: boolean;
+	evidenceVersion: number;
+	example: CheckExample | null;
+	explanation: string | null;
+	facts: WorkflowFacts | null;
+	feedback: Array<ReviewBoundFeedback>;
+	id: string;
+	item: ItemRef;
+	itemVersion: string | null;
+	markedIncorrectAt: Date | null;
+	marks: Array<CheckMark>;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: CheckOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	practiceVersionId: string | null;
+	practiceVersionNumber: null | number;
+	problems: Array<Problem>;
+	recordedAt: Date;
+	reviewId: string;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. A review's details also name the person who asked for it. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its checks is null.
  */
 export type ReviewContentState = string;
 
@@ -10076,6 +10147,10 @@ export type ReviewDetail = {
 	activeJobCount: number;
 	audience: ReviewAudience;
 	batchId: string | null;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 */
+	checks: ReviewCheckCounts | null;
 	completedAt: Date | null;
 	contentState: ReviewContentState;
 	cost: ReviewCost;
@@ -10102,13 +10177,9 @@ export type ReviewDetail = {
 	 * Who requested the review. Null for a review that no person requested, and after the erasure of the person
 	 */
 	requestedBy: AccountRef | null;
-	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
-	 */
-	results: ReviewResultCounts | null;
 	runs: Array<RunSummary>;
 	/**
-	 * When the review recorded its first observation. Null while it has none.
+	 * When the review recorded its first check. Null while it has none.
 	 */
 	sealedAt: Date | null;
 	startedBy: ItemEvent | null;
@@ -10124,6 +10195,7 @@ export type ReviewDetail = {
 export type ReviewFeedback = {
 	bodyPreview: string | null;
 	bodyTruncated: boolean;
+	checkCount: number;
 	copyCounts: FeedbackCopyCounts;
 	createdAt: Date;
 	deliveredAt: Date | null;
@@ -10136,7 +10208,6 @@ export type ReviewFeedback = {
 	 */
 	person: ReviewPerson | null;
 	replacesId: string | null;
-	resultCount: number;
 	reviewId: string;
 	state: FeedbackState;
 	stopReason: FeedbackStopReason | null;
@@ -10146,7 +10217,7 @@ export type ReviewFeedback = {
 };
 
 /**
- * The feedback of one review or result, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ * The feedback of one review or check, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
  */
 export type ReviewFeedbackCounts = {
 	delivered: number;
@@ -10163,6 +10234,7 @@ export type ReviewFeedbackDetail = {
 	body: string | null;
 	bodyPreview: string | null;
 	bodyTruncated: boolean;
+	checkCount: number;
 	checks: Array<FeedbackCheck>;
 	copies: Array<FeedbackCopy>;
 	copyCounts: FeedbackCopyCounts;
@@ -10186,7 +10258,6 @@ export type ReviewFeedbackDetail = {
 	 * The developer's answer, rating and note. Null without one, for feedback in a conversation, and for a response given before its page said that admins can read it
 	 */
 	response: FeedbackResponse | null;
-	resultCount: number;
 	reviewId: string;
 	sends: Array<FeedbackSend>;
 	state: FeedbackState;
@@ -10275,12 +10346,12 @@ export type ReviewLineageEdge = {
 };
 
 export type ReviewLineageNode = {
+	check: ReviewBoundCheck | null;
 	feedback: ReviewBoundFeedback | null;
 	id: string;
 	item: ItemRef | null;
 	kind: LineageKind;
 	problem: ProblemSummary | null;
-	result: ReviewBoundResult | null;
 	review: ReviewRef | null;
 };
 
@@ -10344,18 +10415,28 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Checks leave out personal reviews.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
+	checks: ReviewOverviewCheckCounts | null;
 	feedback: ReviewOverviewFeedbackCounts | null;
 	from: Date;
 	practices: Array<ReviewPracticeCounts>;
-	results: ReviewOverviewResultCounts | null;
 	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: Date;
+};
+
+/**
+ * Checks by outcome. A count read from 1 to 4 reviews is null
+ */
+export type ReviewOverviewCheckCounts = {
+	couldNotDetermine: null | number;
+	doesNotApply: null | number;
+	met: null | number;
+	notMet: null | number;
 };
 
 /**
@@ -10371,16 +10452,6 @@ export type ReviewOverviewFeedbackCounts = {
 	withheld: null | number;
 };
 
-/**
- * Observations by outcome. A count read from 1 to 4 reviews is null
- */
-export type ReviewOverviewResultCounts = {
-	couldNotDetermine: null | number;
-	doesNotApply: null | number;
-	met: null | number;
-	notMet: null | number;
-};
-
 export type ReviewPerson = {
 	accountId: string;
 	avatarUrl: string | null;
@@ -10389,15 +10460,15 @@ export type ReviewPerson = {
 };
 
 export type ReviewPractice = {
+	/**
+	 * The practice's outcome counts; null for a personal review, whose checks are private
+	 */
+	checks: ReviewCheckCounts | null;
 	number: null | number;
 	practiceName: string;
 	practiceSlug: string;
 	practiceVersionId: string | null;
 	reason: string | null;
-	/**
-	 * The practice's outcome counts; null for a personal review, whose observations are private
-	 */
-	results: ReviewResultCounts | null;
 	status: ReviewPracticeStage;
 };
 
@@ -10405,11 +10476,11 @@ export type ReviewPractice = {
  * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
 export type ReviewPracticeCounts = {
+	checks: ReviewOverviewCheckCounts | null;
 	feedback: ReviewOverviewFeedbackCounts | null;
 	group: GroupRef | null;
 	practiceName: string;
 	practiceSlug: string;
-	results: ReviewOverviewResultCounts | null;
 	resultsMarkedIncorrect: null | number;
 };
 
@@ -10421,9 +10492,10 @@ export type ReviewPracticeStage = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WIT
 export type ReviewProblem = {
 	acceptedAt: Date | null;
 	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
+	checkId: string;
 	currentness: Currentness;
 	endLine: null | number;
 	evidenceHidden: boolean;
@@ -10435,7 +10507,6 @@ export type ReviewProblem = {
 	practiceName: string;
 	practiceSlug: string;
 	recordedAt: Date;
-	resultId: string;
 	reviewId: string;
 	severity: Severity;
 	side: CitationSide | null;
@@ -10443,7 +10514,7 @@ export type ReviewProblem = {
 	startLine: null | number;
 	summary: string;
 	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
 };
@@ -10451,9 +10522,11 @@ export type ReviewProblem = {
 export type ReviewProblemDetail = {
 	acceptedAt: Date | null;
 	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
+	check: ReviewBoundCheck;
+	checkId: string;
 	currentness: Currentness;
 	endLine: null | number;
 	evidenceHidden: boolean;
@@ -10466,8 +10539,6 @@ export type ReviewProblemDetail = {
 	practiceSlug: string;
 	problem: Problem;
 	recordedAt: Date;
-	result: ReviewBoundResult;
-	resultId: string;
 	reviewId: string;
 	severity: Severity;
 	side: CitationSide | null;
@@ -10475,7 +10546,7 @@ export type ReviewProblemDetail = {
 	startLine: null | number;
 	summary: string;
 	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
 };
@@ -10489,7 +10560,7 @@ export type ReviewProgress = {
 	 */
 	continuing: boolean;
 	/**
-	 * Practices that the review ended for each person, with a result or a recorded reason.
+	 * Practices that the review ended for each person, with a check or a recorded reason.
 	 */
 	practicesEnded: number;
 	/**
@@ -10571,92 +10642,6 @@ export type ReviewRequestReason = string;
  */
 export type ReviewRequestStatus = string;
 
-/**
- * An observation on a review list.
- */
-export type ReviewResult = {
-	acceptedAt: Date | null;
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: Date | null;
-	currentness: Currentness;
-	feedback: ReviewFeedbackCounts;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt: Date | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	problemCount: number;
-	problems: Array<ProblemSummary>;
-	recordedAt: Date;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-	/**
-	 * whether the observation's sources may not be used for this read's purpose. A null summary with
-	 * <code>withheld == false</code> means the observation has no summary.
-	 */
-	withheld: boolean;
-};
-
-export type ReviewResultCounts = {
-	couldNotDetermine: number;
-	doesNotApply: number;
-	met: number;
-	notMet: number;
-};
-
-export type ReviewResultDetail = {
-	acceptedAt: Date | null;
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: Date | null;
-	currentness: Currentness;
-	evidence: ResultEvidence | null;
-	evidenceHidden: boolean;
-	evidenceVersion: number;
-	example: ResultExample | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<ReviewBoundFeedback>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: Date | null;
-	marks: Array<ResultMark>;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<Problem>;
-	recordedAt: Date;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
 export type ReviewSchedule = {
 	cadence: ReviewCadence;
 	createdAt: Date;
@@ -10707,13 +10692,13 @@ export type ReviewSettings = {
 };
 
 /**
- * The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no observation.
+ * The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no check.
  */
 export type ReviewStage =
 	| "QUEUED"
 	| "CONTINUING"
 	| "CHECKING"
-	| "OBSERVATIONS_READY"
+	| "CHECKS_READY"
 	| "READY"
 	| "PARTLY_CHECKED"
 	| "WITHHELD"
@@ -10748,6 +10733,10 @@ export type ReviewSummary = {
 	activeJobCount: number;
 	audience: ReviewAudience;
 	batchId: string | null;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 */
+	checks: ReviewCheckCounts | null;
 	completedAt: Date | null;
 	contentState: ReviewContentState;
 	createdAt: Date;
@@ -10764,11 +10753,7 @@ export type ReviewSummary = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
-	 */
-	results: ReviewResultCounts | null;
-	/**
-	 * When the review recorded its first observation. Null while it has none.
+	 * When the review recorded its first check. Null while it has none.
 	 */
 	sealedAt: Date | null;
 	startedBy: ItemEvent | null;
@@ -10781,9 +10766,9 @@ export type ReviewSummary = {
  * The totals of the four staff Practice reviews lists in the selected scope
  */
 export type ReviewTabCounts = {
+	checks: number;
 	feedback: number;
 	problems: number;
-	results: number;
 	reviews: number;
 };
 
@@ -10867,10 +10852,43 @@ export type ReviewTrace = {
 	status: ReviewStatus;
 };
 
+export type ReviewTraceCheck = {
+	/**
+	 * Whether the evidence may not be read any more. Then the check has no summary, no problems and no places.
+	 */
+	evidenceHidden: boolean;
+	id: string;
+	/**
+	 * What the check is about: the reviewed work, or one file of a reviewed repository
+	 */
+	item: ItemRef;
+	outcome: CheckOutcome;
+	/**
+	 * Where the evidence is. getReviewCheck has the quotes. Empty as well for a check of the earlier check model with a citation that names no source.
+	 */
+	places: Array<EvidencePlace>;
+	practiceSlug: string;
+	problems: Array<ProblemSummary>;
+	recordedAt: Date;
+	severity: Severity | null;
+	summary: string | null;
+};
+
+export type ReviewTraceChecks = {
+	/**
+	 * The checks that the review recorded, those that ask for a change first. At most 200.
+	 */
+	shown: Array<ReviewTraceCheck>;
+	/**
+	 * How many checks the review recorded. A trial records none.
+	 */
+	total: number;
+};
+
 export type ReviewTraceComment = {
-	kind: FeedbackOfResultsKind;
+	kind: FeedbackOfChecksKind;
 	postedAt: Date | null;
-	state: FeedbackOfResultsCopyState;
+	state: FeedbackOfChecksCopyState;
 	/**
 	 * The address of a comment that is on the work now
 	 */
@@ -10878,11 +10896,12 @@ export type ReviewTraceComment = {
 };
 
 export type ReviewTraceContent = {
+	checks: ReviewTraceChecks;
 	completedAt: Date | null;
 	cost: ReviewCost;
 	createdAt: Date;
 	/**
-	 * The feedback that rests on the results shown. It never says how a person reacted.
+	 * The feedback that rests on the checks shown. It never says how a person reacted.
 	 */
 	feedback: ReviewTraceFeedback;
 	feedbackAfterReview: FeedbackAfterReview | null;
@@ -10894,7 +10913,6 @@ export type ReviewTraceContent = {
 	 * Each planned practice once, also one that never started
 	 */
 	practices: Array<ReviewPractice>;
-	results: ReviewTraceResults;
 	/**
 	 * The event that started the review. Null when no event did.
 	 */
@@ -10919,57 +10937,24 @@ export type ReviewTraceFeedback = {
 };
 
 export type ReviewTraceFeedbackOnPracticePage = {
+	checkIds: Array<string>;
 	id: string;
-	resultIds: Array<string>;
 };
 
 /**
- * Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.
+ * Feedback on the reviewed work. <code>checkIds</code> can name a check of another review.
  */
 export type ReviewTraceFeedbackOnWork = {
+	checkIds: Array<string>;
 	comments: Array<ReviewTraceComment>;
 	deliveredAt: Date | null;
 	id: string;
-	resultIds: Array<string>;
-	state: FeedbackOfResultsState;
+	state: FeedbackOfChecksState;
 	text: string | null;
 	/**
 	 * Whether there is a text that the reader may not read
 	 */
 	textHidden: boolean;
-};
-
-export type ReviewTraceResult = {
-	/**
-	 * Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.
-	 */
-	evidenceHidden: boolean;
-	id: string;
-	/**
-	 * What the result is about: the reviewed work, or one file of a reviewed repository
-	 */
-	item: ItemRef;
-	outcome: ResultOutcome;
-	/**
-	 * Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the earlier result model with a citation that names no source.
-	 */
-	places: Array<EvidencePlace>;
-	practiceSlug: string;
-	problems: Array<ProblemSummary>;
-	recordedAt: Date;
-	severity: Severity | null;
-	summary: string | null;
-};
-
-export type ReviewTraceResults = {
-	/**
-	 * The results that the review recorded, those that ask for a change first. At most 200.
-	 */
-	shown: Array<ReviewTraceResult>;
-	/**
-	 * How many results the review recorded. A trial records none.
-	 */
-	total: number;
 };
 
 /**
@@ -11112,11 +11097,11 @@ export type RunFailure = {
 };
 
 export type RunOutcome = {
+	checkId?: string;
 	practiceId: number;
 	practiceName?: string;
 	practiceVersionId: number;
 	reason?: string;
-	resultId?: string;
 	run: string;
 	state: string;
 	target: string;
@@ -11289,7 +11274,6 @@ export type SavePracticeDraftRequest = {
 export type SavedCase = {
 	capturedAt: Date;
 	caseRef: string;
-	expected: ExpectedAnswer | null;
 	expiresAt: Date;
 	itemId: string;
 	itemVersion: string;
@@ -11313,7 +11297,7 @@ export type SearchWarrant = {
 	boundary?: string;
 	consulted?: Array<string>;
 	/**
-	 * what the matches of the search are, and why they do not show what the result calls absent
+	 * what the matches of the search are, and why they do not show what the check calls absent
 	 */
 	hits?: string;
 	lookedFor?: string;
@@ -12142,7 +12126,7 @@ export type TestReport = {
 
 export type TestRow = {
 	/**
-	 * the target of the result, absent for the work
+	 * the target of the check, absent for the work
 	 */
 	about?: About;
 	caseId: string;
@@ -12296,7 +12280,7 @@ export type TrialCitation = {
 };
 
 /**
- * What a trial's practice found, as admission accepted it. No observation records it.
+ * What a trial's practice found, as admission accepted it. No check records it.
  */
 export type TrialOutcome = {
 	citations: Array<TrialCitation>;
@@ -12305,7 +12289,7 @@ export type TrialOutcome = {
 	 * What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.
 	 */
 	notRead?: string;
-	outcome: ResultOutcome;
+	outcome: CheckOutcome;
 	problems: Array<TrialProblem>;
 	summary: string;
 };
@@ -13196,6 +13180,13 @@ export type WorkChanges = {
 	totalFiles?: number;
 };
 
+export type WorkCheck = {
+	checkId: string;
+	explanation?: string;
+	outcome: CheckOutcome;
+	practiceName: string;
+};
+
 export type WorkCheckRun = {
 	finished: boolean;
 	finishedAt?: Date;
@@ -13531,10 +13522,10 @@ export type WorkItemPage = {
 	 */
 	actions?: Array<WorkAction>;
 	asOf: Date;
+	checks?: Array<WorkCheck>;
 	item: AdmittedWorkItem;
 	outcome?: ActivityOutcome;
 	relations: Array<WorkRelation>;
-	results?: Array<WorkResult>;
 	/**
 	 * The revision that the content of the same answer shows
 	 */
@@ -13794,13 +13785,6 @@ export type WorkReply = {
 	createdAt: Date;
 	id: string;
 	url?: string;
-};
-
-export type WorkResult = {
-	explanation?: string;
-	outcome: ResultOutcome;
-	practiceName: string;
-	resultId: string;
 };
 
 export type WorkReviewThread = {
@@ -14792,6 +14776,61 @@ export type WriteStartedCard = {
 	startedAt: Date;
 };
 
+export type CheckDetailWritable = {
+	acceptedAt: Date | null;
+	/**
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: Date | null;
+	currentness: Currentness;
+	evidence: CheckEvidenceWritable | null;
+	example: CheckExampleWritable | null;
+	explanation: string | null;
+	facts: WorkflowFacts | null;
+	feedback: Array<OwnFeedbackRef>;
+	followUps: Array<CheckFollowUp>;
+	id: string;
+	item: ItemRef;
+	itemVersion: string | null;
+	markedIncorrectAt: Date | null;
+	/**
+	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
+	 */
+	markedIncorrectReason: string | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: CheckOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	practiceVersionId: string | null;
+	practiceVersionNumber: null | number;
+	problems: Array<ProblemWritable>;
+	recordedAt: Date;
+	reviewId: string;
+	reviewedHead: string | null;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+export type CheckEvidenceWritable = {
+	citations: Array<EvidenceCitationWritable>;
+	inapplicability: InapplicabilityWarrant | null;
+	openQuestions: Array<OpenQuestionWritable>;
+	search: SearchWarrant | null;
+};
+
+export type CheckExampleWritable = {
+	citation: EvidenceCitationWritable;
+	note: string;
+};
+
 export type EvidenceCitationWritable = {
 	commit: string | null;
 	endLine: null | number;
@@ -14817,44 +14856,43 @@ export type OpenQuestionWritable = {
 
 export type ProblemWritable = {
 	basis: DutyBasis | IntroducedBasis | StateBasis | WorsenedBasis | null;
+	checkId: string;
 	citations: Array<EvidenceCitationWritable>;
 	explanation: string | null;
+	findingId: string;
 	id: string;
 	key: string | null;
 	nextStep: string | null;
 	position: number;
-	resultId: string;
 	severity: Severity;
 	summary: string;
 };
 
-export type ResultDetailWritable = {
+export type ReviewCheckDetailWritable = {
 	acceptedAt: Date | null;
 	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
 	currentness: Currentness;
-	evidence: ResultEvidenceWritable | null;
-	example: ResultExampleWritable | null;
+	evidence: CheckEvidenceWritable | null;
+	evidenceHidden: boolean;
+	evidenceVersion: number;
+	example: CheckExampleWritable | null;
 	explanation: string | null;
 	facts: WorkflowFacts | null;
-	feedback: Array<OwnFeedbackRef>;
-	followUps: Array<ResultFollowUp>;
+	feedback: Array<ReviewBoundFeedback>;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
 	markedIncorrectAt: Date | null;
+	marks: Array<CheckMark>;
 	/**
-	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
-	 */
-	markedIncorrectReason: string | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
 	 */
 	notRead: string | null;
 	origin: ReviewOrigin;
-	outcome: ResultOutcome;
+	outcome: CheckOutcome;
 	practiceName: string;
 	practiceSlug: string;
 	practiceVersionId: string | null;
@@ -14862,33 +14900,22 @@ export type ResultDetailWritable = {
 	problems: Array<ProblemWritable>;
 	recordedAt: Date;
 	reviewId: string;
-	reviewedHead: string | null;
 	severity: Severity | null;
 	summary: string | null;
 	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ResultEvidenceWritable = {
-	citations: Array<EvidenceCitationWritable>;
-	inapplicability: InapplicabilityWarrant | null;
-	openQuestions: Array<OpenQuestionWritable>;
-	search: SearchWarrant | null;
-};
-
-export type ResultExampleWritable = {
-	citation: EvidenceCitationWritable;
-	note: string;
 };
 
 export type ReviewProblemDetailWritable = {
 	acceptedAt: Date | null;
 	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
 	capturedAt: Date | null;
+	check: ReviewBoundCheck;
+	checkId: string;
 	currentness: Currentness;
 	endLine: null | number;
 	evidenceHidden: boolean;
@@ -14901,8 +14928,6 @@ export type ReviewProblemDetailWritable = {
 	practiceSlug: string;
 	problem: ProblemWritable;
 	recordedAt: Date;
-	result: ReviewBoundResult;
-	resultId: string;
 	reviewId: string;
 	severity: Severity;
 	side: CitationSide | null;
@@ -14910,47 +14935,7 @@ export type ReviewProblemDetailWritable = {
 	startLine: null | number;
 	summary: string;
 	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ReviewResultDetailWritable = {
-	acceptedAt: Date | null;
-	/**
-	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: Date | null;
-	currentness: Currentness;
-	evidence: ResultEvidenceWritable | null;
-	evidenceHidden: boolean;
-	evidenceVersion: number;
-	example: ResultExampleWritable | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<ReviewBoundFeedback>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: Date | null;
-	marks: Array<ResultMark>;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: ResultOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<ProblemWritable>;
-	recordedAt: Date;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
 };
@@ -20813,286 +20798,6 @@ export type UnlinkIdentityResponses = {
 
 export type UnlinkIdentityResponse = UnlinkIdentityResponses[keyof UnlinkIdentityResponses];
 
-export type GetMentorProfileData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/mentor-profile";
-};
-
-export type GetMentorProfileErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetMentorProfileError = GetMentorProfileErrors[keyof GetMentorProfileErrors];
-
-export type GetMentorProfileResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type GetMentorProfileResponse = GetMentorProfileResponses[keyof GetMentorProfileResponses];
-
-export type AddLearningGoalData = {
-	body: AddLearningGoal;
-	path?: never;
-	query?: never;
-	url: "/user/mentor-profile/goals";
-};
-
-export type AddLearningGoalErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AddLearningGoalError = AddLearningGoalErrors[keyof AddLearningGoalErrors];
-
-export type AddLearningGoalResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type AddLearningGoalResponse = AddLearningGoalResponses[keyof AddLearningGoalResponses];
-
-export type RemoveLearningGoalData = {
-	body?: never;
-	path: {
-		id: string;
-	};
-	query: {
-		revision: number;
-	};
-	url: "/user/mentor-profile/goals/{id}";
-};
-
-export type RemoveLearningGoalErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveLearningGoalError = RemoveLearningGoalErrors[keyof RemoveLearningGoalErrors];
-
-export type RemoveLearningGoalResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type RemoveLearningGoalResponse =
-	RemoveLearningGoalResponses[keyof RemoveLearningGoalResponses];
-
-export type SaveLearningGoalData = {
-	body: SaveLearningGoal;
-	path: {
-		id: string;
-	};
-	query?: never;
-	url: "/user/mentor-profile/goals/{id}";
-};
-
-export type SaveLearningGoalErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SaveLearningGoalError = SaveLearningGoalErrors[keyof SaveLearningGoalErrors];
-
-export type SaveLearningGoalResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type SaveLearningGoalResponse = SaveLearningGoalResponses[keyof SaveLearningGoalResponses];
-
-export type AddOwnNoteData = {
-	body: AddOwnNote;
-	path?: never;
-	query?: never;
-	url: "/user/mentor-profile/notes";
-};
-
-export type AddOwnNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AddOwnNoteError = AddOwnNoteErrors[keyof AddOwnNoteErrors];
-
-export type AddOwnNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type AddOwnNoteResponse = AddOwnNoteResponses[keyof AddOwnNoteResponses];
-
-export type RemoveOwnNoteData = {
-	body?: never;
-	path: {
-		id: string;
-	};
-	query: {
-		revision: number;
-	};
-	url: "/user/mentor-profile/notes/{id}";
-};
-
-export type RemoveOwnNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveOwnNoteError = RemoveOwnNoteErrors[keyof RemoveOwnNoteErrors];
-
-export type RemoveOwnNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type RemoveOwnNoteResponse = RemoveOwnNoteResponses[keyof RemoveOwnNoteResponses];
-
-export type SaveOwnNoteData = {
-	body: SaveOwnNote;
-	path: {
-		id: string;
-	};
-	query?: never;
-	url: "/user/mentor-profile/notes/{id}";
-};
-
-export type SaveOwnNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SaveOwnNoteError = SaveOwnNoteErrors[keyof SaveOwnNoteErrors];
-
-export type SaveOwnNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type SaveOwnNoteResponse = SaveOwnNoteResponses[keyof SaveOwnNoteResponses];
-
-export type SaveFeedbackPreferenceData = {
-	body: SaveFeedbackPreference;
-	path?: never;
-	query?: never;
-	url: "/user/mentor-profile/preferences";
-};
-
-export type SaveFeedbackPreferenceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SaveFeedbackPreferenceError =
-	SaveFeedbackPreferenceErrors[keyof SaveFeedbackPreferenceErrors];
-
-export type SaveFeedbackPreferenceResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type SaveFeedbackPreferenceResponse =
-	SaveFeedbackPreferenceResponses[keyof SaveFeedbackPreferenceResponses];
-
-export type RemoveFeedbackPreferenceData = {
-	body?: never;
-	path: {
-		id: string;
-	};
-	query?: never;
-	url: "/user/mentor-profile/preferences/{id}";
-};
-
-export type RemoveFeedbackPreferenceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveFeedbackPreferenceError =
-	RemoveFeedbackPreferenceErrors[keyof RemoveFeedbackPreferenceErrors];
-
-export type RemoveFeedbackPreferenceResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type RemoveFeedbackPreferenceResponse =
-	RemoveFeedbackPreferenceResponses[keyof RemoveFeedbackPreferenceResponses];
-
 export type GetNotificationPreferencesData = {
 	body?: never;
 	path?: never;
@@ -21613,6 +21318,286 @@ export type ConfirmPersonalAiScopeResponses = {
 
 export type ConfirmPersonalAiScopeResponse =
 	ConfirmPersonalAiScopeResponses[keyof ConfirmPersonalAiScopeResponses];
+
+export type GetProfileData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/profile";
+};
+
+export type GetProfileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetProfileError = GetProfileErrors[keyof GetProfileErrors];
+
+export type GetProfileResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type GetProfileResponse = GetProfileResponses[keyof GetProfileResponses];
+
+export type AddLearningGoalData = {
+	body: AddLearningGoal;
+	path?: never;
+	query?: never;
+	url: "/user/profile/goals";
+};
+
+export type AddLearningGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddLearningGoalError = AddLearningGoalErrors[keyof AddLearningGoalErrors];
+
+export type AddLearningGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type AddLearningGoalResponse = AddLearningGoalResponses[keyof AddLearningGoalResponses];
+
+export type RemoveLearningGoalData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query: {
+		revision: number;
+	};
+	url: "/user/profile/goals/{id}";
+};
+
+export type RemoveLearningGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveLearningGoalError = RemoveLearningGoalErrors[keyof RemoveLearningGoalErrors];
+
+export type RemoveLearningGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type RemoveLearningGoalResponse =
+	RemoveLearningGoalResponses[keyof RemoveLearningGoalResponses];
+
+export type SaveLearningGoalData = {
+	body: SaveLearningGoal;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/user/profile/goals/{id}";
+};
+
+export type SaveLearningGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveLearningGoalError = SaveLearningGoalErrors[keyof SaveLearningGoalErrors];
+
+export type SaveLearningGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type SaveLearningGoalResponse = SaveLearningGoalResponses[keyof SaveLearningGoalResponses];
+
+export type AddOwnNoteData = {
+	body: AddOwnNote;
+	path?: never;
+	query?: never;
+	url: "/user/profile/notes";
+};
+
+export type AddOwnNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddOwnNoteError = AddOwnNoteErrors[keyof AddOwnNoteErrors];
+
+export type AddOwnNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type AddOwnNoteResponse = AddOwnNoteResponses[keyof AddOwnNoteResponses];
+
+export type RemoveOwnNoteData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query: {
+		revision: number;
+	};
+	url: "/user/profile/notes/{id}";
+};
+
+export type RemoveOwnNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveOwnNoteError = RemoveOwnNoteErrors[keyof RemoveOwnNoteErrors];
+
+export type RemoveOwnNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type RemoveOwnNoteResponse = RemoveOwnNoteResponses[keyof RemoveOwnNoteResponses];
+
+export type SaveOwnNoteData = {
+	body: SaveOwnNote;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/user/profile/notes/{id}";
+};
+
+export type SaveOwnNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveOwnNoteError = SaveOwnNoteErrors[keyof SaveOwnNoteErrors];
+
+export type SaveOwnNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type SaveOwnNoteResponse = SaveOwnNoteResponses[keyof SaveOwnNoteResponses];
+
+export type SaveFeedbackPreferenceData = {
+	body: SaveFeedbackPreference;
+	path?: never;
+	query?: never;
+	url: "/user/profile/preferences";
+};
+
+export type SaveFeedbackPreferenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveFeedbackPreferenceError =
+	SaveFeedbackPreferenceErrors[keyof SaveFeedbackPreferenceErrors];
+
+export type SaveFeedbackPreferenceResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type SaveFeedbackPreferenceResponse =
+	SaveFeedbackPreferenceResponses[keyof SaveFeedbackPreferenceResponses];
+
+export type RemoveFeedbackPreferenceData = {
+	body?: never;
+	path: {
+		id: string;
+	};
+	query?: never;
+	url: "/user/profile/preferences/{id}";
+};
+
+export type RemoveFeedbackPreferenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveFeedbackPreferenceError =
+	RemoveFeedbackPreferenceErrors[keyof RemoveFeedbackPreferenceErrors];
+
+export type RemoveFeedbackPreferenceResponses = {
+	/**
+	 * OK
+	 */
+	200: Profile;
+};
+
+export type RemoveFeedbackPreferenceResponse =
+	RemoveFeedbackPreferenceResponses[keyof RemoveFeedbackPreferenceResponses];
 
 export type GetRestoreNoticeData = {
 	body?: never;
@@ -27151,11 +27136,11 @@ export type GetBoardEvidenceData = {
 		workspaceSlug: string;
 		boardKey: string;
 		reviewId: string;
-		resultId: string;
+		checkId: string;
 		index: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}";
 };
 
 export type GetBoardEvidenceErrors = {
@@ -30860,80 +30845,6 @@ export type DeletePracticeCaseResponses = {
 export type DeletePracticeCaseResponse =
 	DeletePracticeCaseResponses[keyof DeletePracticeCaseResponses];
 
-export type ClearPracticeCaseExpectedData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		caseRef: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
-};
-
-export type ClearPracticeCaseExpectedErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ClearPracticeCaseExpectedError =
-	ClearPracticeCaseExpectedErrors[keyof ClearPracticeCaseExpectedErrors];
-
-export type ClearPracticeCaseExpectedResponses = {
-	/**
-	 * OK
-	 */
-	200: SavedCase;
-};
-
-export type ClearPracticeCaseExpectedResponse =
-	ClearPracticeCaseExpectedResponses[keyof ClearPracticeCaseExpectedResponses];
-
-export type SetPracticeCaseExpectedData = {
-	body: ExpectedAnswerRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		caseRef: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
-};
-
-export type SetPracticeCaseExpectedErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetPracticeCaseExpectedError =
-	SetPracticeCaseExpectedErrors[keyof SetPracticeCaseExpectedErrors];
-
-export type SetPracticeCaseExpectedResponses = {
-	/**
-	 * OK
-	 */
-	200: SavedCase;
-};
-
-export type SetPracticeCaseExpectedResponse =
-	SetPracticeCaseExpectedResponses[keyof SetPracticeCaseExpectedResponses];
-
 export type EditPracticeCaseNoteData = {
 	body: CaseNote;
 	path: {
@@ -31187,6 +31098,130 @@ export type CreatePracticeResponses = {
 };
 
 export type CreatePracticeResponse = CreatePracticeResponses[keyof CreatePracticeResponses];
+
+export type ListOwnChecksData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		practiceSlug?: string;
+		groupSlug?: string;
+		outcome?: CheckOutcome;
+		itemKind?: string;
+		itemId?: string;
+		severity?: Array<Severity>;
+		displayableOnly?: boolean;
+		sort?: CheckSort;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/checks";
+};
+
+export type ListOwnChecksErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOwnChecksError = ListOwnChecksErrors[keyof ListOwnChecksErrors];
+
+export type ListOwnChecksResponses = {
+	/**
+	 * Paginated checks returned
+	 */
+	200: OffsetPageDtoCheckList;
+};
+
+export type ListOwnChecksResponse = ListOwnChecksResponses[keyof ListOwnChecksResponses];
+
+export type GetOwnCheckData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}";
+};
+
+export type GetOwnCheckErrors = {
+	/**
+	 * Check not found, or the current user may not read it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnCheckError = GetOwnCheckErrors[keyof GetOwnCheckErrors];
+
+export type GetOwnCheckResponses = {
+	/**
+	 * Check detail returned
+	 */
+	200: CheckDetail;
+};
+
+export type GetOwnCheckResponse = GetOwnCheckResponses[keyof GetOwnCheckResponses];
+
+export type GetOwnEvidenceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+		piece: OpenEvidencePiece;
+	};
+	query?: {
+		index?: number;
+		problemId?: string;
+		discussion?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}";
+};
+
+export type GetOwnEvidenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnEvidenceError = GetOwnEvidenceErrors[keyof GetOwnEvidenceErrors];
+
+export type GetOwnEvidenceResponses = {
+	/**
+	 * OK
+	 */
+	200: EvidencePiece;
+};
+
+export type GetOwnEvidenceResponse = GetOwnEvidenceResponses[keyof GetOwnEvidenceResponses];
 
 export type GetPracticeDefinitionOptionsData = {
 	body?: never;
@@ -32069,130 +32104,6 @@ export type PreviewPracticeReleaseResponses = {
 export type PreviewPracticeReleaseResponse =
 	PreviewPracticeReleaseResponses[keyof PreviewPracticeReleaseResponses];
 
-export type ListOwnResultsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		practiceSlug?: string;
-		groupSlug?: string;
-		outcome?: ResultOutcome;
-		itemKind?: string;
-		itemId?: string;
-		severity?: Array<Severity>;
-		displayableOnly?: boolean;
-		sort?: ResultSort;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/results";
-};
-
-export type ListOwnResultsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnResultsError = ListOwnResultsErrors[keyof ListOwnResultsErrors];
-
-export type ListOwnResultsResponses = {
-	/**
-	 * Paginated results returned
-	 */
-	200: OffsetPageDtoResultList;
-};
-
-export type ListOwnResultsResponse = ListOwnResultsResponses[keyof ListOwnResultsResponses];
-
-export type GetOwnResultData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/results/{resultId}";
-};
-
-export type GetOwnResultErrors = {
-	/**
-	 * Result not found, or the current user may not read it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnResultError = GetOwnResultErrors[keyof GetOwnResultErrors];
-
-export type GetOwnResultResponses = {
-	/**
-	 * Result detail returned
-	 */
-	200: ResultDetail;
-};
-
-export type GetOwnResultResponse = GetOwnResultResponses[keyof GetOwnResultResponses];
-
-export type GetOwnEvidenceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-		piece: OpenEvidencePiece;
-	};
-	query?: {
-		index?: number;
-		problemId?: string;
-		discussion?: boolean;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}";
-};
-
-export type GetOwnEvidenceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnEvidenceError = GetOwnEvidenceErrors[keyof GetOwnEvidenceErrors];
-
-export type GetOwnEvidenceResponses = {
-	/**
-	 * OK
-	 */
-	200: EvidencePiece;
-};
-
-export type GetOwnEvidenceResponse = GetOwnEvidenceResponses[keyof GetOwnEvidenceResponses];
-
 export type ListReviewBatchesData = {
 	body?: never;
 	path: {
@@ -32695,6 +32606,209 @@ export type ListReviewsResponses = {
 
 export type ListReviewsResponse = ListReviewsResponses[keyof ListReviewsResponses];
 
+export type ListReviewChecksData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		reviewId?: string;
+		itemId?: string;
+		itemKind?: string;
+		practiceSlug?: string;
+		groupSlug?: string;
+		outcome?: Array<CheckOutcome>;
+		severity?: Array<Severity>;
+		currentness?: Currentness;
+		markedIncorrect?: boolean;
+		accepted?: boolean;
+		from?: Date;
+		to?: Date;
+		sort?: CheckSort;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/checks";
+};
+
+export type ListReviewChecksErrors = {
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListReviewChecksError = ListReviewChecksErrors[keyof ListReviewChecksErrors];
+
+export type ListReviewChecksResponses = {
+	/**
+	 * A page of checks
+	 */
+	200: OffsetPageDtoReviewCheck;
+};
+
+export type ListReviewChecksResponse = ListReviewChecksResponses[keyof ListReviewChecksResponses];
+
+export type GetReviewCheckData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}";
+};
+
+export type GetReviewCheckErrors = {
+	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewCheckError = GetReviewCheckErrors[keyof GetReviewCheckErrors];
+
+export type GetReviewCheckResponses = {
+	/**
+	 * The check
+	 */
+	200: ReviewCheckDetail;
+};
+
+export type GetReviewCheckResponse = GetReviewCheckResponses[keyof GetReviewCheckResponses];
+
+export type ListCheckMarksData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks";
+};
+
+export type ListCheckMarksErrors = {
+	/**
+	 * Evidence no longer available
+	 */
+	410: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListCheckMarksError = ListCheckMarksErrors[keyof ListCheckMarksErrors];
+
+export type ListCheckMarksResponses = {
+	/**
+	 * The check's marks
+	 */
+	200: Array<CheckMark>;
+};
+
+export type ListCheckMarksResponse = ListCheckMarksResponses[keyof ListCheckMarksResponses];
+
+export type CreateCheckMarkData = {
+	body: CreateCheckMarkRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks";
+};
+
+export type CreateCheckMarkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateCheckMarkError = CreateCheckMarkErrors[keyof CreateCheckMarkErrors];
+
+export type CreateCheckMarkResponses = {
+	/**
+	 * Created
+	 */
+	201: CheckMark;
+};
+
+export type CreateCheckMarkResponse = CreateCheckMarkResponses[keyof CreateCheckMarkResponses];
+
+export type RemoveCheckMarkData = {
+	body: RemoveCheckMarkRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		checkId: string;
+		markId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}";
+};
+
+export type RemoveCheckMarkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveCheckMarkError = RemoveCheckMarkErrors[keyof RemoveCheckMarkErrors];
+
+export type RemoveCheckMarkResponses = {
+	/**
+	 * OK
+	 */
+	200: CheckMark;
+};
+
+export type RemoveCheckMarkResponse = RemoveCheckMarkResponses[keyof RemoveCheckMarkResponses];
+
 export type ListReviewFeedbackData = {
 	body?: never;
 	path: {
@@ -33048,7 +33162,7 @@ export type GetReviewLineageData = {
 		kind: LineageKind;
 		itemId?: string;
 		reviewId?: string;
-		resultId?: string;
+		checkId?: string;
 		problemId?: string;
 		feedbackId?: string;
 	};
@@ -33147,14 +33261,14 @@ export type ListReviewProblemsData = {
 		itemKind?: string;
 		practiceSlug?: string;
 		groupSlug?: string;
-		outcome?: Array<ResultOutcome>;
+		outcome?: Array<CheckOutcome>;
 		severity?: Array<Severity>;
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
 		from?: Date;
 		to?: Date;
-		resultId?: string;
+		checkId?: string;
 		path?: string;
 		openOnly?: boolean;
 		sort?: ReviewListSort;
@@ -33264,210 +33378,6 @@ export type GetReviewQueueResponses = {
 
 export type GetReviewQueueResponse = GetReviewQueueResponses[keyof GetReviewQueueResponses];
 
-export type ListReviewResultsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		reviewId?: string;
-		itemId?: string;
-		itemKind?: string;
-		practiceSlug?: string;
-		groupSlug?: string;
-		outcome?: Array<ResultOutcome>;
-		severity?: Array<Severity>;
-		currentness?: Currentness;
-		markedIncorrect?: boolean;
-		accepted?: boolean;
-		from?: Date;
-		to?: Date;
-		sort?: ResultSort;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/reviews/results";
-};
-
-export type ListReviewResultsErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewResultsError = ListReviewResultsErrors[keyof ListReviewResultsErrors];
-
-export type ListReviewResultsResponses = {
-	/**
-	 * A page of results
-	 */
-	200: OffsetPageDtoReviewResult;
-};
-
-export type ListReviewResultsResponse =
-	ListReviewResultsResponses[keyof ListReviewResultsResponses];
-
-export type GetReviewResultData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}";
-};
-
-export type GetReviewResultErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewResultError = GetReviewResultErrors[keyof GetReviewResultErrors];
-
-export type GetReviewResultResponses = {
-	/**
-	 * The result
-	 */
-	200: ReviewResultDetail;
-};
-
-export type GetReviewResultResponse = GetReviewResultResponses[keyof GetReviewResultResponses];
-
-export type ListResultMarksData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks";
-};
-
-export type ListResultMarksErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListResultMarksError = ListResultMarksErrors[keyof ListResultMarksErrors];
-
-export type ListResultMarksResponses = {
-	/**
-	 * The result's marks
-	 */
-	200: Array<ResultMark>;
-};
-
-export type ListResultMarksResponse = ListResultMarksResponses[keyof ListResultMarksResponses];
-
-export type CreateResultMarkData = {
-	body: CreateResultMarkRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks";
-};
-
-export type CreateResultMarkErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateResultMarkError = CreateResultMarkErrors[keyof CreateResultMarkErrors];
-
-export type CreateResultMarkResponses = {
-	/**
-	 * Created
-	 */
-	201: ResultMark;
-};
-
-export type CreateResultMarkResponse = CreateResultMarkResponses[keyof CreateResultMarkResponses];
-
-export type RemoveResultMarkData = {
-	body: RemoveResultMarkRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		resultId: string;
-		markId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}";
-};
-
-export type RemoveResultMarkErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveResultMarkError = RemoveResultMarkErrors[keyof RemoveResultMarkErrors];
-
-export type RemoveResultMarkResponses = {
-	/**
-	 * OK
-	 */
-	200: ResultMark;
-};
-
-export type RemoveResultMarkResponse = RemoveResultMarkResponses[keyof RemoveResultMarkResponses];
-
 export type GetReviewTabCountsData = {
 	body?: never;
 	path: {
@@ -33478,7 +33388,7 @@ export type GetReviewTabCountsData = {
 	};
 	query?: {
 		reviewId?: string;
-		resultId?: string;
+		checkId?: string;
 		itemId?: string;
 		itemKind?: string;
 		practiceSlug?: string;

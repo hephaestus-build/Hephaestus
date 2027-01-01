@@ -200,7 +200,25 @@ export type EvidenceUnavailable = {
 };
 
 /**
- * An element of the board that the observation cites. A host names it by <code>label</code>.
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export type HostBoardCheck = {
+	checkId: string;
+	citations: Array<HostBoardCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
+	outcome: HostCheckOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostBoardProblem>;
+	recordedAt: string;
+	summary?: string;
+};
+
+/**
+ * An element of the board that the check cites. A host names it by <code>label</code>.
  */
 export type HostBoardCitation = {
 	elementId: string;
@@ -214,31 +232,13 @@ export type HostBoardCitation = {
  * One piece of feedback for everybody who opens the board.
  */
 export type HostBoardFeedback = {
-	feedbackId: string;
 	/**
-	 * The observations of the review that the feedback rests on, in its order.
+	 * The checks of the review that the feedback rests on, in its order.
 	 */
-	observationIds: Array<string>;
+	checkIds: Array<string>;
+	feedbackId: string;
 	text: string;
 	writtenAt: string;
-};
-
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
-export type HostBoardObservation = {
-	citations: Array<HostBoardCitation>;
-	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
-	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostObservationOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
-	recordedAt: string;
-	summary?: string;
 };
 
 export type HostBoardProblem = {
@@ -253,11 +253,11 @@ export type HostBoardProblem = {
  * severity codes to style the server's text. It shows the text even when it does not recognize a code.
  */
 export type HostBoardReview = {
-	observations: Array<HostBoardObservation>;
+	checks: Array<HostBoardCheck>;
 	/**
-	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 * What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.
 	 */
-	observationsText?: string;
+	checksText?: string;
 	review: HostBoardReviewSummary;
 };
 
@@ -288,7 +288,7 @@ export type HostBoardReviewSummary = {
 	closed: boolean;
 	createdAt: string;
 	/**
-	 * Absent while there is none. A closed review without it has only its observations.
+	 * Absent while there is none. A closed review without it has only its checks.
 	 */
 	feedback?: HostBoardFeedback;
 	reference: ProviderReference;
@@ -375,7 +375,7 @@ export type HostCapturedVersion = {
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostObservationOutcome = string;
+export type HostCheckOutcome = string;
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -1064,11 +1064,11 @@ export type GetBoardEvidenceData = {
 		workspaceSlug: string;
 		boardKey: string;
 		reviewId: string;
-		resultId: string;
+		checkId: string;
 		index: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}";
 };
 
 export type GetBoardEvidenceErrors = {
