@@ -3440,8 +3440,11 @@ BEGIN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
               AND t.person = ANY(people);
     WHEN 'send_intent' THEN
-        -- Who only said whether a text was sent is not a person whom the text is about.
-        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('only_settled', NOT about.person)
+        -- Who only said whether a text was sent is not a person whom the text is about. A removed comment has no place.
+        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('only_settled', NOT about.person,
+                'removed', EXISTS (SELECT FROM public.send_intent gone
+                    WHERE gone.workspace_id = t.workspace_id AND gone.item_id = t.item_id AND gone.kind = 'TAKE_BACK'
+                      AND gone.state = 'CONFIRMED' AND 'comment:' || t.receipt = ANY(gone.depends_on)))
             FROM public.send_intent t CROSS JOIN LATERAL (
                 SELECT t.by_session = 'personal:' || t.workspace_id || '/' || reader
                     OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
