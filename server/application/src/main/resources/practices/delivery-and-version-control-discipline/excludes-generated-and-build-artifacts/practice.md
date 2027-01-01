@@ -25,7 +25,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A reviewer catches the most problems in the hand-written lines they can read closely, and a committed build output or editor config buries that source under machine noise nobody reviews. Leaving generated files out keeps the diff to the change a person can actually check, and spares everyone the odd conflict in a file no human wrote.
   whatGoodLooksLike: Build outputs, logs and editor files stay out of the repository. Deliberately tracked generated files follow the documented generation workflow; intentional regeneration can be appropriate even without a simultaneous source edit.

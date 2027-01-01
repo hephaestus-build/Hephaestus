@@ -898,7 +898,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.reviewedBy(),
                             definition.criteria(),
                             definition.script(),
-                            definition.lineNotes(),
+                            definition.commentAtPlace(),
                             definition.guidance()),
                     null,
                     0,

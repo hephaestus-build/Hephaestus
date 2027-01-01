@@ -20,7 +20,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A closed issue is where the team looks to learn what was delivered. When its record says which items were done and what happened to the rest, the next person neither guesses nor repeats the digging.
   whatGoodLooksLike: Once an issue is closed, its list is ticked as far as the work went or a comment confirms what was done, and anything not done is named as dropped or deferred.

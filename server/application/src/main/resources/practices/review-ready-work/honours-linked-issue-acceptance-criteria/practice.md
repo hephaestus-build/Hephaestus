@@ -27,7 +27,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: When you close an issue, everyone assumes its whole checklist is done. A quick note on what you finished and what you left for later spares your reviewer from re-checking each item, and keeps the unfinished work from quietly disappearing.
   whatGoodLooksLike: "A line in the description such as 'Closes #57: login and reset are done here, the rate-limit item moves to #61', so the change can be checked against its own definition of done."

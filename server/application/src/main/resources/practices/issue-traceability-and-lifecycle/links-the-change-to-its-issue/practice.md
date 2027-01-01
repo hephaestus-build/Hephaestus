@@ -22,7 +22,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: A change that names the issue it answers can be read against what was asked and leaves a trail anyone can follow later. When the platform recognizes the reference as closing, the issue also closes when the change merges; a plain mention links the two but does not establish automatic closure. One without a reference makes the reviewer guess what the work was for.
   whatGoodLooksLike: The title, the description or the branch names the issue by number, with a closing keyword in the body when the change completes it, so the platform can close the issue with the merge and the two stay linked.

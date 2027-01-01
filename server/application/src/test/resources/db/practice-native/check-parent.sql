@@ -11,7 +11,7 @@ FROM (VALUES (
    "reviewOn":{"events":["opened"],"state":{}},"appliesWhen":null,
    "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,
-   "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice_input(d);
+   "commentAtPlace":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice_input(d);
 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'github.pull_request','ITEM','native-v1','REQUEST','QUEUED',now(),
        'ITEM_REVISION','PERSONAL');

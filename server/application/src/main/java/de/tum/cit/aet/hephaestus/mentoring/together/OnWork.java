@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import java.time.Instant;
@@ -24,6 +25,7 @@ public interface OnWork {
     /** @param quotes the exact words of the work that the finding rests on */
     record Finding(
             String practice,
+            boolean commentAtPlace,
             String severity,
             String statement,
             @Nullable String why,
@@ -33,7 +35,11 @@ public interface OnWork {
     record Quote(@Nullable String path, @Nullable Integer line, String text) {}
 
     /** An action that the integration, the account and the setting of the workspace allow on the item now. */
-    record Offer(String name, String words, List<Input> inputs, List<Own> own) {}
+    record Offer(String name, String words, List<Input> inputs, List<Own> own, Optional<Operation> operation) {
+        public Offer(String name, String words, List<Input> inputs, List<Own> own) {
+            this(name, words, inputs, own, Optional.empty());
+        }
+    }
 
     record Input(String name, String words, boolean required) {}
 

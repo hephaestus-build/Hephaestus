@@ -245,7 +245,7 @@ const publicReader = {
 	id: "work",
 	person: "41",
 	place: "WORK",
-	checks: [{ id: "public-reviewCheck", lineNotes: true }],
+	checks: [{ id: "public-reviewCheck", commentAtPlace: true }],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
 } as const;
 const privateReader = {
@@ -337,7 +337,7 @@ void test("each feedback call sees just its reader and keeps its corrections the
 		}
 		assert.equal(call?.reader, "work");
 		assert.match(task.prompt, /public-reviewCheck.*Public earlier advice/su);
-		assert.match(task.prompt, /"lineNotes":true/u);
+		assert.match(task.prompt, /"commentAtPlace":true/u);
 		assert.doesNotMatch(task.prompt, /"earlier"|onWork|Private|private-reviewCheck|second reader/u);
 		assert.deepEqual(await task.answer({ ...publicAnswer, checks: ["wrong"] }), {
 			refused: "The checks field must name a check of this reader.",

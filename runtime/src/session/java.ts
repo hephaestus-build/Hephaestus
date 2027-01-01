@@ -30,6 +30,7 @@ export const offers = z.strictObject({
 	offers: z.array(
 		z.strictObject({
 			name: id,
+			operation: id.optional(),
 			words: z.string(),
 			inputs: z.array(z.strictObject({ name: id, words: z.string(), required: z.boolean() })),
 			own: z.array(

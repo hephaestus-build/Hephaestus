@@ -258,7 +258,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
         for (var same : List.of(
                 versionWith("{guidance,whatGoodLooksLike}", "\"The description names the purpose.\""),
-                versionWith("{lineNotes}", "false"),
+                versionWith("{commentAtPlace}", "false"),
                 versionWith("{reviewOn,events}", "[\"scm.pull_request.merged\"]")))
             assertThat(tried(same)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
     }

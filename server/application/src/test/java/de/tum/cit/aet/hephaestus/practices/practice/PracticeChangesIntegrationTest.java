@@ -289,7 +289,9 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
         changes.use(ctx, List.of(new Target(slug, first, second)));
 
         long third = id(versions.append(
-                practice(slug), DefinitionTestFixtures.withLineNotes(DEFINITION, !DEFINITION.lineNotes()), null));
+                practice(slug),
+                DefinitionTestFixtures.withCommentAtPlace(DEFINITION, !DEFINITION.commentAtPlace()),
+                null));
 
         assertThat(keys(first, second, third)).containsExactly(first, second, second);
         assertThat(currentPins(meanings, workspace, Set.of(first, second, third)))
@@ -300,7 +302,8 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
     void shouldGiveAReturningDefinitionTheMeaningThatItsNewPublicationNames() {
         long second = correction(slug, first, "Name the issue.", Expectation.NEW);
         changes.use(ctx, List.of(new Target(slug, first, second)));
-        long returned = saved(second, DefinitionTestFixtures.withLineNotes(DEFINITION, !DEFINITION.lineNotes()));
+        long returned =
+                saved(second, DefinitionTestFixtures.withCommentAtPlace(DEFINITION, !DEFINITION.commentAtPlace()));
         assertThat(keys(returned)).as("before the answer").containsExactly(first);
         publishedUntested(answered(slug, second, returned, Expectation.NEW, "We expect the issue again."));
         changes.use(ctx, List.of(new Target(slug, second, returned)));
@@ -444,7 +447,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                 .getFirst();
         assertThat(published.testState()).isEqualTo(TestState.NOT_NEEDED);
         changes.use(ctx, List.of(new Target(slug, second, nobody)));
-        long back = saved(nobody, DefinitionTestFixtures.withLineNotes(criteria, false));
+        long back = saved(nobody, DefinitionTestFixtures.withCommentAtPlace(criteria, false));
         changes.publish(ctx, List.of(answered(slug, nobody, back, null, null)), false, WEB);
 
         assertThat(keys(second, nobody, back)).containsExactly(second, nobody, second);

@@ -636,6 +636,16 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF NEW.authored_text_erased THEN
+        NEW.head_ref_name := NULL;
+        NEW.checks_runs := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION github.work_keeps_authored_text_erased() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -803,7 +813,11 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
-    IF NEW.authored_text_erased THEN NEW.head_pipeline := NULL; END IF; RETURN NEW;
+    IF NEW.authored_text_erased THEN
+        NEW.head_pipeline := NULL;
+        NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
 END $$;
 
 CREATE FUNCTION gitlab.merge_user_skips_erased_user() RETURNS trigger
@@ -1919,8 +1933,7 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
-        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds OR
-             (kinds IN ('scm.', 'docs.', 'chat.') AND starts_with(c.dependencies->>'kind',kinds)))
+        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
         AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
@@ -2450,6 +2463,9 @@ BEGIN
      AND to_jsonb(NEW)-'actor_account_id'-'reason'-'note' IS NOT DISTINCT FROM to_jsonb(OLD)-'actor_account_id'-'reason'-'note'
      AND (NEW.reason IS NOT DISTINCT FROM OLD.reason OR (OLD.reason IS NOT NULL AND NEW.reason='Erased administrator text'))
      AND (NEW.note IS NULL OR NEW.note IS NOT DISTINCT FROM OLD.note) THEN RETURN NEW; END IF;
+ ELSIF TG_TABLE_NAME='feedback_response' THEN
+  IF OLD.comment IS NOT NULL AND NEW.comment='[erased]'
+     AND to_jsonb(NEW)-'comment' IS NOT DISTINCT FROM to_jsonb(OLD)-'comment' THEN RETURN NEW; END IF;
  END IF;
  RAISE EXCEPTION 'feedback history is append-only' USING ERRCODE='55000';
 END $$;
@@ -2834,20 +2850,22 @@ BEGIN
         SELECT c.* FROM added e CROSS JOIN LATERAL public.llm_charge(e) c
         WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
         UNION ALL
-        SELECT c.workspace_id, c.purse, -c.confirmed, -c.bounded, -c.held, -c.unmeasured, -c.unknown_count
+        SELECT c.organization_id, c.workspace_id, c.purse, -c.confirmed, -c.bounded, -c.held, -c.unmeasured, -c.unknown_count
         FROM removed e CROSS JOIN LATERAL public.llm_charge(e) c
         WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
     )
-    SELECT workspace_id, purse, sum(confirmed) confirmed, sum(bounded) bounded, sum(held) held,
+    SELECT organization_id, workspace_id, purse, sum(confirmed) confirmed, sum(bounded) bounded, sum(held) held,
            sum(unmeasured) unmeasured, sum(unknown_count) unknown_count
-    FROM changes GROUP BY workspace_id, purse ORDER BY workspace_id NULLS FIRST, purse
+    FROM changes GROUP BY organization_id, workspace_id, purse
+    ORDER BY organization_id NULLS FIRST, workspace_id NULLS FIRST, purse
  LOOP
     IF ROW(change.confirmed, change.bounded, change.held, change.unmeasured, change.unknown_count)
        = ROW(0::numeric, 0::numeric, 0::numeric, 0::bigint, 0::bigint) THEN CONTINUE; END IF;
     UPDATE public.llm_budget b SET confirmed_usd = b.confirmed_usd + change.confirmed,
         upper_bound_usd = b.upper_bound_usd + change.bounded, open_usd = b.open_usd + change.held,
         unmeasured_calls = b.unmeasured_calls + change.unmeasured, unknown_calls = b.unknown_calls + change.unknown_count
-    WHERE (b.workspace_id = change.workspace_id OR (b.workspace_id IS NULL AND change.workspace_id IS NULL))
+    WHERE b.organization_id IS NOT DISTINCT FROM change.organization_id
+      AND b.workspace_id IS NOT DISTINCT FROM change.workspace_id
       AND b.purse = change.purse
       AND b.month_start = current_month;
  END LOOP;
@@ -2857,6 +2875,7 @@ END $$;
 ALTER FUNCTION public.llm_adjust_charges() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.llm_usage_event (
+    organization_id bigint,
     id uuid NOT NULL,
     workspace_id bigint,
     job_type character varying(40) NOT NULL,
@@ -2931,17 +2950,22 @@ END IS TRUE)))),
     CONSTRAINT ck_mentor_open_bounds CHECK ((((call_state)::text <> 'OPEN'::text) OR ((source_type)::text <> ALL ((ARRAY['PERSONAL_CONVERSATION'::character varying, 'MENTOR_ATTEMPT'::character varying])::text[])) OR ((settle_after IS NOT NULL) AND (cost_bound_usd IS NOT NULL) AND (((source_type)::text <> 'PERSONAL_CONVERSATION'::text) OR ((payer_account_id IS NOT NULL) AND (lease_epoch IS NOT NULL))))))
 );
 
-CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
+CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(organization_id bigint, workspace_id bigint, purse text, confirmed numeric, bounded numeric, held numeric, unmeasured integer, unknown_count integer)
     LANGUAGE sql IMMUTABLE
     AS $$
- SELECT e.workspace_id,
-        CASE WHEN e.workspace_id IS NOT NULL THEN e.funding_source::text
-             WHEN e.source_type = 'PERSONAL_CONVERSATION' THEN 'PERSONAL' ELSE 'INSTALLATION' END,
+ SELECT charge.organization_id, charge.workspace_id, charge.purse,
         CASE WHEN NOT b AND e.pricing_state <> 'UNPRICED' THEN coalesce(e.cost_usd,0) ELSE 0 END,
         CASE WHEN b THEN e.cost_bound_usd ELSE 0 END,
         CASE WHEN e.call_state = 'OPEN' THEN coalesce(e.cost_bound_usd,0) ELSE 0 END,
         b::int, (e.pricing_state = 'UNPRICED' AND e.cost_bound_usd IS NULL)::int
  FROM (SELECT e.cost_bound_usd IS NOT NULL AND (e.call_state = 'OPEN' OR e.pricing_state = 'UNPRICED') AS b) bound
+ CROSS JOIN (
+     SELECT NULL::bigint, NULL::bigint, 'INSTALLATION'::text WHERE e.funding_source = 'INSTANCE'
+     UNION ALL
+     SELECT e.organization_id, e.workspace_id,
+            CASE WHEN e.workspace_id IS NULL THEN 'PERSONAL' ELSE e.funding_source::text END
+     WHERE e.workspace_id IS NOT NULL OR e.source_type = 'PERSONAL_CONVERSATION'
+ ) AS charge(organization_id,workspace_id,purse)
 $$;
 
 CREATE FUNCTION public.llm_model_ends_own_call_pool() RETURNS trigger
@@ -2983,15 +3007,16 @@ DECLARE
  change record;
 BEGIN
  FOR change IN
-    SELECT c.workspace_id, c.purse, sum(c.confirmed) confirmed, sum(c.bounded) bounded, sum(c.held) held,
+    SELECT c.organization_id, c.workspace_id, c.purse, sum(c.confirmed) confirmed, sum(c.bounded) bounded, sum(c.held) held,
            sum(c.unmeasured) unmeasured, sum(c.unknown_count) unknown_count
     FROM added e CROSS JOIN LATERAL public.llm_charge(e) c
     WHERE date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')::date = current_month
-    GROUP BY c.workspace_id, c.purse ORDER BY c.workspace_id NULLS FIRST, c.purse
+    GROUP BY c.organization_id, c.workspace_id, c.purse
+    ORDER BY c.organization_id NULLS FIRST, c.workspace_id NULLS FIRST, c.purse
  LOOP
-    INSERT INTO public.llm_budget AS b(id, workspace_id, purse, version, month_start, confirmed_usd,
+    INSERT INTO public.llm_budget AS b(id, organization_id, workspace_id, purse, version, month_start, confirmed_usd,
         upper_bound_usd, open_usd, unmeasured_calls, unknown_calls)
-    SELECT gen_random_uuid(), change.workspace_id, change.purse, 0, current_month, change.confirmed,
+    SELECT gen_random_uuid(), change.organization_id, change.workspace_id, change.purse, 0, current_month, change.confirmed,
         change.bounded, change.held, change.unmeasured, change.unknown_count
     WHERE change.workspace_id IS NULL OR EXISTS (
         SELECT 1 FROM public.workspace WHERE id = change.workspace_id AND status <> 'PURGED')
@@ -3010,6 +3035,7 @@ END $$;
 ALTER FUNCTION public.llm_record_charges() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.llm_budget (
+    organization_id bigint,
     purse character varying(32) NOT NULL,
     monthly_usd numeric(12,2),
     origin character varying(16),
@@ -3034,7 +3060,8 @@ CREATE FUNCTION public.llm_workspace_budgets(p_workspace bigint, lock_purse text
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF p_workspace <> public.current_owner_workspace() THEN
+    IF NOT EXISTS (SELECT FROM public.workspace WHERE id=p_workspace AND organization_id=public.current_organization())
+       OR p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'llm_workspace_budgets: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF lock_purse IS NULL THEN
@@ -3593,9 +3620,9 @@ DECLARE
 BEGIN
   IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
     'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] THEN RETURN false; END IF;
   IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
-    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+    'script','commentAtPlace','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
   IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
     OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
     OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
@@ -3691,7 +3718,7 @@ BEGIN
       WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
   IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
     OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
-  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'commentAtPlace')<>'boolean' THEN RETURN false; END IF;
   IF jsonb_typeof(d->'guidance')<>'object'
     OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
     OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
@@ -4118,6 +4145,7 @@ CREATE TABLE public.connection (
     CONSTRAINT ck_connection_kind CHECK ((((kind)::text COLLATE "C") ~ '^[A-Z][A-Z0-9_]{0,15}$'::text)),
     CONSTRAINT ck_connection_origin CHECK (
 CASE
+    WHEN kind='FIGMA' THEN origin IS NOT DISTINCT FROM 'https://www.figma.com'
     WHEN ((kind)::text = 'SLACK'::text) THEN (NOT ((origin)::text IS DISTINCT FROM 'https://slack.com'::text))
     ELSE (((origin IS NULL) = (server_url IS NULL)) AND (((kind)::text <> 'OUTLINE'::text) OR ((state)::text <> 'ACTIVE'::text) OR (origin IS NOT NULL)))
 END),
@@ -6668,6 +6696,7 @@ CREATE TABLE public.learning_goal (
 );
 
 CREATE TABLE public.llm_call_permit (
+    organization_id bigint,
     id uuid NOT NULL,
     acquired_at timestamp(6) with time zone DEFAULT now() NOT NULL,
     band character varying(16) CONSTRAINT llm_call_permit_call_class_not_null NOT NULL,
@@ -9514,7 +9543,7 @@ ALTER TABLE ONLY public.item
     ADD CONSTRAINT uk_item_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.llm_budget
-    ADD CONSTRAINT uk_llm_budget_purse UNIQUE NULLS NOT DISTINCT (workspace_id, purse);
+    ADD CONSTRAINT uk_llm_budget_purse UNIQUE NULLS NOT DISTINCT (organization_id, workspace_id, purse);
 
 ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT uk_llm_usage_event_workspace UNIQUE (id, workspace_id);
@@ -10699,6 +10728,13 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_closer_sk
 CREATE TRIGGER trg_pull_request_keeps_authored_text_erased BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON github.pull_request FOR EACH ROW EXECUTE FUNCTION github.work_keeps_authored_text_erased();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_authored_text_erased;
+
+-- PostgreSQL runs the shared authored text guard before this guard in name order.
+CREATE TRIGGER trg_pull_request_keeps_details_erased BEFORE INSERT OR UPDATE ON github.pull_request
+    FOR EACH ROW EXECUTE FUNCTION github.pull_request_keeps_details_erased();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_details_erased;
+REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 
@@ -11908,7 +11944,7 @@ ALTER TABLE ONLY public.learning_goal
     ADD CONSTRAINT sfk_learning_goal_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_budget
-    ADD CONSTRAINT sfk_llm_budget_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_llm_budget_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_call_permit
     ADD CONSTRAINT sfk_llm_call_permit_pool FOREIGN KEY (pool_id) REFERENCES public.llm_call_pool(id) ON DELETE RESTRICT;
@@ -11923,16 +11959,16 @@ ALTER TABLE ONLY public.llm_model_workspace_grant
     ADD CONSTRAINT sfk_llm_model_grant_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_payer_account FOREIGN KEY (payer_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_llm_usage_event_payer_account FOREIGN KEY (organization_id, payer_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (payer_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
     ADD CONSTRAINT sfk_llm_usage_event_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review(id, workspace_id) ON DELETE SET NULL (review_id);
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_session_account FOREIGN KEY (session_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_llm_usage_event_session_account FOREIGN KEY (organization_id, session_account_id) REFERENCES public.account(organization_id, id) ON DELETE SET NULL (session_account_id);
 
 ALTER TABLE ONLY public.llm_usage_event
-    ADD CONSTRAINT sfk_llm_usage_event_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_llm_usage_event_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.mcp_client_grant
     ADD CONSTRAINT sfk_mcp_client_grant_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -13461,6 +13497,51 @@ CREATE FUNCTION public.first_host() RETURNS boolean
                    WHERE id=public.current_organization() AND first_organization)
 $$;
 
+ALTER TABLE public.llm_budget
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD CONSTRAINT ck_llm_budget_owner CHECK ((organization_id IS NULL) = (purse='INSTALLATION'));
+
+-- Admission locks the installation budget on every host. The owner and balances are never application writes.
+REVOKE UPDATE ON public.llm_budget FROM hephaestus_app;
+GRANT UPDATE(monthly_usd, account_limit_usd, origin, version) ON public.llm_budget TO hephaestus_app;
+CREATE POLICY register_budget ON public.llm_budget AS RESTRICTIVE FOR INSERT TO hephaestus_app
+    WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY change_budget ON public.llm_budget AS RESTRICTIVE FOR UPDATE TO hephaestus_app
+    USING (true) WITH CHECK (organization_id IS NOT NULL OR public.first_host());
+CREATE POLICY remove_budget ON public.llm_budget AS RESTRICTIVE FOR DELETE TO hephaestus_app
+    USING (organization_id IS NOT NULL);
+
+ALTER TABLE public.llm_usage_event
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD CONSTRAINT ck_llm_usage_owner CHECK (organization_id IS NOT NULL OR
+        (workspace_id IS NULL AND payer_account_id IS NULL AND session_account_id IS NULL
+         AND source_type IN ('PROBE','PRODUCT_FEEDBACK_DRAFT')));
+ALTER TABLE public.llm_call_permit
+    ALTER COLUMN organization_id SET DEFAULT public.current_organization(),
+    ADD FOREIGN KEY (organization_id) REFERENCES public.organization(id),
+    ADD FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_llm_permit_owner CHECK (organization_id IS NOT NULL OR (workspace_id IS NULL AND band='BACKGROUND'));
+
+CREATE INDEX idx_llm_permit_owner ON public.llm_call_permit (organization_id,workspace_id);
+CREATE INDEX idx_llm_usage_owner ON public.llm_usage_event (organization_id,workspace_id);
+CREATE INDEX idx_llm_usage_owner_payer ON public.llm_usage_event (organization_id,payer_account_id) WHERE payer_account_id IS NOT NULL;
+CREATE INDEX idx_llm_usage_owner_session ON public.llm_usage_event (organization_id,session_account_id) WHERE session_account_id IS NOT NULL;
+
+CREATE FUNCTION public.llm_organization_totals(p_month date)
+    RETURNS TABLE(organization_id bigint, confirmed_usd numeric, upper_bound_usd numeric, unmeasured_calls bigint, unknown boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT e.organization_id, sum(c.confirmed), sum(c.bounded), sum(c.unmeasured), bool_or(c.unknown_count > 0)
+    FROM public.llm_usage_event e CROSS JOIN LATERAL public.llm_charge(e) c
+    WHERE public.first_host() AND c.purse='INSTALLATION'
+      AND e.occurred_at >= p_month::timestamp AT TIME ZONE 'UTC'
+      AND e.occurred_at < (p_month + INTERVAL '1 month') AT TIME ZONE 'UTC'
+    GROUP BY e.organization_id
+$$;
+REVOKE ALL ON FUNCTION public.llm_organization_totals(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.llm_organization_totals(date) TO hephaestus_app;
+
 -- Every organization can use an installation app. Only the first host can change it.
 CREATE POLICY integration_app_owner ON public.integration_app TO hephaestus_app
     USING (organization_id = public.current_organization() OR organization_id IS NULL)
@@ -13476,7 +13557,7 @@ CREATE POLICY remove_app ON public.integration_app AS RESTRICTIVE FOR DELETE TO 
 CREATE FUNCTION public.app_connection_count(p_app uuid) RETURNS bigint
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT count(*) FROM public.connection c JOIN public.integration_app a ON a.id=c.app_id
-    WHERE a.id=p_app AND a.organization_id IS NULL AND public.first_host()
+    WHERE a.id=p_app AND a.organization_id IS NULL AND c.state='ACTIVE' AND public.first_host()
 $$;
 REVOKE ALL ON FUNCTION public.app_connection_count(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.app_connection_count(uuid) TO hephaestus_app;
@@ -14086,6 +14167,8 @@ BEGIN
                           'public.event_publication'::regclass) THEN CONTINUE; END IF;
         -- In GitHub, organization_id and installation.account_id are native identifiers.
         rule := CASE
+            WHEN t.relation='public.llm_budget'::regclass THEN
+                'organization_id IS NULL OR organization_id = public.current_organization()'
             WHEN t.relation='public.provider_event'::regclass THEN
                 'organization_id = public.current_organization() OR (organization_id IS NULL
                     AND public.current_organization() IS NULL
@@ -14124,8 +14207,7 @@ BEGIN
                     WHEN 'session_account_id'=ANY(t.columns)
                     THEN 'WHEN coalesce(session_account_id,payer_account_id) IS NOT NULL THEN coalesce(session_account_id,payer_account_id) IN (SELECT id FROM public.account) '
                     ELSE '' END ||
-                CASE WHEN t.relation='public.llm_budget'::regclass THEN 'ELSE true END'
-                    ELSE 'ELSE public.current_organization() IS NULL END' END
+                'ELSE public.current_organization() IS NULL END'
         END;
         -- Link rows have no server column. Every end of the link must be visible, including a nullable author.
         IF rule IS NULL AND (t.schema_name IN ('github','gitlab') OR t.relation IN (

@@ -10,7 +10,7 @@ import { removedPackage } from "@/components/practice-vocabulary/practice-packag
 import { WorkspaceResetToCatalogDialog } from "./WorkspaceResetToCatalogDialog";
 
 const current = definitionOf({ name: "Explain the change", criteria: "Our criteria" });
-const offered = { ...current, criteria: "New catalog criteria", lineNotes: false };
+const offered = { ...current, criteria: "New catalog criteria", commentAtPlace: false };
 
 const meta = preview.meta({
 	component: WorkspaceResetToCatalogDialog,
@@ -37,7 +37,9 @@ export const PracticeDifferences = meta.story({
 		await expect(within(changes).getByRole("heading", { name: "Review criteria" })).toBeVisible();
 		await expect(within(changes).getByText("Our criteria")).toBeVisible();
 		await expect(within(changes).getByText("New catalog criteria")).toBeVisible();
-		await expect(within(changes).getByRole("heading", { name: "Line notes" })).toBeVisible();
+		await expect(
+			within(changes).getByRole("heading", { name: "Comment at a place" }),
+		).toBeVisible();
 		await expect(within(changes).queryByRole("heading", { name: "Name" })).toBeNull();
 		await expect(within(dialog).getByText(/saved as a new version/u)).toBeVisible();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));

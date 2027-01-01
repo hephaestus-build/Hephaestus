@@ -60,6 +60,7 @@ final class PlanJson {
 
     private static void finding(ObjectNode one, OnWork.Finding finding) {
         one.put("practice", finding.practice());
+        one.put("commentAtPlace", finding.commentAtPlace());
         one.put("severity", finding.severity());
         one.put("statement", finding.statement());
         putIfPresent(one, "why", finding.why());

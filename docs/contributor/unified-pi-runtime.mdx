@@ -16,14 +16,14 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Mentor | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
-| Shared session | `shared:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
+| Personal session | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `checks`, `take`, `profile` |
+| Shared session | `shared:<item>` | Decides what Hephaestus says on one item, from its Checks, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/personal/kind.ts` and `runtime/src/shared/kind.ts` hold what differs between them.
 
 A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
 A shared session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
-A shared session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
+A shared session never reviews. For a question that the Checks do not answer, it asks for a review with `another_look`.
 
 Hephaestus speaks as one.
 A text that names a session or an internal ID goes back to the model once, and the model writes it again (`returned` in `tools.ts`).
@@ -40,20 +40,20 @@ PostgreSQL has no copy of the messages.
 | Notes | What the session understood. A note names its sources, the people it is about, its readers and its writer. |
 | Transcripts | What the model saw, as Pi stores it. They are a cache, and the session can build them again from the other parts. |
 
-The table `session` in PostgreSQL has one row for each store: its address, its workspace and the account of a Mentor.
+The table `session` in PostgreSQL has one row for each store: its address, its workspace and the account of a personal session.
 The server writes the row before it first writes to the store.
 Thus a purge, an erasure and an export find each store.
 
 The profile of a person is rows in PostgreSQL: `learning_goal`, `feedback_preference` and `own_note`.
-They belong to the account, so each Mentor of the person reads the same profile.
-A Mentor changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
+They belong to the account, so each personal session of the person reads the same profile.
+A personal session changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
 
 ### Owner and tenancy
 
 The account owns its conversations in each workspace.
 The runtime uses the workspace ID and the address together to find the object.
 The server checks access before it sends an input. `permitted` in `session.ts` checks the owner, the workspace and the principal again.
-Only the person writes to their Mentor, in their own name.
+Only the person writes to Hephaestus, in their own name.
 Only the server wakes or erases a session.
 
 Roster sync can create an unclaimed account.
@@ -120,7 +120,7 @@ If the server refuses the operation `model`, each open turn ends as failed. The 
 While an admin stops the instance, the server refuses each model call with `paused`.
 The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.
 
-A Mentor does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
+A personal session does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
 A shared session keeps its news unread. It looks again after five minutes, or when something arrives.
 The refused calls do not count against the limit.
 
@@ -136,7 +136,7 @@ The session stores the key and the request before the call leaves.
 If the answer is lost, the session sends the same request again before it asks the model. The server does the act once.
 If the server refuses a request, the model gets the refusal as the answer, and the session does not send the request again.
 
-A session also owes some calls, such as the end of a plan entry that a Mentor took.
+A session also owes some calls, such as the end of a plan entry that a personal session took.
 It stores each such call with its reason and repeats it until the server confirms it.
 
 ### What the model reads [#context-of-a-turn]
@@ -144,7 +144,7 @@ It stores each such call with its reason and repeats it until the server confirm
 1. The instructions of the kind. They are the same for each turn.
 2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
 3. The input of the turn: what the person wrote, or what arrived.
-4. The rows of now, as the last message. For a Mentor, this is the profile. For a shared session, it is the state of the item.
+4. The rows of now, as the last message. For a personal session, this is the profile. For a shared session, it is the state of the item.
    Each session also adds its notes that every reader of this conversation may open.
 
 The rows of now go into one request only. The transcript keeps no copy, because an old copy could be wrong later.
@@ -164,13 +164,12 @@ An address can hold a few words: the path of a file, or the heading of an Outlin
 - **At the send**, the server asks the tool if the person may open the item. If not, it answers 404 and stores nothing.
 - **At the start of the turn**, the session asks the server again (`about`, `MentorSubjects`).
   The answer is `open`, `changed` if the item has another revision now, or `unavailable`.
-  For an observation, the answer also has its words, if the person may read them.
+  For a Check, the answer also has its words, if the person may read them.
 - **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.
 
 The model gets the address as data in the turn that asks.
 A transcript that is built again and the `history` tool name only the item, because the person can have lost access since.
 A page revision is the head commit or the number of an Outline version. An edited comment or Slack message does not change it.
-A Mentor reads no changed code and no FigJam board (`GitHubSourceReader`, `GitLabSourceReader`, `AdmittedSourceOperations`), so a question about such a part gets the answer that it cannot read it.
 
 When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
 
@@ -197,24 +196,24 @@ A new transcript opens with the newest messages of its conversation. They fill a
 ### Model calls and cost [#billing]
 
 A session pays for a call as a review does ([Model calls](./practice-review-runtime.mdx#model-calls)).
-The server checks access at each call. A Mentor uses the conversation model, and a shared session uses the review model.
+The server checks access at each call. A personal session uses the conversation model, and a shared session uses the review model.
 The usage row has the cause of the turn.
 
 ## Feedback in a conversation [#delivery-of-shown-feedback]
 
-A Mentor takes the plan entry of a problem with `take` before it talks about the problem.
+A personal session takes the plan entry of a problem with `take` before it talks about the problem.
 The server refuses an entry that somebody else tells now or that a person must not hear now.
 Thus one problem is not told two times.
 When the turn ends, the session reports which entries it told. The other entries are free again.
 
 Something from a private conversation reaches the work only in words that the person saw first.
 
-A Mentor reads the observations of its person with `results`: a list, or one observation with its evidence.
+A personal session reads the Checks of its person with `checks`: a list, or one Check with its evidence.
 The server gives a quote of the work only when the person can open that work in its tool now.
 
-An answer about an observation names it in `links` of `reply`, with one sentence of the Mentor.
-The session stores the id and the sentence. At each view, the server reads the observation again for the reader (`ConversationLinks`).
-The sentence shows while the reader may read the observation. The link opens the work while the reader may open it in its tool.
+An answer about a Check names it in `links` of `reply`, with one sentence from Hephaestus.
+The session stores the id and the sentence. At each view, the server reads the Check again for the reader (`ConversationLinks`).
+The sentence shows while the reader may read the Check. The link opens the work while the reader may open it in its tool.
 
 The sentence is a part of the answer: it goes when the answer is deleted or ends by its age.
 A direct message in a tool carries no links.
@@ -225,14 +224,14 @@ When erasure deletes the answer or the old tool result, those readers no longer 
 
 ## Slack replies
 
-A direct message in Slack belongs to the main conversation of the person's Mentor (`MentorSlack`).
-The Mentor answers in the place where the person wrote.
+A direct message in Slack belongs to the main conversation of the person's personal session (`SlackConversation`).
+Hephaestus answers in the place where the person wrote.
 
 The session stores the answer and sends it to the server with its key.
 The server queues one outbox action, and the [outbox](./outbox.mdx) owns the post, its retry and its readback.
-Before the post, `MentorSlack.current` checks the connection, the person and the direct message again.
+Before the post, `SlackConversation.current` checks the connection, the person and the direct message again.
 
-The server then marks the write, and `MentorSlack.stands` asks the session for the answer.
+The server then marks the write, and `SlackConversation.stands` asks the session for the answer.
 The answer goes to Slack only if the session holds it with the same words. If the session cannot be asked, the answer waits.
 A removal after this look finds the mark, so the server takes the answer out of Slack.
 The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
@@ -244,7 +243,7 @@ So the erasure of such a source does not withdraw it.
 When a message leaves the session, the session sends `removed` with its name to the server.
 It does so for the message and for each answer that could have read it.
 The field `tool` marks an answer that a tool can have or that waits to go there.
-`MentorSlack.removed` finds that answer in the outbox by the number in its name.
+`SlackConversation.removed` finds that answer in the outbox by the number in its name.
 An answer that waits is withdrawn. An answer that Slack can have gets a removal, if it is less than 24 hours old.
 
 The call that brings an answer can arrive after its `removed`.
@@ -255,16 +254,16 @@ Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.
 
 An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
-If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each Mentor of the workspace the input `unsaid` with the place of the message.
+If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each personal session of the workspace the input `unsaid` with the place of the message.
 Only the session that has a message at that place changes.
 
-Before the session hears of an edit or a deletion, `MentorSlack` records a `SLACK_MESSAGE_CHANGED` fact with the place of the message.
+Before the session hears of an edit or a deletion, `SlackConversation` records a `SLACK_MESSAGE_CHANGED` fact with the place of the message.
 After a restore, recovery sends `unsaid` for each of these facts.
 A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.
 
 ### Slack disconnect
 
-After a disconnect, `ToolDisconnects` sends each Mentor of the workspace the input `forget` with the connection.
+After a disconnect, `ToolDisconnects` sends each personal session of the workspace the input `forget` with the connection.
 The session erases each message that came over this connection up to that time, and what rests on it.
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
@@ -278,7 +277,7 @@ So each answer and each note keeps the time of the first and of the last look th
 It also names the items that these looks showed.
 
 A look has no names if nobody can say which items it showed.
-An example is a message from another session, or a result about work that the person cannot open now.
+An example is a message from another session, or a Check about work that the person cannot open now.
 One look without names leaves the whole answer without names.
 
 The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time.
@@ -297,9 +296,9 @@ An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the
 
 Two erasures name items. Each session of the workspace hears of them, because any session can repeat what another one told it.
 
-An erasure of withdrawn results publishes `ResultsErased` with their items. The time starts at the first result.
-If an erased item was quoted in a result of other work, the event names that other work.
-The end of the retention of a result publishes nothing.
+An erasure of withdrawn Checks publishes `ChecksErased` with their items. The time starts at the first Check.
+If an erased item was quoted in a Check of other work, the event names that other work.
+The end of the retention of a Check publishes nothing.
 
 `DocumentLooksErasure` publishes `ItemsErased` for documents that are deleted in Outline, for a removed collection and for the end of the connection.
 The time starts when the first document was stored.
@@ -314,7 +313,7 @@ The exports that are ready end when the erasure starts.
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorStreams`).
+The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`ConversationStreams`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
 - On each connect, the stream sends a `snapshot` of the conversation and a `read` event with the read mark.
@@ -341,19 +340,12 @@ The epoch rises when the session removes a message. The client drops a read of a
 | A person asks for erasure | The server erases each store that a `session` row names for the account |
 | Another session holds notes about an erased or claimed account | It ends the notes of an erased person. The notes about a claimed account are then about the person who claimed it (`SessionSubjects`). |
 | The workspace is purged | The server erases each store of the workspace (`SessionPurgeContributor`) |
-| An export | The person gets their conversations and notes from each workspace, also from one that they left (`MentorHistory`) |
+| An export | The person gets their conversations and notes from each workspace, also from one that they left (`ConversationHistory`) |
 
 After a removal, the session deletes all its transcripts and builds them again. Thus no removed word stays in what the model reads.
 An erased session stays erased: its address accepts nothing more.
 
 ### Retention [#expiry]
-
-Each session asks the server once a week what is too old (`SessionRetention`), also when it is closed.
-
-- Messages go at `hephaestus.feedback-retention`, the window that feedback and results share.
-- Transcripts can hold what a tool read. They go at the shortest retention of a source that a tool result can have copied.
-
-A message goes 7 to 14 days before its limit, so a session that cannot run for some days still keeps the limit.
 
 The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
 
@@ -367,7 +359,7 @@ The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
 | Time of the turns of one cause | 1 hour | `journal.ts` (`longest`) |
 | Turns of one cause that may fail | 4 | `journal.ts` (`failures`) |
 | One model request | 512,000 bytes | `session-model.ts` (`wire`) and `RuntimePayments.MAX_REQUEST` |
-| Open streams of one person in a workspace | 10 | `MentorStreams.MAX_PER_PERSON` |
+| Open streams of one person in a workspace | 10 | `ConversationStreams.MAX_PER_PERSON` |
 | One question in the app | 100,000 characters | `hephaestus.conversation.agent.max-prompt-chars` |
 
 ## Check a change
@@ -380,7 +372,7 @@ Run these from `runtime/`, after `node build.ts`:
 | `node test/session-door.ts` | What a session accepts, from whom, and what the clients read |
 | `node test/session-context.ts` | A conversation that is too long for its model or for one request |
 | `node test/session-retention.ts` | Erasure by age |
-| `node test/session-absorption.ts` | One Mentor from two accounts |
+| `node test/session-absorption.ts` | One personal session from two accounts |
 
 `node --test test/state.ts` runs scenarios against a bucket in a container. One of them, `session-stop`, proves that an ended turn does not delay the stop of the engine.
 `runtime/test/session-world.ts` has the invented workspace, a database in memory and a model that follows a script.

@@ -46,7 +46,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "An empty catch block turns a failure into a silent one: the code carries on as if nothing went wrong, and you find out only when something downstream breaks with no clue why. Surfacing the error saves the 2am debugging session."
   whatGoodLooksLike: A failed call reaches someone who can act. The code passes the error to a caller who can react, records it where a person will notice, or ignores it only for a reason that the code shows.

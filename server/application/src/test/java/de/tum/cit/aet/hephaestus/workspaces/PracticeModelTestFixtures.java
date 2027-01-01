@@ -117,7 +117,7 @@ public class PracticeModelTestFixtures {
         var item = Objects.requireNonNull(manager.find(Item.class, selected.itemId()));
         if (item.getWorkspaceId() != selected.workspaceId() || !itemKind.equals(item.getKind()))
             throw new IllegalArgumentException("The selected work does not match the stored item.");
-        var definition = DefinitionTestFixtures.withLineNotes(
+        var definition = DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(itemKind, slug, "Check the retained fixture work.", null),
                         new ReviewOn(List.of(), Map.of())),

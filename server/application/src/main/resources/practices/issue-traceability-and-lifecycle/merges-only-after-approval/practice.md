@@ -21,7 +21,7 @@ reads:
 reviewedBy:
   by: HEPHAESTUS
   limits: []
-lineNotes: true
+commentAtPlace: true
 guidance:
   whyItMatters: "A change merged before anyone approved it skips the one check the team agreed on: a second pair of eyes before the code is everyone's. It is also how a reviewer's outstanding request for changes gets buried. Waiting for the approval, and re-requesting it after a rework, is what keeps the review real."
   whatGoodLooksLike: The person who merges does so after an approval from someone other than the author that is still current — no later request for changes, no dismissal — and after a rework asks for the approval again before merging.

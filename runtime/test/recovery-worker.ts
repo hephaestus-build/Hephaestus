@@ -243,8 +243,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	if (input.version === "budget") {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, "");
 	}
-	if (input.version === "blocked") {
-		await receiver.record("blocked", key, "");
+	if (["ambiguous", "blocked", "misnamed"].includes(input.version)) {
+		await receiver.record("permission", key, input.version);
 	}
 	if (input.version === "withdrawn") {
 		return ok({ state: "gap", reason: "refused" });
@@ -342,15 +342,28 @@ const worker = {
 					at: "2026-03-01T10:00:00Z",
 					text: `Earlier on thread ${thread}.`,
 				}));
-				return ok({
-					offers:
-						(state.blocked?.length ?? 0) > 0
-							? []
-							: [
-									{ name: "reply", words: "Answer the thread.", inputs: [], own },
-									{ name: "edit", words: "Edit a comment.", inputs: [], own },
-								],
-				});
+				const answerThread = {
+					name: "slack.reply",
+					operation: "REPLY",
+					words: "Answer the thread.",
+					inputs: [],
+					own,
+				};
+				const edit = { name: "edit", operation: "EDIT", words: "Edit a comment.", inputs: [], own };
+				switch (state.permission?.at(-1)?.details ?? "") {
+					case "ambiguous": {
+						return ok({ offers: [answerThread, { ...answerThread, name: "other" }] });
+					}
+					case "misnamed": {
+						return ok({ offers: [{ ...edit, name: "reply" }] });
+					}
+					case "blocked": {
+						return ok({ offers: [] });
+					}
+					default: {
+						return ok({ offers: [answerThread, edit] });
+					}
+				}
 			}
 			if (op === "open") {
 				return open(env, key, body);
