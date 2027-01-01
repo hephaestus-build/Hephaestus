@@ -38,8 +38,8 @@ public final class IntegrationKind implements Comparable<IntegrationKind>, Provi
     }
 
     /**
-     * A tool without an {@link IdentityProviderType} can connect and receive events. It can store no work, because each
-     * item names its server and a server has such a type.
+     * A tool without an {@link IdentityProviderType} can connect. It can receive no event and store no work, because each
+     * of them names its server and a server has such a type.
      */
     public IntegrationKind(String name, IntegrationFamily family, String displayName) {
         this(name, family, displayName, null);
