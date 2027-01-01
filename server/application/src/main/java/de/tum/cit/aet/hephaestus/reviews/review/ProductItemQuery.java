@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -177,7 +178,8 @@ public class ProductItemQuery {
         }
         if (!"https".equalsIgnoreCase(link.getScheme()) || link.getHost() == null || link.getRawUserInfo() != null)
             return Optional.empty();
-        ItemRef item = null;
+        // Each connection that reads the address, in the order of their ids.
+        var found = new ArrayList<ItemRef>();
         var active = readers.active(workspaceId);
         for (long connection : active.keySet().stream().sorted().toList()) {
             if (sourceKey != null && !sourceKey.equals(Long.toString(connection))) continue;
@@ -191,22 +193,28 @@ public class ProductItemQuery {
                 var kind = new ItemKind(address.kind());
                 if (!kind.isRepositoryWork()) continue;
                 long id = Long.parseLong(address.item());
-                if (item != null && (id != item.itemId() || !kind.equals(item.kind()))) return Optional.empty();
-                if (item == null) item = new ItemRef(workspaceId, id, kind, connection);
+                if (!found.isEmpty()
+                        && (id != found.getFirst().itemId()
+                                || !kind.equals(found.getFirst().kind()))) return Optional.empty();
+                found.add(new ItemRef(workspaceId, id, kind, connection));
             } catch (SecurityException unavailable) {
                 // A revoked connection contributes no address.
             }
         }
-        if (item == null) return Optional.empty();
-        try {
-            source(item).pin(item, null);
-            return Optional.of(item);
-        } catch (ItemCaptureException unavailable) {
-            return switch (unavailable.code()) {
-                case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> Optional.empty();
-                default -> throw unavailable;
-            };
+        for (var item : found) {
+            try {
+                source(item).pin(item, null);
+                return Optional.of(item);
+            } catch (ItemCaptureException unavailable) {
+                switch (unavailable.code()) {
+                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> {
+                        // Another connection can still read the item.
+                    }
+                    default -> throw unavailable;
+                }
+            }
         }
+        return Optional.empty();
     }
 
     /** Whether {@link #currentWorkVersion} can know the version of an item of this kind. */
