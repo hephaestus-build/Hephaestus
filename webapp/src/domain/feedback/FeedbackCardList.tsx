@@ -1,5 +1,5 @@
 import { ChevronDownIcon, EyeIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
@@ -25,6 +25,26 @@ export interface FeedbackCardListProps {
 	 * below the list. Without it, every card shows.
 	 */
 	foldAfter?: number;
+	/**
+	 * The heading above the list. It takes focus when the card with focus leaves the list, such as a
+	 * card that closes after the reader's answer. Give it `tabIndex={-1}`.
+	 */
+	heading: RefObject<HTMLElement | null>;
+}
+
+/** One card. When it leaves while it holds focus, the heading of the list takes the focus. */
+function CardItem({
+	id,
+	heading,
+	children,
+}: Pick<FeedbackCardListProps, "heading"> & { id?: string; children: ReactNode }) {
+	const ref = useFocusOnLeave(heading);
+	return (
+		// With an id, it is the place for focus when the button that showed the rest has gone.
+		<li ref={ref} id={id} tabIndex={id === undefined ? undefined : -1}>
+			{children}
+		</li>
+	);
 }
 
 /**
@@ -33,9 +53,9 @@ export interface FeedbackCardListProps {
  * that press, and not in a tooltip. It is part of the list, so a page that shows cards through this
  * list cannot leave it out. Without a card there is no answer to give, and the list shows nothing.
  */
-export function FeedbackCardList({ label, cards, foldAfter }: FeedbackCardListProps) {
+export function FeedbackCardList({ label, cards, foldAfter, heading }: FeedbackCardListProps) {
 	const [showsAll, setShowsAll] = useState(false);
-	const firstOfTheRest = useRef<HTMLLIElement>(null);
+	const firstOfTheRest = useId();
 	const showAllRef = useFocusOnLeave(firstOfTheRest);
 	if (cards.length === 0) {
 		return null;
@@ -50,14 +70,13 @@ export function FeedbackCardList({ label, cards, foldAfter }: FeedbackCardListPr
 			{/* Room between the cards, so that the edge of each card parts it from the next. */}
 			<ul aria-label={label} className="flex flex-col gap-6">
 				{cards.slice(0, shown).map(({ id, card }, index) => (
-					<li
+					<CardItem
 						key={id}
-						// The place for focus when the button that showed the rest has gone.
-						ref={index === foldAfter ? firstOfTheRest : undefined}
-						tabIndex={index === foldAfter ? -1 : undefined}
+						id={index === foldAfter ? firstOfTheRest : undefined}
+						heading={heading}
 					>
 						{card}
-					</li>
+					</CardItem>
 				))}
 			</ul>
 			{shown < cards.length && (

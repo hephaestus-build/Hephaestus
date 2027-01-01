@@ -42,7 +42,11 @@ export const Open = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "From Hephaestus" })).toBeVisible();
 		const tabs = within(canvas.getByRole("tablist", { name: "Feedback" })).getAllByRole("tab");
-		await expect(tabs.map((tab) => tab.textContent)).toStrictEqual(["Open 6", "Resolved 3"]);
+		// Two cards that the work resolved and one that the reader marked: the name covers both.
+		await expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
+			"Open 6",
+			"Resolved and closed 3",
+		]);
 		await expect(canvas.getByText(ADMINS_CAN_READ_ANSWERS)).toBeVisible();
 		// The two newest cards, and a button for the other four.
 		await expect(
@@ -52,16 +56,37 @@ export const Open = meta.story({
 	},
 });
 
-export const Resolved = meta.story({
+export const ResolvedAndClosed = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved/u }));
+		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
 		await expect(args.onTabChange).toHaveBeenCalledWith("resolved");
+		const list = await canvas.findByRole("list", { name: "Resolved and closed feedback" });
+		await expect(within(list).getAllByRole("article")).toHaveLength(2);
 		await expect(
-			within(await canvas.findByRole("list", { name: "Resolved feedback" })).getAllByRole(
-				"article",
-			),
-		).toHaveLength(2);
-		await expect(canvas.getByRole("button", { name: "Show 1 more card" })).toBeVisible();
+			within(canvas.getByRole("tabpanel")).getByRole("button", { name: "Show 1 more card" }),
+		).toBeVisible();
+	},
+});
+
+/**
+ * The reader unfolds the older cards and starts a disagreement on the last one, then looks at the
+ * other tab. Back on Open, the cards are still unfolded and the reason is still in its field.
+ */
+export const ADraftSurvivesATabChange = meta.story({
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show 4 more cards" }));
+		const open = canvas.getByRole("list", { name: "Open feedback" });
+		const last = within(open).getAllByRole("article").at(-1) ?? open;
+		await userEvent.click(within(last).getByRole("button", { name: "Disagree" }));
+		await userEvent.type(await within(last).findByRole("textbox"), "The refactor was agreed.");
+		await userEvent.click(canvas.getByRole("tab", { name: /^Resolved and closed/u }));
+		await expect(
+			await canvas.findByRole("list", { name: "Resolved and closed feedback" }),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: /^Open/u }));
+		const again = await canvas.findByRole("list", { name: "Open feedback" });
+		await expect(within(again).getAllByRole("article")).toHaveLength(6);
+		await expect(within(again).getByRole("textbox")).toHaveValue("The refactor was agreed.");
 	},
 });
 
@@ -79,7 +104,7 @@ export const NothingResolvedYet = meta.story({
 	args: { tab: "resolved" },
 	render: (args) => <FeedbackFromHephaestus {...args} />,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No resolved feedback yet")).toBeVisible();
+		await expect(canvas.getByText("No resolved or closed feedback yet")).toBeVisible();
 	},
 });
 

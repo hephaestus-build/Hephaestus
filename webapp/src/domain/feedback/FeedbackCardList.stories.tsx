@@ -1,6 +1,8 @@
+import { useRef, useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
@@ -15,11 +17,42 @@ function OpenCards(props: FeedbackCardListProps) {
 	return <FeedbackCardList {...props} cards={useExampleCards().open} />;
 }
 
+/** Two cards under a heading. The button of a card takes the card out of the list. */
+function CardsThatLeave(props: FeedbackCardListProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	const [ids, setIds] = useState(["First card", "Second card"]);
+	return (
+		<>
+			<h2 ref={heading} tabIndex={-1}>
+				From Hephaestus
+			</h2>
+			<FeedbackCardList
+				{...props}
+				heading={heading}
+				cards={ids.map((id) => ({
+					id,
+					card: (
+						<article aria-label={id}>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => setIds(ids.filter((other) => other !== id))}
+							>
+								I fixed this
+							</Button>
+						</article>
+					),
+				}))}
+			/>
+		</>
+	);
+}
+
 const meta = preview.meta({
 	component: FeedbackCardList,
 	parameters: { layout: "padded" },
-	args: { label: "Open feedback", cards: [] },
-	argTypes: { cards: { control: false } },
+	args: { label: "Open feedback", cards: [], heading: { current: null } },
+	argTypes: { cards: { control: false }, heading: { control: false } },
 	render: (args) => <OpenCards {...args} />,
 });
 
@@ -55,6 +88,25 @@ export const TheNewestCardsFirst = meta.story({
 		await expect(within(list).getAllByRole("article")).toHaveLength(6);
 		await expect(canvas.queryByRole("button", { name: /^Show/u })).toBeNull();
 		await waitFor(async () => expect(list.children[2]).toHaveFocus());
+	},
+});
+
+/**
+ * An answer can close a card, and the card then leaves the list with the button that had focus.
+ * The heading above the list takes the focus, also when the last card leaves.
+ */
+export const ACardThatLeavesGivesFocusToTheHeading = meta.story({
+	render: (args) => <CardsThatLeave {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const heading = canvas.getByRole("heading", { name: "From Hephaestus" });
+		await userEvent.click(
+			within(canvas.getByRole("article", { name: "First card" })).getByRole("button"),
+		);
+		await waitFor(async () => expect(heading).toHaveFocus());
+		const last = within(canvas.getByRole("article", { name: "Second card" })).getByRole("button");
+		await userEvent.click(last);
+		await expect(canvas.queryByRole("list")).toBeNull();
+		await waitFor(async () => expect(heading).toHaveFocus());
 	},
 });
 

@@ -24,7 +24,10 @@ export type ProfileFeedbackTab = (typeof PROFILE_FEEDBACK_TABS)[number];
 export interface FeedbackFromHephaestusProps {
 	tab: ProfileFeedbackTab;
 	onTabChange: (tab: ProfileFeedbackTab) => void;
-	/** The cards of each tab, newest first. The route decides which tab holds a card. */
+	/**
+	 * The cards of each tab, newest first. The route decides which tab holds a card: `resolved` is for
+	 * each card that is not open, whether the work resolved it, the reader marked it, or it closed.
+	 */
 	cards: Record<ProfileFeedbackTab, readonly FeedbackCardEntry[]>;
 	state: LoadState;
 }
@@ -38,13 +41,14 @@ const TABS: Record<
 		list: "Open feedback",
 		empty: { title: "No open feedback", description: CARD_GUIDANCE },
 	},
+	// Not "Resolved": only the work resolves a card, and this tab also holds the others that closed.
 	resolved: {
-		label: "Resolved",
-		list: "Resolved feedback",
+		label: "Resolved and closed",
+		list: "Resolved and closed feedback",
 		empty: {
-			title: "No resolved feedback yet",
+			title: "No resolved or closed feedback yet",
 			description:
-				"A card moves here when your later work resolves it or when you answer it. A card also closes after a disagreement or a change to the practice.",
+				"This tab includes cards your work resolved, cards you marked yourself, and cards that closed after a disagreement or a change to the practice.",
 		},
 	},
 };
@@ -85,6 +89,7 @@ export function FeedbackFromHephaestus({
 				<QueryErrorAlert
 					{...state}
 					title="We could not load your feedback"
+					retrySubject="your feedback"
 					retryRef={retryRef}
 					className="max-w-xl"
 				/>
@@ -111,7 +116,9 @@ export function FeedbackFromHephaestus({
 						<span className="pb-2 text-sm text-muted-foreground">Newest first</span>
 					</LineTabsRail>
 					{PROFILE_FEEDBACK_TABS.map((value) => (
-						<TabsContent key={value} value={value}>
+						// A panel stays mounted, so that an answer in writing and the cards that the reader
+						// unfolded are still there after a look at the other tab.
+						<TabsContent key={value} value={value} keepMounted>
 							{loading ? (
 								<LoadingRegion label="Loading your feedback">
 									<div className="flex flex-col gap-6">
@@ -125,6 +132,7 @@ export function FeedbackFromHephaestus({
 										label={TABS[value].list}
 										cards={cards[value]}
 										foldAfter={FIRST_CARDS}
+										heading={heading}
 									/>
 									{cards[value].length === 0 && (
 										<EmptyState
