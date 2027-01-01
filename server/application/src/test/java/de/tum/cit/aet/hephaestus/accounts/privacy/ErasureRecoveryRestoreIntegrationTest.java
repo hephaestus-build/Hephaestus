@@ -815,6 +815,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("Recovery GitLab");
         provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setServerId(
+                providerRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("client-of-" + registrationId);
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");

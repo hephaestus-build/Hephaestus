@@ -103,10 +103,10 @@ public class AccountService implements AccountDeletion {
 
     /** A sign-in issuer names a provider. The opaque subject cannot name a person. */
     @Transactional(readOnly = true)
-    public Map<String, String> oidcProviderNames(List<String> issuers) {
-        if (issuers.isEmpty()) return Map.of();
-        return loginProviders.findByTypeAndBaseUrlIn(LoginProvider.ProviderType.OIDC, issuers).stream()
-                .collect(Collectors.toMap(LoginProvider::getBaseUrl, LoginProvider::getDisplayName));
+    public Map<Long, String> oidcProviderNames(List<Long> serverIds) {
+        if (serverIds.isEmpty()) return Map.of();
+        return loginProviders.findByTypeAndServerIdIn(LoginProvider.ProviderType.OIDC, serverIds).stream()
+                .collect(Collectors.toMap(LoginProvider::getServerId, LoginProvider::getDisplayName));
     }
 
     public List<Identity> activeIdentities(Long accountId) {

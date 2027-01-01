@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -27,8 +28,6 @@ import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -65,6 +64,7 @@ public class LoginProviderService implements SystemSecretOwner {
     private static final Logger log = LoggerFactory.getLogger(LoginProviderService.class);
 
     private final LoginProviderRepository repository;
+    private final GitProviderRegistry servers;
     private final SignInProviders signInProviders;
     private final LoginProviderClientRegistrationRepository registrationCache;
     private final AuthProperties authProperties;
@@ -79,6 +79,7 @@ public class LoginProviderService implements SystemSecretOwner {
 
     public LoginProviderService(
             LoginProviderRepository repository,
+            GitProviderRegistry servers,
             SignInProviders signInProviders,
             LoginProviderClientRegistrationRepository registrationCache,
             AuthProperties authProperties,
@@ -92,6 +93,7 @@ public class LoginProviderService implements SystemSecretOwner {
             PrivacyJournal journal) {
         this.journal = journal;
         this.repository = repository;
+        this.servers = servers;
         this.signInProviders = signInProviders;
         this.oidcDiscovery = oidcDiscovery;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -183,6 +185,7 @@ public class LoginProviderService implements SystemSecretOwner {
         String displayName = blankToNull(draft.displayName());
         provider.setDisplayName(displayName == null ? registrationId : displayName);
         provider.setBaseUrl(resolveBaseUrl(draft.type(), draft.baseUrl()));
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(requireValue(draft.clientId(), "clientId"));
         provider.replaceClientSecret(requireValue(draft.clientSecret(), "clientSecret"), secrets);
         provider.setScopes(resolveScopes(draft.type(), draft.scopes()));
@@ -325,8 +328,6 @@ public class LoginProviderService implements SystemSecretOwner {
                 .record();
     }
 
-    // Invalid optional providers must not abort startup; ApplicationReadyEvent listener errors propagate.
-    @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void seedFromEnvOnStartup() {
         // Sorted by registration id for deterministic seeding when two entries collide on (type,
@@ -449,6 +450,7 @@ public class LoginProviderService implements SystemSecretOwner {
         provider.setType(type);
         provider.setDisplayName(displayName);
         provider.setBaseUrl(baseUrl);
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(clientId);
         provider.replaceClientSecret(clientSecret, secrets);
         provider.setScopes(scopes);

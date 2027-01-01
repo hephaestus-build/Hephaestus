@@ -510,7 +510,7 @@ final class PersonErasureAllStoresFixture {
                     provider_origin, subject, team_id)
                 SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, p.type, p.server_url, i.provider_user_key,
                     NULL
-                FROM review_item m, identity i JOIN identity_provider p ON p.id=i.provider_id
+                FROM review_item m, identity i JOIN integration_server p ON p.id=i.provider_id
                 WHERE m.review_id=(SELECT review_id FROM result WHERE id=? AND workspace_id=?) AND m.workspace_id=?
                   AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
                 ORDER BY m.practice_id, m.item_id, i.id LIMIT 1
@@ -521,7 +521,7 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject,
                     team_id)
                 SELECT f.workspace_id, f.id, p.type, p.server_url, i.provider_user_key, NULL
-                FROM feedback f, identity i JOIN identity_provider p ON p.id=i.provider_id
+                FROM feedback f, identity i JOIN integration_server p ON p.id=i.provider_id
                 WHERE f.id=? AND f.workspace_id=? AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
                 ORDER BY i.id LIMIT 1
                 RETURNING id
@@ -682,7 +682,7 @@ final class PersonErasureAllStoresFixture {
                 false);
         // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
         jdbc.query(
-                        "SELECT i.provider_user_key,p.type FROM identity i JOIN identity_provider p ON p.id=i.provider_id"
+                        "SELECT i.provider_user_key,p.type FROM identity i JOIN integration_server p ON p.id=i.provider_id"
                                 + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
                         (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
                         account)

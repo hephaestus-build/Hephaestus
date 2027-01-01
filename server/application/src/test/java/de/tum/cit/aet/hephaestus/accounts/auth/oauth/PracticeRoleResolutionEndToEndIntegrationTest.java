@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -32,6 +33,9 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 
 class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private GitProviderRegistry servers;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -133,6 +137,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         provider.setType(type);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl(baseUrl);
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");

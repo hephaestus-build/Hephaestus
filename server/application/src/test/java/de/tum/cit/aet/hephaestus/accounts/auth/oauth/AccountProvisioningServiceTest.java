@@ -93,8 +93,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         githubProvider.setRegistrationId("github");
         githubProvider.setType(LoginProvider.ProviderType.GITHUB);
         githubProvider.setBaseUrl("https://github.com");
+        githubProvider.setServerId(PROVIDER_ID);
         lenient().when(loginProviderRepository.findByRegistrationId(any())).thenReturn(Optional.of(githubProvider));
-        lenient().when(gitProviderRegistry.resolveProviderId(any(), any())).thenReturn(PROVIDER_ID);
         lenient().when(accountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(accountJitCreator.create(any(), any())).thenAnswer(inv -> {
             Account created = inv.getArgument(0);
@@ -258,6 +258,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         slackProvider.setRegistrationId("slack");
         slackProvider.setType(LoginProvider.ProviderType.SLACK);
         slackProvider.setBaseUrl("https://slack.com");
+        slackProvider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("slack")).thenReturn(Optional.of(slackProvider));
     }
 
@@ -266,6 +267,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         outlineProvider.setRegistrationId("outline");
         outlineProvider.setType(ProviderType.OUTLINE);
         outlineProvider.setBaseUrl("https://wiki.example.com");
+        outlineProvider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("outline")).thenReturn(Optional.of(outlineProvider));
     }
 
@@ -386,6 +388,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
+        verify(gitProviderRegistry, never()).resolveProviderId(any(), any());
+        verify(gitProviderRegistry, never()).findProviderId(any(), any());
         verify(gitProviderRegistry, never()).actors(any());
         verify(gitProviderRegistry, never()).accountActors(anyLong());
     }
@@ -486,9 +490,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         provider.setType(LoginProvider.ProviderType.FIGMA);
         provider.setRegistrationId("figma");
         provider.setBaseUrl("https://figma.example");
+        provider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
-        when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
-                .thenReturn(Optional.of(PROVIDER_ID));
         when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() ->

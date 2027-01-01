@@ -22,22 +22,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("Federated-login associations are user-scoped, resolved by (provider, subject) at login")
 public interface IdentityRepository extends JpaRepository<Identity, Long> {
-    @Query("SELECT DISTINCT i.providerId FROM Identity i WHERE i.account.id = :accountId")
-    List<Long> findProviderIds(@Param("accountId") long accountId);
-
     /** Read identifiers and registrations in one statement, including in a read-committed erasure. */
     @Query(value = """
         SELECT l.registration_id, i.identifier
         FROM identity i
-        JOIN unnest(CAST(:providers AS bigint[]), CAST(:issuers AS text[])) AS issuer(provider_id, url)
-            ON issuer.provider_id = i.provider_id
-        JOIN login_provider l ON l.type = 'OIDC' AND l.base_url = issuer.url
+        JOIN login_provider l ON l.type = 'OIDC' AND l.server_id = i.provider_id
         WHERE i.account_id = :accountId AND i.identifier IS NOT NULL
         """, nativeQuery = true)
-    List<IdentityAttributes.StoredIdentifier> findStoredIdentifiers(
-            @Param("accountId") long accountId,
-            @Param("providers") Long[] providers,
-            @Param("issuers") String[] issuers);
+    List<IdentityAttributes.StoredIdentifier> findStoredIdentifiers(@Param("accountId") long accountId);
 
     // Both identifier reads check the caller's login provider row in the same statement. Deleting a provider clears
     // its identifiers in the transaction that deletes the row, and (type, base_url) is unique, so a replacement for
@@ -47,7 +39,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
         SELECT identifier FROM identity
          WHERE provider_id = :providerId AND account_id = :accountId
            AND provider_team_id = '' AND disabled_at IS NULL AND identifier IS NOT NULL
-           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId AND server_id = :providerId)
         """, nativeQuery = true)
     Optional<String> findIdentifier(
             @Param("accountId") long accountId,
@@ -57,7 +49,7 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query(value = """
         SELECT account_id FROM identity
          WHERE provider_id = :providerId AND identifier = :identifier AND provider_team_id = '' AND disabled_at IS NULL
-           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId)
+           AND EXISTS (SELECT 1 FROM login_provider WHERE id = :loginProviderId AND server_id = :providerId)
          LIMIT :limit
         """, nativeQuery = true)
     List<Long> findIdentifierHolders(

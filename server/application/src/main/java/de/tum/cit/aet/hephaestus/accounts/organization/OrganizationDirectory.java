@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.Locale;
@@ -8,6 +9,8 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,6 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 class OrganizationDirectory implements ApplicationRunner {
     private final JdbcClient jdbc;
     private final AuthProperties auth;
+    private final LoginProviderService signIn;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void seedSignIn() {
+        String host = auth.issuer().getHost().toLowerCase(Locale.ROOT);
+        active(host).filter(OrganizationContext::first).orElseThrow().bind().run(signIn::seedFromEnvOnStartup);
+    }
 
     @Override
     @Transactional

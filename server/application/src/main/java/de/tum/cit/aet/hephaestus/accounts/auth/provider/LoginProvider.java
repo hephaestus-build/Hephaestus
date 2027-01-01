@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -20,22 +21,22 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
 
-/** Provider rows are instance-scoped; environment values seed missing rows without overwriting administrator edits. */
+/** A sign-in method has one server in its own organization. */
 @Entity
 @Table(
         name = "login_provider",
-        // One login OAuth app per instance: a (type, baseUrl) pair identifies a single SCM
-        // instance, so two
-        // rows for e.g. https://gitlab.lrz.de would mean two login buttons → split identities for
-        // one user.
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uq_login_provider_type_base_url",
-                        columnNames = {"type", "base_url"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uq_login_provider_registration",
+                    columnNames = {"organization_id", "registration_id"}),
+            @UniqueConstraint(
+                    name = "uq_login_provider_server",
+                    columnNames = {"organization_id", "server_id"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
-public class LoginProvider {
+public class LoginProvider extends OrganizationOwned {
 
     public enum ProviderType {
         GITHUB(Link.STANDARD, false, true),
@@ -110,7 +111,10 @@ public class LoginProvider {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "registration_id", nullable = false, unique = true, length = 64, updatable = false)
+    @Column(name = "server_id", nullable = false, updatable = false)
+    private long serverId;
+
+    @Column(name = "registration_id", nullable = false, length = 64, updatable = false)
     private String registrationId;
 
     @Enumerated(EnumType.STRING)
@@ -173,6 +177,7 @@ public class LoginProvider {
         return String.join(
                 "|",
                 String.valueOf(id),
+                String.valueOf(serverId),
                 String.valueOf(type),
                 baseUrl,
                 clientId,
