@@ -1,0 +1,134 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    SlackChannel {
+        BIGINT server_id FK "NOT NULL"
+        BOOLEAN team_members_complete "NOT NULL"
+        BOOLEAN members_complete "NOT NULL"
+        BOOLEAN is_public "NOT NULL"
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id UK "NOT NULL"
+        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(256) channel_name
+        VARCHAR(16) consent_state "NOT NULL"
+        TIMESTAMPTZ consent_announced_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(32) last_history_synced_ts
+        TIMESTAMPTZ history_synced_at
+        VARCHAR(2048) last_sync_error
+        VARCHAR(32) history_check_cursor_ts
+        TIMESTAMPTZ history_checked_at
+        UUID consent_announcement_id
+        TIMESTAMPTZ ingest_after
+        TIMESTAMPTZ readers_synced_at
+        VARCHAR(16) visibility_class "NOT NULL"
+        VARCHAR(32) proof_reason "NOT NULL"
+        VARCHAR(16) proof_state "NOT NULL"
+        BIGINT proof_generation "NOT NULL"
+        VARCHAR(32) history_gap_ts
+        BIGINT connection_id FK,UK
+        BIGINT details_generation "NOT NULL"
+        TIMESTAMPTZ readers_notice_at
+        BIGINT readers_notice_request_id
+        BOOLEAN readers_notice_failed "NOT NULL"
+        TIMESTAMPTZ members_read_at
+        TIMESTAMPTZ member_left_at
+        VARCHAR(16) pause_reason
+        TIMESTAMPTZ archived_at
+    }
+
+    SlackChannelConsentEvent {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(32) slack_channel_id "NOT NULL"
+        VARCHAR(16) from_state
+        VARCHAR(16) to_state "NOT NULL"
+        BIGINT actor_account_id FK
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SlackMessage {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_ts UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts
+        VARCHAR(32) author_slack_user_id
+        TEXT text
+        TIMESTAMPTZ edited_at
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ ingested_at "NOT NULL"
+        BIGINT author_account_id FK
+        BIGINT connection_id FK,UK
+        JSONB current_details
+    }
+
+    SlackParticipantConsent {
+        BIGINT workspace_id PK,FK
+        VARCHAR(32) slack_user_id PK
+        BOOLEAN ingestion_opted_out "NOT NULL"
+        TIMESTAMPTZ decided_at "NOT NULL"
+        VARCHAR(128) slack_team_id PK
+    }
+
+    SlackThread {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts UK "NOT NULL"
+        VARCHAR(32) first_ts
+        VARCHAR(32) last_ts
+        INTEGER message_count "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        ARRAY participant_account_ids "NOT NULL"
+        VARCHAR(32) last_reviewed_ts
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        BOOLEAN has_unstored_reply
+        JSONB own_messages "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Connection["Connection · Context"]
+    ItemConnection["ItemConnection · Context"]
+    Membership["Membership · Organizations"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Connection ||--o{ SlackChannel : references
+    Workspace ||--o{ SlackChannel : has
+    Account ||--o{ SlackChannelConsentEvent : has
+    Workspace ||--o{ SlackChannelConsentEvent : has
+    Membership ||--o{ SlackMessage : references
+    SlackChannel ||--o{ SlackMessage : references
+    Workspace ||--o{ SlackMessage : has
+    Workspace ||--o{ SlackParticipantConsent : has
+    SlackChannel ||--o{ SlackThread : references
+    Workspace ||--o{ SlackThread : has
+    ItemConnection ||--o{ SlackThread : references
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Connection referenceEntity
+    class ItemConnection referenceEntity
+    class Membership referenceEntity
+    class Workspace referenceEntity
+    class SlackMessage metadataEntity

@@ -139,7 +139,9 @@ val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
 val compileWorkflowTypes by
     tasks.registering(Exec::class) {
         val runtime = rootProject.file("../runtime")
-        inputs.files(fileTree(runtime.resolve("src/reviews/workflows/contract")) { include("*.ts") })
+        inputs.files(
+            fileTree(runtime.resolve("src/reviews/workflows/contract")) { include("*.ts") }
+        )
         inputs.files(runtime.resolve("package.json"), rootProject.file("../pnpm-lock.yaml"))
         outputs.dir(workflowTypes)
         workingDir(runtime)

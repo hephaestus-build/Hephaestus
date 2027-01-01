@@ -264,16 +264,6 @@ erDiagram
         UUID revision "NOT NULL"
     }
 
-    Organization {
-        BIGINT id PK
-        VARCHAR(255) name "NOT NULL"
-        VARCHAR(253) host UK "NOT NULL"
-        BOOLEAN first_organization "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        TIMESTAMPTZ erase_after
-        BIGINT version "NOT NULL"
-    }
-
     PasskeyChallenge {
         BIGINT organization_id FK "NOT NULL"
         UUID id PK
@@ -355,7 +345,8 @@ erDiagram
         TIMESTAMPTZ pruned_before "NOT NULL"
     }
 
-    Workspace["Workspace · Workspaces"]
+    Organization["Organization · Organizations"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
@@ -412,4 +403,5 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
+    class Organization referenceEntity
     class Workspace referenceEntity

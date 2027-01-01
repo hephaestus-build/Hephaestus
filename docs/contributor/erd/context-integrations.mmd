@@ -9,72 +9,6 @@ erDiagram
 
     direction LR
 
-    ActivityAutomation {
-        BIGINT user_id PK,FK
-        BIGINT workspace_id PK,FK
-    }
-
-    Artifact {
-        BYTEA object_key
-        TIMESTAMPTZ unreferenced_at
-        TIMESTAMPTZ expires_at
-        BIGINT workspace_id PK,UK
-        UUID id PK
-        UUID review_id
-        VARCHAR(64) request_key UK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TEXT object_version
-        JSONB metadata
-        TIMESTAMPTZ erased_at
-        BIGINT organization_id FK "NOT NULL"
-    }
-
-    ArtifactDependency {
-        BIGINT workspace_id PK,FK
-        UUID artifact_id PK,FK
-        INTEGER ordinal PK
-        BIGINT account_id
-        TEXT source_key
-    }
-
-    ArtifactReference {
-        BIGINT workspace_id PK,FK
-        UUID artifact_id PK,FK
-        VARCHAR(16) owner_kind PK
-        UUID owner_id PK
-        BIGINT connection_id FK
-        BIGINT item_id FK
-        VARCHAR(64) authority "NOT NULL"
-        TIMESTAMPTZ read_at "NOT NULL"
-        JSONB address "NOT NULL"
-    }
-
-    CapturedVersion {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id UK "NOT NULL"
-        BIGINT work_id FK,UK "NOT NULL"
-        INTEGER sequence_number UK "NOT NULL"
-        UUID request_key UK "NOT NULL"
-        VARCHAR(200) title
-        BYTEA content "NOT NULL"
-        VARCHAR(64) content_sha256 "NOT NULL"
-        VARCHAR(64) normalizer_id "NOT NULL"
-        INTEGER normalizer_version "NOT NULL"
-        VARCHAR(16) extent "NOT NULL"
-        TIMESTAMPTZ captured_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-    }
-
-    CapturedWork {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(64) kind UK "NOT NULL"
-        UUID source_key UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     CommitContributor {
         BIGINT id PK
         BIGINT commit_id FK,UK "NOT NULL"
@@ -120,12 +54,6 @@ erDiagram
         BIGINT deferred_credentials_generation
     }
 
-    ConnectionActivity {
-        BIGINT connection_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        TIMESTAMPTZ last_event_at
-    }
-
     GitCommit {
         BIGINT id PK
         VARCHAR(40) sha UK "NOT NULL"
@@ -154,120 +82,11 @@ erDiagram
         VARCHAR(16) metadata_state
     }
 
-    Item {
-        BIGINT id PK,FK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(64) kind UK "NOT NULL"
-        BIGINT server_id FK,UK
-        VARCHAR(48) source_tool UK
-        TEXT native_id UK
-        BIGINT native_number
-        BIGINT submission_id UK
-        BIGINT acting_connection_id FK
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ removed_at
-    }
-
-    ItemConnection {
-        BIGINT workspace_id PK,FK
-        BIGINT connection_id PK,FK
-        BIGINT item_id PK,FK
-        VARCHAR(48) source_tool FK "NOT NULL"
-        BIGINT server_id FK "NOT NULL"
-        BIGINT parent_item_id FK
-        ARRAY link_keys
-        TSVECTOR words
-    }
-
-    ItemEvent {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT item_id FK,UK "NOT NULL"
-        VARCHAR(128) name UK "NOT NULL"
-        TEXT item_version
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        VARCHAR(16) found_by "NOT NULL"
-        BIGINT actor_user_id FK
-        BIGINT requested_by_id FK
-        VARCHAR(1024) pending_fence
-        JSONB evidence
-        VARCHAR(512) source_key UK
-        VARCHAR(24) stop_reason
-        TIMESTAMPTZ pin_due_at
-        TIMESTAMPTZ recorded_at "NOT NULL"
-    }
-
-    ItemRelation {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id FK "NOT NULL"
-        BIGINT from_item_id FK "NOT NULL"
-        VARCHAR(64) kind "NOT NULL"
-        BIGINT to_item_id FK
-        VARCHAR(64) to_link
-        TEXT from_part "NOT NULL"
-        TEXT from_member
-        TEXT from_place "NOT NULL"
-        TEXT version "NOT NULL"
-        TEXT to_part "NOT NULL"
-        TEXT to_member
-        TEXT to_place
-        TEXT to_version
-    }
-
     ProviderCredentialPause {
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         BIGINT credentials_generation "NOT NULL"
         TIMESTAMPTZ paused_until "NOT NULL"
-    }
-
-    SyncJob {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id FK "NOT NULL"
-        VARCHAR(48) kind "NOT NULL"
-        VARCHAR(32) type "NOT NULL"
-        VARCHAR(32) trigger_source "NOT NULL"
-        VARCHAR(32) status "NOT NULL"
-        BOOLEAN cancel_requested "NOT NULL"
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ finished_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ heartbeat_at
-        INTEGER items_processed
-        INTEGER items_total
-        JSONB progress
-        TEXT error_summary
-        BIGINT triggered_by_account_id
-        UUID held_by
-        INTEGER lost "NOT NULL"
-        BOOLEAN again "NOT NULL"
-    }
-
-    User {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) avatar_url
-        VARCHAR(255) email
-        VARCHAR(255) html_url
-        VARCHAR(255) login
-        VARCHAR(255) name
-        VARCHAR(255) type
-        BIGINT native_id UK "NOT NULL"
-        BIGINT server_id FK,UK "NOT NULL"
-    }
-
-    WorkspaceSyncState {
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) repository_selection
-        TIMESTAMPTZ teams_synced_at
-        TIMESTAMPTZ sub_issues_synced_at
-        TIMESTAMPTZ issue_types_synced_at
-        TIMESTAMPTZ issue_dependencies_synced_at
-        BIGINT id PK
-        BIGINT connection_id FK
     }
 
     FigmaFile {
@@ -294,6 +113,21 @@ erDiagram
         BIGINT identity_id FK "NOT NULL"
         VARCHAR(255) figma_user_id UK "NOT NULL"
         TIMESTAMPTZ expires_at "NOT NULL"
+    }
+
+    FigmaMemberGrant {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        UUID app_id FK "NOT NULL"
+        BIGINT lifecycle "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(64) state_hash
+        TIMESTAMPTZ state_expires_at
+        BYTEA credentials_encrypted
+        INTEGER key_version
+        TIMESTAMPTZ renewing_until
     }
 
     FigmaSelection {
@@ -673,6 +507,11 @@ erDiagram
         TEXT permission "NOT NULL"
         BIGINT repository_id PK,FK
         BIGINT team_id PK,FK
+    }
+
+    GithubWebhookRedeliveryPosition {
+        BIGINT id PK
+        TIMESTAMPTZ read_from "NOT NULL"
     }
 
     GithubWorkspaceOrganization {
@@ -1092,30 +931,23 @@ erDiagram
         VARCHAR(64) collaborator_subject PK
     }
 
-    Account["Account · Accounts"]
-    Connection["Connection · Connections"]
-    FigmaMemberGrant["FigmaMemberGrant · Connections"]
+    Connection["Connection · Context"]
     GitRepository["GitRepository · Tables without an entity"]
     Identity["Identity · Accounts"]
+    IntegrationApp["IntegrationApp · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
-    Organization["Organization · Accounts"]
-    Workspace["Workspace · Workspaces"]
+    ItemConnection["ItemConnection · Context"]
+    User["User · Context"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
-    ItemConnection ||--|| Item : references
     ItemConnection ||--|| FigmaFile : references
     GitRepository ||--|| GithubRepository : has
     GithubReviewComment ||--|| GithubReviewThread : reviewed
     GitRepository ||--|| GitlabProject : has
 
     %% One-to-Many relationships
-    Organization ||--o{ Artifact : has
-    Artifact ||--o{ ArtifactDependency : references
-    Artifact ||--o{ ArtifactReference : references
-    ItemConnection ||--o{ ArtifactReference : references
-    CapturedWork ||--o{ CapturedVersion : has
-    Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has
     User ||--o{ CommitContributor : has
     GitCommit ||--o{ CommitFileChange : has
@@ -1125,26 +957,13 @@ erDiagram
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
     GitRepository ||--o{ GitCommit : has
-    IntegrationServer ||--o{ Item : has
-    Workspace ||--o{ Item : has
-    Connection ||--o{ ItemConnection : references
-    Item ||--o{ ItemConnection : references
-    ItemConnection ||--o{ ItemConnection : references
-    User ||--o{ ItemEvent : has
-    Item ||--o{ ItemEvent : has
-    Account ||--o{ ItemEvent : references
-    Workspace ||--o{ ItemEvent : has
-    ItemConnection ||--o{ ItemRelation : references
-    Item ||--o{ ItemRelation : references
-    Connection ||--o{ SyncJob : has
-    Workspace ||--o{ SyncJob : has
-    IntegrationServer ||--o{ User : has
-    Connection ||--o{ WorkspaceSyncState : has
-    Workspace ||--o{ WorkspaceSyncState : has
     FigmaSelection ||--o{ FigmaFile : references
     Identity ||--o{ FigmaFileAccess : has
     FigmaMemberGrant ||--o{ FigmaFileAccess : references
     FigmaFile ||--o{ FigmaFileAccess : references
+    IntegrationApp ||--o{ FigmaMemberGrant : belongs_to
+    Identity ||--o{ FigmaMemberGrant : belongs_to
+    Connection ||--o{ FigmaMemberGrant : belongs_to
     Connection ||--o{ FigmaSelection : references
     User ||--o{ GithubComment : commented_on
     GithubIssue ||--o{ GithubComment : commented_on
@@ -1248,10 +1067,6 @@ erDiagram
     OutlineDocument ||--o{ OutlineDocumentCollaborator : references
 
     %% Many-to-Many relationships
-    User }o--o{ ActivityAutomation : has
-    Workspace }o--o{ ActivityAutomation : has
-    Connection }o--o{ ConnectionActivity : has
-    Workspace }o--o{ ConnectionActivity : has
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
     GithubIssue }o--o{ GithubIssueAssignee : assigned_to
@@ -1303,15 +1118,14 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
-    class Account referenceEntity
     class Connection referenceEntity
-    class FigmaMemberGrant referenceEntity
     class GitRepository referenceEntity
     class Identity referenceEntity
+    class IntegrationApp referenceEntity
     class IntegrationServer referenceEntity
-    class Organization referenceEntity
+    class ItemConnection referenceEntity
+    class User referenceEntity
     class Workspace referenceEntity
-    class User primaryEntity
     class GithubConnectedRepository metadataEntity
     class GithubIssue primaryEntity
     class GithubIssueAssignee associationEntity

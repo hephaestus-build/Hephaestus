@@ -50,6 +50,16 @@ erDiagram
         BOOLEAN joined_directly "NOT NULL"
     }
 
+    Organization {
+        BIGINT id PK
+        VARCHAR(255) name "NOT NULL"
+        VARCHAR(253) host UK "NOT NULL"
+        BOOLEAN first_organization "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ erase_after
+        BIGINT version "NOT NULL"
+    }
+
     Workspace {
         BIGINT organization_id FK,UK "NOT NULL"
         BIGINT id PK,UK
@@ -109,7 +119,6 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    Organization["Organization · Accounts"]
 
     %% Relationships
     %% One-to-One relationships
@@ -137,5 +146,4 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class Organization referenceEntity
     class Workspace primaryEntity

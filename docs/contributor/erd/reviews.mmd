@@ -26,23 +26,6 @@ erDiagram
         BOOLEAN delivered "NOT NULL"
     }
 
-    CaseExpectation {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID case_id FK,UK "NOT NULL"
-        BIGINT practice_id FK,UK "NOT NULL"
-        BIGINT about_account_id FK,UK
-        VARCHAR(64) about_role UK
-        BIGINT decided_at_version_id FK "NOT NULL"
-        VARCHAR(32) expected
-        VARCHAR(4000) why "NOT NULL"
-        VARCHAR(16) proven_by "NOT NULL"
-        VARCHAR(16) wrong
-        BIGINT revision "NOT NULL"
-        BIGINT changed_by FK
-        TIMESTAMPTZ changed_at "NOT NULL"
-    }
-
     CheckMark {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -359,28 +342,17 @@ erDiagram
         JSONB event "NOT NULL"
     }
 
-    WorkflowConversation {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-        VARCHAR(64) workflow_key "NOT NULL"
-        UUID case_id FK
-        UUID source_run
-        TIMESTAMPTZ created_at "NOT NULL"
-        BOOLEAN stopped "NOT NULL"
-    }
-
     Account["Account · Accounts"]
-    Artifact["Artifact · Work"]
+    Artifact["Artifact · Context"]
     IntegrationServer["IntegrationServer · Accounts"]
-    Item["Item · Work"]
-    ItemConnection["ItemConnection · Work"]
-    ItemEvent["ItemEvent · Work"]
-    Membership["Membership · Workspaces"]
-    Practice["Practice · Practices"]
-    PracticeVersion["PracticeVersion · Practices"]
-    WorkflowVersion["WorkflowVersion · Practices"]
-    Workspace["Workspace · Workspaces"]
+    Item["Item · Context"]
+    ItemConnection["ItemConnection · Context"]
+    ItemEvent["ItemEvent · Context"]
+    Membership["Membership · Organizations"]
+    Practice["Practice · Learning"]
+    PracticeVersion["PracticeVersion · Learning"]
+    WorkflowVersion["WorkflowVersion · Learning"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
@@ -392,11 +364,6 @@ erDiagram
     ItemConnection ||--o{ AgreedMoment : references
     Workspace ||--o{ AgreedMoment : has
     ReviewAssignment ||--o{ AgreedMoment : references
-    Account ||--o{ CaseExpectation : has
-    EvaluationCase ||--o{ CaseExpectation : has
-    Account ||--o{ CaseExpectation : references
-    PracticeVersion ||--o{ CaseExpectation : references
-    Workspace ||--o{ CaseExpectation : has
     Account ||--o{ CheckMark : created_by_id
     Account ||--o{ CheckMark : removed_by_id
     ReviewCheck ||--o{ CheckMark : has
@@ -449,9 +416,6 @@ erDiagram
     PracticeVersion ||--o{ ReviewTarget : reviewed
     ReviewCheck ||--o{ ReviewTarget : reviewed
     ReviewAssignment ||--o{ RunEvent : references
-    Account ||--o{ WorkflowConversation : has
-    EvaluationCase ||--o{ WorkflowConversation : has
-    Workspace ||--o{ WorkflowConversation : has
 
     %% Many-to-Many relationships
     ReviewCheck }o--o{ ProblemAbsence : has

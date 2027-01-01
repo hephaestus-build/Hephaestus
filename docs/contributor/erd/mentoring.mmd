@@ -140,15 +140,6 @@ erDiagram
         ARRAY names "NOT NULL"
     }
 
-    FeedbackPreference {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        TEXT on_kind UK
-        TEXT on_id UK
-        TEXT words "NOT NULL"
-        ARRAY joined_ids "NOT NULL"
-    }
-
     FeedbackResponse {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -189,16 +180,6 @@ erDiagram
         TEXT revision "NOT NULL"
     }
 
-    LearningGoal {
-        UUID id PK
-        BIGINT account_id FK "NOT NULL"
-        TEXT words "NOT NULL"
-        TEXT started_by "NOT NULL"
-        TEXT state "NOT NULL"
-        BIGINT revision "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     MentoringPlan {
         UUID id PK,FK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -234,14 +215,6 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         JSONB document "NOT NULL"
         TIMESTAMPTZ published_at "NOT NULL"
-    }
-
-    OwnNote {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        TEXT text "NOT NULL"
-        BIGINT revision "NOT NULL"
-        ARRAY joined_ids "NOT NULL"
     }
 
     PersonQuiet {
@@ -348,110 +321,17 @@ erDiagram
         INTEGER last_generation "NOT NULL"
     }
 
-    SlackChannel {
-        BIGINT server_id FK "NOT NULL"
-        BOOLEAN team_members_complete "NOT NULL"
-        BOOLEAN members_complete "NOT NULL"
-        BOOLEAN is_public "NOT NULL"
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_team_id UK "NOT NULL"
-        VARCHAR(32) slack_channel_id UK "NOT NULL"
-        VARCHAR(256) channel_name
-        VARCHAR(16) consent_state "NOT NULL"
-        TIMESTAMPTZ consent_announced_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        VARCHAR(32) last_history_synced_ts
-        TIMESTAMPTZ history_synced_at
-        VARCHAR(2048) last_sync_error
-        VARCHAR(32) history_check_cursor_ts
-        TIMESTAMPTZ history_checked_at
-        UUID consent_announcement_id
-        TIMESTAMPTZ ingest_after
-        TIMESTAMPTZ readers_synced_at
-        VARCHAR(16) visibility_class "NOT NULL"
-        VARCHAR(32) proof_reason "NOT NULL"
-        VARCHAR(16) proof_state "NOT NULL"
-        BIGINT proof_generation "NOT NULL"
-        VARCHAR(32) history_gap_ts
-        BIGINT connection_id FK,UK
-        BIGINT details_generation "NOT NULL"
-        TIMESTAMPTZ readers_notice_at
-        BIGINT readers_notice_request_id
-        BOOLEAN readers_notice_failed "NOT NULL"
-        TIMESTAMPTZ members_read_at
-        TIMESTAMPTZ member_left_at
-        VARCHAR(16) pause_reason
-        TIMESTAMPTZ archived_at
-    }
-
-    SlackChannelConsentEvent {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(32) slack_channel_id "NOT NULL"
-        VARCHAR(16) from_state
-        VARCHAR(16) to_state "NOT NULL"
-        BIGINT actor_account_id FK
-        TEXT reason
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    SlackMessage {
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_ts UK "NOT NULL"
-        VARCHAR(32) slack_thread_ts
-        VARCHAR(32) author_slack_user_id
-        TEXT text
-        TIMESTAMPTZ edited_at
-        TIMESTAMPTZ deleted_at
-        TIMESTAMPTZ ingested_at "NOT NULL"
-        BIGINT author_account_id FK
-        BIGINT connection_id FK,UK
-        JSONB current_details
-    }
-
-    SlackParticipantConsent {
-        BIGINT workspace_id PK,FK
-        VARCHAR(32) slack_user_id PK
-        BOOLEAN ingestion_opted_out "NOT NULL"
-        TIMESTAMPTZ decided_at "NOT NULL"
-        VARCHAR(128) slack_team_id PK
-    }
-
-    SlackThread {
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_thread_ts UK "NOT NULL"
-        VARCHAR(32) first_ts
-        VARCHAR(32) last_ts
-        INTEGER message_count "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        ARRAY participant_account_ids "NOT NULL"
-        VARCHAR(32) last_reviewed_ts
-        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        BIGINT item_id FK "NOT NULL"
-        BOOLEAN has_unstored_reply
-        JSONB own_messages "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     AgreedMoment["AgreedMoment · Reviews"]
-    CapturedVersion["CapturedVersion · Work"]
-    CapturedWork["CapturedWork · Work"]
-    Connection["Connection · Connections"]
+    CapturedVersion["CapturedVersion · Context"]
+    CapturedWork["CapturedWork · Context"]
     Finding["Finding · Reviews"]
     IntegrationServer["IntegrationServer · Accounts"]
-    Item["Item · Work"]
-    ItemConnection["ItemConnection · Work"]
-    Membership["Membership · Workspaces"]
+    Item["Item · Context"]
+    Membership["Membership · Organizations"]
     Review["Review · Reviews"]
     ReviewCheck["ReviewCheck · Reviews"]
-    Workspace["Workspace · Workspaces"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
@@ -459,7 +339,6 @@ erDiagram
     Workspace ||--|| FeedbackSetting : has
     Item ||--|| ItemNewsHead : has
     MentoringPlanVersion ||--|| MentoringPlan : has
-    Account ||--|| OwnNote : has
 
     %% One-to-Many relationships
     CapturedWork ||--o{ BoardFeedback : references
@@ -485,11 +364,9 @@ erDiagram
     FeedbackPlanProblem ||--o{ FeedbackPlan : references
     ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
     ItemNewsHead ||--o{ FeedbackPlanProblem : has
-    Account ||--o{ FeedbackPreference : has
     Finding ||--o{ FeedbackResponse : references
     Workspace ||--o{ FeedbackResponse : has
     ItemNewsHead ||--o{ ItemNew : has
-    Account ||--o{ LearningGoal : has
     Workspace ||--o{ MentoringPlan : has
     Account ||--o{ MentoringPlanPerson : has
     MentoringPlan ||--o{ MentoringPlanPerson : has
@@ -512,17 +389,6 @@ erDiagram
     ReviewCheck ||--o{ TextSource : check_id
     ReviewCheck ||--o{ TextSource : check_id
     Workspace ||--o{ TextSource : has
-    Connection ||--o{ SlackChannel : references
-    Workspace ||--o{ SlackChannel : has
-    Account ||--o{ SlackChannelConsentEvent : has
-    Workspace ||--o{ SlackChannelConsentEvent : has
-    Membership ||--o{ SlackMessage : references
-    SlackChannel ||--o{ SlackMessage : references
-    Workspace ||--o{ SlackMessage : has
-    Workspace ||--o{ SlackParticipantConsent : has
-    SlackChannel ||--o{ SlackThread : references
-    Workspace ||--o{ SlackThread : has
-    ItemConnection ||--o{ SlackThread : references
 
     %% Many-to-Many relationships
     AgreedMoment }o--o{ PersonQuiet : references
@@ -541,14 +407,11 @@ erDiagram
     class AgreedMoment referenceEntity
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
-    class Connection referenceEntity
     class Finding referenceEntity
     class IntegrationServer referenceEntity
     class Item referenceEntity
-    class ItemConnection referenceEntity
     class Membership referenceEntity
     class Review referenceEntity
     class ReviewCheck referenceEntity
     class Workspace referenceEntity
     class Session metadataEntity
-    class SlackMessage metadataEntity
