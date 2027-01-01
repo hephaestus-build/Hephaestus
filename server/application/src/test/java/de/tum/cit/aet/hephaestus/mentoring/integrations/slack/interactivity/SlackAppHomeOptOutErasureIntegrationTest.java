@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
@@ -93,6 +94,9 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption verifiedClaims;
+
 
     private static final String TEAM = "T1";
     private static final String CHANNEL = "C1";
@@ -430,7 +434,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         }
         holder.get(10, TimeUnit.SECONDS);
 
-        people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
+        verifiedClaims.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
         assertThat(fixtureRows.queryForObject(
                         "SELECT about_account_id FROM review_check WHERE id = ?", Long.class, slackConv.checkId()))
                 .isEqualTo(meMemberId);
@@ -484,7 +488,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         SlackThreadTestSupport.ThreadCheck slackConv = seedThreadCheck(threadId, unclaimed);
         // A sign-in has the organization and no workspace.
         var signIn = OrganizationJobs.capture(
-                () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
+                () -> verifiedClaims.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
         var absorption = new AtomicReference<CompletableFuture<Void>>();
         var absorptionWaitedForTheErasure = new AtomicBoolean();
         var racing = mock(SlackConversationIdentityResolver.class);

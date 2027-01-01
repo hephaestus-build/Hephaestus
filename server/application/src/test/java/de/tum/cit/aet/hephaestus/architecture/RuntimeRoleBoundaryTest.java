@@ -343,7 +343,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // Capture reads account choices and status through this neutral data-access port.
             "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService",
             "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountSummaryQueryService",
-            "de.tum.cit.aet.hephaestus.accounts.privacy.adapter.RowSweepAdmission");
+            "de.tum.cit.aet.hephaestus.accounts.signin.auth.RowSweepAdmission");
 
     @Test
     void operatorStatementRequiresAccountRoleHoldOnEveryRole() {

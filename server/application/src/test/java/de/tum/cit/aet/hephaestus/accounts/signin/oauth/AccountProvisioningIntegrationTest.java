@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepos
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -61,6 +62,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
 
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
 
@@ -334,6 +338,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 removals,
                 people,
+                absorption,
                 AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)),
                 firstAdministrator);
     }

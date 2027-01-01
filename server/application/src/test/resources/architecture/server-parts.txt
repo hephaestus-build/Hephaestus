@@ -1,6 +1,4 @@
 # debt: shrink-only
-accounts.identities.auth.PeopleRegistryService -> accounts.privacy.adapter.RowSweepAdmission | Accounts
-accounts.identities.auth.PeopleRegistryService -> accounts.signin.oauth.VerifiedAccountClaim | Accounts
 context.access.spi.ToolRepositoryAccess -> context.queries.workspace.MonitoredReadersProof | Context
 context.commands.adapter.DeliveryDataOwner -> context.privacy.commands.ActionPersonDataCatalog | Context
 context.connections.connection.ConnectionsDataOwner -> context.privacy.connections.ConnectionAuditAccountErasureAdapter | Context

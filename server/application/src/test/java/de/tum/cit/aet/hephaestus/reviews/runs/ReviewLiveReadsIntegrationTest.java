@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountCla
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.accounts.privacy.adapter.RowSweepAdmission;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;

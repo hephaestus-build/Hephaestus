@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
@@ -73,6 +74,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     private GitProviderRegistry gitProviderRegistry;
     private final Removals removals = mock(Removals.class);
     private final PeopleRegistryService people = mock(PeopleRegistryService.class);
+    private final VerifiedAccountAbsorption absorption = mock(VerifiedAccountAbsorption.class);
     private AccountProvisioningService service;
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
@@ -115,6 +117,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 events,
                 removals,
                 people,
+                absorption,
                 AuthPropertiesFixture.defaults(),
                 mock(FirstAdministrator.class));
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
@@ -136,7 +139,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                             "github", "new", principal(), AuthIntentCookie.Intent.link(42L, null)))
                     .isInstanceOf(OAuth2AuthenticationException.class);
         });
-        verifyNoInteractions(accountJitCreator, people);
+        verifyNoInteractions(accountJitCreator, people, absorption);
         verify(identityRepository, never()).save(any());
     }
 
@@ -517,7 +520,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("authenticated account binding");
 
-        verifyNoInteractions(people);
+        verifyNoInteractions(people, absorption);
         // The key is the only thing that the refusal takes.
         verify(identityRepository).lockOwnership(any(), any(), any());
         verifyNoMoreInteractions(identityRepository);

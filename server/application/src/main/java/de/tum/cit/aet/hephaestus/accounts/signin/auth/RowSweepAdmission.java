@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.privacy.adapter;
+package de.tum.cit.aet.hephaestus.accounts.signin.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
