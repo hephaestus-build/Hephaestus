@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.modulith.NamedInterface;
 
 /** Bind the permitted operation before dispatch. HTTP POST alone says nothing about write authority. */
@@ -120,6 +123,57 @@ public final class Requests {
         }
     }
 
+    /** Send once, without following a redirect. Ask the guard immediately before the request leaves. */
+    public interface RestWrite {
+        <T> ResponseEntity<T> send(
+                Duration longest,
+                ProviderWriteGuard guard,
+                String operation,
+                HttpMethod method,
+                @Nullable Object payload,
+                Class<T> body,
+                String uri,
+                Object... variables);
+    }
+
+    /** Only an active delivery can supply the guard for this operation. */
+    @NamedInterface(name = "integrations", propagate = false)
+    public static final class WritePermit {
+        private final ActionClient owner;
+        private final Change<?, ?> operation;
+        private boolean atTransport;
+        private boolean sent;
+        private boolean checked;
+
+        private WritePermit(ActionClient owner, Change<?, ?> operation) {
+            this.owner = owner;
+            this.operation = operation;
+        }
+
+        public <T> ResponseEntity<T> send(
+                RestWrite transport,
+                Duration longest,
+                Change<?, ?> change,
+                HttpMethod method,
+                @Nullable Object payload,
+                Class<T> body,
+                String uri) {
+            owner.checkActive();
+            if (!atTransport || change != operation || sent)
+                throw new SecurityException("The transport tried a different or repeated write");
+            sent = true;
+            return transport.send(longest, this::requireAllowed, operation.operation(), method, payload, body, uri);
+        }
+
+        private void requireAllowed(String name) {
+            owner.checkActive();
+            if (!atTransport || !operation.operation().equals(name) || checked)
+                throw new SecurityException("The transport tried a different or repeated write");
+            checked = true;
+            owner.guard.requireAllowed(name);
+        }
+    }
+
     @NamedInterface(name = "integrations", propagate = false)
     public static final class ActionClient extends ReadClient {
         private final Thread owner = Thread.currentThread();
@@ -148,18 +202,18 @@ public final class Requests {
         }
 
         /** A transport that prepares the HTTP request itself asks immediately before the write leaves. */
-        public <Q, R> R sendAtTransport(Change<Q, R> operation, Function<ProviderWriteGuard, Q> request) {
+        public <Q, R> R sendAtTransport(Change<Q, R> operation, Function<WritePermit, Q> request) {
             begin(operation);
-            var checked = new AtomicBoolean();
-            Q input = request.apply(name -> {
-                checkActive();
-                if (!operation.operation().equals(name) || !checked.compareAndSet(false, true))
-                    throw new SecurityException("The transport tried a different or repeated write");
-                guard.requireAllowed(name);
-            });
-            R result = operation.send(super.bound, input);
-            if (!checked.get()) throw new IllegalStateException("The transport skipped the write check");
-            return result;
+            var permit = new WritePermit(this, operation);
+            Q input = request.apply(permit);
+            permit.atTransport = true;
+            try {
+                R result = operation.send(super.bound, input);
+                if (!permit.checked) throw new IllegalStateException("The transport skipped the write check");
+                return result;
+            } finally {
+                permit.atTransport = false;
+            }
         }
 
         public <Q, R> R send(Change<Q, R> operation, Q request) {

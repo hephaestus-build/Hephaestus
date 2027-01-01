@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.WritePermit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,8 +66,9 @@ public class GitHubRequests {
 
     /** The body and path have already been selected by the action. The transport chooses the endpoint. */
     public record Write(
-            Conversation conversation, Optional<String> message, Map<String, Object> fields, ProviderWriteGuard guard) {
+            Conversation conversation, Optional<String> message, Map<String, Object> fields, WritePermit permit) {
         public Write {
+            Objects.requireNonNull(permit);
             fields = Map.copyOf(fields);
         }
 
@@ -137,11 +138,11 @@ public class GitHubRequests {
             path = target.reactionsTo().isPresent()
                     ? target.list() + "/" + Conversation.numberOf(id, "reaction:")
                     : target.message(id);
-            access.send(TIMEOUT, write.guard(), operation.operation(), HttpMethod.DELETE, null, Void.class, path);
+            write.permit().send(access, TIMEOUT, operation, HttpMethod.DELETE, null, Void.class, path);
             return (R) Optional.empty();
         } else throw new IllegalArgumentException("Unregistered GitHub change");
-        var result = access.send(
-                        TIMEOUT, write.guard(), operation.operation(), method, write.fields(), Message.class, path)
+        var result = write.permit()
+                .send(access, TIMEOUT, operation, method, write.fields(), Message.class, path)
                 .getBody();
         return (R) (result == null || result.id() <= 0 ? Optional.empty() : Optional.of(location(target, result)));
     }
