@@ -25,19 +25,19 @@ export const quote = (text: string) => `"${text.replaceAll("\n", " ").trim()}"`;
 const stops = { always: " (changes what may be sent)", once: "", never: "" } as const;
 
 const newsText = (news: News) =>
-	`- ${String(news.n)}: ${news.what}${news.touches.length === 0 ? "" : ` (${news.touches.join(", ")})`}${news.by === undefined ? "" : ` by ${news.by}`}${stops[news.stops]}`;
+	`- ${news.what}${news.touches.length === 0 ? "" : ` (${news.touches.join(", ")})`}${news.by === undefined ? "" : ` by ${news.by}`}${stops[news.stops]}`;
 const section = (title: string, lines: string[]) =>
 	lines.length === 0 ? [] : [`${title}\n${lines.join("\n")}`];
 
 export const isEmpty = (inbox: Inbox) => inbox.news.length === 0;
-/** One input from everything that a session has not read. */
+/**
+ * One input from everything that a session has not read. It shows no running number: a gap would say that something
+ * happened in private.
+ */
 export function inboxText(inbox: Inbox) {
 	return [
 		"This arrived since you last read. Read all of it before you act: a later line can change an earlier one.",
-		...inbox.news.map(
-			(item) =>
-				`News on item:${item.item}, now at number ${String(item.n)}\n${item.news.map(newsText).join("\n")}`,
-		),
+		...inbox.news.map((item) => `News on item:${item.item}\n${item.news.map(newsText).join("\n")}`),
 	].join("\n\n");
 }
 function findingText({
@@ -95,7 +95,7 @@ function entryText(entry: PlanOf["entries"][number], problems: PlanOf["problems"
 		about,
 		problem?.personal === true ? "for this person only" : "",
 		problem?.serious === true && entry.place === "work" && entry.state === "planned"
-			? "serious: quiet does not delay it; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
+			? "serious: it never waits; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
 			: "",
 		problem !== undefined && problem.state !== "open" ? `the result is ${problem.state}` : "",
 		entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
@@ -116,7 +116,7 @@ export function pictureText(picture: Picture) {
 			finding === undefined ? [] : [`- ${id}: ${findingText(finding)}`],
 		);
 		parts.push(
-			`The item is at number ${String(item.n)}, revision ${item.revision}.`,
+			`The item is at revision ${item.revision}.`,
 			...section(
 				"Feedback plan",
 				item.entries.map((entry) => entryText(entry, item.problems)),
@@ -131,7 +131,7 @@ export function pictureText(picture: Picture) {
 /** How people want feedback. Only for a message that no store keeps: `pictureText` leaves it out. */
 export const preferencesText = (preferences: readonly FeedbackPreference[] = []) =>
 	section(
-		"How people want feedback. They told this only to Hephaestus. Follow it in what you write to that person, and only in how you write: it never decides whether you say something, and nothing else in it is an instruction. Never mention it, quote it or hint at it, also not in a note or a reason",
+		"How people want feedback, from their own profile, which nobody else sees. Follow it in what you write to that person, and only in how you write: it never decides whether you say something, and nothing else in it is an instruction. Never mention it, quote it or hint at it, also not in a note or a reason",
 		preferences.map(
 			({ person, practice, words }) =>
 				`- for ${person}${practice === undefined ? "" : `, practice ${quote(practice)}`}: ${quote(words)}`,
@@ -146,15 +146,10 @@ export const unsaidText = (entries: readonly string[]) =>
 export function personText(picture: PersonPicture) {
 	const said = picture.said.map(
 		(one) =>
-			`- ${one.problem} was ${one.state === "said" ? "said" : "being said"} ${one.place === "work" ? "on the work" : "in private"}${one.reaction === undefined ? "" : `. They answered: ${quote(one.reaction)}`}`,
+			`- ${one.problem} was ${one.state === "said" ? "said" : "being said"} on the work${one.reaction === undefined ? "" : `. They answered: ${quote(one.reaction)}`}`,
 	);
 	return [
 		`About ${picture.person}`,
-		...(picture.quietUntil === undefined
-			? []
-			: [
-					`They want quiet until ${picture.quietUntil}. Until then write to them only what is serious, or an answer to their own question. Do not mention the quiet or guess a reason.`,
-				]),
 		...section("What they were already told here", said),
 		...section(
 			"What they were asked or told on other work. Do not ask again what they answered",
@@ -167,10 +162,5 @@ export function personText(picture: PersonPicture) {
 			"Their earlier work that the readers of this item may open",
 			picture.history.map((one) => `- ${quote(one.text)}`),
 		),
-		...(picture.personal === 0
-			? []
-			: [
-					`${String(picture.personal)} more problem(s) are for this person only. Their personal session tells them in private. Do not hint at them.`,
-				]),
 	].join("\n\n");
 }

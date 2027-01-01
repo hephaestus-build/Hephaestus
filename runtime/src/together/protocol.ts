@@ -1,14 +1,14 @@
-/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>`, `person:<person>` who wrote, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>` (only in `dependsOn`), `person:<person>` who wrote, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";
+/** What happens in private is news to no other session. */
 export interface News {
 	n: number;
-	id: string;
 	what: string;
 	touches: Touch[];
 	stops: Stops;
-	/** The session that caused it. News never stops its own author. */
+	/** The shared session, if it caused it. News never stops its own author. */
 	by?: string;
 }
 export type Place = "work" | "private";

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -52,6 +51,9 @@ class Together implements TogetherCalls {
 
     private static final Set<String> OPERATIONS =
             Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
+
+    /** The person asked for quiet in private, so it names neither them nor a time. */
+    private static final String WAITS = "it waits; news on the item says when that changes";
 
     private final OwnerScope owners;
     private final ItemPlans plans;
@@ -221,46 +223,39 @@ class Together implements TogetherCalls {
         ObjectNode item = picture.putObject("item");
         // Only the session that writes on the work reads the words there. A personal session gets them when it takes an
         // entry.
-        PlanJson.write(item, plan, person == null ? work.view(workspaceId, itemId, plan) : null);
+        PlanJson.write(item, plan, person == null ? view(workspaceId, itemId, plan) : null);
         return picture;
     }
 
-    /** A person as the shared session of an item sees them when it writes to them. */
+    private OnWork.View view(long workspaceId, long itemId, Picture plan) {
+        var view = work.view(workspaceId, itemId, plan);
+        Map<EntryKey, String> blocked = new LinkedHashMap<>(view.blocked());
+        plans.waiting(workspaceId, plan).forEach(key -> blocked.put(key, WAITS));
+        return new OnWork.View(view.findings(), blocked);
+    }
+
+    /** A person as the shared session of an item sees them when it writes to them. Nothing of it comes from private. */
     private ObjectNode person(long workspaceId, String session, JsonNode request) {
         long itemId = PlanJson.item(request.required("item"));
         if (!Sessions.shared(itemId).equals(session)) {
             throw new SecurityException("denied");
         }
         String person = request.required("person").asString();
-        Picture plan = plans.picture(workspaceId, itemId);
-        Set<UUID> personal = new HashSet<>();
-        plan.problems().stream().filter(Problem::personal).forEach(problem -> personal.add(problem.id()));
+        Picture plan = plans.picture(workspaceId, itemId).seenBy(null);
         ObjectNode picture = json.createObjectNode();
         picture.put("person", person);
-        Long account = People.account(person);
-        Instant quietUntil = account == null ? null : plans.quietUntil(workspaceId, account);
-        if (quietUntil != null) {
-            picture.put("quietUntil", quietUntil.toString());
-        }
         // What the person was asked on other work has no rows yet.
         picture.putArray("asked");
         ArrayNode said = picture.putArray("said");
-        long own = 0;
         for (Entry entry : plan.entries()) {
-            if (!entry.key().person().equals(person)) {
-                continue;
-            }
-            if (personal.contains(entry.key().problem())) {
-                own += 1;
-            } else if (entry.state() == Entry.State.SAID || entry.state() == Entry.State.SAYING) {
+            if (entry.key().person().equals(person)
+                    && (entry.state() == Entry.State.SAID || entry.state() == Entry.State.SAYING)) {
                 ObjectNode one = said.addObject();
                 one.put("problem", entry.key().problem().toString());
-                one.put("place", PlanJson.lower(entry.key().place()));
                 one.put("state", PlanJson.lower(entry.state()));
             }
         }
         picture.putArray("history");
-        picture.put("personal", own);
         return picture;
     }
 
@@ -373,7 +368,10 @@ class Together implements TogetherCalls {
                 action.required("name").asString(),
                 inputs,
                 model);
-        ObjectNode answer = PlanJson.answer(said);
+        ObjectNode answer = PlanJson.answer(
+                said instanceof Answer.Refused<Intent> refused && refused.reason() == Answer.Reason.QUIET
+                        ? new Answer.Refused<Intent>(Answer.Reason.NOT_ALLOWED, refused.n(), refused.news(), WAITS)
+                        : said);
         if (said instanceof Answer.Done<Intent> done) {
             PlanJson.intent(answer.putObject("intent"), done.value());
         }

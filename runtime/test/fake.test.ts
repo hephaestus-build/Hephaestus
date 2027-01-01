@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Address, Ref } from "#src/together/forms.ts";
-import { personText, pictureText, unsaidText } from "#src/together/render.ts";
+import { inboxText, personText, pictureText, unsaidText } from "#src/together/render.ts";
 import { Database, type Facts } from "./fake.ts";
 import * as protocol from "./protocol.ts";
 
@@ -66,13 +66,19 @@ await test("the review of an item: what each session gets, and what stays with o
 		[jonas, mayas, work7].toSorted(),
 	);
 	const plan = db.call("look", { session: work7, matter: pr7 }).item;
-	assert.deepEqual(plan?.entries.map((entry) => entry.key).toSorted(), [
-		"P1|maya|private",
-		"P1|maya|work",
-		"P2|jonas|private",
-	]);
-	// The shared session learns that a problem for Jonas only exists. No row that it reads has the words.
-	assert.equal(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).personal, 1);
+	assert.deepEqual(
+		plan?.entries.map((entry) => entry.key),
+		["P1|maya|work"],
+	);
+	// The shared session does not learn that a problem for Jonas only exists.
+	const shared = () =>
+		[
+			inboxText(db.call("inbox", { session: work7 })),
+			pictureText(db.call("look", { session: work7, matter: pr7 })),
+			personText(db.call("person", { session: work7, item: "pr-7", person: "jonas" })),
+		].join("\n");
+	const before = shared();
+	assert.doesNotMatch(before, /P2|private|personal/u);
 	assert.equal(
 		JSON.stringify(db.call("look", { session: work7, matter: pr7 })).includes("review comments"),
 		false,
@@ -106,8 +112,8 @@ await test("the review of an item: what each session gets, and what stays with o
 		outcome: "said",
 		text: "Reasons.",
 	});
-	// What was said in private is not in the picture of Jonas that the shared session gets.
-	assert.deepEqual(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).said, []);
+	// Nothing that the shared session reads changed, so it cannot know that somebody talked in private.
+	assert.equal(shared(), before);
 	// The shared session says P1 on the work. Maya answers. The result is withdrawn after that.
 	const n = db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0;
 	const said = db.call("say", {
@@ -161,10 +167,7 @@ await test("a person leaves: nothing waits for Hephaestus", () => {
 	review(db);
 	db.erase("maya");
 
-	const entry = db
-		.call("look", { session: work7, matter: pr7 })
-		.item?.entries.find((one) => one.key === "P1|maya|private");
-	assert.equal(entry?.state, "closed");
+	assert.equal(db.items.get("pr-7")?.entries["P1|maya|private"]?.state, "closed");
 });
 
 await test("an erased person's words are in no row", () => {
@@ -303,12 +306,21 @@ await test("not now: every session holds back until the day, and something serio
 	db.takeWakes();
 	db.call("quiet", { key: "q1", personal: mayas, until: "2027-01-04" });
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
-	// Also on work that she joins later.
-	const picture = personText(
-		db.call("person", { session: "shared:pr-9", item: "pr-9", person: "maya" }),
+	// The shared session learns that the point waits. Who asked for it, and until when, stays in private.
+	const shared = [
+		inboxText(db.call("inbox", { session: work7 })),
+		pictureText(db.call("look", { session: work7, matter: pr7 })),
+		personText(db.call("person", { session: work7, item: "pr-7", person: "maya" })),
+	].join("\n");
+	assert.match(
+		shared,
+		/P1\|maya\|work: for maya on the work, planned \(it cannot be said here now: it waits/u,
 	);
-	assert.match(picture, /They want quiet until 2027-01-04/u);
-	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), { ok: false, reason: "quiet" });
+	assert.doesNotMatch(shared, /quiet:|want|2027-01-04|personal:/u);
+	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), {
+		ok: false,
+		reason: "notAllowed",
+	});
 	assert.match(
 		pictureText(db.call("look", { session: work7, matter: pr7 })),
 		/P2\|maya\|work: for maya on the work, planned \(serious/u,

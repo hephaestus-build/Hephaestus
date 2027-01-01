@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The operations as a session calls them: who may ask, and the names that the contract gives each answer. */
 class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -140,18 +142,16 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         JsonNode plan = call(work, "look", look, work, item).path("item");
         // It is no news, so it wakes nobody.
         assertThat(plan.path("n").asLong()).isEqualTo(before);
-        assertThat(plan.path("entries")).hasSize(2).allSatisfy(entry -> {
+        assertThat(plan.path("entries")).singleElement().satisfies(entry -> {
             assertThat(entry.path("state").asString()).isEqualTo("planned");
             assertThat(entry.path("reason").asString(""))
-                    .isEqualTo(
-                            entry.path("key").asString().equals(onWork)
-                                    ? "Hephaestus did not finish. The turn took too long."
-                                    : "");
+                    .isEqualTo("Hephaestus did not finish. The turn took too long.");
         });
+        assertThat(entry(inPrivate).path("reason").asString("")).isEmpty();
 
         // A personal session names the items that it read. It marks only the points that it can tell.
         together.unfinished(ws, personal, "The turn could not finish.", List.of(Long.toString(item)));
-        assertThat(call(work, "look", look, work, item).path("item").path("entries"))
+        assertThat(call(personal, "look", look, personal, item).path("item").path("entries"))
                 .extracting(entry -> entry.path("reason").asString(""))
                 .containsExactlyInAnyOrder(
                         "Hephaestus did not finish. The turn took too long.",
@@ -319,20 +319,60 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo("held");
     }
 
+    /** Each private step leaves what every other session receives as it was. Only the numbers go on. */
     @Test
-    void shouldShowTheWorkSessionADayOfQuietAndNoReason() {
+    void shouldGiveOtherSessionsNothingOfWhatHappensInPrivate() {
+        String second = new EntryKey(P2, People.person(jonas), Place.PRIVATE).text();
+        plans.reviewCompleted(
+                ws,
+                item,
+                "review-2",
+                "A",
+                List.of(new ProblemUpdate(
+                        P2, List.of(People.person(jonas)), true, false, false, null, List.of("weekly"))));
+        List<JsonNode> before = List.of(received(work), received(other));
+
+        call(
+                personal,
+                "take",
+                "{'item':'%d','personal':'%s','token':'m1','entries':['%s']}",
+                item,
+                personal,
+                inPrivate);
+        assertThat(List.of(received(work), received(other))).as("being said").isEqualTo(before);
+        call(
+                personal,
+                "spoken",
+                "{'item':'%d','personal':'%s','token':'m1','outcome':'said','text':'The nightly job stops.'}",
+                item,
+                personal);
+        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("said");
+        assertThat(List.of(received(work), received(other))).as("said").isEqualTo(before);
+
+        call(other, "leave", "{'item':'%d','by':'%s','entry':'%s','reason':'They know it'}", item, other, second);
+        assertThat(received(work)).as("left out").isEqualTo(before.getFirst());
+        plans.ended(ws, item, personal);
+        assertThat(received(work)).as("the session ended").isEqualTo(before.getFirst());
+    }
+
+    /** The person asked for quiet in private. The work gets the outcome: a point waits, and then it does not. */
+    @Test
+    void shouldTellTheWorkSessionThatAPointWaitsAndNotWhoAskedForIt() {
         call(personal, "quiet", "{'key':'q1','personal':'%s','until':'2099-01-04'}", personal);
 
-        JsonNode person = call(
-                work,
-                "person",
-                "{'session':'%s','item':'%d','person':'%s'}",
-                work,
-                item,
-                EntryKey.parse(onWork).person());
+        assertThat(entry(onWork).path("blocked").asString()).isEqualTo("it waits; news on the item says when that changes");
+        JsonNode refused = call(work, "say", """
+                {'item':'%d','key':'w1','by':'%s','kind':'tell','covers':['%s'],'dependsOn':[],'seen':%d,
+                 'text':'The nightly job has no error path.',
+                 'action':{'name':'COMMENT','input':{'text':'The nightly job has no error path.'}}}
+                """, item, work, onWork, plans.picture(ws, item).n());
+        assertThat(refused.path("ok").asBoolean()).isFalse();
+        for (JsonNode one : List.of(received(work), refused))
+            assertThat(one.toString().toLowerCase(Locale.ROOT)).doesNotContain("quiet", "2099", personal, "q1");
 
-        assertThat(person.path("quietUntil").asString()).isEqualTo("2099-01-04T00:00:00Z");
-        assertThatThrownBy(() -> call(personal, "quiet", "{'key':'q2','personal':'%s','until':'soon'}", personal))
+        call(personal, "quiet", "{'key':'q2','personal':'%s'}", personal);
+        assertThat(entry(onWork).path("blocked").asString()).doesNotContain("it waits");
+        assertThatThrownBy(() -> call(personal, "quiet", "{'key':'q3','personal':'%s','until':'soon'}", personal))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -359,8 +399,33 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, ws)).isOne();
     }
 
+    /** Everything that a session reads of the item, without the running numbers. */
+    private JsonNode received(String session) {
+        var all = json.createObjectNode();
+        all.set("look", look(session));
+        all.set("inbox", call(session, "inbox", "{'session':'%s'}", session));
+        if (session.equals(work))
+            for (long person : List.of(Long.parseLong(personal.split("/", -1)[1]), jonas))
+                all.set(
+                        "person " + person,
+                        call(
+                                work,
+                                "person",
+                                "{'session':'%s','item':'%d','person':'%s'}",
+                                work,
+                                item,
+                                People.person(person)));
+        all.findParents("n").forEach(one -> ((ObjectNode) one).remove("n"));
+        return all;
+    }
+
+    private JsonNode look(String session) {
+        return call(session, "look", "{'session':'%s','matter':{'kind':'item','id':'%d'}}", session, item);
+    }
+
+    /** An entry as the session that writes in its place reads it. */
     private JsonNode entry(String key) {
-        JsonNode entries = call(work, "look", "{'session':'%s','matter':{'kind':'item','id':'%d'}}", work, item)
+        JsonNode entries = look(EntryKey.parse(key).place() == Place.WORK ? work : personal)
                 .path("item")
                 .path("entries");
         for (JsonNode one : entries) {

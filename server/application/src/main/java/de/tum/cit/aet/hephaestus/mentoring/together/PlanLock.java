@@ -74,11 +74,15 @@ class PlanLock {
         return numbers.lock(workspaceId, itemId).orElseThrow();
     }
 
-    /** The news that a session has not read. Its own news is not news to it. */
+    /**
+     * The news that a session has not read. Its own news is not news to it. What happens in private is news to nobody
+     * else, also not that it happened.
+     */
     List<News> unread(long workspaceId, long itemId, String by, long seen) {
         return newsRows.after(workspaceId, itemId, seen).stream()
                 .map(ItemNews::news)
                 .filter(news -> !by.equals(news.by()))
+                .filter(news -> news.touches().stream().noneMatch(Touch::isPrivate))
                 .toList();
     }
 

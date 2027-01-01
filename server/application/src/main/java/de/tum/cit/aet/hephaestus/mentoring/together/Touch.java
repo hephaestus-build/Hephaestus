@@ -30,4 +30,9 @@ public final class Touch {
     public static String entry(EntryKey key) {
         return "entry:" + key.text();
     }
+
+    /** Whether it names what is told in private. */
+    static boolean isPrivate(String touch) {
+        return touch.startsWith("entry:") && touch.endsWith("|private");
+    }
 }

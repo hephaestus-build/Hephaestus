@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -76,6 +77,8 @@ public class ItemPlans {
             return new ProblemUpdate(problem, List.of(), false, false, false, null, null);
         }
     }
+
+    private static final String WAITING_CHANGED = "which points wait has changed";
 
     /** What another look at the same revision did to a update. */
     public enum Look {
@@ -301,13 +304,7 @@ public class ItemPlans {
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         locks.bind(workspaceId);
         quietTimes.change(workspaceId, person, id, until);
-        String name = People.person(person);
-        tellItemsOf(
-                workspaceId,
-                person,
-                id,
-                by,
-                until == null ? name + " wants quiet no longer" : name + " wants quiet until " + until);
+        tellItemsOf(workspaceId, person, id, by);
     }
 
     /** The time of a quiet time has come. One that the person made longer meanwhile stays. */
@@ -317,19 +314,15 @@ public class ItemPlans {
         if (!quietTimes.end(over, now)) {
             return false;
         }
-        tellItemsOf(
-                over.workspaceId(),
-                over.person(),
-                "quiet-over:" + over.cause(),
-                null,
-                People.person(over.person()) + " wants quiet no longer");
+        tellItemsOf(over.workspaceId(), over.person(), "quiet-over:" + over.cause(), null);
         return true;
     }
 
-    private void tellItemsOf(long workspaceId, long person, String id, @Nullable String by, String what) {
+    /** The sessions learn that something changed, and not who asked for what: the person said it in private. */
+    private void tellItemsOf(long workspaceId, long person, String id, @Nullable String by) {
         for (long itemId : entryRows.itemsOf(workspaceId, person, List.of(Entry.State.PLANNED, Entry.State.SAYING))) {
             locks.lock(workspaceId, itemId)
-                    .arrive(id, what, List.of(Touch.quiet(People.person(person))), Stops.ALWAYS, by);
+                    .arrive(id, WAITING_CHANGED, List.of(Touch.quiet(People.person(person))), Stops.ALWAYS, by);
         }
     }
 
@@ -526,10 +519,12 @@ public class ItemPlans {
             return step.n();
         }
         endedRows.save(new EndedSession(workspaceId, itemId, session));
+        List<String> touches = new ArrayList<>();
         for (PlanEntry entry : step.entries.values()) {
             if (entry.place() != Place.PRIVATE || !step.writerOf(entry).equals(session)) {
                 continue;
             }
+            touches.add(Touch.entry(entry.key()));
             if (entry.getState() == Entry.State.PLANNED || entry.getState() == Entry.State.SAYING) {
                 boolean taken = entry.getState() == Entry.State.SAYING;
                 entry.close(PlanLock.PERSONAL_SESSION_ENDED);
@@ -539,7 +534,9 @@ public class ItemPlans {
             }
             entry.owes(false);
         }
-        return step.arrive("ended:" + session, "session ended", List.of(), Stops.NEVER, null);
+        return touches.isEmpty()
+                ? step.n()
+                : step.arrive("ended:" + session, "session ended", touches, Stops.NEVER, null);
     }
 
     /** The entries that a session holds. A personal session that restarts asks this and frees what it did not say. */
@@ -558,6 +555,26 @@ public class ItemPlans {
     public List<News> since(long workspaceId, long itemId, String by, long seen) {
         locks.bind(workspaceId);
         return locks.unread(workspaceId, itemId, by, seen);
+    }
+
+    /** The open points of the work that wait now, because their person wants quiet. Something serious does not wait. */
+    @Transactional(readOnly = true)
+    public Set<EntryKey> waiting(long workspaceId, Picture plan) {
+        locks.bind(workspaceId);
+        Set<UUID> serious = plan.problems().stream()
+                .filter(Problem::serious)
+                .map(Problem::id)
+                .collect(Collectors.toSet());
+        Map<String, Boolean> quiet = new HashMap<>();
+        return plan.entries().stream()
+                .filter(entry -> entry.state() == Entry.State.PLANNED && entry.key().place() == Place.WORK)
+                .map(Entry::key)
+                .filter(key -> !serious.contains(key.problem()))
+                .filter(key -> quiet.computeIfAbsent(key.person(), person -> {
+                    Long account = People.account(person);
+                    return account != null && quietTimes.until(workspaceId, account, clock.instant()) != null;
+                }))
+                .collect(Collectors.toSet());
     }
 
     /** The plan as it is now. It takes no lock: a step that decides reads the plan again under {@link PlanLock}. */

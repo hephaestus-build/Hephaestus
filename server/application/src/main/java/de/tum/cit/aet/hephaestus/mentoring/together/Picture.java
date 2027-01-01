@@ -9,7 +9,8 @@ import org.jspecify.annotations.Nullable;
 /** What is planned, being said and said on an item. */
 public record Picture(long n, String revision, List<Problem> problems, List<Entry> entries) {
     /**
-     * The part that a session may show. A personal problem and its entries are for its person only.
+     * The part that a session may show. A personal problem is for its person only, and so is each entry of the private
+     * place: nobody else learns what was told there, or that something was.
      *
      * @param person the person of a personal session; null for the shared session
      */
@@ -30,6 +31,8 @@ public record Picture(long n, String revision, List<Problem> problems, List<Entr
                         .toList(),
                 entries.stream()
                         .filter(entry -> !hidden.contains(entry.key().problem()))
+                        .filter(entry -> entry.key().place() == Place.WORK
+                                || entry.key().person().equals(person))
                         .toList());
     }
 }

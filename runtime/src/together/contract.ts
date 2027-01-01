@@ -34,26 +34,25 @@ export interface Picture {
 		revision: string;
 		/** The finding is there for the session that writes on the work, if it may be written there now. */
 		problems: (Problem & { finding?: Finding })[];
-		/** `blocked`: why this may not be said on the work now. Only the session that writes there gets it. */
+		/**
+		 * The private entries are only those of the person who asks. `blocked`: why this may not be said on the work now.
+		 * Only the session that writes there gets it, and it names no private cause.
+		 */
 		entries: ({ key: string; blocked?: string } & Entry)[];
 	};
 }
 /**
  * A person as a shared session sees them when it writes to them. Computed for each call from
- * what the readers of the work may open. It is never stored.
+ * what the readers of the work may open. It is never stored, and nothing of it comes from a private conversation.
  */
 export interface PersonPicture {
 	person: Id;
-	/** They want quiet until then. Only what is serious is written to them. Nobody learns why. */
-	quietUntil?: string;
 	/** What they were asked or told on other work, newest first, and what they answered. */
 	asked: { text: string; answer?: string; sources: Ref[] }[];
-	/** What was already told to them on this item, where, and how they answered. */
-	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
+	/** What was already told to them on the work, and how they answered there. */
+	said: { problem: Id; state: Entry["state"]; reaction?: string }[];
 	/** Their earlier work in the open, as far as the readers of this work may open it. */
 	history: { text: string; sources: Ref[] }[];
-	/** Problems that are for this person only. The shared session learns that they exist, not what they say. */
-	personal: number;
 }
 /** Everything that is new for a session since it last read, in one answer. */
 export interface Inbox {
@@ -74,7 +73,7 @@ export interface Together {
 	>;
 	/**
 	 * A person said "not now" to Hephaestus. It holds for every session until the time comes or the
-	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
+	 * person ends it (`until` absent). Java has the clock and ends it. The shared session learns only that a point waits.
 	 */
 	quiet: Pair<{ key: string; personal: Address; until?: string }, { ok: true }>;
 	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;

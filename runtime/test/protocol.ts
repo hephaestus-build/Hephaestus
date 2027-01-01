@@ -17,6 +17,10 @@ export * from "#src/together/protocol.ts";
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.
 
+/** A piece of news as the plan keeps it. A session gets what `since` gives. */
+export interface StoredNews extends News {
+	id: string;
+}
 export interface Item {
 	n: number;
 	revision: string;
@@ -24,7 +28,7 @@ export interface Item {
 	workspace: string;
 	/** The one session that writes on the work. */
 	writer: string;
-	news: News[];
+	news: StoredNews[];
 	arrived: Record<string, number>;
 	problems: Record<string, Problem>;
 	entries: Record<string, Entry>;
@@ -71,7 +75,7 @@ const refuse = (item: Item, reason: Refusal["reason"], news: News[] = []): Refus
 });
 
 /** Record a piece of news. The same id a second time changes nothing and returns the first number. */
-export function arrive(item: Item, news: Omit<News, "n">) {
+export function arrive(item: Item, news: Omit<StoredNews, "n">) {
 	const known = item.arrived[news.id];
 	if (known !== undefined) {
 		return known;
@@ -94,9 +98,21 @@ const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly To
 	}
 	return touches;
 };
-/** The news that a session has not read. It comes with every refusal, so one reading is enough. */
-export function since(item: Item, by: string, seen: number) {
-	return item.news.filter((news) => news.n > seen && news.by !== by);
+/**
+ * The news that a session has not read. It comes with every refusal, so one reading is enough. What happens in private
+ * is news to nobody else, and a request for quiet does not say whose it is.
+ */
+export function since(item: Item, by: string, seen: number): News[] {
+	return item.news
+		.filter((news) => news.n > seen && news.by !== by)
+		.filter(({ touches }) => !touches.some((touch) => /^entry:.*\|private$/u.test(touch)))
+		.map(({ n, what, touches, stops, by: writer }) => ({
+			n,
+			what,
+			touches: touches.filter((touch) => !touch.startsWith("quiet:")),
+			stops,
+			...(writer === item.writer ? { by: writer } : {}),
+		}));
 }
 function unseen(item: Item, by: string, seen: number, touches: Set<Touch>) {
 	return item.news.filter(
@@ -310,7 +326,7 @@ export function resultChanged(
 
 /**
  * A person wants quiet until a time, or no longer (`until` absent: they said so, or the time has
- * come). The caller has the clock. It reaches every item, so every session knows it.
+ * come). The caller has the clock. It reaches every item, and the sessions there learn only that something waits.
  */
 export function quiet(item: Item, id: string, by: string, person: string, until?: string) {
 	if (item.arrived[id] !== undefined) {
@@ -327,10 +343,7 @@ export function quiet(item: Item, id: string, by: string, person: string, until?
 	return concerned
 		? arrive(item, {
 				id,
-				what:
-					until === undefined
-						? `${person} wants quiet no longer`
-						: `${person} wants quiet until ${until}`,
+				what: "which points wait has changed",
 				touches: [`quiet:${person}`],
 				stops: "always",
 				by,
@@ -895,10 +908,12 @@ export function ended(item: Item, session: string) {
 		return item.n;
 	}
 	item.gone[session] = true;
-	for (const entry of Object.values(item.entries)) {
+	const touches: Touch[] = [];
+	for (const [key, entry] of Object.entries(item.entries)) {
 		if (entry.place !== "private" || writerOf(item, entry) !== session) {
 			continue;
 		}
+		touches.push(`entry:${key}`);
 		if (entry.state === "planned" || entry.state === "saying") {
 			const taken = entry.state === "saying";
 			delete entry.held;
@@ -910,12 +925,9 @@ export function ended(item: Item, session: string) {
 		}
 		delete entry.owes;
 	}
-	return arrive(item, {
-		id: `ended:${session}`,
-		what: "session ended",
-		touches: [],
-		stops: "never",
-	});
+	return touches.length === 0
+		? item.n
+		: arrive(item, { id: `ended:${session}`, what: "session ended", touches, stops: "never" });
 }
 
 /** The news on an intent's own ground that arrived after its sender decided: "this arrived after you wrote". */

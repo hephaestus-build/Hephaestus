@@ -29,6 +29,7 @@ interface Evidence {
 	personal?: Id;
 }
 
+const waits = "it waits; news on the item says when that changes";
 const kindOf = (address: Address) => address.slice(0, address.indexOf(":"));
 
 /** The person of a personal session's address, `personal:<workspace>/<person>`. */
@@ -334,19 +335,14 @@ export class Database {
 		const item = this.item(id);
 		const readers = this.people({ item: id });
 		const entries = Object.entries(item.entries).filter(([, entry]) => entry.person === person);
-		const personal = Object.values(item.problems).filter(
-			(problem) => problem.personal === true && problem.people.includes(person),
-		);
 		return {
 			person,
-			...(item.quiet[person] === undefined ? {} : { quietUntil: item.quiet[person] }),
 			asked: this.askedElsewhere(person, id, readers),
 			said: entries
 				.filter(([, entry]) => entry.state === "said" || entry.state === "saying")
-				.filter(([, entry]) => item.problems[entry.problem]?.personal !== true)
+				.filter(([, entry]) => entry.place === "work")
 				.map(([key, entry]) => ({
 					problem: entry.problem,
-					place: entry.place,
 					state: entry.state,
 					...(this.reactions.has(`${id}|${key}`)
 						? { reaction: this.reactions.get(`${id}|${key}`) ?? "" }
@@ -355,7 +351,6 @@ export class Database {
 			history: (this.facts.history[person] ?? []).filter((one) =>
 				readers.every((reader) => one.sources.every((source) => this.opens(reader, source))),
 			),
-			personal: personal.length,
 		};
 	}
 	look({ session, matter }: Request<"look">): Picture {
@@ -369,11 +364,25 @@ export class Database {
 		};
 		const item = matter.kind === "item" ? this.items.get(matter.id) : undefined;
 		if (item !== undefined) {
+			const viewer = kindOf(session) === "personal" ? personOf(session) : "";
 			picture.item = {
 				n: item.n,
 				revision: item.revision,
-				problems: Object.values(item.problems),
-				entries: Object.entries(item.entries).map(([key, entry]) => ({ key, ...entry })),
+				problems: Object.values(item.problems).filter(
+					(problem) => problem.personal !== true || problem.people.includes(viewer),
+				),
+				entries: Object.entries(item.entries)
+					.filter(([, entry]) => entry.place === "work" || entry.person === viewer)
+					.map(([key, entry]) => ({
+						key,
+						...entry,
+						...(session === work(matter.id) &&
+						entry.place === "work" &&
+						entry.state === "planned" &&
+						protocol.waitsForQuiet(item, entry)
+							? { blocked: waits }
+							: {}),
+					})),
 			};
 		}
 		return picture;
@@ -434,7 +443,7 @@ export class Database {
 		const before = item.n;
 		const answer = protocol.send(item, request);
 		if (!answer.ok) {
-			return answer;
+			return answer.reason === "quiet" ? { ...answer, reason: "notAllowed", why: waits } : answer;
 		}
 		if (!this.actions.has(request.key)) {
 			this.actions.set(request.key, {

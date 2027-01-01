@@ -187,7 +187,7 @@ await test("news elsewhere on the item stops nothing, and a refusal carries all 
 	assert.partialDeepStrictEqual(refused, {
 		ok: false,
 		reason: "stale",
-		news: [{ id: "reply-other" }, { id: "reply-here" }],
+		news: [{ touches: ["thread:t2"] }, { touches: ["thread:t1"] }],
 	});
 	assert.equal(protocol.send(item, { ...request, key: "w2", seen: item.n }).ok, true);
 });

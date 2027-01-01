@@ -125,6 +125,14 @@ const facts = {
 	history: {},
 };
 const work = "shared:pr1" as const;
+// A model also reads the news of the turns before. Only the last section is what this turn was given.
+const repliesIn = (prompt: { raw: string } | undefined) =>
+	(
+		prompt?.raw
+			.split("This arrived since you last read")
+			.at(-1)
+			?.match(/- reply \(thread:/gu) ?? []
+	).length;
 {
 	await using world = new World(facts);
 	const news = async (text: string) => {
@@ -140,11 +148,11 @@ const work = "shared:pr1" as const;
 	world.missing.clear();
 	await news("the second reply");
 	assert.equal(world.prompts.length, 40, "a turn that decided nothing waits for something new");
-	assert.match(world.prompts[0]?.raw ?? "", /- 1: reply .*- 2: reply /u, "nothing is lost");
+	assert.equal(repliesIn(world.prompts[0]), 2, "nothing is lost");
 	world.script = () => ({ name: "end", arguments: { reason: "Read" } });
 	await news("the third reply");
 	assert.equal(world.prompts.length, 41);
-	assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply .*- 3: reply /u);
+	assert.equal(repliesIn(world.prompts.at(-1)), 3);
 	assert.deepEqual(world.ends, [`session:${work}|limited`, `session:${work}|decided`]);
 }
 console.log("ok a shared session that cannot write yet, and one that never ends its turn");
@@ -188,7 +196,7 @@ for (const { label, answer, most, stopped, end, reason } of [
 		world.db.reply("pr1", "another reply", "t9");
 		await world.until("the next news", () => world.ends.length === 2);
 		assert.equal(own(), asked + 1);
-		assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply /u, "nothing is lost");
+		assert.equal(repliesIn(world.prompts.at(-1)), 2, "nothing is lost");
 	}
 	console.log(`ok a model that ${label}, also over a restart`);
 }
@@ -369,11 +377,7 @@ console.log("ok an emergency stop ends the turn of a personal session, and nothi
 	news("the last reply");
 	await world.until("the news after the release", () => world.prompts.length === 1);
 	await world.settled("the end of the turn", work);
-	assert.match(
-		world.prompts[0]?.raw ?? "",
-		/- 1: reply .*- 45: reply .*- 46: reply /u,
-		"nothing is lost",
-	);
+	assert.equal(repliesIn(world.prompts[0]), 46, "nothing is lost");
 	assert.deepEqual(world.ends, [
 		...Array.from({ length: 45 }, () => `session:${work}|stopped`),
 		`session:${work}|decided`,

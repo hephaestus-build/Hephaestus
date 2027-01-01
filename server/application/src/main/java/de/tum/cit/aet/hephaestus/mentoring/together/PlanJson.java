@@ -188,12 +188,13 @@ final class PlanJson {
     static ObjectNode news(News piece) {
         ObjectNode one = JsonNodeFactory.instance.objectNode();
         one.put("n", piece.n());
-        one.put("id", piece.id());
         one.put("what", piece.what());
         ArrayNode touches = one.putArray("touches");
-        piece.touches().forEach(touches::add);
+        // A person asks for quiet in private, so the touch and the session behind it stay here.
+        piece.touches().stream().filter(touch -> !touch.startsWith("quiet:")).forEach(touches::add);
         one.put("stops", lower(piece.stops()));
-        putIfPresent(one, "by", piece.by());
+        String by = piece.by();
+        putIfPresent(one, "by", by == null || Sessions.itemOf(by) == null ? null : by);
         return one;
     }
 
