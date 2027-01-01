@@ -20,8 +20,16 @@ const CONNECTION_PAGE = `${OVERVIEW_PAGE}?detail=connection%3A7`;
 
 const FILE_KEY = "Qm3xLp0aVtR8sKd2WzYb1N";
 const NEW_KEY = "Hk7cTn4eJw2uPq9sLm5xAd";
-const PAYMENT = { id: "6c1f2a9e-0d5b-4f0e-9a57-2f6f6f1c8a11", scope: `file:${FILE_KEY}` };
-const RESEARCH = { id: "b0a1c7d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d", scope: "folder:104829371" };
+const PAYMENT = {
+	id: "6c1f2a9e-0d5b-4f0e-9a57-2f6f6f1c8a11",
+	name: "Payment",
+	scope: `file:${FILE_KEY}`,
+};
+const RESEARCH = {
+	id: "b0a1c7d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+	name: "Research",
+	scope: "folder:104829371",
+};
 
 beforeAll(async () => loadRouteCode(OVERVIEW_PAGE), ROUTE_RENDER_WAIT.timeout);
 
