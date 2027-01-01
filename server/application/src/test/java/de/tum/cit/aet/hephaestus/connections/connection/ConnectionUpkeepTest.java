@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -72,16 +74,29 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .doAnswer(call -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(call.getArgument(0, Long.class));
+                    return null;
+                })
+                .when(tokens)
+                .check(anyLong(), anyLong(), any());
         lenient().when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
         lenient().when(outline.kind()).thenReturn(IntegrationKind.OUTLINE);
         lenient().when(gitlab.isConfigured()).thenReturn(true);
         lenient().when(outline.isConfigured()).thenReturn(true);
         lenient()
                 .when(registrar.check(anyLong(), anyLong(), any(), anyBoolean(), any()))
-                .thenReturn(Outcome.COMPLETE);
+                .thenAnswer(call -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(call.getArgument(0, Long.class));
+                    return Outcome.COMPLETE;
+                });
         lenient()
                 .when(registrar.checkAfterNewCredential(anyLong(), anyLong(), any(), anyBoolean(), any(), anyBoolean()))
-                .thenReturn(Outcome.COMPLETE);
+                .thenAnswer(call -> {
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(call.getArgument(0, Long.class));
+                    return Outcome.COMPLETE;
+                });
         lenient().when(connections.findActive(any())).thenReturn(List.of(active(1L), active(2L), active(3L)));
         lenient()
                 .when(workspaces.find(anyLong()))
@@ -127,7 +142,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
     @Test
     void shouldGoOnWithTheNextConnectionWhenOneCheckFails() {
-        when(registrar.check(1L, 5L, gitlab, true, Duration.ZERO)).thenThrow(new IllegalStateException("a fault"));
+        doThrow(new IllegalStateException("a fault")).when(registrar).check(1L, 5L, gitlab, true, Duration.ZERO);
 
         upkeep.checkAll();
 

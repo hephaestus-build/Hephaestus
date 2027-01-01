@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,11 +39,13 @@ import org.springframework.transaction.annotation.Transactional;
  * ({@link ConnectionDataErasure}) erases its rows; this class owns the order.
  */
 @Component
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class ConnectionErasures implements SmartInitializingSingleton {
     private static final Logger log = LoggerFactory.getLogger(ConnectionErasures.class);
 
     // Providers, because an owner of rows can itself read connections.
+    private final OwnerScope scope;
     private final ObjectProvider<ConnectionDataErasure> owners;
     private final ObjectProvider<ConnectionStrategy> strategies;
     private final ConversationContextLocks context;
@@ -59,6 +63,11 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     /** A purge or a restore must finish in the caller's transaction, or roll back with it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(WorkspaceConnectionRef ref) {
+        OrganizationJobs.workspace(ref.workspaceId()).run(() -> eraseAll(ref));
+    }
+
+    private void eraseAll(WorkspaceConnectionRef ref) {
+        scope.keepWorkspaceJob(ref.workspaceId());
         step.requireNoSharedData(ref);
         var ordered = ownersOf(ref.kind());
         ordered.forEach(owner -> owner.hold(ref));
@@ -78,6 +87,11 @@ public class ConnectionErasures implements SmartInitializingSingleton {
      */
     @Transactional
     public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
+        OrganizationJobs.workspace(ref.workspaceId()).run(() -> repeat(ref, erasedAt));
+    }
+
+    private void repeat(WorkspaceConnectionRef ref, Instant erasedAt) {
+        scope.keepWorkspaceJob(ref.workspaceId());
         owners.orderedStream()
                 .filter(owner -> owner.covers(ref.kind()))
                 .forEach(owner -> owner.repeatOutside(ref, erasedAt));
@@ -176,6 +190,10 @@ public class ConnectionErasures implements SmartInitializingSingleton {
 
     /** One pass starts at the first owner. A different life on the same row must start there too. */
     public Outcome eraseDue(long workspaceId, long connectionId) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> eraseOwners(workspaceId, connectionId));
+    }
+
+    private Outcome eraseOwners(long workspaceId, long connectionId) {
         var ended =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
         if (ended == null || !isDue(ended.getEraseAfter())) return Outcome.SKIPPED;
