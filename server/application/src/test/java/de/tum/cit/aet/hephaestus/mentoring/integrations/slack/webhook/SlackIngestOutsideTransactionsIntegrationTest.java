@@ -208,7 +208,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         var proxy = new ProxyFactory(ingest);
         proxy.addAdvice(transactions);
-        return new SlackChannelMessageHandler((SlackIngestService) proxy.getProxy());
+        return new SlackChannelMessageHandler((SlackIngestService) proxy.getProxy(), mock(SlackQuestions.class));
     }
 
     @ParameterizedTest

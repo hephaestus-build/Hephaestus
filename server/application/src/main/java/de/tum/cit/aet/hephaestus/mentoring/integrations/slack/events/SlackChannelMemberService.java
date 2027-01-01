@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Keeps who is in a monitored channel, only of people who use Hephaestus and linked their Slack account. Nobody is stored
+ * Keeps channel membership independent of whether the person has linked a Slack account. Nobody is stored
  * before the channel was told so ({@code readersNoticeAt}), after an opt-out or after a removal of the person.
  */
 @Service
@@ -38,13 +38,16 @@ public class SlackChannelMemberService implements SlackMemberLists {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void store(SlackMonitoredChannel asked, List<String> linked, Instant askedAt) {
+    public void store(SlackMonitoredChannel asked, List<String> users, Instant askedAt, boolean publicChannel) {
         var channel = locks.hold(asked.getWorkspaceId(), asked.getSlackChannelId())
                 .filter(SlackChannelMemberService::told)
                 .orElse(null);
         // Someone left while Slack answered, so a page can still name them. The next read stores the list.
         if (channel == null || !later(askedAt, channel.getMemberLeftAt())) return;
-        members.replace(channel, admitted(channel, linked));
+        var included = admitted(channel, users);
+        members.replace(channel, included);
+        channel.setPublicChannel(publicChannel);
+        channel.setMembersComplete(included.size() == users.size());
         channel.setMembersReadAt(askedAt);
     }
 
@@ -53,14 +56,16 @@ public class SlackChannelMemberService implements SlackMemberLists {
         Instant at = SlackTs.toInstant(event.path("event_ts").asString(""));
         String user = event.path("user").asString("");
         if (at == null || teamId.isBlank() || user.isBlank()) return;
-        var linked = people.hold(teamId, List.of(user));
-        if (linked.isEmpty()) return;
+        people.hold(teamId, List.of(user));
         hold(workspaceId, teamId, event)
                 // Without a complete list, one person would look like the only member.
                 .filter(channel -> channel.getMembersReadAt() != null)
                 // An event can come late. A person who left after it must not come back.
                 .filter(channel -> later(at, channel.getMemberLeftAt()))
-                .ifPresent(channel -> admitted(channel, linked).forEach(one -> members.add(channel, one)));
+                .ifPresent(channel -> {
+                    if (consent.admitMember(workspaceId, teamId, user)) members.add(channel, user);
+                    else channel.setMembersComplete(false);
+                });
     }
 
     @Transactional

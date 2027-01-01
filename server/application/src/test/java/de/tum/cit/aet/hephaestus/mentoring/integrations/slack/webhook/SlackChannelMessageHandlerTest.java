@@ -123,7 +123,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 true, // conversation-ingest capability on
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        handler = new SlackChannelMessageHandler(ingestService);
+        handler = new SlackChannelMessageHandler(ingestService, mock(SlackQuestions.class));
     }
 
     /** A handler whose ingest service has the conversation-ingest kill switch OFF (fail-closed layer 1). */
@@ -155,7 +155,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 false, // conversation-ingest capability OFF
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        return new SlackChannelMessageHandler(ingestService);
+        return new SlackChannelMessageHandler(ingestService, mock(SlackQuestions.class));
     }
 
     private static Event inboxMessage(String body) {

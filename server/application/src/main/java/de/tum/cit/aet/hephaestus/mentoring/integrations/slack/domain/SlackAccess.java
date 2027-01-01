@@ -1,0 +1,217 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
+@Transactional(readOnly = true)
+public class SlackAccess {
+    private final OwnerScope owners;
+    private final JdbcClient jdbc;
+
+    public record Scope(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
+        @Override
+        public long workspaceId() {
+            return reader.workspaceId();
+        }
+
+        @Override
+        public long connectionId() {
+            return reader.connectionId();
+        }
+    }
+
+    public record Selection(
+            long item,
+            long server,
+            String team,
+            String channel,
+            String root,
+            String latest,
+            boolean teamWide,
+            boolean complete) {}
+
+    private static final String THREADS = """
+        SELECT t.item_id, k.server_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
+               c.is_public, (c.members_complete AND k.slack_team_members_complete)
+        FROM slack.thread t
+        JOIN item_connection i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id AND i.item_id=t.item_id
+        JOIN connection k ON k.workspace_id=i.workspace_id AND k.id=i.connection_id AND k.server_id=i.server_id
+             AND k.kind='SLACK' AND k.state='ACTIVE' AND k.provider_team_id=t.slack_team_id
+        JOIN slack.channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id
+             AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
+        WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.last_ts IS NOT NULL
+          AND c.consent_state='ACTIVE' AND c.archived_at IS NULL AND c.readers_notice_at IS NOT NULL
+          AND (:system OR EXISTS (
+             SELECT 1 FROM slack.team_member tm
+             WHERE tm.workspace_id=t.workspace_id AND tm.connection_id=t.connection_id AND tm.slack_team_id=t.slack_team_id
+               AND k.slack_team_members_complete AND tm.slack_user_id IN (:subjects)
+               AND ((c.is_public AND NOT tm.guest) OR (c.members_complete AND EXISTS (
+                 SELECT 1 FROM slack.channel_member cm
+                 WHERE cm.workspace_id=tm.workspace_id AND cm.connection_id=tm.connection_id
+                   AND cm.slack_team_id=tm.slack_team_id AND cm.slack_user_id=tm.slack_user_id
+                   AND cm.slack_channel_id=c.slack_channel_id)))))
+        """;
+
+    public List<Selection> list(ItemAccess<Scope> access, long item, int offset, int limit) {
+        var scope = access.parameters();
+        var reader = scope.reader();
+        boolean system = reader.accountId() == 0
+                && Set.of("SHARED", "WORK", "REVIEW").contains(scope.request().purpose());
+        if ((!system && reader.subjects().isEmpty())
+                || access.permitted().filter(Set::isEmpty).isPresent()) return List.of();
+        var statement = base(
+                        scope.workspaceId(),
+                        scope.connectionId(),
+                        system,
+                        reader.subjects(),
+                        """
+                AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
+                AND (:item=0 OR t.item_id=:item)
+                """ + (access.permitted().isPresent() ? " AND CAST(t.item_id AS text) IN (:permitted)" : "")
+                                + " ORDER BY t.last_ts DESC,t.item_id DESC LIMIT :limit OFFSET :offset")
+                .param("life", reader.version().lifecycle())
+                .param("credential", reader.version().credential())
+                .param("item", item)
+                .param("limit", limit)
+                .param("offset", offset);
+        access.permitted().ifPresent(ids -> statement.param("permitted", ids));
+        return rows(statement);
+    }
+
+    public Optional<Long> linkedItem(long workspace, long connection, String channel, String stamp) {
+        return jdbc.sql("""
+         SELECT t.item_id FROM slack.thread t JOIN slack.message m ON m.workspace_id=t.workspace_id
+          AND m.connection_id=t.connection_id AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
+          AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
+         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.slack_channel_id=:channel
+          AND m.slack_ts=:stamp AND m.deleted_at IS NULL
+         """)
+                .param("workspaceId", workspace)
+                .param("connectionId", connection)
+                .param("channel", channel)
+                .param("stamp", stamp)
+                .query(Long.class)
+                .optional();
+    }
+
+    public boolean stored(
+            Principal principal, Selection row, String stamp, String author, String text, @Nullable Instant edit) {
+        return jdbc.sql("""
+          SELECT EXISTS(SELECT 1 FROM slack.message m JOIN slack.channel c
+           ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+           WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId AND m.slack_channel_id=:channel
+             AND m.slack_ts=:stamp AND coalesce(m.slack_thread_ts,m.slack_ts)=:root
+             AND m.author_slack_user_id=:author AND m.text=:body
+             AND m.edited_at IS NOT DISTINCT FROM CAST(:edit AS timestamptz)
+          """ + SlackMessageRepository.MESSAGE_READ_GUARD + ")")
+                .param("workspaceId", principal.workspace())
+                .param("connectionId", principal.connection())
+                .param("activeTeamId", principal.team())
+                .param("channel", row.channel())
+                .param("root", row.root())
+                .param("stamp", stamp)
+                .param("author", author)
+                .param("body", text)
+                .param("edit", edit == null ? null : Timestamp.from(edit))
+                .query(Boolean.class)
+                .single();
+    }
+
+    public Optional<Selection> addressed(Principal principal, long item, String channel, String root) {
+        if (!"slack".equals(principal.integration()) || (item == 0 && (channel.isBlank() || root.isBlank())))
+            return Optional.empty();
+        var rows = rows(base(principal.workspace(), principal.connection(), true, Set.of(), """
+            AND k.server_id=:server AND t.slack_team_id=:team
+            AND (:item=0 OR t.item_id=:item) AND (:channel='' OR t.slack_channel_id=:channel)
+            AND (:root='' OR t.slack_thread_ts=:root)
+            """)
+                .param("server", principal.server())
+                .param("team", principal.team())
+                .param("item", item)
+                .param("channel", channel)
+                .param("root", root));
+        return rows.size() == 1 ? Optional.of(rows.getFirst()) : Optional.empty();
+    }
+
+    private JdbcClient.StatementSpec base(
+            long workspace, long connection, boolean system, Set<String> subjects, String filter) {
+        owners.ofWorkspaceJob(workspace);
+        return jdbc.sql(THREADS + filter)
+                .param("workspaceId", workspace)
+                .param("connectionId", connection)
+                .param("system", system)
+                .param("subjects", subjects.isEmpty() ? Set.of("") : subjects);
+    }
+
+    private static List<Selection> rows(JdbcClient.StatementSpec statement) {
+        return statement
+                .query((rs, index) -> new Selection(
+                        rs.getLong(1),
+                        rs.getLong(2),
+                        rs.getString(3),
+                        rs.getString(4),
+                        rs.getString(5),
+                        rs.getString(6),
+                        rs.getBoolean(7),
+                        rs.getBoolean(8)))
+                .list();
+    }
+
+    public record Audience(String version, Optional<Set<Long>> accounts) {}
+
+    public Audience audience(long workspace, long connection, Selection thread, String bot) {
+        owners.ofWorkspaceJob(workspace);
+        var digest = new CanonicalDigest()
+                .add(thread.team())
+                .add(thread.channel())
+                .add(Boolean.toString(thread.teamWide()))
+                .add(Boolean.toString(thread.complete()));
+        var ids = new HashSet<Long>();
+        var members = jdbc.sql("""
+             SELECT cm.slack_user_id, p.account_id
+             FROM slack.channel_member cm LEFT JOIN person_view p ON p.provider_id=:server
+                 AND p.provider_team_id=cm.slack_team_id AND p.provider_user_key=cm.slack_user_id AND p.link_stands
+             WHERE cm.workspace_id=:workspaceId AND cm.connection_id=:connectionId AND cm.slack_team_id=:team
+                 AND cm.slack_channel_id=:channel AND cm.slack_user_id<>:bot
+             ORDER BY cm.slack_user_id,p.account_id
+             """)
+                .param("server", thread.server())
+                .param("workspaceId", workspace)
+                .param("connectionId", connection)
+                .param("team", thread.team())
+                .param("channel", thread.channel())
+                .param("bot", bot)
+                .query((rs, index) -> {
+                    digest.add(rs.getString(1)).add(Long.toString(rs.getLong(2)));
+                    return rs.getLong(2);
+                })
+                .list();
+        ids.addAll(members);
+        return new Audience(
+                digest.hex(),
+                thread.complete() && !thread.teamWide() && !ids.contains(0L) && !ids.isEmpty()
+                        ? Optional.of(Set.copyOf(ids))
+                        : Optional.empty());
+    }
+}

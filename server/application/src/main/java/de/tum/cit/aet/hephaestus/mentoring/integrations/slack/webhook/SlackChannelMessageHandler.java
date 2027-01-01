@@ -25,7 +25,10 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
 
     private final SlackIngestService ingestService;
 
-    public SlackChannelMessageHandler(SlackIngestService ingestService) {
+    private final SlackQuestions questions;
+
+    public SlackChannelMessageHandler(SlackIngestService ingestService, SlackQuestions questions) {
+        this.questions = questions;
         this.ingestService = ingestService;
     }
 
@@ -50,6 +53,11 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
      */
     @Override
     protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
+        refresh(root, attempt);
+        questions.channel(delivery, root, attempt);
+    }
+
+    private void refresh(JsonNode root, EventSteps attempt) {
         String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         String subtype = event.path("subtype").asString("");

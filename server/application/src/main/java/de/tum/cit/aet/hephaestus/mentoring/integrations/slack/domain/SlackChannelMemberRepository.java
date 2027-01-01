@@ -70,6 +70,15 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
     void deleteChannel(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
     @Modifying
+    @NativeQuery("DELETE FROM slack.team_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
+    void deleteTeamMembers(@Param("workspaceId") long workspaceId);
+
+    @WorkspaceAgnostic("A person who unlinks Slack leaves every stored team")
+    @Modifying
+    @NativeQuery("DELETE FROM slack.team_member WHERE" + BOUND_PEOPLE)
+    void deleteTeamMembersEverywhere();
+
+    @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
     void deleteBoundPeople(@Param("workspaceId") long workspaceId);
 

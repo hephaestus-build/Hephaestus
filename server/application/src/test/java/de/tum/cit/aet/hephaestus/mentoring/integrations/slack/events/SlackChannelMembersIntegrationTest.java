@@ -219,7 +219,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     private void read(String channelId, Instant askedAt, String... found) {
         transactions.executeWithoutResult(status -> {
             var linked = people.hold(team, List.of(found));
-            members.store(locks.hold(workspace, channelId).orElseThrow(), linked, askedAt);
+            members.store(locks.hold(workspace, channelId).orElseThrow(), linked, askedAt, false);
         });
     }
 

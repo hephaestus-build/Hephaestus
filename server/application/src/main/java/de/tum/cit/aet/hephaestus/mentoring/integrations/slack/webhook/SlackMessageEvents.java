@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** Only the receiving installation knows which mention is an address to Hephaestus. */
-final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.Delivery> {
+public final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.Delivery> {
     static final Pattern ID = Pattern.compile("[A-Za-z0-9]{1,64}");
     private static final Pattern TIMESTAMP = Pattern.compile("[0-9]{10}\\.[0-9]{6}");
 
@@ -40,7 +40,7 @@ final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.
                         || (edit != null && validTimestamp(edit) && edit.compareTo(ts) >= 0));
     }
 
-    sealed interface Delivery {
+    public sealed interface Delivery {
         JsonNode event();
     }
 
@@ -115,7 +115,10 @@ final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.
                         || user.isBlank()
                         || direct.bot().equals(user)) return List.of();
                 item = null;
-                version = Optional.empty();
+                version = Optional.of(
+                        kind == Kind.MESSAGE_EDITED
+                                ? source.path("edited").path("ts").asString("")
+                                : ts);
                 thread = channel;
                 address = Address.DIRECT;
             }

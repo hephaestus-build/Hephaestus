@@ -11,8 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The people in a monitored channel who use Hephaestus and linked their Slack account, as Slack last said. It shows a
- * reader who else is there. It never decides who can read: only {@code ChannelReaders} does, and it asks Slack.
+ * Channel membership at the last complete sync, with joins and removals applied as Slack delivers them.
  */
 @Component
 @RequiredArgsConstructor
@@ -76,6 +75,7 @@ public class SlackChannelMembers {
     public void removePeople(long workspaceId, Collection<PersonIdentity> people) {
         owners.ofPerson(null, people);
         rows.deleteBoundPeople(workspaceId);
+        rows.deleteTeamMembers(workspaceId);
         owners.ofPerson(null, List.of());
     }
 
@@ -83,6 +83,7 @@ public class SlackChannelMembers {
     public void removePeople(Collection<PersonIdentity> people) {
         owners.ofPerson(null, people);
         rows.deleteBoundPeopleEverywhere();
+        rows.deleteTeamMembersEverywhere();
         owners.ofPerson(null, List.of());
     }
 

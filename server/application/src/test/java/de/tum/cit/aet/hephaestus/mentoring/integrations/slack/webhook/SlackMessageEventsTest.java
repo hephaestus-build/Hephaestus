@@ -85,6 +85,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
         var message = events.translate(direct).getFirst();
         assertThat(message.item()).isNull();
         assertThat(message.thread()).contains("D1");
+        assertThat(message.version()).contains(MESSAGE);
         assertThat(message.message()).contains(MESSAGE);
         assertThat(EventRouter.decide(observed(message), facts(true, true)))
                 .singleElement()

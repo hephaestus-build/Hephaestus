@@ -98,7 +98,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         SlackBotTokenRevocationService botTokenRevocation = mock(SlackBotTokenRevocationService.class);
         var channels = new SlackChannelEventsConfiguration();
         List<EventHandler> handlers = List.of(
-                new SlackChannelMessageHandler(mock(SlackIngestService.class)),
+                new SlackChannelMessageHandler(mock(SlackIngestService.class), mock(SlackQuestions.class)),
                 new SlackConversationDmMessageHandler(
                         mock(SlackConversationService.class),
                         mock(StoredEvents.class),
