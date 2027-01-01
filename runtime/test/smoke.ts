@@ -43,7 +43,6 @@ const active = new Set<string>();
 let peak = 0;
 let callbacks = 0;
 let peakCallbacks = 0;
-const firstWave = Promise.withResolvers<null>();
 const waitingSeen = Promise.withResolvers<null>();
 const failFirstCall = fault === "known" || fault === "truncated" || fault === "throttled";
 // The workflow check asks for another round until the round in the map.
@@ -287,10 +286,27 @@ function content(raw: string) {
 const overRate = () =>
 	(fault === "throttled" && modelCalls() === 1) ||
 	(fault === "throttled-correction" && modelCalls() === 2);
-async function awaitFirstWave() {
-	if (wide) {
-		await Promise.race([firstWave.promise, delay(8000, undefined, { ref: false })]);
-		assert.ok(reservations.size >= firstBatch, "A waiting branch must not block a later one");
+// Disk commits can take longer than the whole run on a quiet machine. Repeated
+// requests for the same place in the pool do not count as progress.
+async function waitFor(event: string, ready: () => boolean) {
+	// A replacement engine waits for the lease of the lost one.
+	const idle = bucket === undefined && fault !== "read-outage" ? 15_000 : 60_000;
+	let prior = -1;
+	let last = performance.now();
+	while (!ready()) {
+		if (failures[0]) {
+			throw failures[0];
+		}
+		const progress = received.length + reservations.size + calls.length + kept.size + watches.size;
+		if (progress !== prior) {
+			last = performance.now();
+			prior = progress;
+		} else if (performance.now() - last >= idle) {
+			assert.fail(
+				`${fault ?? "success"} stopped before ${event} after ${received.length} events, ${reservations.size} reservations and ${calls.length} calls`,
+			);
+		}
+		await delay(50);
 	}
 }
 async function completion(raw: string, res: ServerResponse) {
@@ -301,7 +317,9 @@ async function completion(raw: string, res: ServerResponse) {
 	}
 	remembered ||=
 		raw.includes("Your earlier look at revision before") && raw.includes("EARLIER-ANSWER");
-	await awaitFirstWave();
+	if (wide) {
+		await waitFor("the first batch of reservations", () => reservations.size >= firstBatch);
+	}
 	if (await interrupt("provider")) {
 		return;
 	}
@@ -633,9 +651,6 @@ async function admit(body: object) {
 	assert.ok("call" in body && typeof body.call === "string");
 	reservations.add(body.call);
 	if (wide) {
-		if (reservations.size === firstBatch) {
-			firstWave.resolve(null);
-		}
 		if (active.size >= room) {
 			waitingForPool.add(body.call);
 			return false;
@@ -856,14 +871,11 @@ async function erasure() {
 	assert.deepEqual(await req.json(), { ok: false, reason: "gone" });
 }
 async function wake() {
-	for (let n = 0; n < 40 && !records.some((r) => r.includes('"waiting"')); n += 1) {
-		await delay(50);
-	}
-	assert.ok(records.some((r) => r.includes('"waiting"')));
+	await waitFor("the waiting event", () => records.some((r) => r.includes('"waiting"')));
 	// The text of the log is kept, and its last event waits behind the unanswered one. After the
 	// restart the kept text is there at once, so the two steps finish in the other order.
 	waitingSeen.resolve(null);
-	await delay(300);
+	await waitFor("the saved detail", () => kept.size > 0);
 	await interrupt("wait");
 	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 0 } });
 	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 0 } });
@@ -915,9 +927,7 @@ async function compileDraft() {
 	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
 }
 async function expiry() {
-	for (let n = 0; n < 100 && kept.size === 0; n += 1) {
-		await delay(50);
-	}
+	await waitFor("the watch and saved detail", () => watches.size > 0 && kept.size > 0);
 	assert.deepEqual(await signal("e1", "late-author", "thread"), {
 		ok: true,
 		value: { position: 0 },
@@ -936,9 +946,7 @@ async function lateStart() {
 		assert.equal(starts.length, 1);
 	} else {
 		assert.deepEqual(await post(assignment), { ok: true, value: { state: "queued" } });
-		for (let n = 0; n < 40 && starts.length < 2; n += 1) {
-			await delay(50);
-		}
+		await waitFor("the second start check", () => starts.length >= 2);
 		assert.equal(starts.length, 2);
 		await delay(100);
 		assert.deepEqual(await control("status"), { ok: true, value: { state: "canceled" } });
@@ -964,9 +972,7 @@ async function exercise() {
 		reason: "conflict",
 	});
 	if (fault === "sibling") {
-		for (let i = 0; i < 60 && !calls.includes("a=WITHHELD"); i += 1) {
-			await delay(50);
-		}
+		await waitFor("the first decision", () => calls.includes("a=WITHHELD"));
 		assert.deepEqual(calls, ["a=WITHHELD"]);
 		executor.worker.kill("SIGKILL");
 	}
@@ -977,14 +983,7 @@ async function exercise() {
 	if (fault === "wait") {
 		await wake();
 	}
-	// Another engine waits for the lease of a lost one to expire.
-	const tries = bucket === undefined && fault !== "read-outage" ? 150 : 600;
-	for (let n = 0; n < tries && !received.includes("end"); n += 1) {
-		if (failures.length > 0) {
-			break;
-		}
-		await delay(100);
-	}
+	await waitFor("the end event", () => received.includes("end"));
 	if (failures[0]) {
 		throw failures[0];
 	}
@@ -994,14 +993,11 @@ async function exercise() {
 		assert.ok(!records.some((r) => r.includes('"waiting"')));
 	}
 	if (fault === "read-outage") {
-		assert.ok(received.includes("end"));
 		assert.equal(readAttempts.length, 5);
 		assert.equal(new Set(readAttempts).size, 1);
 		assert.deepEqual(calls.toSorted(), ["a=WORKFLOW_FAILED", "b=WORKFLOW_FAILED"]);
 		return;
 	}
-	console.log(received, calls);
-	assert.ok(received.includes("end"));
 	if (fault === "timeout") {
 		inspectDetails();
 		await erasure();
