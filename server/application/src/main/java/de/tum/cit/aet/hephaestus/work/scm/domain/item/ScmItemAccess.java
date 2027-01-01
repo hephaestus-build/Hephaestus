@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -74,12 +73,7 @@ public class ScmItemAccess {
      * not visible, and no stored work is read for them. {@link ScmRepositoryAccess} decides about the repository.
      */
     public ItemRef require(ItemRef item) {
-        return require(item, stored(item.workspaceId()));
-    }
-
-    /** {@link #require} against {@code stored}, which answers as {@link ItemIndexService#find} of the workspace does. */
-    public ItemRef require(ItemRef item, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        var indexed = stored.apply(item.itemId())
+        var indexed = items.find(item.workspaceId(), item.itemId())
                 .filter(found -> !found.removed())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Item is unavailable in this workspace"));
@@ -92,7 +86,7 @@ public class ScmItemAccess {
     }
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
-        return find(itemId, stored(workspaceId));
+        return items.find(workspaceId, itemId).filter(item -> !item.removed()).map(ItemIndexService.IndexedItem::ref);
     }
 
     /** The item of one stored work that came through this connection; empty when it is removed. */
@@ -102,14 +96,6 @@ public class ScmItemAccess {
                 .map(ScmItemQueryRepository.Selection::item);
     }
 
-    private static Optional<ItemRef> find(long itemId, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        return stored.apply(itemId).filter(item -> !item.removed()).map(ItemIndexService.IndexedItem::ref);
-    }
-
-    private LongFunction<Optional<ItemIndexService.IndexedItem>> stored(long workspaceId) {
-        return itemId -> items.find(workspaceId, itemId);
-    }
-
     /**
      * The item's parent of {@code kind}. A parent that is missing, gone or of another kind makes the item not visible:
      * no read can be authorized through it. An item without a parent is not visible either, never a crash. A removed
@@ -117,13 +103,8 @@ public class ScmItemAccess {
      * requests, so only the item's own removal is {@link ItemCaptureCode#ITEM_REMOVED}.
      */
     public ItemRef parent(ItemRef item, ItemKind kind) {
-        return parent(item, kind, stored(item.workspaceId()));
-    }
-
-    /** {@link #parent} against {@code stored}, as {@link #require} reads it. */
-    public ItemRef parent(ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
         try {
-            return findParent(item, kind, stored)
+            return findParent(item, kind)
                     .orElseThrow(() ->
                             new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item is unavailable"));
         } catch (ItemCaptureException removed) {
@@ -133,14 +114,9 @@ public class ScmItemAccess {
     }
 
     Optional<ItemRef> findParent(ItemRef item, ItemKind kind) {
-        return findParent(item, kind, stored(item.workspaceId()));
-    }
-
-    private Optional<ItemRef> findParent(
-            ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
         Long parentId = items.parentId(item).orElse(null);
         if (parentId == null) return Optional.empty();
-        return find(parentId, stored)
+        return find(item.workspaceId(), parentId)
                 .filter(parent -> parent.kind().equals(kind)
                         && Objects.equals(parent.connectionId(), item.connectionId())
                         && Objects.equals(parent.sourceTool(), item.sourceTool()));

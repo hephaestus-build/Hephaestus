@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabProjectDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabWorkItemDescriptor;
@@ -96,10 +95,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     Read readableItem(Connection connection) {
         var repository = monitoredRepository(connection);
         when(stored.repository(SOURCE)).thenReturn(Optional.of(repository));
-        var index = mock(ItemIndexService.class);
         var reader = new ScmItemSourceAccess(
                 items,
-                index,
                 mock(),
                 stored,
                 access,

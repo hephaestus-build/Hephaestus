@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -259,9 +260,11 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Optional.of(
                         new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
-        fixture.store(theirs);
-        fixture.store(alsoTheirs);
-        fixture.store(ofOthers);
+        when(fixture.selections().nodes(1L, List.of(2L, 5L, 7L, 9L))).thenReturn(List.of(
+                ScmItemRowFixtures.connected(ROOT, 3L, null),
+                ScmItemRowFixtures.connected(theirs, 6L, 2L),
+                ScmItemRowFixtures.connected(alsoTheirs, 8L, 2L),
+                ScmItemRowFixtures.connected(ofOthers, 10L, 2L)));
 
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
                 .containsExactlyInAnyOrder(theirs, alsoTheirs);
@@ -280,7 +283,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldWithholdTheChangeOfAnAccountThatIsRemovedFromEveryAudience() {
         var fixture = fixture();
         var theirs = pull(5);
-        fixture.store(theirs);
+        when(fixture.selections().nodes(1L, List.of(5L)))
+                .thenReturn(List.of(ScmItemRowFixtures.connected(theirs, 6L, 2L)));
         var author = new PersonIdentity(7, "author", null);
         when(fixture.contributors().changeSubjects(1, "github.pull_request", Set.of(6L)))
                 .thenReturn(Map.of(6L, List.of(author)));
@@ -296,6 +300,23 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         for (var audience : SourceReadAudience.values())
             assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
                     .containsExactly(theirs);
+    }
+
+    @Test
+    void shouldWithholdChangesThatNoLongerMatchTheSelectedCopy() {
+        var fixture = fixture();
+        var change = pull(5);
+        var another = new ItemRef(1L, change.itemId(), change.kind(), 42L);
+        var wrongKind = new ItemRef(1L, change.itemId(), ScmItemEvents.ISSUE, 41L);
+        var elsewhere = new ItemRef(2L, change.itemId(), change.kind(), 41L);
+        var refs = List.of(another, wrongKind, elsewhere, pull(6));
+        when(fixture.selections().nodes(1L, List.of(5L, 6L)))
+                .thenReturn(List.of(ScmItemRowFixtures.connected(change, 6L, 2L)));
+
+        assertThat(fixture.service().partlyErased(refs)).containsExactlyInAnyOrderElementsOf(refs);
+        assertThat(fixture.service().partlyWithheld(refs, SourceReadAudience.PROCESSING))
+                .containsExactlyInAnyOrderElementsOf(refs);
+        verifyNoInteractions(fixture.contributors());
     }
 
     @Test
@@ -386,7 +407,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(GRANT);
         lenient().when(stored.repository(3L)).thenReturn(Optional.of(repository));
         var service = new ScmItemSourceAccess(
-                items, index, selections, stored, access, contributors, removals, sources, identities, accounts);
+                items, selections, stored, access, contributors, removals, sources, identities, accounts);
         return new Fixture(
                 service,
                 index,

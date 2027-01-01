@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
@@ -55,12 +54,11 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final ScmItemAccess items = mock();
     private final StoredWorkReader stored = mock();
     private final ScmPersonSourceIdentityContributor people = mock();
-    private final ItemIndexService index = mock();
     private final ActiveConnections connections = mock();
     private final IdentityProviderLookup origins = mock();
     private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, origins);
     private final ScmItemSourceAccess scm = new ScmItemSourceAccess(
-            items, index, mock(), stored, access, people, removals, mock(), identities, accounts);
+            items, mock(), stored, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
     private final OutlineDocumentPermission outline = new OutlineDocumentPermission(
@@ -202,7 +200,7 @@ class SourceWriterReadTest extends BaseUnitTest {
     void shouldRefuseAnUnknownKindAnInvalidReferenceOrAMissingRepository() {
         assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), null), PURPOSE))
                 .isFalse();
-        verifyNoInteractions(index, items);
+        verifyNoInteractions(items);
         var nested = new ItemRef(1, 2, ROOT.kind(), null);
         store(nested);
         assertThat(scm.permits(nested, PURPOSE)).isFalse();

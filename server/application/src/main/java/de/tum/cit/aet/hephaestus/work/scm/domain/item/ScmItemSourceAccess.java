@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
@@ -77,7 +77,6 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             Kind.REVIEW));
 
     private final ScmItemAccess items;
-    private final ItemIndexService index;
     private final ScmItemQueryRepository selections;
     private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
@@ -142,32 +141,49 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     @Override
     @Transactional(readOnly = true)
     public Set<ItemRef> partlyWithheld(Collection<ItemRef> refs, SourceReadAudience audience) {
-        Map<ItemKind, List<ItemRef>> byKind = refs.stream().collect(Collectors.groupingBy(ItemRef::kind));
-        if (byKind.isEmpty()) return Set.of();
+        if (refs.isEmpty()) return Set.of();
         long workspaceId = refs.iterator().next().workspaceId();
         // Each person is read once, however many of the items they contributed to.
         var facts = new Read(workspaceId, List.of());
-        Set<ItemRef> withheld = new HashSet<>();
-        byKind.forEach((kind, ofKind) -> {
-            var people = contributors.changeSubjects(
-                    workspaceId, kind.value(), ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
-            for (var ref : ofKind)
-                if (people.getOrDefault(items.rowId(ref), List.of()).stream()
-                        .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
-        });
-        return withheld;
+        return affected(refs, (kind, ids) -> contributors.changeSubjects(workspaceId, kind.value(), ids).entrySet().stream()
+                .filter(row -> row.getValue().stream().anyMatch(identity -> refusesOrConflicts(identity, audience, facts)))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet()));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Set<ItemRef> partlyErased(Collection<ItemRef> refs) {
-        Set<ItemRef> erased = new HashSet<>();
-        refs.stream().collect(Collectors.groupingBy(ItemRef::kind)).forEach((kind, ofKind) -> {
-            var sources = contributors.sourcesOfErasedChangeAuthors(
-                    kind.value(), ofKind.stream().map(items::rowId).collect(Collectors.toSet()));
-            ofKind.stream().filter(ref -> sources.contains(items.rowId(ref))).forEach(erased::add);
+        return affected(refs, (kind, ids) -> contributors.sourcesOfErasedChangeAuthors(kind.value(), ids));
+    }
+
+    private Set<ItemRef> affected(Collection<ItemRef> refs, BiFunction<ItemKind, Set<Long>, Set<Long>> lookup) {
+        if (refs.isEmpty()) return Set.of();
+        var rows = connected(refs.iterator().next().workspaceId(), refs.stream().map(ItemRef::itemId).distinct().toList());
+        Set<ItemRef> withheld = new HashSet<>();
+        Map<ItemKind, Map<ItemRef, Long>> selected = new HashMap<>();
+        for (var ref : refs) {
+            var row = rows.get(ref.itemId());
+            if (row == null || !ref.equals(reference(row))) withheld.add(ref);
+            else selected.computeIfAbsent(ref.kind(), ignored -> new HashMap<>()).put(ref, row.getRowId());
+        }
+        selected.forEach((kind, items) -> {
+            var affected = lookup.apply(kind, Set.copyOf(items.values()));
+            items.forEach((item, row) -> {
+                if (affected.contains(row)) withheld.add(item);
+            });
         });
-        return erased;
+        return withheld;
+    }
+
+    private Map<Long, Node> connected(long workspace, List<Long> ids) {
+        return selections.nodes(workspace, ids).stream()
+                .filter(row -> row.getWorkspaceId() == workspace && !row.getRemoved() && row.getConnectedServerId() != null)
+                .collect(Collectors.toMap(Node::getId, Function.identity()));
+    }
+
+    private static ItemRef reference(Node row) {
+        return new ItemRef(row.getWorkspaceId(), row.getId(), new ItemKind(row.getKind()), row.getConnectionId());
     }
 
     /** The authors and co-authors of a commit, not a person who only committed it. */
@@ -215,7 +231,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private ItemReadRule.Writers writers(ItemRef item, SourceReadAudience audience, Facts facts) {
-        var subjects = facts.subjects(item.workspaceId(), item.kind(), items.rowId(item));
+        var subjects = facts.subjects(item.workspaceId(), item.kind(), facts.rowId(item));
         var people = new ArrayList<ItemReadRule.Writer>();
         for (var identity : subjects) {
             var person = writer(identity, facts);
@@ -249,8 +265,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private Indexed indexed(ItemRef item, Facts facts) {
-        facts.require(item);
-        long source = items.rowId(item);
+        long source = facts.rowId(item);
         return new Indexed(item, facts.sourceSuppressed(item.workspaceId(), item.kind(), source));
     }
 
@@ -264,7 +279,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     }
 
     private Optional<ItemReadRule.Repository> repository(Indexed source, Facts facts) {
-        return facts.repository(items.rowId(source.item())).map(row -> {
+        return facts.repository(facts.rowId(source.item())).map(row -> {
             // Monitoring or the connection can change between checks in the same batch.
             var item = source.item();
             var grant =
@@ -278,9 +293,9 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         var item = source.item();
         // A transfer can commit between checks of two items in the same read.
         return parentRepository(item, facts)
-                .flatMap(parent -> items.work(item.kind(), items.rowId(item))
+                .flatMap(parent -> items.work(item.kind(), facts.rowId(item))
                         .filter(row -> Objects.equals(
-                                row.repositoryId(), items.rowId(parent.source().item())))
+                                row.repositoryId(), facts.rowId(parent.source().item())))
                         .map(row -> new WorkRow(
                                 source,
                                 parent,
@@ -295,8 +310,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         if (READS.sourceRefusal(parent, Kind.PULL_REQUEST).isPresent()) return Optional.empty();
         // The parent contributes its current row, not its authors.
         return work(parent, facts)
-                .flatMap(pull -> facts.review(items.rowId(item))
-                        .filter(review -> review.changeId() == items.rowId(parent.item()))
+                .flatMap(pull -> facts.review(facts.rowId(item))
+                        .filter(review -> review.changeId() == facts.rowId(parent.item()))
                         .map(review -> new ItemReadRule.ReviewRow(
                                 source, pull, parent.item().itemId())))
                 .filter(row -> READS.reviewRefusal(row).isEmpty())
@@ -305,7 +320,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     /** What the checks of {@link #permitsItem} read, one lookup per question. */
     private abstract static class Facts {
-        abstract void require(ItemRef item);
+        abstract long rowId(ItemRef item);
 
         abstract ItemRef parent(ItemRef item, ItemKind kind);
 
@@ -330,9 +345,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
     /** Each lookup as its own query: the check of one item. */
     private final class Direct extends Facts {
+        private final Map<ItemRef, Long> rows = new HashMap<>();
+
         @Override
-        public void require(ItemRef item) {
-            items.require(item);
+        public long rowId(ItemRef item) {
+            return rows.computeIfAbsent(item, ref -> {
+                items.require(ref);
+                return items.rowId(ref);
+            });
         }
 
         @Override
@@ -393,7 +413,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
      */
     private final class Read extends Facts {
         private final long workspaceId;
-        private final Map<Long, ItemIndexService.IndexedItem> indexed = new HashMap<>();
+        private final Map<Long, Node> indexed = new HashMap<>();
         private final Map<ItemKind, Set<Long>> sources = new HashMap<>();
         private final BySource<Boolean> suppressedSources;
         private final BySource<List<PersonIdentity>> people;
@@ -417,19 +437,16 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
-                indexed.putAll(index.findAllIndexed(workspaceId, wanted));
-                wanted = wanted.stream()
-                        .map(indexed::get)
-                        .filter(Objects::nonNull)
-                        .map(row -> index.parentId(row.ref()).orElse(null))
+                var rows = connected(workspaceId, List.copyOf(wanted));
+                indexed.putAll(rows);
+                wanted = rows.values().stream()
+                        .map(Node::getParentId)
                         .filter(Objects::nonNull)
                         .filter(id -> !indexed.containsKey(id))
                         .collect(Collectors.toSet());
             }
-            for (var row : indexed.values()) {
-                var ref = row.ref();
-                sources.computeIfAbsent(ref.kind(), ignored -> new HashSet<>()).add(items.rowId(ref));
-            }
+            for (var row : indexed.values())
+                sources.computeIfAbsent(new ItemKind(row.getKind()), ignored -> new HashSet<>()).add(row.getRowId());
             var repositoryIds = new HashSet<>(sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of()));
             repositoryIds.addAll(sources.getOrDefault(ScmItemEvents.PROJECT, Set.of()));
             if (!repositoryIds.isEmpty()) {
@@ -443,20 +460,26 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             reviewIds.forEach(id -> reviewRows.put(id, Optional.ofNullable(reviews.get(id))));
         }
 
-        private Optional<ItemIndexService.IndexedItem> indexed(long itemId) {
-            return Optional.ofNullable(indexed.get(itemId));
+        private Node selected(ItemRef item) {
+            checkWorkspace(item.workspaceId());
+            var row = indexed.get(item.itemId());
+            if (row == null || !item.equals(reference(row))) throw ScmItemAccess.invisible();
+            return row;
         }
 
         @Override
-        public void require(ItemRef item) {
-            checkWorkspace(item.workspaceId());
-            items.require(item, this::indexed);
+        public long rowId(ItemRef item) {
+            return selected(item).getRowId();
         }
 
         @Override
         public ItemRef parent(ItemRef item, ItemKind kind) {
-            checkWorkspace(item.workspaceId());
-            return items.parent(item, kind, this::indexed);
+            var parentId = selected(item).getParentId();
+            var parent = parentId == null ? null : indexed.get(parentId);
+            if (parent == null || !kind.value().equals(parent.getKind())
+                    || !Objects.equals(item.connectionId(), parent.getConnectionId())
+                    || !Objects.equals(item.sourceTool(), parent.getTool())) throw ScmItemAccess.invisible();
+            return reference(parent);
         }
 
         @Override

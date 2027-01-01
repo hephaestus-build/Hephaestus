@@ -126,6 +126,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         /** Also true without a holder. */
         boolean getHolderRemoved();
 
+        @Nullable
+        Long getParentId();
+
         long getRootId();
 
         long getRepositoryId();
@@ -137,11 +140,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
             i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_server_id,
             holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
-            root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
+            c.parent_item_id AS parent_id,root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
         FROM item i
         JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-        LEFT JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
-            AND active.state='ACTIVE' AND active.server_id=i.server_id
+        LEFT JOIN active_connection active ON active.workspace_id=c.workspace_id
+            AND active.connection_id=c.connection_id AND active.server_id=i.server_id
         LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
         LEFT JOIN item_connection h ON h.workspace_id=c.workspace_id AND h.item_id=holder.id AND h.connection_id=c.connection_id
@@ -183,11 +186,15 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     Optional<Selection> work(long workspaceId, long connectionId, List<String> kinds, long id);
 
     @NativeQuery("SELECT w.id " + WORK_ITEMS + """
+            JOIN active_connection active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.server_id=i.server_id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId AND i.kind=:kind
             """)
     Optional<Long> workRow(long workspaceId, long connectionId, long itemId, String kind);
 
     @NativeQuery("SELECT place.id " + ROOTS + """
+            JOIN active_connection active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.server_id=root.server_id
             WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId AND root.id=:itemId
             """)
     Optional<Long> repositoryRow(long workspaceId, long connectionId, long itemId);
