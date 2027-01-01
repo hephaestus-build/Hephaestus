@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -18,10 +19,19 @@ final class EvidenceCoverage {
     private final PinnedRead work;
     private final Function<JsonNode, WorkTools.Answer> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
+    private final Map<String, UUID> originals = new HashMap<>();
+    private final Map<String, Set<UUID>> inputsByPart = new HashMap<>();
+    private final List<Set<UUID>> findings = new ArrayList<>();
     private final Map<JsonNode, String> searches = new HashMap<>();
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
+    private final Set<Member> listed = new HashSet<>();
+    private final Set<Member> openedMembers = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
+
+    List<Set<UUID>> findings() {
+        return List.copyOf(findings);
+    }
 
     Map<String, PinnedSources.Entry> cited() {
         return Map.copyOf(cited);
@@ -37,7 +47,9 @@ final class EvidenceCoverage {
             var coverage = closure.path("coverage");
             if (!work.pin().equals(closure.path("pin")) || !coverage.isArray() || coverage.isEmpty()) return false;
             for (var step : coverage) checkStep(step);
-            return switch (EvidenceQuery.text(closure, "kind")) {
+            String kind = EvidenceQuery.text(closure, "kind");
+            if ((kind.equals("check") || kind.equals("checked")) && !openedMembers.containsAll(listed)) return false;
+            return switch (kind) {
                 case "check" -> {
                     var judgment = closure.path("judgment");
                     yield checkClaims(
@@ -76,9 +88,15 @@ final class EvidenceCoverage {
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
+            if (query.path("item").equals(work.pin().path("work")) && query.has("part"))
+                answer.object()
+                        .ifPresent(id -> inputsByPart
+                                .computeIfAbsent(EvidenceQuery.text(query, "part"), _ -> new HashSet<>())
+                                .add(id));
             for (var page : replay.path("pages")) {
                 if (!query.path("op").asString().equals("open")) throw EvidenceQuery.invalid();
                 Span span = Span.of(page);
+                answer.object().ifPresent(id -> originals.put(span.source(), id));
                 var original = new SourceOperations.Entry(
                         span.source(),
                         span.revision(),
@@ -95,6 +113,16 @@ final class EvidenceCoverage {
                 if (priorEntry != null && !original.equals(priorEntry)) throw EvidenceQuery.invalid();
                 returned.add(span);
             }
+            var result = replay.path("result");
+            if ("search".equals(query.path("op").asString(""))
+                    && "".equals(query.path("text").asString(null))
+                    && !query.has("member")
+                    && query.path("item").equals(work.pin().path("work"))) {
+                for (var item : result.path("items")) listed.add(Member.of(item));
+            }
+            if ("opened".equals(result.path("state").asString(""))
+                    && result.has("member")
+                    && "complete".equals(receipt.path("status").asString(""))) openedMembers.add(Member.of(result));
             if (!query.has("cursor")
                     && !query.has("member")
                     && receipt.path("status").asString().equals("complete")
@@ -102,6 +130,7 @@ final class EvidenceCoverage {
                     && replay.path("result").hasNonNull("completeAt")
                     && query.path("item").equals(work.pin().path("work"))) {
                 if (query.path("op").asString().equals("search")
+                        && !query.path("text").asString("").isEmpty()
                         && query.path("part").equals(receipt.path("scope")))
                     searches.put(receipt, EvidenceQuery.text(query, "text"));
                 if (query.path("op").asString().equals("follow")
@@ -139,9 +168,12 @@ final class EvidenceCoverage {
     private boolean checkClaims(JsonNode claims, boolean closureIsProblem) {
         if (!claims.isArray() || claims.isEmpty()) return false;
         for (var claim : claims) {
+            var inputs = new HashSet<UUID>();
             switch (EvidenceQuery.text(claim, "kind")) {
                 case "missing" -> {
                     var search = claim.path("search");
+                    inputs.addAll(
+                            inputsByPart.getOrDefault(search.at("/query/part").asString(""), Set.of()));
                     if (!claim.path("scope").equals(search.path("scope"))
                             || !EvidenceQuery.text(claim, "expected").equals(searches.get(search))) return false;
                 }
@@ -154,7 +186,15 @@ final class EvidenceCoverage {
             if (!quotes.isArray()
                     || (quotes.isEmpty() && !(claim.path("kind").asString("").equals("missing") && closureIsProblem)))
                 return false;
-            for (var quote : quotes) if (!quote(quote)) return false;
+            for (var quote : quotes) {
+                if (!quote(quote)) return false;
+                if (closureIsProblem) {
+                    var object = originals.get(EvidenceQuery.text(quote, "source"));
+                    if (object == null) return false;
+                    inputs.add(object);
+                }
+            }
+            if (closureIsProblem) findings.add(Set.copyOf(inputs));
         }
         return true;
     }
@@ -168,6 +208,16 @@ final class EvidenceCoverage {
         source.original(span.from(), span.to(), node.path("quote").asString());
         cited.put(entry.source(), source);
         return true;
+    }
+
+    private record Member(String item, String part, String member, String version) {
+        static Member of(JsonNode value) {
+            return new Member(
+                    EvidenceQuery.text(value, "item"),
+                    EvidenceQuery.text(value, "part"),
+                    EvidenceQuery.text(value, "member"),
+                    EvidenceQuery.text(value, "version"));
+        }
     }
 
     private record Span(String source, String revision, int from, int to) {

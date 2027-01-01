@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -64,6 +65,22 @@ public final class IntegrationEvents<E> {
         return deliver(integration, refreshed.orElseThrow(), event, steps, transactions, routing);
     }
 
+    /** A provider can report the same comment in two different deliveries. */
+    private static String cause(Receiver receiver, Observation fact, String delivery, int index) {
+        if (fact.item() != null
+                && fact.kind() == Observation.Kind.MESSAGE_ADDED
+                && fact.message().isPresent())
+            return "message:"
+                    + new CanonicalDigest()
+                            .add(Long.toString(receiver.workspaceId()))
+                            .add(Long.toString(receiver.connectionId()))
+                            .add(fact.item())
+                            .addNullable(fact.thread().orElse(null))
+                            .add(fact.message().orElseThrow())
+                            .hex();
+        return "inbox:" + delivery + ":" + index;
+    }
+
     /** For a verified delivery whose native writer already claimed and committed its refresh. */
     public static <E> Answer deliver(
             Integration<?, ?, E, ?> integration,
@@ -93,7 +110,7 @@ public final class IntegrationEvents<E> {
         var observed = new ArrayList<Observed>();
         for (int i = 0; i < observations.size(); i++) {
             var fact = observations.get(i);
-            var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + i, event.receivedAt());
+            var cause = new Cause(receiver, Optional.empty(), cause(receiver, fact, id, i), event.receivedAt());
             var source = new Observed(cause, Optional.of(id), fact);
             observed.add(source);
             if ((fact.kind() == Observation.Kind.OPENED

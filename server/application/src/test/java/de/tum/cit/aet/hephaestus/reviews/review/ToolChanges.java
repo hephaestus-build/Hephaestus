@@ -11,10 +11,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
@@ -34,7 +30,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import org.hibernate.Hibernate;
@@ -269,43 +264,21 @@ final class ToolChanges {
         return new OfGitHub(row);
     }
 
-    /** A review with words and no decision. On GitLab it is the discussion that a note on the changes starts. */
     StoredReview comment(long changeId, User reviewer, String body) {
-        return switch (findById(changeId).orElseThrow()) {
-            case OfGitLab(MergeRequest change) -> {
-                var discussion = Discussion.on(change);
-                discussion.setNativeId(UUID.randomUUID().toString().replace("-", ""));
-                discussion.setCreatedAt(Instant.now());
-                discussion = beans.getBean(DiscussionRepository.class).saveAndFlush(discussion);
-                var note = new Note();
-                note.setProviderId(change.getProviderId());
-                note.setNativeId(nativeId());
-                note.setWork(change);
-                note.setDiscussion(discussion);
-                note.setAuthor(reviewer);
-                note.setBody(body);
-                note.setNewPath("Files.java");
-                note.setNewLine(3);
-                note.setCommitSha(change.getHeadSha());
-                note.setWebUrl(change.getWebUrl() + "#note");
-                note.setCreatedAt(Instant.now());
-                note.setUpdatedAt(Instant.now());
-                beans.getBean(NoteRepository.class).saveAndFlush(note);
-                yield review(discussion.getId());
-            }
-            case OfGitHub(PullRequest change) -> {
-                var review = submitted(change, reviewer, PullRequestReview.State.COMMENTED, Instant.now());
-                review.setBody(body);
-                review.setCommitId(change.getHeadRefOid());
-                yield review(beans.getBean(PullRequestReviewRepository.class)
-                        .saveAndFlush(review)
-                        .getId());
-            }
-        };
+        if (!(findById(changeId).orElseThrow() instanceof OfGitHub(PullRequest change)))
+            throw new IllegalArgumentException("Only a GitHub review has its own item");
+        var review = submitted(change, reviewer, PullRequestReview.State.COMMENTED, Instant.now());
+        review.setBody(body);
+        review.setCommitId(change.getHeadRefOid());
+        return review(beans.getBean(PullRequestReviewRepository.class)
+                .saveAndFlush(review)
+                .getId());
     }
 
+    record ApprovalRef(long id, long nativeId) {}
+
     /** GitLab has one approval of a person, so a second one replaces the first. It names no commit. */
-    StoredReview approve(long changeId, User approver, Instant at, String commit) {
+    ApprovalRef approve(long changeId, User approver, Instant at, String commit) {
         return switch (findById(changeId).orElseThrow()) {
             case OfGitLab(MergeRequest change) -> {
                 var approval = approvals().findByMergeRequest_Id(changeId).stream()
@@ -316,14 +289,14 @@ final class ToolChanges {
                 approval.setUser(approver);
                 approval.setApprovedAt(at);
                 approval.setWithdrawnAt(null);
-                yield review(approvals().saveAndFlush(approval).getId());
+                long id = approvals().saveAndFlush(approval).getId();
+                yield new ApprovalRef(id, id);
             }
             case OfGitHub(PullRequest change) -> {
                 var review = submitted(change, approver, PullRequestReview.State.APPROVED, at);
                 review.setCommitId(commit);
-                yield review(beans.getBean(PullRequestReviewRepository.class)
-                        .saveAndFlush(review)
-                        .getId());
+                var saved = beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review);
+                yield new ApprovalRef(saved.getId(), saved.getNativeId());
             }
         };
     }
@@ -351,14 +324,6 @@ final class ToolChanges {
     }
 
     ScmEventPayload.ReviewData data(StoredReview review) {
-        if (findById(review.changeId()).orElseThrow() instanceof OfGitLab(MergeRequest change))
-            return GitLabPayloads.review(
-                    Objects.requireNonNull(review.id()),
-                    review.state(),
-                    change,
-                    Objects.requireNonNull(review.author()),
-                    review.url(),
-                    review.submittedAt());
         return inTransaction(() -> GitHubPayloads.reviewData(pullRequestReview(Objects.requireNonNull(review.id())))
                 .orElseThrow());
     }

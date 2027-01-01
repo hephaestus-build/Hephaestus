@@ -103,14 +103,18 @@ class ReviewOperations {
                 var proof = body.path("coverage")
                                         .valueStream()
                                         .allMatch(c -> c.path("receipts").isEmpty()
-                                                && c.path("checks").isEmpty()
+                                                && c.path("observations").isEmpty()
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE)
+                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE, List.of())
                         : evidence.verified(id.access(), id.review(), binding.run(), body)
                                 .map(read -> new RunJudgment(
-                                        read.cited(), accounts, sections, new PinnedTextProbe(read.sections())))
+                                        read.cited(),
+                                        accounts,
+                                        sections,
+                                        new PinnedTextProbe(read.sections()),
+                                        read.findings()))
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     check(locked, body, true);
@@ -297,7 +301,14 @@ class ReviewOperations {
         if (step == null) return object().put("state", "unavailable");
         StepDetails.Detail detail;
         try {
-            detail = details.detail(step.access(), step.review(), step.run(), step.pin(), id, step.digest());
+            detail = details.detail(
+                    step.access(),
+                    step.review(),
+                    step.run(),
+                    step.pin(),
+                    id,
+                    step.digest(),
+                    step.access().accountId());
         } catch (IllegalStateException | SecurityException unreadable) {
             return object().put("state", "unavailable");
         }

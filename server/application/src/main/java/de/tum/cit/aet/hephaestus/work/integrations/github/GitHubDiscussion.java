@@ -91,12 +91,12 @@ public class GitHubDiscussion {
         if (!work.writers().isEmpty())
             Member.field(fields, "byAuthor", work.writers().contains(writer));
 
-        if (dates != null) {
-            Member.field(fields, "createdAt", dates.createdAt());
-            Member.field(fields, "resolvedAt", dates.resolvedAt());
-        }
+        // The reply can already be visible on GitHub before the mirror has its timestamps.
+        var created = message.createdAt() == null && dates != null ? dates.createdAt() : message.createdAt();
+        Member.field(fields, "createdAt", created);
+        if (dates != null) Member.field(fields, "resolvedAt", dates.resolvedAt());
         Member.field(fields, "body", message.body());
-        return new Member(member, fields, Set.of(writer)).authored(writer, dates == null ? null : dates.createdAt());
+        return new Member(member, fields, Set.of(writer)).authored(writer, created);
     }
 
     /** The same fields as a later open, from the exact message that passed the live author and body checks. */

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -302,6 +303,37 @@ class ItemEvidenceTest {
                 .image(any(), eq(address));
         assertThat(evidence.open(read, address)).isEqualTo(new Unread(Gap.REFUSED));
         assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void replayNeedsTheSameProjectionForTheViewerAndOriginalAudience() {
+        var original = read(0, "REVIEW");
+        var ref = ((Opened) evidence.open(original, ADDRESS)).reference();
+        var inputs = Set.of(ref.object());
+        var projection = EvidenceService.JSON
+                .createObjectNode()
+                .put("object", ref.object().toString())
+                .put("connectionId", 2);
+        projection.set("address", EvidenceService.JSON.valueToTree(ref.address()));
+        projection.set(
+                "identity",
+                Objects.requireNonNull(rows.values().iterator().next().metadata())
+                        .pin()
+                        .required("identity"));
+        when(index.projections(1, inputs)).thenReturn(List.of(projection));
+        var viewer = read(3, "VIEW").reader();
+        when(bindings.bind(1, 2, 3, Purpose.VIEW)).thenReturn(viewer);
+        evidence.requireVisible(original, 3, inputs);
+        for (long account : List.of(3L, 0L)) {
+            blocked = account;
+            assertThatThrownBy(() -> evidence.requireVisible(original, 3, inputs))
+                    .isInstanceOf(SecurityException.class);
+        }
+        blocked = -1;
+        projection.put("identity", "different");
+        assertThatThrownBy(() -> evidence.requireVisible(original, 3, inputs)).isInstanceOf(SecurityException.class);
+        when(index.projections(1, inputs)).thenReturn(List.of());
+        assertThatThrownBy(() -> evidence.requireVisible(original, 3, inputs)).isInstanceOf(SecurityException.class);
     }
 
     @Test

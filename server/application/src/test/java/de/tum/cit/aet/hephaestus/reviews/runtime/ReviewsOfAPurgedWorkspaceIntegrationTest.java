@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Duration;
 import java.time.Instant;
@@ -114,6 +115,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
         elsewhere = running(data.inAnotherWorkspace(scenario));
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource
     void shouldEndARunningReviewAndTakeNothingOfItAfterThePurge(FirstCommand first) {
@@ -138,6 +140,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
         assertElsewhereGoesOn();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource
     void shouldEndAQueuedReviewAndNeverStartItAfterThePurge(FirstCommand first) {

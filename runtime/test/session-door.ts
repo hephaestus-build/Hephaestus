@@ -16,8 +16,7 @@ await using world = new World({
 	history: {},
 });
 world.script = ({ asked }) => ({
-	name: "reply",
-	arguments: { text: `You said: ${String(asked)}` },
+	words: `You said: ${String(asked)}`,
 });
 await world.open();
 const maya = world.personal("7");
@@ -239,13 +238,19 @@ const count = async (n: number, conversation = side) =>
 	}
 	await accepted(askAbout("And in general?", {}));
 	await count(8, rest);
-	const direct = { surface: { kind: "tool", connection: "T", channel: "D" } };
+	const direct = {
+		surface: { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() },
+	};
 	for (const wrong of [
 		{ about: { item: "42", text: "The words of the part" } },
 		{ about: { item: "42", part: { kind: "file", id: "x".repeat(513) } } },
 		{ about: { item: "42", part: "file:src/retry.ts" } },
 		{ about: {} },
 		{ about: { item: "42" }, ...direct },
+		{ surface: { ...direct.surface, place: "invalid" } },
+		{ surface: { ...direct.surface, conversation: undefined } },
+		{ surface: { ...direct.surface, place: "a".repeat(513) } },
+		{ surface: { ...direct.surface, channel: "D" } },
 	]) {
 		const refused = z.object({ ok: z.boolean() }).parse(await askAbout("What is this?", wrong));
 		assert.equal(refused.ok, false, JSON.stringify(wrong));
@@ -438,7 +443,7 @@ console.log("ok a stopped answer holds up nothing");
 
 // A direct message of a tool. The answer leaves through Java, and its receipt comes later.
 {
-	const surface = { kind: "tool", connection: "T", channel: "D" };
+	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const ts = "1700000000.000001";
 	const question = said(ts, "Did it fail?", { surface, revision: ts });
 	await accepted(world.post(maya, "event", `slack:T:D:${ts}`, question, "7"));
@@ -468,10 +473,14 @@ console.log("ok a stopped answer holds up nothing");
 	);
 	await accepted(world.post(maya, "event", "receipt", receipt));
 	assert.equal(await delivery(), "DELIVERED");
-	const edit = async (revision: string, words: string | null, channel = "D") =>
+	const edit = async (
+		revision: string,
+		words: string | null,
+		conversation = surface.conversation,
+	) =>
 		input(randomUUID(), {
 			kind: "edited",
-			surface: { ...surface, channel },
+			surface: { ...surface, conversation },
 			nativeId: ts,
 			revision,
 			text: words,
@@ -480,7 +489,7 @@ console.log("ok a stopped answer holds up nothing");
 		const { content } = await list("main");
 		return content.map((one) => one.text);
 	};
-	await accepted(edit("1700000002.000001", "Another channel", "E"));
+	await accepted(edit("1700000002.000001", "Another conversation", randomUUID()));
 	assert.deepEqual(await texts(), ["Did it fail?", "You said: Did it fail?"]);
 	await accepted(edit("1700000002.000001", "A correction"));
 	await accepted(edit("1700000001.000001", "A stale edit"));
@@ -559,7 +568,7 @@ console.log("ok a direct message, a closed history and erasure");
 // message, so nothing of the app gets into it. The app knows what was said in both.
 {
 	const noor = world.personal("6");
-	const surface = { kind: "tool", connection: "T", channel: "D6" };
+	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
 			noor,
@@ -587,10 +596,6 @@ console.log("ok a direct message, a closed history and erasure");
 			{ name: "look", arguments: { about: "item:pr1" } },
 			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
 			{ name: "profile", arguments: { change: "{}" } },
-			{
-				name: "reply",
-				arguments: { text: "You said: In the tool", links: [{ id: "r1", text: "The retry" }] },
-			},
 		],
 	};
 	const told: string[][] = [];
@@ -618,7 +623,7 @@ console.log("ok a direct message, a closed history and erasure");
 		assert.match(raw, /"name":"practices","description"/u);
 		assert.doesNotMatch(
 			raw,
-			/"name":"(?:look|note|profile|take|find|open|search|follow|checks)","description"/u,
+			/"name":"(?:reply|look|note|profile|take|find|open|search|follow|checks)","description"/u,
 		);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
@@ -640,7 +645,9 @@ console.log("ok a direct message, a closed history and erasure");
 	await replies(4);
 	assert.equal(world.prompts.at(-1)?.raw.split("You said: In the tool").length, 2);
 	// A second direct message goes on where the first ended, still without the app.
-	await accepted(write("ts-7", "Again in the tool", { surface }));
+	await accepted(
+		write("ts-7", "Again in the tool", { surface: { ...surface, place: randomUUID() } }),
+	);
 	await replies(5);
 	const second = world.prompts.at(-1)?.raw ?? "";
 	assert.match(second, /In the tool/u);
@@ -710,7 +717,7 @@ console.log("ok a direct message knows only what was said there");
 // it. What they wrote in the app stays, and a later connection starts anew.
 {
 	const lena = world.personal("9");
-	const surface = { kind: "tool", connection: "T", channel: "D9" };
+	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
 			lena,
@@ -773,7 +780,7 @@ console.log("ok a direct message knows only what was said there");
 				to: lena,
 				at: end,
 				cause: { source: "event", id: "forget", at: end },
-				body: { kind: "forget", connection: "T" },
+				body: { kind: "forget", connection: surface.conversation },
 			},
 			person,
 		);
@@ -923,7 +930,7 @@ console.log("ok a tool that is disconnected");
 		leaves.resolve(undefined);
 		await arrives.promise;
 	});
-	const surface = { kind: "tool", connection: "T", channel: "D5" };
+	const surface = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
 	const question = { ...said("look-5", "Said by mistake", { surface }, "5"), to: amir };
 	await accepted(
 		world.post(amir, "event", "look-5", { ...question, cause: cause("look-5", "5") }, "5"),

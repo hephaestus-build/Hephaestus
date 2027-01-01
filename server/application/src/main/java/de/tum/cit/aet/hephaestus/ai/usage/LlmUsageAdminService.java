@@ -3,15 +3,19 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.InstallationBudgetChoice;
 import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.InstallationUsageDTO;
+import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.OrganizationUsageDTO;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository.OrganizationTotal;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,19 +64,51 @@ public class LlmUsageAdminService {
                         .toList();
         var budget =
                 budgetRepository.installationBalance(window.from()).orElse(LlmBudget.Balance.empty("INSTALLATION"));
-        var history = isCurrentMonth ? null : usageRepository.installationSpend(window.from(), window.to());
+        var totals = usageRepository.organizationTotals(month.atDay(1));
+        var organizations = totals.stream()
+                .filter(row -> row.organizationId() != null)
+                .map(row -> new OrganizationUsageDTO(
+                        Objects.requireNonNull(row.organizationId()),
+                        row.confirmedUsd(),
+                        new LlmUnmeasuredUsageDTO(row.unmeasuredCalls(), row.upperBoundUsd()),
+                        row.unknown()))
+                .toList();
         var installation = new InstallationUsageDTO(
                 budget.monthlyUsd(),
                 budget.origin() == null
                         ? InstallationBudgetChoice.NOT_CHOSEN
                         : InstallationBudgetChoice.valueOf(budget.origin()),
-                history == null ? budget.confirmedUsd() : history.getConfirmedUsd(),
-                history == null
+                isCurrentMonth
+                        ? budget.confirmedUsd()
+                        : totals.stream().map(OrganizationTotal::confirmedUsd).reduce(BigDecimal.ZERO, BigDecimal::add),
+                isCurrentMonth
                         ? new LlmUnmeasuredUsageDTO(budget.unmeasuredCalls(), budget.upperBoundUsd())
-                        : new LlmUnmeasuredUsageDTO(history.getUnmeasuredCalls(), history.getUpperBoundUsd()),
-                history == null ? budget.unknown() : history.getUnknown(),
+                        : new LlmUnmeasuredUsageDTO(
+                                totals.stream()
+                                        .mapToLong(OrganizationTotal::unmeasuredCalls)
+                                        .sum(),
+                                totals.stream()
+                                        .map(OrganizationTotal::upperBoundUsd)
+                                        .reduce(BigDecimal.ZERO, BigDecimal::add)),
+                isCurrentMonth ? budget.unknown() : totals.stream().anyMatch(OrganizationTotal::unknown),
                 isCurrentMonth ? window.to() : null);
-        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
+        return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, organizations, installation);
+    }
+
+    @Transactional
+    public void chooseInstallation(UpdateLlmBudgetRequestDTO request) {
+        setInstallation(request.chosenAmountUsd(), true);
+    }
+
+    @Transactional
+    public void clearInstallation() {
+        setInstallation(null, false);
+    }
+
+    private void setInstallation(@Nullable BigDecimal limit, boolean chosen) {
+        budgetRepository.chooseInstallation(limit, chosen ? "ADMIN" : null);
+        if (!configAudit.adminAction(new AdminAction.InstallationBudgetChanged(limit, chosen && limit == null)))
+            throw new IllegalStateException("Could not record the installation budget change");
     }
 
     /**

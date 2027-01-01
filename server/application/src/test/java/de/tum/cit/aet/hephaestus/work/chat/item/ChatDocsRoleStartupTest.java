@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.SlackThreadsCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
@@ -93,7 +92,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         OutlineDocumentPermission.class,
                         OutlinePersonSourceIdentityContributor.class,
                         OutlinePersonSubjects.class,
-                        SlackThreadsCaptureSource.class,
                         SlackPersonErasureService.class)
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true",
@@ -135,8 +133,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                             .hasSingleBean(DocumentItemSource.class)
                             .hasSingleBean(OutlineDocumentPermission.class)
                             .hasSingleBean(OutlinePersonSourceIdentityContributor.class)
-                            .hasSingleBean(ThreadCaptureSource.class)
-                            .hasSingleBean(SlackThreadsCaptureSource.class);
+                            .hasSingleBean(ThreadCaptureSource.class);
                     assertThat(context).hasSingleBean(SlackPersonErasureService.class);
                 });
     }

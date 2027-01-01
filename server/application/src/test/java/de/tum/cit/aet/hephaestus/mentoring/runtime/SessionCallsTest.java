@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
@@ -56,6 +57,7 @@ class SessionCallsTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final AnotherLook looks = mock(AnotherLook.class);
     private final WorkTools tools = mock(WorkTools.class);
+    private final WorkReads reads = mock(WorkReads.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             mock(WorkspaceLocks.class),
@@ -68,7 +70,8 @@ class SessionCallsTest {
                     practices,
                     workspaces,
                     new SessionTurns(meters),
-                    tools),
+                    tools,
+                    reads),
             looks,
             mock(OpenQuestions.class),
             mock(BoardFeedbackDesk.class),
@@ -92,6 +95,24 @@ class SessionCallsTest {
         verify(tools, times(3)).shared(eq(11L), eq(5L), causes.capture(), any(), eq(input));
         var ids = causes.getAllValues();
         assertThat(ids.getFirst()).isEqualTo(ids.get(1)).isNotEqualTo(ids.getLast());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ended,stopped", "ended,decided", "decided,decided"})
+    void shouldEndOnlyTheTraceOfThisTurn(String op, String end) {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var body = json.createObjectNode().put("turn", UUID.randomUUID().toString());
+        var input = body.putObject("input").put("item", "item:5");
+        when(tools.shared(eq(11L), eq(5L), any(), eq("open"), eq(input))).thenReturn(json.createObjectNode());
+        work.invoke(WORK, "open", body);
+        var cause = ArgumentCaptor.forClass(UUID.class);
+        verify(tools).shared(eq(11L), eq(5L), cause.capture(), eq("open"), eq(input));
+        if (op.equals("ended")) body.put("end", end);
+        else body.put("id", UUID.randomUUID().toString());
+        work.invoke(WORK, op, body);
+        verify(reads).endTrace(11L, cause.getValue());
+        if (end.equals("stopped"))
+            assertThat(meters.get("mentoring.events").counters()).allMatch(counter -> counter.count() == 0);
     }
 
     private ObjectNode call(String op) {
@@ -153,7 +174,7 @@ class SessionCallsTest {
     void shouldCountTheEndOfATurnAlsoForASessionThatMayNotGoOn(String end, String kind) {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
 
-        work.invoke(WORK, "ended", json.createObjectNode().put("end", end));
+        work.invoke(WORK, "ended", json.createObjectNode().put("turn", UUID.randomUUID().toString()).put("end", end));
 
         assertThat(meters.get("mentoring.events").tag("kind", kind).counter().count())
                 .isEqualTo(1);
@@ -165,11 +186,11 @@ class SessionCallsTest {
 
     @Test
     void shouldTellThePlanWhyNothingWasDecidedOnlyWhenTheSessionDoesNotTryAgain() {
-        work.invoke(WORK, "ended", json.readTree("{\"end\":\"failed\"}"));
+        work.invoke(WORK, "ended", json.createObjectNode().put("turn", UUID.randomUUID().toString()).put("end", "failed"));
         verify(together, never()).unfinished(anyLong(), any(), any(), any());
 
         work.invoke(WORK, "ended", json.readTree("""
-                {"end":"limited","unfinished":{"reason":"The turn took too long.","items":["5"]}}
+                {"turn":"01934765-da1a-7e6c-8539-cb093cabb4f3","end":"limited","unfinished":{"reason":"The turn took too long.","items":["5"]}}
                 """));
         verify(together).unfinished(11, "shared:5", "The turn took too long.", List.of("5"));
     }

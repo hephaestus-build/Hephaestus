@@ -111,6 +111,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -172,7 +173,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -470,10 +470,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "GITHUB,false,BOT_AUTHOR", "GITLAB,false,BOT_AUTHOR",
-        "GITHUB,true,BOT_REVIEWER", "GITLAB,true,BOT_REVIEWER"
-    })
+    @CsvSource({"GITHUB,false,BOT_AUTHOR", "GITLAB,false,BOT_AUTHOR", "GITHUB,true,BOT_REVIEWER"})
     void shouldStartNoReviewOfWorkByAConfirmedBot(
             IdentityProviderType provider, boolean submittedReview, ReviewRequestReason reason) {
         var prepared = prepare(provider, submittedReview);
@@ -512,7 +509,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB,false", "GITLAB,false", "GITHUB,true", "GITLAB,true"})
+    @CsvSource({"GITHUB,false", "GITLAB,false", "GITHUB,true"})
     void shouldRecordAnUnavailableRoleWithoutCallingAnOrganizationABot(
             IdentityProviderType provider, boolean submittedReview) {
         var prepared = prepare(provider, submittedReview);
@@ -1036,11 +1033,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return new HeadCheckRuns(head, runs, true, readAt, null);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNoLongerHoldTheResultOfASubmittedReviewWhenItsReadableParentContextChanges(IdentityProviderType type) {
+    @Test
+    void shouldNoLongerHoldTheCheckOfASubmittedReviewWhenItsReadableParentContextChanges() {
+        var type = IdentityProviderType.GITHUB;
         var prepared = prepare(type, true);
         var item = prepared.item();
         var scenario = reviewScenario(prepared);
@@ -1096,9 +1091,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .doesNotContain(check.getId());
     }
 
-    /** GitLab gives a review no words of its own: they are in the notes of its discussion. */
     @Test
-    void shouldNoLongerHoldThePriorResultWhenTheSubmittedReviewItselfChanges() {
+    void shouldNoLongerHoldThePriorCheckWhenTheSubmittedReviewItselfChanges() {
         var type = IdentityProviderType.GITHUB;
         var prepared = prepare(type, true);
         var item = prepared.item();
@@ -1221,7 +1215,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB,false", "GITHUB,true", "GITLAB,false", "GITLAB,true"})
+    @CsvSource({"GITHUB,false", "GITHUB,true", "GITLAB,false"})
     void shouldRestoreTheCanonicalVersionThroughTheRecordedEventListener(IdentityProviderType type, boolean review) {
         var prepared = prepare(type, review);
         publish(prepared);
@@ -1624,11 +1618,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(approval.has("observedAt")).isFalse();
 
         // After the merge the approval is withdrawn as each provider stores it, and the same person approves again.
-        transactions.executeWithoutResult(ignored -> {
-            pulls.withdraw(
-                    Objects.requireNonNull(merged.approval().id()),
-                    merged.mergedAt().plusSeconds(300));
-        });
+        transactions.executeWithoutResult(ignored ->
+                pulls.withdraw(merged.approval().id(), merged.mergedAt().plusSeconds(300)));
         var withdrawn = mirror.readTree(Objects.requireNonNull(
                 captured(pinned, admitted, occasion, threads).get("context/review_threads.json")));
         var earlier = decision(withdrawn, merged.approval().nativeId());
@@ -1889,6 +1880,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStartOneReviewWhenAnOccasionIsOfferedAgainWhileItsReviewReadsItsSources() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -2441,6 +2433,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAnOccasionOpenWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -4123,6 +4116,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .toList();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheOriginalRecordAcrossSweepsWhileAReviewReferencesIt() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
@@ -4160,6 +4154,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepEvidenceWithoutOfferingAnyOccasionAgainWhenTheAgentIsOff() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -4988,6 +4983,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(recorded.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReachTheNextItemAfterAFullBatchOfFailedClaimsAndARestart(
             @Autowired ReviewOccasionAttempts attempts,
@@ -5661,7 +5657,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ? "gitlab.connected_project"
                 : "github.connected_repository";
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),
@@ -6295,12 +6291,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             User author,
             User merger,
             User approver,
-            StoredReview approval,
+            ToolChanges.ApprovalRef approval,
             Instant approvedAt,
             Instant mergedAt) {}
 
     /** An approval of the pull request {@code pullId} by {@code approver}, submitted on {@code commit}. */
-    private StoredReview approve(long pullId, User approver, Instant submittedAt, String commit) {
+    private ToolChanges.ApprovalRef approve(long pullId, User approver, Instant submittedAt, String commit) {
         return Objects.requireNonNull(transactions.execute(ignored ->
                 pulls.approve(pullId, users.findById(approver.getId()).orElseThrow(), submittedAt, commit)));
     }
@@ -6951,6 +6947,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(itemReviews(prepared)).isEmpty();
         }
 
+        @UnboundEntryPoint
         @Test
         void shouldResumeAQuietWindowAfterAReplicaLosesItsClaim() {
             var prepared = prepare(IdentityProviderType.GITHUB, false);

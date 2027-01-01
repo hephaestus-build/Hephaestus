@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitActorReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -271,6 +272,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return ProviderReplyTest.responsesAt(tableTime).map(reply -> Arguments.of(reply, tableTime));
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest(name = "{0}")
     @MethodSource("providerReplies")
     void shouldApplyProviderRepliesToTheQueue(ReplyCase reply, Instant tableTime) throws Exception {
@@ -464,6 +466,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(observed).isBetween(before.plus(wait), Instant.now().plus(wait));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldOverwriteAWrongLinkOnEveryRowOfTheEmailAndRecordEachChange() throws Exception {
         User wrong = user("wrong");
@@ -490,6 +493,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         "git_commit.author_id", "git_commit.committer_id", "commit_contributor.user_id");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLinkAnUnlinkedRowAndRecordNoChangeForARowThatIsAlreadyRight() throws Exception {
         User right = user("right");
@@ -509,6 +513,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldClearTheLinkWhenTheProviderSaysThatNoAccountOwnsTheEmail() throws Exception {
         User wrong = user("wrong");
@@ -527,6 +532,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheProviderAccountWhenCaptureHasADifferentStoredEmailMatch() throws Exception {
         User correct = user("correct");
@@ -611,6 +617,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(committerOf(commit)).isEqualTo(correct.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldChangeOnlyTheRowsOfTheAnsweredEmail() throws Exception {
         User wrong = user("wrong");
@@ -631,6 +638,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(contributorUser(otherContributor)).isEqualTo(wrong.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldChangeNoOtherRepository() throws Exception {
         User wrong = user("wrong");
@@ -649,6 +657,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(untouched)).isEqualTo(wrong.getId());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldClearAContradictedLinkWhenTheProviderNamesAnErasedAccount(boolean providerKnows) throws Exception {
@@ -683,6 +692,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(ints = {3, 36})
     void shouldChangeNothingAndSpendNoAttemptOfTheLastWhenTheRateLimitStopsTheRun(int hours) throws Exception {
@@ -726,6 +736,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldResumeDeferredWorkWithANewCredentialInTheSameWorkspace(boolean replaceToken) throws Exception {
@@ -772,6 +783,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void shouldKeepTheLastAttemptAvailableWhenGitLabRotatesATokenMidBatch(int rotateOnRequest) throws Exception {
@@ -837,6 +849,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldCorrectAHealthyRepositoryBehindMoreThanFiftyPausedRepositories(boolean answersThrottledBatch)
@@ -889,6 +902,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(answersThrottledBatch ? 1 : 0);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReadAnAlreadyDeferredRepositoryThroughAnotherScope(boolean rotateAlternate) throws Exception {
@@ -935,6 +949,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .contains(reset);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheLastAttemptWhenAnAlternateCannotAnswerAnAlreadyDeferredEmail() throws Exception {
         var project = repository();
@@ -985,6 +1000,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(waiting)).isEqualTo(right.getId());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepPartialAnswersAndTryAnotherScopeWhenAReplacementIsPaused() throws Exception {
         var project = repository();
@@ -1038,6 +1054,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(second)).isEqualTo(right.getId());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepAnswersAndAskAnotherScopeWhenTheCredentialIsLost(boolean alternateAnswers) throws Exception {
@@ -1096,6 +1113,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The first connection is lost at the provider, and nothing here knows it yet. */
+    @UnboundEntryPoint
     @Test
     void shouldGoOnWithTheNextRepositoryWhenOneConnectionIsLostAndTheOtherGivesNoAnswer() throws Exception {
         var unclear = repository();
@@ -1145,6 +1163,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("attempts", 0);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheLastAttemptWhenTheAnswerCouldNotBeStored() throws Exception {
         long commit = queueAtLastAttempt(repository(), EMAIL);
@@ -1183,6 +1202,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         NEW_MONITOR
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(Change.class)
     void shouldSkipADeferredRepositoryUntilACredentialCanReadIt(Change change) throws Exception {
@@ -1236,6 +1256,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSetAsideTheOtherRepositoriesOfAThrottledScopeWithoutAskingTheProvider() throws Exception {
         User wrong = user("wrong");
@@ -1270,6 +1291,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts()).containsOnly(0);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAnswerTheNextRepositoryWhenTheFirstOneAlwaysFails() throws Exception {
         User right = user("right");
@@ -1302,6 +1324,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .containsEntry("attempts", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPauseTheCredentialWhenAThrottledBatchAnsweredEveryEmail() throws Exception {
         User right = user("right");
@@ -1332,6 +1355,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .containsEntry("deferred_until", Timestamp.from(reset)));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldChangeNothingWhenTheProviderGivesNoAnswerAndGiveUpAfterTheLastAttempt() throws Exception {
         User wrong = user("wrong");
@@ -1349,6 +1373,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(changes.count()).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheEmailWaitingWhenNoConnectionMonitorsTheRepository() throws Exception {
         User wrong = user("wrong");
@@ -1365,6 +1390,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(askedConnections).isEmpty();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldResolveTheSameEmailWithANewTokenAfterTheProviderRefusedTheOldOne(boolean reported) throws Exception {
@@ -1393,6 +1419,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(states()).containsOnly("RESOLVED");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(
             value = ConnectionProblemType.class,
@@ -1433,6 +1460,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskNothingMoreWithACredentialThatTheProviderJustRefused() throws Exception {
         User right = user("right");
@@ -1467,6 +1495,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         connectionRows.saveAndFlush(connection);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskOnceWhoWroteTheNewCommitsBehindTheEmailsThatWait() throws Exception {
         Place repository = repository();
@@ -1493,6 +1522,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(commit -> assertThat(authorOf(commit)).isEqualTo(author.getId()));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskAgainForANewCommitOnlyWhenTheEmailHasAnAccount() throws Exception {
         Place repository = repository();
@@ -1520,6 +1550,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The statements are those of the "Undo" section of the operator guide for commit links. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion(boolean everyActor) throws Exception {
@@ -1556,6 +1587,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(later)).isNull();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskAboutACommitterAndACoAuthorOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
@@ -1587,6 +1619,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A person can add the address to their account after the commit. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskAgainADayAfterNoAccountOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
@@ -1609,6 +1642,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(commit)).isEqualTo(everyActor ? id(author) : null);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAskAgainAfterNoAnswerOnlyWhenANewerCommitHasTheEmail() throws Exception {
         asksAboutEveryActor = true;
@@ -1630,6 +1664,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked).containsExactly(EMAIL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldQueueNoNewAuthorOfARepositoryThatNoConnectionReads() throws Exception {
         monitoredByDefault = List.of();
@@ -1640,6 +1675,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(states()).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAnErasedPersonsEmailFromANewCommitOfAKnownEmail() throws Exception {
         Place repository = repository();
@@ -1660,6 +1696,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitLab can link only the contributor row, so the author without a link would bring the question back. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
@@ -1682,6 +1719,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The transaction of a commit with a lower id can end after the question about a higher one. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
@@ -1788,6 +1826,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The person can close their account at the provider after the erasure. */
+    @UnboundEntryPoint
     @Test
     void shouldRemoveAnErasedPersonsEmailFromANewCommitWhenTheProviderNamesNoAccountAnyMore() throws Exception {
         Place repository = repository();
@@ -1809,6 +1848,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("other@example.com");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);
@@ -1823,6 +1863,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldResumeWithTheNextEmailAfterEachRun() throws Exception {
         User right = user("right");
@@ -1840,6 +1881,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(meters.get("commit.identity.pending").gauge().value()).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteARecordAfterItsRetentionWithoutTheCorrectionJob() throws Exception {
         User right = user("right");

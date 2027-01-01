@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
@@ -215,6 +216,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** From GitHub's first delivery to the page of the first issue, with nothing stored before. */
+    @UnboundEntryPoint
     @Test
     void shouldStoreTheFirstIssueOfANewInstallationOnceAndShowItToItsReaders() throws IOException {
         var issue = delivered("issues.opened");
@@ -307,6 +309,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSyncOnceWhenAConnectAttemptElsewhereEndedWithoutTheInstallation() throws Exception {
         String elsewhere = "elsewhere-" + accountId;

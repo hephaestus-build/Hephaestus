@@ -245,9 +245,14 @@ public class ConnectionAdminService {
                                         + " address. This can take up to an hour. Then connect again.");
                     }
                     locked.setConfig(config);
+                    connectionLifecycle.bindApp(locked);
                     return locked;
                 })
-                .orElseGet(() -> connectionRepository.save(new Connection(workspaceId, kind, config)));
+                .orElseGet(() -> {
+                    var fresh = new Connection(workspaceId, kind, config);
+                    connectionLifecycle.bindApp(fresh);
+                    return connectionRepository.save(fresh);
+                });
 
         storedCredentials.store(connection, credentials, Cause.credentialReplaced(connection.getId(), actorAccountId));
 

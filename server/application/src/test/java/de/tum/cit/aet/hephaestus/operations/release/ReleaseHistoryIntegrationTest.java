@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.operations.release.ReleaseFixtures.runni
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Map;
@@ -161,6 +162,7 @@ class ReleaseHistoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(restored.runningSince(entries())).isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheNewestRolloutAboveAServerStartRecordedAfterIt() {
         var current = server("1.3.0", 3);
@@ -174,6 +176,7 @@ class ReleaseHistoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(current.runningSince(entries())).isNotNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRecordEachRevisionThatOneServerReadsWhileItsPodStays() {
         // `kubectl rollout undo` to a ReplicaSet that never scaled down revises it under its running Pods.

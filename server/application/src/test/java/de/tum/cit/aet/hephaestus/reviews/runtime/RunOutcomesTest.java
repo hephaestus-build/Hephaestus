@@ -122,7 +122,7 @@ class RunOutcomesTest {
             Clock.systemUTC(),
             controls,
             payments,
-            new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC()),
+            new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC(), mock()),
             stop);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
@@ -142,7 +142,8 @@ class RunOutcomesTest {
                             List.of())),
             accounts,
             sections,
-            cited -> CapturedTextProbe.Presence.GONE);
+            cited -> CapturedTextProbe.Presence.GONE,
+            List.of());
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -237,6 +238,7 @@ class RunOutcomesTest {
         "commits:complete,                    record",
         "record:complete commits:complete,    ''",
         "record:complete commits:complete:search, commits",
+        "record:complete commits:complete:all, ''",
         "record:complete commits:complete:follow, commits",
         "record:complete commits:complete:outgoing, ''",
         "record:complete commits:complete:incoming, commits",
@@ -279,6 +281,7 @@ class RunOutcomesTest {
                                 .put("part", "description")
                                 .put("relation", parts[0])
                                 .put("incoming", "incoming".equals(parts[2]));
+                    case "all" -> query.put("op", "search").put("text", "");
                     case "other" -> query.put("item", "8");
                     case "cursor" -> receipt.put("cursor", "next");
                     case "member" -> query.put("member", "file");
@@ -289,7 +292,8 @@ class RunOutcomesTest {
 
         assertThat(String.join(
                         " ",
-                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE).unread(assignment, body)))
+                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE, List.of())
+                                .unread(assignment, body)))
                 .isEqualTo(unread);
     }
 
@@ -297,7 +301,7 @@ class RunOutcomesTest {
     void shouldKeepAnOfficialResultAndNotifyItsPersonOnceAcrossReplays() {
         var check = ReviewCheck.builder().id(UUID.randomUUID()).build();
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new CheckAdmission.Admitted(check, null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(check, null, List.of(), List.of()));
         var locked = selected();
         var body = answer();
         var first = outcomes.close(locked, body, evidence);
@@ -363,7 +367,7 @@ class RunOutcomesTest {
     void shouldKeepTheFeedbackModeOfTheFirstCheck() {
         when(admission.admit(eq(7L), eq(review), any(), any()))
                 .thenReturn(new CheckAdmission.Admitted(
-                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of()));
+                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of(), List.of()));
         var locked = selected();
         var practice = ReviewPractice.builder().practiceId(5).build();
         when(practices.lockAssignments(7, review.getId())).thenReturn(List.of(practice));
@@ -378,7 +382,7 @@ class RunOutcomesTest {
     void shouldEndAPracticeOnlyWithItsLastPerson() {
         when(admission.admit(eq(7L), eq(review), any(), any()))
                 .thenReturn(new CheckAdmission.Admitted(
-                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of()));
+                        ReviewCheck.builder().id(UUID.randomUUID()).build(), null, List.of(), List.of()));
         var selected = selected();
         var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
         var otherPractice = new ReviewTarget(run, 8, 10, 9, 15L, "AUTHOR");
@@ -416,7 +420,7 @@ class RunOutcomesTest {
         review.setAudience(ReviewAudience.BOARD);
         var check = ReviewCheck.builder().id(UUID.randomUUID()).build();
         when(admission.admit(eq(7L), eq(review), any(), any()))
-                .thenReturn(new CheckAdmission.Admitted(check, null, List.of()));
+                .thenReturn(new CheckAdmission.Admitted(check, null, List.of(), List.of()));
         var locked = selected();
         outcomes.close(locked, answer(), evidence);
         outcomes.close(locked, answer(), evidence);
@@ -442,7 +446,8 @@ class RunOutcomesTest {
                                 List.of())),
                 accounts,
                 sections,
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                List.of());
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var check = proof.candidate(target, selected().assignment(target), judgment);
@@ -511,7 +516,7 @@ class RunOutcomesTest {
                 .put("from", from)
                 .put("to", to)
                 .put("quote", String.join("\n", text.lines().toList().subList(from - 1, to)));
-        return new RunJudgment(Map.of("a", entry), accounts, sections, CapturedTextProbe.NONE)
+        return new RunJudgment(Map.of("a", entry), accounts, sections, CapturedTextProbe.NONE, List.of())
                 .candidate(target, selected().assignment(target), judgment)
                 .evidence()
                 .citations()
@@ -542,7 +547,8 @@ class RunOutcomesTest {
                                 List.of(linked, unlinked))),
                 accounts,
                 sections,
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                List.of());
         var check = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
         assertThat(check.evidence().citations())
                 .singleElement()

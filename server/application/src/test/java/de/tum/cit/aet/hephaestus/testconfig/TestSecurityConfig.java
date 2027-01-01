@@ -106,6 +106,10 @@ public class TestSecurityConfig {
                 return numericSubject(
                         token, token.substring("mock-jwt-stale-admin-".length()), Instant.EPOCH, "app_admin");
             }
+            if (token.startsWith("mock-jwt-organization-admin-")) {
+                return numericSubject(
+                        token, token.substring("mock-jwt-organization-admin-".length()), "organization_admin");
+            }
             // "mock-jwt-admin-<accountId>": an instance administrator.
             if (token.startsWith("mock-jwt-admin-")) {
                 return numericSubject(token, token.substring("mock-jwt-admin-".length()), "app_admin");

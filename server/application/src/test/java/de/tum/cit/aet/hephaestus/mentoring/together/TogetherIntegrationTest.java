@@ -345,7 +345,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_check_at = statement_timestamp(), %s
+                    public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = ?
                 """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
     }
@@ -354,7 +354,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,
-                    public_check_at = NULL
+                    public_observation_at = NULL
                 WHERE workspace_id = ?
                 """, ws)).isOne();
     }

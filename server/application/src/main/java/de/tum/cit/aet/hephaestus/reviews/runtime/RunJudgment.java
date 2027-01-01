@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,7 +43,8 @@ record RunJudgment(
         Map<String, PinnedSources.Entry> sources,
         AccountIdentityQuery accounts,
         RunSections sections,
-        CapturedTextProbe captured) {
+        CapturedTextProbe captured,
+        List<Set<UUID>> findings) {
     /**
      * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
      * written for the practice: a practice that does not need a section says so in its own definition.
@@ -67,6 +69,10 @@ record RunJudgment(
                 && !receipt.has("cursor")
                 && switch (query.path("op").asString("")) {
                     case "open" -> receipt.path("scope").equals(query.path("part"));
+                    // Replay also checks that the caller opened every member of an unfiltered listing.
+                    case "search" ->
+                        "".equals(query.path("text").asString(null))
+                                && receipt.path("scope").equals(query.path("part"));
                     case "follow" ->
                         query.path("relation").isString()
                                 && receipt.path("scope").equals(query.path("relation"))

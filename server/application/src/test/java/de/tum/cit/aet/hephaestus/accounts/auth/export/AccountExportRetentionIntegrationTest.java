@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -96,6 +97,7 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
         assertExpired(held);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldExpireAtMostOneBatchInATransactionAndTheRestInTheNextRun() {
         long accountId = Objects.requireNonNull(

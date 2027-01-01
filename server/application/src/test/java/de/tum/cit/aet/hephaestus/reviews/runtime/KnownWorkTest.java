@@ -170,7 +170,7 @@ class KnownWorkTest {
         when(row.getPractice()).thenReturn(PRACTICE);
         when(row.getPerson()).thenReturn(person);
         when(row.getRole()).thenReturn("AUTHOR");
-        when(row.getResult()).thenReturn(last);
+        when(row.getCheck()).thenReturn(last);
         when(row.getRevision()).thenReturn("v2");
         return row;
     }

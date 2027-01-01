@@ -25,6 +25,9 @@ public class LlmCallPermit {
     @Column(name = "id")
     private UUID id;
 
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private @Nullable Long organizationId;
+
     /** Backed by {@code sfk_llm_call_permit_pool}, which prevents deletion while a request exists. */
     @Column(name = "pool_id", nullable = false)
     private Long poolId;

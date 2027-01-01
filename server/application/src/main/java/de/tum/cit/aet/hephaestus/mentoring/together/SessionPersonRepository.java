@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -22,12 +21,6 @@ interface SessionPersonRepository extends Repository<SessionPerson, SessionPerso
             @Param("workspaceId") long workspaceId,
             @Param("session") String session,
             @Param("subjects") String[] subjects);
-
-    /** The rows that name the removed message as the source of a text. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("DELETE FROM text_source WHERE workspace_id = :workspaceId AND entry_id = :messageId")
-    int forget(@Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

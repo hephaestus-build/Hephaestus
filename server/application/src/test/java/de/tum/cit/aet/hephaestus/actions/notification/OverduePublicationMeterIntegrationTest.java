@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.metrics.NotificationMetric
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -28,6 +29,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MeterRegistry meterRegistry;
 
+    @UnboundEntryPoint
     @Test
     void shouldCountOnlyPublicationsOpenPastTheBoundWhenMeasuringOverdue() {
         String type = "OverdueProbe" + UUID.randomUUID().toString().replace("-", "");
@@ -51,6 +53,7 @@ class OverduePublicationMeterIntegrationTest extends BaseIntegrationTest {
         assertThat(gauge.value()).isEqualTo(2.0);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAnExhaustedPublicationApartFromTheOverdueOnes() {
         String type = "ExhaustedProbe" + UUID.randomUUID().toString().replace("-", "");

@@ -17,8 +17,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Monthly LLM budget cap evaluation over calendar months in UTC.
  *
- * <p>There are two purses, each judged against its own cap and never summed: the host's shared models
- * and the workspace's own provider. A capped purse whose month is UNVERIFIABLE — some event funded from
+ * <p>Shared models must fit both the installation limit and the workspace's shared-model limit.
+ * A workspace's own provider uses only its own budget. A capped purse whose month is UNVERIFIABLE — some event funded from
  * it has neither a confirmed cost nor an upper bound — is blocked exactly like an exhausted one, because a cap you
  * cannot verify is not a cap.
  *
@@ -84,7 +84,15 @@ public class LlmBudgetService implements RunModelBudgets {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
             throw new IllegalStateException("A hold reads the spend after its lock, so it needs READ COMMITTED");
+        // The usage triggers take the same locks in the same order, including for probes.
+        var installation = purse == UsageFundingSource.INSTANCE
+                ? totals.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN)
+                : null;
         var balance = budgets.lock(workspaceId, purse);
+        if (installation != null && pricing != UsagePricingState.NO_CHARGE) {
+            var hold = installationHold(installation, boundUsd, null);
+            if (hold != LlmBudgetHold.FITS) return hold;
+        }
         if (!balance.chosen())
             return pricing == UsagePricingState.NO_CHARGE || source == UsageSourceType.PROBE
                     ? LlmBudgetHold.FITS
@@ -98,16 +106,20 @@ public class LlmBudgetService implements RunModelBudgets {
     /** The caller holds the installation row and dates the call by the same clock as this spend read. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageRecorder.OpenCall call, Instant at) {
-        if (call.price().pricingState() == UsagePricingState.NO_CHARGE) return true;
+        return call.price().pricingState() == UsagePricingState.NO_CHARGE
+                || installationHold(choice, call.costBoundUsd(), at) == LlmBudgetHold.FITS;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudgetHold installationHold(LlmBudget.Choice choice, @Nullable BigDecimal bound, @Nullable Instant at) {
         var limit = choice.monthlyUsd();
-        if (limit == null) return true;
-        var bound = call.costBoundUsd();
-        if (bound == null) return false;
+        if (limit == null) return LlmBudgetHold.FITS;
+        if (bound == null) return LlmBudgetHold.UNBOUNDED;
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
             throw new IllegalStateException("The installation hold needs READ COMMITTED to see the preceding call");
         var spend = totals.installationBalance(at).orElseThrow();
-        return judge(spend.spent(), spend.openUsd(), spend.unknown(), limit, bound) == LlmBudgetHold.FITS;
+        return judge(spend.spent(), spend.openUsd(), spend.unknown(), limit, bound);
     }
 
     /**

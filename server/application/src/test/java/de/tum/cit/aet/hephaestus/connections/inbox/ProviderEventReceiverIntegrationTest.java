@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -93,6 +94,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheSameReceiptCostWhenOtherWorkspacesMonitorOtherRepositories(
             @Autowired SqlStatementCounter statements) {
@@ -152,6 +154,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         return count;
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreTheEventForEachWorkspaceAndDedupeARedeliveryInEachWhenTwoWorkspacesMonitorTheRepository() {
         Workspace first = workspace("fanout-a", 20001L);
@@ -173,6 +176,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder("https://github.com", "https://github.com");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandleTheOtherCopyAndOnlyNewDeliveriesWhenOneWorkspaceReconnects() {
         var source = workspace("source", 20021L);
@@ -221,6 +225,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 """, String.class, id)).containsExactly("fresh");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFailWithinTheDeadlineWhenTheInboxIsBlocked() throws Exception {
         CountDownLatch locked = new CountDownLatch(1);
@@ -262,6 +267,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRejectAnEventWhoseConnectionIsDisconnectedWhileAdmissionWaitsOnItsLifecycleLock() throws Exception {
         Workspace workspace = workspace("admission-race", 20003L);
@@ -287,6 +293,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotPersistAWorkEventInTheSystemScopeWhenItsRepositoryIsMissing() {
         assertThat(receiver.receive(
@@ -302,6 +309,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotFanOutADisconnectedInstallationsEventToAnActivePatWorkspace() {
         Workspace source = workspace("inactive-source", 20004L);
@@ -325,6 +333,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotRouteAGithubComEventToAnotherServersSameNamedPatRepository() {
         workspace("github-source", 20006L);
@@ -337,6 +346,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRejectWorkWithoutAnInstallationBeforePatFanout() {
         Workspace recipient = patWorkspace("missing-installation", 20008L, "https://github.com");
@@ -356,6 +366,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         assertThat(refused.count()).isEqualTo(before + 1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSkipAConnectionDeletedWhileAdmissionWaitsWithoutLosingOtherWorkspaces() throws Exception {
         Workspace source = workspace("delete-recipient-source", 20009L);
@@ -384,6 +395,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(EmptyResultDataAccessException.class);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRejectFanoutWhenTheSourceInstallationIsDeletedWhileAdmissionWaits() throws Exception {
         Workspace source = workspace("deleted-app-source", 20011L);
@@ -408,6 +420,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveOutAWorkspaceThatLosesTheRepositoryAndResumesWhileItsConnectionsAreRead() throws Exception {
         Workspace source = workspace("resume-source", 20013L);

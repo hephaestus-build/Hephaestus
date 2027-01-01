@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.mail.Message;
@@ -236,6 +237,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         executor.awaitIdle(ActionExecutor.LEASE);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveTheEditHistoryToAMaintainerWhenAPrivateIssueIsScrubbed() throws Exception {
         UUID report = removalOf(false, 12L);
@@ -261,6 +263,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo("https://github.com/acme/feedback-private/issues/12");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldListEveryWaitingIssueInOneEmailWhenAnErasureHandsSeveralOver() throws Exception {
         UUID first = removalOf(false, 21L);
@@ -328,6 +331,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo(other.fullName());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandTheIssueToAMaintainerWhenItIsUnfinishedAfterThirtyDays() {
         UUID report = removalOf(true, null);
@@ -345,6 +349,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandAScrubThatKeepsFailingAfterAWriteToAMaintainerAfterThirtyDays() {
         UUID report = removalOf(false, 12L);
@@ -362,6 +367,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(sentTo(admin)).hasSize(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandAScrubThatGitHubRefusesToAMaintainerAsOneStep() {
         UUID report = removalOf(false, 12L);
@@ -374,6 +380,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         onlyStep(report, ManualStep.UNFINISHED);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3, 4})
     void shouldScrubEveryIssueOfAReportHoweverOftenItWasPublished(int publications) {
@@ -388,6 +395,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(sentTo(admin)).hasSize(1);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3, 4})
     void shouldScrubEveryIssueOfAReportThatWasPublishedBeforeTheUpgrade(int publications) {
@@ -401,6 +409,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(sentTo(admin)).hasSize(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldScrubEveryIssueOfAReportWhenItsWorkspaceIsErased() {
         long workspace = workspaces
@@ -415,6 +424,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         workspaces.deleteById(workspace);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldScrubTheOneIssueOfAReportThatWasNeverPublished() {
         Account reporter = account(Account.AppRole.USER);
@@ -428,6 +438,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo(12L);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindThePrivateIssueOfAPublicationThatCarriesTheEarlierMarker() {
         Account reporter = account(Account.AppRole.USER);
@@ -443,6 +454,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** A person can remove a marker on GitHub. Then no read can tell where the report's first issue is. */
+    @UnboundEntryPoint
     @Test
     void shouldAskAnAdminToLookForTheFirstIssueWhenNoReadFindsIt() {
         Account reporter = account(Account.AppRole.USER);
@@ -468,6 +480,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** The scrub of the known issue removes the marker that the search for the first issue reads. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldLeaveNoStepForTheSearchWhenTheKnownIssueIsTheFirstOne(boolean scrubFirst) {
@@ -483,6 +496,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertEveryIssueScrubbedOnce(report, 1, 301);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndTheSearchWhenAnIssueComesBack() {
         Account reporter = account(Account.AppRole.USER);
@@ -496,6 +510,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.running(report)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheFoundIssueWhenTheAttemptEndsBeforeItsFirstWrite() {
         UUID report = removalOf(false, null);
@@ -536,6 +551,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .satisfies(action -> assertThat(rows.place(action).number()).isNull());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheIssueNumberUntilAReadConfirmsTheClose() {
         UUID report = removalOf(false, 12L);
@@ -549,6 +565,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(steps(report)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotSearchAgainAfterTheEditRemovedTheMarker() {
         UUID report = removalOf(false, null);
@@ -568,6 +585,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         onlyStep(report, ManualStep.EDIT_HISTORY);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSearchUntilThirtyDaysWhenNoReadIsComplete() {
         UUID report = removalOf(false, null);
@@ -587,6 +605,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldScrubNeitherWhenTwoIssuesCarryTheMarkerThatTheRemovalLooksFor() {
         UUID report = removalOf(false, null);
@@ -599,6 +618,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldForgetTheSearchForAPublicationWhenNoIssueExists() {
         UUID report = UUID.randomUUID();
@@ -621,6 +641,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(sentTo(admin)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindAMovedIssueInsteadOfMovingItAgainWhenGitHubsAnswerWasLost() {
         destinations(null, PRIVATE_REPOSITORY.fullName());
@@ -744,6 +765,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSendAMoveAgainUntilTheMovedIssueIsFound() {
         Account reporter = account(Account.AppRole.USER);
@@ -761,6 +783,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** The move ended without an answer, so nobody knows whether GitHub moved the issue. */
+    @UnboundEntryPoint
     @Test
     void shouldLookForTheMovedIssueWhenTheReporterAsksAgainAfterAnUnconfirmedMove() {
         Account reporter = account(Account.AppRole.USER);
@@ -838,6 +861,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertMovedTo(report, 88);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindAPublishedReportsMovedIssueByItsOwnMarkerNotItsClosedPrivateOne() {
         Account reporter = account(Account.AppRole.USER);
@@ -855,6 +879,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertMovedTo(report, 88);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandThePublicHistoryToAMaintainerWhenNoPrivateRepositoryCanTakeTheIssue() {
         UUID report = removalOf(true, 30L);
@@ -868,6 +893,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(sentTo(admin)).hasSize(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteTheActionWhenAnAdminConfirmsAWaitingStep() {
         UUID waiting = removalOf(false, 5L);
@@ -894,6 +920,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         subscribed(member, false);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepWhereTheIssueIsAndNoPersonWhenTheReporterIsErased() {
         Account reporter = account(Account.AppRole.USER);
@@ -926,6 +953,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.of(report)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldScrubAPublicationThatARestoreLostWhenTheReporterIsErased() {
         Account reporter = account(Account.AppRole.USER);
@@ -966,6 +994,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** The backup predates two publications: #12 became public, was made private as #102, and became public again. */
+    @UnboundEntryPoint
     @Test
     void shouldScrubEveryIssueWhenARestoreLostTwoPublications() {
         Account reporter = account(Account.AppRole.USER);
@@ -986,6 +1015,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             verify(updates).edit(PRIVATE_REPOSITORY, number, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHandAPublicationThatARestoreLostToAMaintainerWhenItsRepositoryDoesNotResolve() {
         Account reporter = account(Account.AppRole.USER);
@@ -1032,6 +1062,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.of(report)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"true, true", "false, true", "false, false"})
     void shouldFindTheIssueOfAReportThatStillWaitedForItsDraft(boolean filedPublic, boolean publicDestination) {
@@ -1101,6 +1132,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** The backup holds the filing's action before its create, so it names no issue. A restore check still waits. */
+    @UnboundEntryPoint
     @Test
     void shouldScrubAPublicationOfAPrivateIssueThatTheBackupHeldBeforeItWasFiled() {
         Account reporter = account(Account.AppRole.USER);
@@ -1134,6 +1166,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     /** Only a restored backup can hide an issue behind this state, so an erasure looks for one. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(
             value = FilingState.class,

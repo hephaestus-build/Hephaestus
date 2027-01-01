@@ -78,6 +78,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                 .findByProviderAccount(workspaceId, kind, installationId)
                 .orElseGet(() -> {
                     Connection fresh = new Connection(workspaceId, kind, config);
+                    connectionLifecycle.bindApp(fresh);
                     fresh.setDisplayName(displayName);
                     return connectionRepository.save(fresh);
                 });
