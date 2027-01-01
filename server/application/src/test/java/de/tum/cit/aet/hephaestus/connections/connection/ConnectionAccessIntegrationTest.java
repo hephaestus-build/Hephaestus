@@ -75,6 +75,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/connections/setups"),
             write(HttpMethod.POST, WORKSPACE + "/connections/setups/{setupId}/continue", null),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/setups/{setupId}", null),
+            read(WORKSPACE + "/connections/{id}/reviews"),
+            write(HttpMethod.PUT, WORKSPACE + "/connections/{id}/reviews", "{\"enabled\":true}"),
+            new Operation(HttpMethod.GET, CONNECTION + "/figma/check", "?scope=file:abc", null),
+            read(CONNECTION + "/figma/selections"),
+            write(
+                    HttpMethod.POST,
+                    CONNECTION + "/figma/selections",
+                    "{\"scope\":\"file:abc\",\"workspaceVisible\":true}"),
+            write(HttpMethod.DELETE, CONNECTION + "/figma/selections/{selection}", null),
             read(CONNECTION + "/members"),
             write(HttpMethod.PATCH, CONNECTION + "/members", "{\"enabled\": true}"),
             write(HttpMethod.PUT, CONNECTION + "/token", "{\"token\": \"not-a-token\"}"),
@@ -172,6 +181,12 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/slack/threads/{itemId}"),
             read(WORKSPACE + "/work/slack/threads/{itemId}/messages"),
             read(WORKSPACE + "/work/slack/insights"),
+            write(HttpMethod.POST, CONNECTION + "/figma/access", null),
+            write(HttpMethod.POST, CONNECTION + "/figma/access/return", "{\"state\":\"abc\",\"code\":\"abc\"}"),
+            write(HttpMethod.POST, CONNECTION + "/figma/access/files", "{\"fileKey\":\"abc\"}"),
+            write(HttpMethod.DELETE, CONNECTION + "/figma/access", null),
+            read(WORKSPACE + "/work/figma/files"),
+            read(WORKSPACE + "/work/figma/files/{itemId}"),
             read(WORKSPACE + "/work/figma/boards"),
             read(WORKSPACE + "/work/figma/boards/{itemId}"),
             read(WORKSPACE + "/work/figma/insights"));
@@ -408,6 +423,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .path()
                         .replace("{workspaceSlug}", slug)
                         .replace("{cleanupId}", UNKNOWN_ID)
+                        .replace("{selection}", UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
                 + operation.query();

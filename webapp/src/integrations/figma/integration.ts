@@ -6,11 +6,22 @@ import { activityNouns } from "./vocabulary";
 export const adapter = {
 	...tool,
 	workPage: "boards",
-	item: async (path, signal) => {
+	item: async (path, signal, type) => {
+		if (type === "figma.file") {
+			const { readFile } = await import("./items/file/read-file");
+			return readFile(path, signal);
+		}
 		const { readBoard } = await import("./items/board/read-board");
 		return readBoard(path, signal);
 	},
 	activityMeasures: [
+		{
+			key: "figma.file",
+			kind: "figma.file",
+			states: [],
+			label: "Designs",
+			columns: [columns.title("File"), columns.updated("Last change")],
+		},
 		{
 			key: "figma.board",
 			kind: "design.board",
@@ -24,7 +35,7 @@ export const adapter = {
 		},
 	],
 	activityNouns: new Map(Object.entries(activityNouns)),
-	openIn: (kind) => (kind === "design.board" ? "FigJam" : undefined),
+	openIn: (kind) => (kind === "design.board" ? "FigJam" : "Figma"),
 	scopeKind: "design.board",
 	places: "Projects",
 } satisfies LibraryAdapter;

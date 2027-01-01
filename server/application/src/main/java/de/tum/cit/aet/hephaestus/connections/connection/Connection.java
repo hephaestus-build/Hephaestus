@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
@@ -587,7 +587,9 @@ public class Connection {
     /** What {@link #getTokenDigest} is while this connection stores {@code credential}. */
     @Nullable
     String digestOf(@Nullable CredentialBundle credential) {
-        return config.renewsToken() && credential instanceof BearerToken token ? TokenDigest.of(token.token()) : null;
+        return config.renewsToken() && credential instanceof AccessToken token
+                ? TokenDigest.of(token.renewalSecret())
+                : null;
     }
 
     /** For a token that a server stored which does not know the digest. The stored value stays. */

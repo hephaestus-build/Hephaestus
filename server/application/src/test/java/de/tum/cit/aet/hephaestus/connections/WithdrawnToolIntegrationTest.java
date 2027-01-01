@@ -113,7 +113,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(strategies.find(TOOL)).isEmpty();
         MockMvcBuilders.standaloneSetup(webhooks)
                 .build()
-                .perform(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"))
+                .perform(post("/webhooks/sixth").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,7 +35,7 @@ public interface TokenRenewal {
     record Rule(int daysBefore, int validityDays, Duration longest) {}
 
     /** The token of a connection as it was before the first request. No later call resolves a newer one. */
-    record Token(long workspaceId, ConnectionConfig config, String value) {
+    record Token(long workspaceId, ConnectionConfig config, AccessToken credential) {
         @Override
         public String toString() {
             return "Token[workspaceId=" + workspaceId + "]";
@@ -49,10 +52,18 @@ public interface TokenRenewal {
     }
 
     sealed interface Renewal {
-        record Renewed(String token, LocalDate expiresAt) implements Renewal {
+        record Renewed(AccessToken credential) implements Renewal {
+            public Renewed {
+                Objects.requireNonNull(credential.expiresAt());
+            }
+
+            public LocalDate expiresAt() {
+                return LocalDate.ofInstant(Objects.requireNonNull(credential.expiresAt()), ZoneOffset.UTC);
+            }
+
             @Override
             public String toString() {
-                return "Renewed[expiresAt=" + expiresAt + "]";
+                return "Renewed[expiresAt=" + expiresAt() + "]";
             }
         }
 

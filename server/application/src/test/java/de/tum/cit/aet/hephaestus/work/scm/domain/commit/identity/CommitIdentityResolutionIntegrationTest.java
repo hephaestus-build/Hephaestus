@@ -1403,7 +1403,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
         var restarted = new SimpleMeterRegistry();
-        job(50, restarted);
+        job(50, restarted).measureAtStartup();
         assertThat(restarted.get("commit.identity.pending").gauge().value()).isEqualTo(1);
         assertThat(restarted
                         .get("commit.identity.waiting.for.connection")
