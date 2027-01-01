@@ -118,7 +118,11 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
     private long workspace(boolean github, String slug, String url) {
         var workspace = github
                 ? WorkspaceTestFixtures.persistInstallationWorkspace(
-                        workspaces, connections, WorkspaceTestFixtures.installationWorkspace(1234L, slug), 1234L)
+                        workspaces,
+                        connections,
+                        WorkspaceTestFixtures.installationWorkspace(1234L, "HephaestusTest")
+                                .withSlug(slug),
+                        1234L)
                 : WorkspaceTestFixtures.persistGitLabWorkspace(
                         workspaces,
                         connections,
