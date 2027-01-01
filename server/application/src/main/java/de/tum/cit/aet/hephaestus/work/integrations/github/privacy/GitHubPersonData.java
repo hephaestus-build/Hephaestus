@@ -390,7 +390,8 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                         "metadata_observed_at",
                                         "readers_listed_at",
                                         "readers_generation"))
-                        .ownedBy(List.of("id"), List.of("server_id")),
+                        .ownedBy(List.of("id"), List.of("server_id"))
+                        .selectedIn("github.connected_repository"),
                 IntegrationTable.item(
                                 "github.pull_request",
                                 nativeRole(byName, "github.pull_request_closer", "closed_by_id"),
