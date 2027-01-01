@@ -9,7 +9,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import { cx, openSession } from "#src/session/index.ts";
 import { Java } from "#src/session/java.ts";
-import { questions } from "#src/session/question.ts";
+import { instructions, questions } from "#src/session/question.ts";
 import { workTools } from "#src/session/reads.ts";
 import { envelope } from "#src/session/wire.ts";
 import type { Env as Runtime } from "#src/transport.ts";
@@ -97,7 +97,7 @@ export class Room extends DurableObject<Env> {
 	async admit(content: string) {
 		await this.arm();
 		const room = await this.session.root(cx, {
-			agent: { model: { provider: "faux", modelId: "faux-1" } },
+			agent: { model: { provider: "faux", modelId: "faux-1" }, instructions },
 		});
 		const parsed = envelope.safeParse(JSON.parse(content));
 		if (!parsed.success) {

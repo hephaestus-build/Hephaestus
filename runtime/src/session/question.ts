@@ -14,6 +14,10 @@ import { sha } from "#src/transport.ts";
 import { cx } from "./index.ts";
 import { parts, recorded, type Java } from "./java.ts";
 import { RefusedError } from "./refused.ts";
+import { character } from "./tools.ts";
+
+export const instructions = `${character}
+Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt.`;
 
 interface Question {
 	cause: Envelope["cause"];
