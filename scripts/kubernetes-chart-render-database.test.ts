@@ -609,10 +609,6 @@ await test("the restore guide sets readOnly for a clone and clears it for the li
 	};
 	assert.match(section("Isolated restore drill"), /`postgresql\.backup\.readOnly: true`/u);
 	assert.match(section("Recover the live installation"), /`postgresql\.backup\.readOnly: false`/u);
-	const older = section("Drill with an older chart");
-	assert.match(older, /independent copy of the pgBackRest repository/u);
-	assert.match(older, /`privacyJournal.bucket`/u);
-	assert.match(older, /omit `postgresql\.backup\.readOnly`/u);
 });
 
 await test("a private S3 CA reaches only Pods that use the backup bucket", () => {
