@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -126,9 +127,9 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String root = "1798549200.000001";
         String reply = "1798549380.000002";
         messages.insertIfAbsent(ws, team, "C1", root, null, "U2", former, QUESTION);
-        threads.upsertOnMessage(ws, team, "C1", root, root, former);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, root, former));
         messages.insertIfAbsent(ws, team, "C1", reply, root, "U1", reader, ANSWER);
-        threads.upsertOnMessage(ws, team, "C1", root, reply, reader);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, reply, reader));
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
         var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, connection);
@@ -286,7 +287,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1", "U2"), null));
         String root = "1798549200.000001";
         messages.insertIfAbsent(ws, team, "C1", root, null, "U2", author, QUESTION);
-        threads.upsertOnMessage(ws, team, "C1", root, root, author);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, root, author));
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
         var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, connection);
@@ -547,11 +548,11 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private String thread(long ws, String team, long author, String root, int replies) {
         messages.insertIfAbsent(ws, team, "C1", root, null, "U2", author, QUESTION);
-        threads.upsertOnMessage(ws, team, "C1", root, root, author);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, root, author));
         for (int reply = 1; reply <= replies; reply++) {
             String stamp = String.format(Locale.ROOT, "%s.%06d", root.substring(0, 10), reply + 1);
             messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", author, "Reply " + reply);
-            threads.upsertOnMessage(ws, team, "C1", root, stamp, author);
+            OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, stamp, author));
         }
         var stored = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();

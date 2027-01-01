@@ -175,7 +175,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         String reply = "1700000002.000001";
         Instant sent = Instant.ofEpochSecond(1700000002, 1000);
         messages.insertIfAbsent(ws, team, "C1", reply, root, "U2", null, "Another turn");
-        threads.upsertOnMessage(ws, team, "C1", root, reply, null);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, reply, null));
         messages.applyEdit(ws, team, "C1", root, "Clarified", sent.plusSeconds(1));
         var range = new TimeRange(Instant.EPOCH, sent.plusNanos(1));
         var query = new SourceActivityReader.Query(ws, account, range, false, source, null, 1);
@@ -264,7 +264,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         String root = "1700000000.000001";
         String reply = "1700000001.000001";
         messages.insertIfAbsent(ws, team, "C1", reply, root, "U1", account, "A different reply");
-        threads.upsertOnMessage(ws, team, "C1", root, reply, account);
+        OrganizationJobs.workspace(ws).run(() -> threads.upsertOnMessage(ws, team, "C1", root, reply, account));
         var stored = (ProviderReference.Visible) Objects.requireNonNull(
                 references.references(ws, account, fixture.page()).get(item.itemId()));
         assertThat(stored.title()).isNull();
@@ -333,16 +333,18 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         long ws = fixture.workspace();
         var team = fixture.grant().teamId();
         String root = "1700000000.000001";
-        transaction.executeWithoutResult(status -> {
-            for (int i = 1; i <= 21; i++) {
-                String stamp = (1700000000 + i) + ".000001";
-                messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
-                threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
-            }
-            String own = "1700000022.000001";
-            messages.insertIfAbsent(ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
-            threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
-        });
+        OrganizationJobs.workspace(ws)
+                .run(() -> transaction.executeWithoutResult(status -> {
+                    for (int i = 1; i <= 21; i++) {
+                        String stamp = (1700000000 + i) + ".000001";
+                        messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
+                        threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
+                    }
+                    String own = "1700000022.000001";
+                    messages.insertIfAbsent(
+                            ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
+                    threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
+                }));
         var query = new SourceActivityReader.Query(
                 ws, fixture.account(), new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 1);
         var entry = activity.activity(query).getFirst();
