@@ -125,7 +125,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         when(teams.findUse(ws, id))
                 .thenReturn(new MessageUse(new MessageTeam(ws, "T1", "UBOT", token, Instant.EPOCH), false));
         when(members.isActiveMember(ws, owner)).thenReturn(true);
-        var events = new SlackMessageEvents(teams, identities, members);
+        var events = new SlackMessageEvents(teams, identities, members, workspaceId -> Set.of());
         Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> provider = mock();
         when(provider.provider()).thenReturn("slack");
         when(provider.listen()).thenReturn(events);

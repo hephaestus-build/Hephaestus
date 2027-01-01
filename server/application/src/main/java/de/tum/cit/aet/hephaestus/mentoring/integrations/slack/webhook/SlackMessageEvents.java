@@ -13,11 +13,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +34,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     private final MessageTeams teams;
     private final AccountIdentityQuery identities;
     private final AccountMembershipQuery members;
+    private final LinkHosts hosts;
 
     @Override
     public Set<Change<?, ?>> writes() {
@@ -78,8 +81,15 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
         var marker = new CanonicalDigest().add(delivery.key()).hex();
         var result = client.sendAtTransport(
                 operation,
-                guard -> new SlackRequests.Write(
-                        address, delivery.nativeId().orElse(""), delivery.text().orElse(""), marker, guard));
+                guard -> delivery.text().isEmpty()
+                        ? new SlackRequests.Write(address, delivery.nativeId().orElseThrow(), "", marker, guard)
+                        : SlackConversationPosts.reply(
+                                address,
+                                delivery.nativeId().orElse(""),
+                                delivery.text().orElseThrow(),
+                                marker,
+                                hosts.of(client.principal().workspace()),
+                                guard));
         if (!result.accepted()) return Optional.empty();
         if (!validTimestamp(result.stamp())) throw new IllegalStateException("Slack did not identify its reply");
         return Optional.of(result.stamp());

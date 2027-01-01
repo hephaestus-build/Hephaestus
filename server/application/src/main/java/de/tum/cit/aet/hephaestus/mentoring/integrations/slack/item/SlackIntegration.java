@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
@@ -39,9 +40,17 @@ class SlackIntegration implements Integration.Connect, Integration.Read<Void, Vo
 
     @Bean
     Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(
-            SlackReplies replies, MessageTeams teams, AccountIdentityQuery identities, AccountMembershipQuery members) {
+            SlackReplies replies,
+            MessageTeams teams,
+            AccountIdentityQuery identities,
+            AccountMembershipQuery members,
+            LinkHosts hosts) {
         return new Integration<>(
-                this, this, Scope::new, new SlackMessageEvents(teams, identities, members), replies.declarations());
+                this,
+                this,
+                Scope::new,
+                new SlackMessageEvents(teams, identities, members, hosts),
+                replies.declarations());
     }
 
     @Override

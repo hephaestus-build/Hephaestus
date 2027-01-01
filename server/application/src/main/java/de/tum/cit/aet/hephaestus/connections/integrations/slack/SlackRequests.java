@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack;
 
 import com.slack.api.model.Message;
+import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
@@ -44,7 +45,17 @@ public final class SlackRequests {
         }
     }
 
-    public record Write(Destination thread, String stamp, String value, String marker, ProviderWriteGuard guard) {
+    public record Write(
+            Destination thread,
+            String stamp,
+            String value,
+            String marker,
+            List<LayoutBlock> blocks,
+            ProviderWriteGuard guard) {
+        public Write(Destination thread, String stamp, String value, String marker, ProviderWriteGuard guard) {
+            this(thread, stamp, value, marker, List.of(), guard);
+        }
+
         @Override
         public String toString() {
             return "Slack write";

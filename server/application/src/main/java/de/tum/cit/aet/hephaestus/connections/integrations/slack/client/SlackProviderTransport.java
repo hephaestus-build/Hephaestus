@@ -140,6 +140,7 @@ class SlackProviderTransport implements ProviderTransport {
                         var response = api.chatPostMessage(r -> r.channel(channel)
                                 .threadTs(write.thread().root())
                                 .text(write.value())
+                                .blocks(write.blocks())
                                 .metadata(new Message.Metadata("hephaestus_reply", Map.of("delivery", write.marker())))
                                 .unfurlLinks(false)
                                 .unfurlMedia(false));
@@ -148,8 +149,8 @@ class SlackProviderTransport implements ProviderTransport {
                         return new Result(response.isOk(), Objects.requireNonNullElse(response.getTs(), ""));
                     }
                     if (operation == SlackRequests.EDIT) {
-                        var response =
-                                api.chatUpdate(r -> r.channel(channel).ts(ts).text(write.value()));
+                        var response = api.chatUpdate(r ->
+                                r.channel(channel).ts(ts).text(write.value()).blocks(write.blocks()));
                         return new Result(response.isOk(), ts);
                     }
                     if (operation == SlackRequests.DELETE) {

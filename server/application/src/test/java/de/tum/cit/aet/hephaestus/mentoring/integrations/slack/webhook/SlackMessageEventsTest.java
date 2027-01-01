@@ -39,7 +39,8 @@ class SlackMessageEventsTest extends BaseUnitTest {
     private final MessageTeams teams = mock();
     private final AccountIdentityQuery identities = mock();
     private final AccountMembershipQuery members = mock();
-    private final SlackMessageEvents events = new SlackMessageEvents(teams, identities, members);
+    private final SlackMessageEvents events =
+            new SlackMessageEvents(teams, identities, members, workspaceId -> Set.of());
     private final ObjectNode event = JsonMapper.builder().build().readValue("""
             {"type":"message","channel":"C1","channel_type":"channel","user":"ULEE",
              "ts":"1790000001.000002","thread_ts":"1790000000.000001",

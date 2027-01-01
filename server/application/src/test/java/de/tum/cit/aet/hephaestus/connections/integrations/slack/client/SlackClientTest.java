@@ -36,8 +36,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import mockwebserver3.MockResponse;
@@ -95,7 +95,7 @@ class SlackClientTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
         var location = new ActionHandler.Location(stamp, root);
         var posted = new ActionHandler.Performed(List.of(location));
-        var declarations = new SlackReplies(access).declarations();
+        var declarations = new SlackReplies(access, workspaceId -> Set.of()).declarations();
         var dispatcher = new ActionDispatcher(
                 declarations,
                 key -> Optional.of(new ActionDispatcher.Recorded(
@@ -112,7 +112,8 @@ class SlackClientTest extends BaseUnitTest {
         var first = api.takeRequest();
         assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
         assertThat(first.getBody()).isNotNull();
-        assertThat(first.getBody().utf8()).contains("thread_ts=" + root, "channel=C1", "receipt");
+        assertThat(first.getBody().utf8())
+                .contains("thread_ts=" + root, "channel=C1", "receipt", "blocks=", "markdown");
         var edit = new UnconfirmedAction<>(
                 client.principal(),
                 "slack.edit",
@@ -122,7 +123,7 @@ class SlackClientTest extends BaseUnitTest {
         api.enqueue(answer("{\"ok\":true}"));
         assertThat(dispatcher.perform(edit, client, guard::add)).isEqualTo(posted);
         assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
-                .contains("ts=" + stamp, "channel=C1", "Corrected");
+                .contains("ts=" + stamp, "channel=C1", "Corrected", "blocks=", "markdown");
         var other = new UnconfirmedAction<>(
                 client.principal(),
                 "slack.edit",
@@ -133,8 +134,7 @@ class SlackClientTest extends BaseUnitTest {
         assertThatThrownBy(() -> dispatcher.perform(other, client, guard::add)).isInstanceOf(SecurityException.class);
         api.enqueue(answer("{\"ok\":true}"));
         assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
-        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
-                .contains("ts=" + stamp, "channel=C1");
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8()).contains("ts=" + stamp, "channel=C1");
         assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
     }
 
