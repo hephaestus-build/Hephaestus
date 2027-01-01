@@ -15,7 +15,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { createConnection, type Options } from "@/api/sdk.gen";
 import type { IntegrationCatalogEntry, CreateConnectionData } from "@/api/types.gen";
-import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/WorkspaceOutlineAccess";
 import { useConnectionCollections } from "@/areas/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
@@ -247,10 +247,10 @@ export function useOutlineIntegration(
 							? connect.variables.body.serverUrl
 							: undefined,
 				},
-		connectCardProps: {
+		accessProps: {
 			connection: outlineConnection,
 			// The query keeps its last answer after a failed check, but only a check says the key works now.
-			// A refusal that the server recorded is in the notice above the card already.
+			// A refusal that the server recorded is in the notice of the level already.
 			apiKeyStatus:
 				!isConnectionActive ||
 				tokenQuery.isError ||
@@ -274,18 +274,6 @@ export function useOutlineIntegration(
 			nextAction: catalogEntry?.nextAction,
 			noActionReason: catalogEntry?.noActionReason,
 			onConnect: handleConnect,
-			disconnectTarget:
-				isConnectionActive ||
-				(outlineConnection?.state === "ACTIVE" &&
-					catalogEntry?.noActionReason === "APP_UNAVAILABLE")
-					? {
-							connectionId: outlineConnection.id,
-							reference: outlineConnection.reference,
-							etag: outlineConnection.etag,
-						}
-					: undefined,
-			disconnectEffects: catalogEntry?.disconnectEffects,
-			onDisconnect: handleDisconnect,
 			replaceTokenPending: replaceToken.isPending,
 			replaceTokenError:
 				replaceToken.error == null ? undefined : problemDetailOf(replaceToken.error),
@@ -304,6 +292,21 @@ export function useOutlineIntegration(
 				}
 			},
 		},
+		// Also while the app is unavailable: the way out is then the only step that is left.
+		disconnectProps:
+			isConnectionActive ||
+			(outlineConnection?.state === "ACTIVE" && catalogEntry?.noActionReason === "APP_UNAVAILABLE")
+				? {
+						target: {
+							connectionId: outlineConnection.id,
+							reference: outlineConnection.reference,
+							etag: outlineConnection.etag,
+						},
+						disconnectEffects: catalogEntry.disconnectEffects,
+						onDisconnect: handleDisconnect,
+						pending: disconnect.isPending,
+					}
+				: undefined,
 		collections: isConnectionActive ? collections : undefined,
 	};
 }

@@ -123,10 +123,10 @@ it("disconnects only the state of the connection that the page shows", async () 
 	});
 	try {
 		await waitFor(() => expect(result.current.isConnectionActive).toBe(true));
-		const { disconnectTarget, onDisconnect } = result.current.connectCardProps;
-		assert(disconnectTarget !== undefined);
+		const { disconnectProps } = result.current;
+		assert(disconnectProps !== undefined);
 		act(() => {
-			onDisconnect(disconnectTarget);
+			disconnectProps.onDisconnect(disconnectProps.target);
 		});
 		await waitFor(() => expect(sent).toStrictEqual(['"3"']));
 	} finally {
@@ -178,9 +178,9 @@ async function refuseOnce(readAfter: () => Response) {
 	});
 	await waitFor(() => expect(result.current.isConnectionActive).toBe(true));
 	const confirm = async () => {
-		const { disconnectTarget, onDisconnect } = result.current.connectCardProps;
-		assert(disconnectTarget !== undefined);
-		await act(async () => onDisconnect(disconnectTarget));
+		const { disconnectProps } = result.current;
+		assert(disconnectProps !== undefined);
+		await act(async () => disconnectProps.onDisconnect(disconnectProps.target));
 	};
 	await confirm();
 	await act(async () => {
@@ -188,9 +188,9 @@ async function refuseOnce(readAfter: () => Response) {
 		await nextFrame();
 	});
 	expect(refused).toHaveBeenCalledOnce();
-	expect(result.current.connectCardProps.disconnectPending).toBe(true);
+	expect(result.current.accessProps.disconnectPending).toBe(true);
 	readAnswer.resolve();
-	await waitFor(() => expect(result.current.connectCardProps.disconnectPending).not.toBe(true));
+	await waitFor(() => expect(result.current.accessProps.disconnectPending).not.toBe(true));
 	expect(succeeded).not.toHaveBeenCalled();
 	return { confirm, refused, result, sent };
 }
@@ -209,7 +209,7 @@ describe("after the server refuses a disconnect of a changed connection", () => 
 			HttpResponse.json([{ ...active, state: "DISCONNECTED" }]),
 		);
 		expect(result.current.hasConnection).toBe(false);
-		expect(result.current.connectCardProps.disconnectTarget).toBeUndefined();
+		expect(result.current.disconnectProps).toBeUndefined();
 	});
 
 	it("adds no second error when the read fails too", async () => {

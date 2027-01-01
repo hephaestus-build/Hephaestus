@@ -20,9 +20,10 @@ import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
 
 import { AddCollectionDialog } from "./outline/AddCollectionDialog";
-import { OutlineConnectCard } from "./outline/OutlineConnectCard";
+import { WorkspaceConnectionDisconnect } from "./WorkspaceConnectionDisconnect";
 import { WorkspaceConnectionEntries } from "./WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
+import { OUTLINE_HEADING_ID, WorkspaceOutlineAccess } from "./WorkspaceOutlineAccess";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
 vi.mock("@/lib/toast", () => ({
@@ -65,21 +66,23 @@ function OutlineIntegrationTestContainer({
 	}
 	return (
 		<>
-			{outline.tokenState.status === "error" && (
-				<QueryErrorAlert
-					error={outline.tokenState.error}
-					title="Couldn’t verify the Outline API key"
-					pending={outline.tokenState.pending}
-					onRetry={outline.tokenState.onRetry}
-				/>
-			)}
 			{outline.hasConnection && (
 				<WorkspaceConnectionStateNotice problem={outline.problem} entry={outline.entry} />
 			)}
 			{outline.hasConnection && (
 				<WorkspaceSyncStatusHeader label="Outline" {...outline.syncStatusHeaderProps} />
 			)}
-			<OutlineConnectCard {...outline.connectCardProps} />
+			<WorkspaceOutlineAccess
+				{...outline.accessProps}
+				mustReplace={outline.problem?.action === "REPLACE_TOKEN"}
+			/>
+			{outline.disconnectProps && (
+				<WorkspaceConnectionDisconnect
+					{...outline.disconnectProps}
+					tool="OUTLINE"
+					focusAfterId={OUTLINE_HEADING_ID}
+				/>
+			)}
 			{collections && (
 				<>
 					<WorkspaceConnectionEntries
@@ -243,7 +246,7 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	// This instance has enabled Outline, so the card offers its connect form.
+	// This instance has enabled Outline, so the section offers its connect form.
 	server.use(serveCatalog({ nextAction: "CONNECT" }));
 });
 
@@ -354,9 +357,8 @@ describe("Outline integration — connect", () => {
 			}),
 		);
 
-		// The invalidated connections query refetches → the card flips to connected, showing written
-		// copy ("Outline connected") and the Sync control, not a raw status token.
-		await screen.findByText(/outline connected/iu);
+		// The invalidated connections query refetches, and the section then manages the stored key.
+		await screen.findByRole("heading", { name: "API key" });
 		await screen.findByRole("button", { name: /sync now/iu });
 		expect(toast.success).toHaveBeenCalledWith("Outline connected");
 	});
@@ -605,7 +607,7 @@ describe("Outline integration — token lifecycle", () => {
 
 		renderContainer();
 
-		await screen.findByText(/couldn’t verify the outline api key/iu);
+		await screen.findByText(/couldn’t check the outline api key/iu);
 		screen.getByRole("button", { name: /retry/iu });
 	});
 
@@ -627,17 +629,17 @@ describe("Outline integration — token lifecycle", () => {
 
 			server.use(outage);
 			fireEvent.click(screen.getByRole("button", { name: "Check connection" }));
-			await screen.findByText(/couldn’t verify the outline api key/iu);
+			await screen.findByText(/couldn’t check the outline api key/iu);
 			expect(screen.queryByText(verdict)).toBeNull();
 
 			server.use(answer);
 			fireEvent.click(screen.getByRole("button", { name: /retry/iu }));
 			await screen.findByText(verdict);
-			expect(screen.queryByText(/couldn’t verify the outline api key/iu)).toBeNull();
+			expect(screen.queryByText(/couldn’t check the outline api key/iu)).toBeNull();
 		},
 	);
 
-	it("surfaces a rejected token as a destructive alert instead of a healthy-looking card", async () => {
+	it("surfaces a rejected token as a destructive alert instead of a healthy-looking key", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
@@ -671,8 +673,8 @@ describe("Outline integration — token lifecycle", () => {
 		const { queryClient } = renderContainer();
 
 		await screen.findByText("Outline no longer accepts this API key");
-		screen.getByText(/enter a new key under replace api key/iu);
-		screen.getByLabelText("Replace API key");
+		screen.getByText(/enter a new key under api key/iu);
+		screen.getByLabelText("New API key");
 		await waitFor(() =>
 			expect(
 				queryClient.getQueryData(
@@ -708,13 +710,15 @@ describe("Outline integration — token lifecycle", () => {
 
 		renderContainer();
 
-		await userEvent.type(await screen.findByLabelText("Replace API key"), "ol_api_new");
+		await userEvent.click(await screen.findByRole("button", { name: "Replace key" }));
+		await userEvent.type(screen.getByLabelText("New API key"), "ol_api_new");
 		await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
 
 		await screen.findByText(/…c0de/u);
 		expect(replaced).toStrictEqual([{ token: "ol_api_new" }]);
 		expect(disconnects).toBe(0);
-		expect(screen.getByLabelText<HTMLInputElement>("Replace API key").value).toBe("");
+		// The form leaves with the key that it stored.
+		expect(screen.queryByLabelText("New API key")).toBeNull();
 	});
 
 	it("shows the answer about the new key when the first answer about the old one comes late", async () => {
@@ -737,14 +741,13 @@ describe("Outline integration — token lifecycle", () => {
 
 		renderContainer();
 
-		await userEvent.type(await screen.findByLabelText("Replace API key"), "ol_api_new");
+		await userEvent.click(await screen.findByRole("button", { name: "Replace key" }));
+		await userEvent.type(screen.getByLabelText("New API key"), "ol_api_new");
 		await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
 
 		await screen.findByText(/…c0de/u);
 		oldAnswer.resolve();
-		await waitFor(() =>
-			expect(screen.getByLabelText<HTMLInputElement>("Replace API key").value).toBe(""),
-		);
+		await waitFor(() => expect(screen.queryByLabelText("New API key")).toBeNull());
 		screen.getByText(/…c0de/u);
 	});
 
@@ -767,7 +770,8 @@ describe("Outline integration — token lifecycle", () => {
 
 		renderContainer();
 
-		await userEvent.type(await screen.findByLabelText("Replace API key"), "ol_api_foreign");
+		await userEvent.click(await screen.findByRole("button", { name: "Replace key" }));
+		await userEvent.type(screen.getByLabelText("New API key"), "ol_api_foreign");
 		await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
 
 		await screen.findByText(
@@ -820,9 +824,10 @@ describe("Outline integration — a server at a new address", () => {
 		renderContainer();
 		const user = userEvent.setup();
 
-		await screen.findByText("Couldn’t verify the Outline API key");
+		await screen.findByText("Couldn’t check the Outline API key");
+		await user.click(screen.getByRole("button", { name: "Does your Outline have a new address?" }));
 		screen.getByText(
-			/first ask your instance operator to approve it and to keep the old one approved/u,
+			/first ask your instance operator to approve the new address and to keep the old one approved/iu,
 		);
 		await user.click(screen.getByRole("button", { name: "Disconnect Outline…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));

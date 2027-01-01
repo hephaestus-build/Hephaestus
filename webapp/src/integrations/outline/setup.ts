@@ -9,7 +9,7 @@ export const setup = {
 	select: (noun, name) => `Select ${article(noun)} to sync from ${name}.`,
 	credentials: {
 		credential: "API key",
-		replace: "Enter a new key under Replace API key.",
+		replace: "Enter a new key under API key.",
 		webhookAccess:
 			"Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
 	},
@@ -19,7 +19,7 @@ export const setup = {
 			stops: "Hephaestus stops syncing Outline.",
 			again:
 				"Add each collection again to mirror its documents. Erased results and feedback do not come back.",
-			instead: "To use a new API key, cancel and use Replace API key.",
+			instead: "To use a new API key, cancel and select Replace key.",
 			answerSource: "these documents",
 			content: "documents in Outline",
 			results: "these documents",

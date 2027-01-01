@@ -214,7 +214,7 @@ export const OutlineKeyRefused = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Outline no longer accepts this API key")).toBeVisible();
-		await expect(canvas.getByText(/under replace api key/iu)).toBeVisible();
+		await expect(canvas.getByText(/Enter a new key under API key\./u)).toBeVisible();
 		// The server has no record of the time, so the notice names none.
 		await expect(canvas.queryByText(/found/iu)).not.toBeInTheDocument();
 	},

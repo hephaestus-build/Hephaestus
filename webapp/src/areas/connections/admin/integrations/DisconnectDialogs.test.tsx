@@ -7,7 +7,6 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 
 import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
-import { OutlineConnectCard } from "./outline/OutlineConnectCard";
 import { WorkspaceConnectionDisconnect } from "./WorkspaceConnectionDisconnect";
 
 afterEach(cleanup);
@@ -65,13 +64,13 @@ const pages: {
 		name: "Outline",
 		sharesWork: false,
 		page: (target, onDisconnect) => (
-			<OutlineConnectCard
-				connection={{ reference: target.reference, state: "ACTIVE", displayName: "Outline" }}
-				onConnect={vi.fn()}
-				onReplaceToken={async () => true}
-				disconnectTarget={target}
+			<WorkspaceConnectionDisconnect
+				tool="OUTLINE"
+				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.OUTLINE}
 				onDisconnect={onDisconnect}
+				pending={false}
+				focusAfterId="heading"
 			/>
 		),
 	},

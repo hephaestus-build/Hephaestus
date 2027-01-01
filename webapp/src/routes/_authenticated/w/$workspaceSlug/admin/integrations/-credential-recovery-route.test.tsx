@@ -1759,17 +1759,23 @@ describe("Outline", () => {
 			await user.type(screen.getByLabelText("API key"), apiKey);
 		};
 		await enter("first-key");
+		const level = screen.getByRole("dialog");
+		// Before the connection exists, the level is the one step that connects.
+		expect(placesOf(level)).toStrictEqual(["access"]);
 		await press(user, "Connect Outline");
 		const replacements = serve("put", "*/workspaces/acme/connections/7/token", signInAgain);
-		await user.type(await screen.findByLabelText("Replace API key"), "replacement-key");
+		// A key that works is one row after the collections, and its form opens on request.
+		await press(user, "Replace key");
+		await waitFor(() =>
+			expect(placesOf(level)).toStrictEqual(["reads", "writes", "access", "history", "end"]),
+		);
+		await user.type(screen.getByLabelText("New API key"), "replacement-key");
 		await press(user, "Replace key");
 		await dismissConfirmAccess();
 		await waitFor(() =>
-			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { name: "Outline connection" }),
-			),
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "API key" })),
 		);
-		expect(screen.getByLabelText("Replace API key")).toHaveProperty("value", "");
+		expect(screen.queryByLabelText("New API key")).toBeNull();
 		expect(replacements.requests).toHaveLength(1);
 		await press(user, "Disconnect Outline…");
 		expect(connects).toStrictEqual([
@@ -1788,6 +1794,87 @@ describe("Outline", () => {
 			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
 			expect(screen.getByLabelText("Server URL")).toHaveProperty("value", "");
 		});
+	});
+});
+
+/** One Outline connection with one collection that was read, and a key that Outline refuses now. */
+function serveOutline(changes: Partial<IntegrationCatalogEntry>) {
+	const { entry } = mockConnection("GITHUB");
+	Object.assign(entry, {
+		kind: "OUTLINE",
+		reference: exampleReference({ provider: "OUTLINE", kind: "tool", id: "7", title: "Outline" }),
+		displayName: "Outline",
+		disconnectEffects: DISCONNECT_EFFECTS.OUTLINE,
+		...changes,
+	});
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json([
+				{
+					id: 7,
+					kind: "OUTLINE",
+					family: "DOCUMENTATION",
+					reference: entry.reference,
+					state: "ACTIVE",
+					displayName: "Acme Wiki",
+					createdAt: "2026-07-01T00:00:00Z",
+					etag: '"4"',
+					problem: entry.problem,
+				},
+			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
+			HttpResponse.json({
+				collections: [
+					{
+						nativeId: "col-1",
+						collectionId: "col-1",
+						name: "Engineering",
+						state: "reading",
+						can: ["pause", "end"],
+						version: "1",
+					},
+				],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: false }),
+		),
+	);
+}
+
+describe("an Outline key that waits for the admin", () => {
+	it("puts a refused key before the collections, opens its form and claims no sync", async () => {
+		serveOutline({
+			nextAction: "NONE",
+			noActionReason: "PROBLEM",
+			problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" },
+		});
+		renderRouteAtWithRouter(outlineUrl);
+		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		const level = within(dialog);
+		await level.findByText("Outline no longer accepts this API key", undefined, ROUTE_RENDER_WAIT);
+		await level.findAllByText("Engineering");
+		await level.findByText("Reviews wait until the connection syncs again.");
+		expect(placesOf(dialog)).toStrictEqual(["access", "reads", "writes", "history", "end"]);
+		// The collection was read before Outline refused the key, so it does not say that it syncs.
+		expect(level.queryByText("Active")).toBeNull();
+		expect(level.queryByRole("button", { name: "Sync now" })).toBeNull();
+		// The form stands open, and nothing closes it. The notice says the refusal once.
+		level.getByLabelText("New API key");
+		expect(level.queryByRole("button", { name: "Cancel" })).toBeNull();
+		expect(level.queryByText("Outline no longer accepts this key")).toBeNull();
+	});
+
+	it("draws no place for the key while the Outline app is unavailable", async () => {
+		serveOutline({ nextAction: "NONE", noActionReason: "APP_UNAVAILABLE" });
+		renderRouteAtWithRouter(outlineUrl);
+		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		const level = within(dialog);
+		await level.findByText("The Outline app is unavailable", undefined, ROUTE_RENDER_WAIT);
+		await level.findByRole("button", { name: "Disconnect Outline…" });
+		expect(placesOf(dialog)).toStrictEqual(["history", "end"]);
+		expect(level.queryByRole("heading", { name: "API key" })).toBeNull();
 	});
 });
 

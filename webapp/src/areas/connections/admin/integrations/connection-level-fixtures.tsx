@@ -32,6 +32,8 @@ import { WorkspaceRepositoryTokenSettings } from "./WorkspaceRepositoryTokenSett
 import type { WorkspaceSyncHistory } from "./WorkspaceSyncHistory";
 import type { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
+type ReviewSource = ComponentProps<typeof ConnectionReviews>["source"];
+
 /** The id of the connection that every level story opens. */
 export const LEVEL_CONNECTION_ID = 7;
 
@@ -278,7 +280,7 @@ export const STOPPED_AT = REFUSED_BEHIND.progress.lastSuccessfulSyncAt;
  * A connection whose sync a problem stopped: the status offers no sync and names no next run, the
  * reviews wait, and the last run in the history is the last sync.
  */
-export function stoppedSync(tool: ReturnType<typeof levelTool>, source: "GitHub" | "GitLab") {
+export function stoppedSync(tool: ReturnType<typeof levelTool>, source: ReviewSource) {
 	return {
 		syncStopped: true,
 		status: {
@@ -311,7 +313,7 @@ export function stoppedSync(tool: ReturnType<typeof levelTool>, source: "GitHub"
 
 /** The permission to comment, with the last change that Hephaestus saw. */
 export function levelReviews(
-	source: "GitHub" | "GitLab",
+	source: ReviewSource,
 	changes: Partial<ComponentProps<typeof ConnectionReviews>> = {},
 ) {
 	return (
