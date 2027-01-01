@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -93,6 +94,9 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderEventConsumer consumer;
+
+    @Autowired
+    private OrganizationJobs jobs;
 
     @Autowired
     private GitHubSubjectKeyDeriver deriver;
@@ -368,7 +372,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         for (int handled = 0; !state(first).equals("DONE"); handled++) {
             assertThat(handled).isLessThan(4);
             assertThat(state(second)).isEqualTo("QUEUED");
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(StoredEventHandling.claimOne(consumer, jobs)).isTrue();
         }
 
         assertThat(state(second)).isEqualTo("QUEUED");
@@ -577,7 +581,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleAll() {
-        for (int handled = 0; consumer.claimAndHandle(); handled++)
+        for (int handled = 0; StoredEventHandling.claimOne(consumer, jobs); handled++)
             assertThat(handled).isLessThan(20);
     }
 
