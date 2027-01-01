@@ -133,8 +133,27 @@ export function workspaceAdminEntries({
 	];
 }
 
-/** Instance administration. Its pages keep the workspace that the reader came from. */
-export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
+/** Who reads the administration pages. The audit log is the one page that both roles open. */
+export interface AdministrationReader {
+	isOrganizationAdmin: boolean;
+}
+
+function auditLogPage(chromeWorkspace?: string) {
+	return {
+		id: "instance-audit-log",
+		tab: "Audit log",
+		link: linkOptions({ to: "/admin/audit", search: { chromeWorkspace, tab: "signins" } }),
+	} as const;
+}
+
+/**
+ * Instance administration. Its pages keep the workspace that the reader came from. An organization admin has the audit
+ * log under the organization.
+ */
+export function instanceEntries(
+	{ isOrganizationAdmin }: AdministrationReader,
+	chromeWorkspace?: string,
+): NavigationEntry[] {
 	const search = { chromeWorkspace };
 	const overview = linkOptions({ to: "/admin", search });
 	const catalog = linkOptions({ to: "/admin/catalog", search });
@@ -200,6 +219,7 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					link: linkOptions({ to: "/admin/provider-resource-cleanup", search }),
 					keywords: ["provider resource cleanup", "webhooks"],
 				},
+				...(isOrganizationAdmin ? [] : [auditLogPage(chromeWorkspace)]),
 			],
 		},
 	];
@@ -253,11 +273,7 @@ export function organizationEntries(chromeWorkspace?: string): NavigationEntry[]
 					link: linkOptions({ to: "/admin/personal-ai", search }),
 					keywords: ["models", "monthly budget", "personal conversations"],
 				},
-				{
-					id: "instance-audit-log",
-					tab: "Audit log",
-					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
-				},
+				auditLogPage(chromeWorkspace),
 			],
 		},
 	];
@@ -267,6 +283,8 @@ const organizationPaths = new Set<string | undefined>(
 	organizationEntries().flatMap((entry) => entry.pages.map((page) => page.link.to)),
 );
 
-export function organizationPage(pathname: string) {
-	return organizationPaths.has(pathname.replace(/\/$/u, ""));
+/** Whether the page stands under the organization for this reader, and not under the instance. */
+export function organizationPage(pathname: string, { isOrganizationAdmin }: AdministrationReader) {
+	const path = pathname.replace(/\/$/u, "");
+	return organizationPaths.has(path) && (isOrganizationAdmin || path !== auditLogPage().link.to);
 }

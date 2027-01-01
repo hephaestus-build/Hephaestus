@@ -49,7 +49,7 @@ function Chrome() {
 				}
 				area={
 					pathname.startsWith("/admin") ? (
-						<InstanceNavigation workspaceSlug={active.chromeWorkspaceSlug} />
+						<InstanceNavigation isOrganizationAdmin workspaceSlug={active.chromeWorkspaceSlug} />
 					) : undefined
 				}
 				isAdmin={false}

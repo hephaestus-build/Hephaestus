@@ -143,6 +143,7 @@ describe("commandList", () => {
 			"research-datasets",
 			"instance-settings",
 			"provider-resource-cleanup",
+			"instance-audit-log",
 		]);
 		expect(linkOf(commands, "practice-catalog")).toStrictEqual({
 			to: "/admin/catalog",

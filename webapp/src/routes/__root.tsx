@@ -776,12 +776,14 @@ function AppSidebarContainer({
 	});
 	const isMember = chromeWorkspaceSlug !== undefined && role !== undefined;
 
-	const organization = organizationPage(pathname);
+	const isOrganizationAdmin = hasRole("organization_admin");
+	const organization = organizationPage(pathname, { isOrganizationAdmin });
 	let areaNavigation: ReactNode;
 	if (/^\/admin(?:\/|$)/u.test(pathname)) {
 		areaNavigation = (
 			<InstanceNavigation
 				organization={organization}
+				isOrganizationAdmin={isOrganizationAdmin}
 				workspaceSlug={chromeWorkspaceSlug}
 				waitingReports={waitingReports}
 			/>
@@ -807,7 +809,7 @@ function AppSidebarContainer({
 			areaTitle={organization ? "Organization administration" : undefined}
 			account={
 				<AccountMenu
-					isOrganizationAdmin={hasRole("organization_admin")}
+					isOrganizationAdmin={isOrganizationAdmin}
 					ref={accountRef}
 					name={
 						workspaceUserName ??

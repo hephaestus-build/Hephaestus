@@ -115,7 +115,7 @@ describe("NavEntries", () => {
 		...INSTANCE_DESTINATIONS.map(([path, entry]) => ({
 			path,
 			entry,
-			entries: instanceEntries(),
+			entries: instanceEntries({ isOrganizationAdmin: true }),
 		})),
 	])("marks only $entry as current on $path", async ({ path, entry, entries }) => {
 		renderEntries(entries, path);

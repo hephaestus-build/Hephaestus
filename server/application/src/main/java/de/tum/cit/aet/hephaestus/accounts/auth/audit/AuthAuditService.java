@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @WorkspaceAgnostic("Auth audit events are account/system-scoped, not workspace-scoped")
 public class AuthAuditService {
+
+    private static final Comparator<AuthEvent> NEWEST_FIRST = Comparator.comparing(
+                    (AuthEvent event) -> event.getId().getOccurredAt())
+            .thenComparing(event -> event.getId().getId())
+            .reversed();
 
     private final AuthEventRepository authEventRepository;
     private final AuditAccounts accounts;
@@ -54,6 +62,14 @@ public class AuthAuditService {
             results = nullIfEmpty(results);
         }
 
+        private boolean matches(AuthEvent event) {
+            Instant at = event.getId().getOccurredAt();
+            return (eventTypes == null || eventTypes.contains(event.getEventType()))
+                    && (results == null || results.contains(event.getResult()))
+                    && (from == null || !at.isBefore(from))
+                    && (to == null || at.isBefore(to));
+        }
+
         private static <T> @Nullable List<T> nullIfEmpty(@Nullable List<T> values) {
             return values == null || values.isEmpty() ? null : values;
         }
@@ -65,16 +81,24 @@ public class AuthAuditService {
     /** Up to {@code limit} auth events newest-first after {@code after}, with their account identities resolved. */
     @Transactional(readOnly = true)
     public AuditPage list(Filter filter, @Nullable TimeIdCursor after, int limit) {
-        List<AuthEvent> events = authEventRepository.findForAdmin(
-                filter.accountId(),
-                filter.actingAccountId(),
-                filter.eventTypes(),
-                filter.results(),
-                filter.from(),
-                filter.to(),
-                after == null ? null : after.at(),
-                after == null ? null : after.id(),
-                PageRequest.ofSize(limit));
+        List<AuthEvent> own = SecurityUtils.isOrganizationAdmin()
+                ? authEventRepository.findForAdmin(
+                        filter.accountId(),
+                        filter.actingAccountId(),
+                        filter.eventTypes(),
+                        filter.results(),
+                        filter.from(),
+                        filter.to(),
+                        after == null ? null : after.at(),
+                        after == null ? null : after.id(),
+                        PageRequest.ofSize(limit))
+                : List.of();
+        List<AuthEvent> events = Stream.concat(
+                        own.stream(),
+                        restoreStops(filter).stream().filter(event -> after == null || follows(event, after)))
+                .sorted(NEWEST_FIRST)
+                .limit(limit)
+                .toList();
         Set<Long> ids = new HashSet<>();
         for (AuthEvent e : events) {
             if (e.getAccountId() != null) {
@@ -90,13 +114,30 @@ public class AuthAuditService {
     /** How many auth events the filter matches. */
     @Transactional(readOnly = true)
     public long count(Filter filter) {
-        return authEventRepository.countForAdmin(
-                filter.accountId(),
-                filter.actingAccountId(),
-                filter.eventTypes(),
-                filter.results(),
-                filter.from(),
-                filter.to());
+        long own = !SecurityUtils.isOrganizationAdmin()
+                ? 0
+                : authEventRepository.countForAdmin(
+                        filter.accountId(),
+                        filter.actingAccountId(),
+                        filter.eventTypes(),
+                        filter.results(),
+                        filter.from(),
+                        filter.to());
+        return own + restoreStops(filter).size();
+    }
+
+    /** No account made these events, so a filter by account matches none. An organization admin never gets them. */
+    private List<AuthEvent> restoreStops(Filter filter) {
+        if (filter.accountId() != null || filter.actingAccountId() != null || !SecurityUtils.isSuperAdmin())
+            return List.of();
+        return SecurityUtils.getCurrentAccountId().map(authEventRepository::restoreStops).orElse(List.of()).stream()
+                .filter(filter::matches)
+                .toList();
+    }
+
+    private static boolean follows(AuthEvent event, TimeIdCursor cursor) {
+        int time = event.getId().getOccurredAt().compareTo(cursor.at());
+        return time < 0 || (time == 0 && event.getId().getId() < cursor.id());
     }
 
     /** Resolve an id (subject or actor) to its identity; null id or unknown account → null. */

@@ -14345,6 +14345,18 @@ END $$;
 REVOKE ALL ON FUNCTION public.record_stop_after_restore() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.record_stop_after_restore() TO hephaestus_app;
 
+-- An instance admin must release the stop of a restore, so only an active instance admin reads its audit event.
+CREATE FUNCTION public.restore_stop_events(p_actor bigint)
+    RETURNS SETOF public.auth_event LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT e.* FROM public.auth_event e
+     WHERE e.organization_id IS NULL AND e.event_type='EMERGENCY_STOP_CHANGED'
+       AND EXISTS (SELECT FROM public.account a JOIN public.organization o ON o.id=a.organization_id
+                    WHERE a.id=p_actor AND a.organization_id=public.current_organization()
+                      AND a.status='ACTIVE' AND a.app_role='APP_ADMIN' AND o.first_organization)
+$$;
+REVOKE ALL ON FUNCTION public.restore_stop_events(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.restore_stop_events(bigint) TO hephaestus_app;
+
 -- A restore puts one hold on the installation. Mark and count actions across organizations
 -- without returning any organization, workspace, recipient or payload to the caller.
 CREATE FUNCTION public.mark_restored_actions(held timestamptz, kinds text[])

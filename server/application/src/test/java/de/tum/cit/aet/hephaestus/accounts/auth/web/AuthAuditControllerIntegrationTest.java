@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
 import java.util.Objects;
@@ -401,6 +402,89 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         return new JsonMapper().readTree(body);
+    }
+
+    @Test
+    void onlyAnInstanceAdminSeesThatARestoreTurnedTheEmergencyStopOn() {
+        Account organizationAdmin = persist("Organization Admin", true);
+        var both = new Account("Instance Admin");
+        both.setOrganizationAdmin(true);
+        both.setAppRole(Account.AppRole.APP_ADMIN);
+        Account instanceAdmin = accountRepository.save(both);
+        seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), instanceAdmin.getId(), null);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long stop = Objects.requireNonNull(
+                owner.queryForObject("SELECT public.audit_restore_stop('2026-06-02T10:00:00Z')", Long.class));
+        try {
+            var newest = auditPage(instanceAdmin, null);
+            assertThat(newest.at("/content/0/id").asLong()).isEqualTo(stop);
+            assertThat(newest.at("/content/0/eventType").asString()).isEqualTo("EMERGENCY_STOP_CHANGED");
+            assertThat(newest.at("/content/0/details").asString()).contains("engaged");
+            assertThat(read(instanceAdmin, "/admin/audit?size=1").at("/content").size())
+                    .isOne();
+            var next = read(instanceAdmin, "/admin/audit?size=1&cursor={cursor}", cursorAfterTheFirst(instanceAdmin));
+            assertThat(next.at("/content/0/eventType").asString()).isEqualTo("LOGIN");
+            assertThat(read(instanceAdmin, "/admin/audit/count").at("/total").asLong())
+                    .isEqualTo(2);
+            assertThat(read(instanceAdmin, "/admin/audit/count?eventType=LOGIN")
+                            .at("/total")
+                            .asLong())
+                    .isOne();
+            assertThat(text(instanceAdmin, "/admin/audit/export")).contains("EMERGENCY_STOP_CHANGED");
+
+            // Without the organization role, the instance admin reads the entries of the instance and no others.
+            Account instanceOnly = persist("Instance Admin Only", false);
+            instanceOnly.setAppRole(Account.AppRole.APP_ADMIN);
+            instanceOnly = accountRepository.save(instanceOnly);
+            assertThat(auditPage(instanceOnly, null).at("/content"))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.at("/id").asLong()).isEqualTo(stop));
+            assertThat(read(instanceOnly, "/admin/audit/count").at("/total").asLong())
+                    .isOne();
+            assertThat(text(instanceOnly, "/admin/audit/export"))
+                    .contains("EMERGENCY_STOP_CHANGED")
+                    .doesNotContain("LOGIN");
+
+            assertThat(auditPage(organizationAdmin, null).toString())
+                    .contains("LOGIN")
+                    .doesNotContain("EMERGENCY_STOP_CHANGED");
+            assertThat(read(organizationAdmin, "/admin/audit/count")
+                            .at("/total")
+                            .asLong())
+                    .isOne();
+            assertThat(text(organizationAdmin, "/admin/audit/export")).doesNotContain("EMERGENCY_STOP_CHANGED");
+            // The database refuses the organization admin too, not only the service.
+            String rows = "SELECT count(*) FROM public.restore_stop_events(?)";
+            assertThat(fixtureSql.<Long>read(jdbc ->
+                            Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, organizationAdmin.getId()))))
+                    .isZero();
+            assertThat(fixtureSql.<Long>read(jdbc ->
+                            Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, instanceAdmin.getId()))))
+                    .isOne();
+        } finally {
+            owner.update("DELETE FROM auth_event WHERE organization_id IS NULL AND id = ?", stop);
+        }
+    }
+
+    private String cursorAfterTheFirst(Account admin) {
+        return read(admin, "/admin/audit?size=1").at("/nextCursor").asString();
+    }
+
+    private JsonNode read(Account admin, String uri, Object... values) {
+        return new JsonMapper().readTree(text(admin, uri, values));
+    }
+
+    private String text(Account admin, String uri, Object... values) {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri(uri, values)
+                .headers(h -> h.setBearerAuth(tokenFor(admin)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     @Test

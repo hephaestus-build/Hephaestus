@@ -172,7 +172,10 @@ export function commandList({
 		entryPages("Organization administration", organizationEntries(chromeWorkspace));
 	}
 	if (isAppAdmin) {
-		entryPages("Instance administration", instanceEntries(chromeWorkspace));
+		entryPages(
+			"Instance administration",
+			instanceEntries({ isOrganizationAdmin }, chromeWorkspace),
+		);
 	}
 
 	for (const workspace of workspaces) {

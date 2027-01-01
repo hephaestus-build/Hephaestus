@@ -19,6 +19,7 @@ import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navig
 import { rememberPageView } from "@/lib/commands/page-view";
 import { entryLabel, type PageId, PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 /** The page that an admin sets up, and the tabs that offer the way to it. */
 const SETUP_PAGES: { setup: PageId; on: readonly PageId[] }[] = [
@@ -29,13 +30,15 @@ const SETUP_PAGES: { setup: PageId; on: readonly PageId[] }[] = [
 
 function useNavigationEntries(): NavigationEntry[] {
 	const access = useWorkspaceAccess();
+	const { hasRole } = useAuth();
 	const showConversation = useConversationInNavigation();
 	const path = useMatches({ select: (matches) => matches.at(-1)?.fullPath });
 	const onInstance = useMatchRoute()({ to: "/admin", fuzzy: true }) !== false;
 	if (onInstance) {
-		return organizationPage(path ?? "")
+		const reader = { isOrganizationAdmin: hasRole("organization_admin") };
+		return organizationPage(path ?? "", reader)
 			? organizationEntries(access.chromeWorkspaceSlug)
-			: instanceEntries(access.chromeWorkspaceSlug);
+			: instanceEntries(reader, access.chromeWorkspaceSlug);
 	}
 	const workspace = access.administrationWorkspace ?? access.chromeWorkspace;
 	if (workspace?.status === "SUSPENDED") {

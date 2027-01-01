@@ -459,6 +459,19 @@ export const InstanceAdministration = meta.story({
 	},
 });
 
+/** Without the organization role, the audit log is a page of the instance: its entry stays current there. */
+export const InstanceAuditLog = meta.story({
+	args: { reader: "admin", isAppAdmin: true },
+	parameters: { router: { initialUrl: "/admin/audit" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Settings" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(canvas.getByRole("link", { name: "Overview" })).toBeVisible();
+	},
+});
+
 export const PhoneClosed = meta.story({
 	args: {
 		reader: "admin",

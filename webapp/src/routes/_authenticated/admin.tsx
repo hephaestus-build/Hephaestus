@@ -30,12 +30,14 @@ export const Route = createFileRoute("/_authenticated/admin")({
 	},
 	beforeLoad: async ({ context, location }) => {
 		const user = await resolveCurrentUser(context.queryClient);
-		const allowed = organizationPage(location.pathname)
-			? user?.roles?.includes("organization_admin") === true
+		const isOrganizationAdmin = user?.roles?.includes("organization_admin") === true;
+		const allowed = organizationPage(location.pathname, { isOrganizationAdmin })
+			? isOrganizationAdmin
 			: hasInstanceRole(user);
 		if (!allowed) {
 			throw redirect({ to: "/" });
 		}
+		return { isOrganizationAdmin };
 	},
 	component: AdminLayout,
 });

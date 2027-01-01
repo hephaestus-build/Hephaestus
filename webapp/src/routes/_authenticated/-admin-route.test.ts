@@ -83,6 +83,7 @@ describe("instance-admin route gate", () => {
 		mockAppRole("APP_ADMIN");
 		await expect(land("/admin/users")).resolves.toBe("/");
 		await expect(land("/admin/models")).resolves.toBe("/admin/models");
+		await expect(land("/admin/audit")).resolves.toBe("/admin/audit");
 		await expect(land("/admin/integration-apps")).resolves.toBe("/");
 		await expect(land("/admin/personal-ai")).resolves.toBe("/");
 	});
@@ -97,6 +98,7 @@ describe("instance-admin route gate", () => {
 		await expect(land("/admin/personal-ai")).resolves.toBe("/admin/personal-ai");
 		await expect(land("/admin/settings")).resolves.toBe("/");
 		await expect(land("/admin/users")).resolves.toBe("/admin/users");
+		await expect(land("/admin/audit")).resolves.toBe("/admin/audit");
 	});
 });
 

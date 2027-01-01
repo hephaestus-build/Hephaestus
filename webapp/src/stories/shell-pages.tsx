@@ -138,14 +138,17 @@ export function ShellExample({
 			? linkOptions({ to: "/" })
 			: linkOptions({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: slug } });
 
-	const organization = organizationPage(pathname);
+	const organization = organizationPage(pathname, { isOrganizationAdmin });
 	let area: ReactNode;
 	let entries: readonly NavigationEntry[] = [];
 	if (pathname.startsWith("/admin")) {
-		entries = organization ? organizationEntries(slug) : instanceEntries(slug);
+		entries = organization
+			? organizationEntries(slug)
+			: instanceEntries({ isOrganizationAdmin }, slug);
 		area = (
 			<InstanceNavigation
 				organization={organization}
+				isOrganizationAdmin={isOrganizationAdmin}
 				workspaceSlug={slug}
 				waitingReports={waitingReports}
 			/>
