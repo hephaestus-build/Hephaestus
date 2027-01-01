@@ -1,12 +1,18 @@
+import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import { reviewReading } from "@/areas/connections/lib/review-reading";
 import {
 	credentialConfirmation,
 	useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
+import { ReviewSetup } from "./-ReviewSetup";
 
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { AddCollectionDialog } from "@/areas/connections/admin/integrations/outline/AddCollectionDialog";
@@ -52,6 +58,10 @@ export function OutlineConnection({
 	);
 	const cleanupId = outline.cleanupConnectionId ?? selectedId;
 	const { connectionId, hasConnection, collections } = outline;
+	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug: slug } });
+	const workspace = useQuery({ ...workspaceOptions, enabled: collections !== undefined });
+	useQueryReadRefusal(workspaceOptions.queryKey, workspace.isError, workspace.error);
+	const settings = retainedRead(workspace).data;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
 
 	if (outline.selectionMissing) {
@@ -140,6 +150,15 @@ export function OutlineConnection({
 									onEndingChange={collections.onEndingChange}
 									onEnd={collections.onEnd}
 								/>
+								{settings && connectionId !== undefined && (
+									<ReviewSetup
+										workspaceSlug={slug}
+										connectionId={connectionId}
+										source="Outline"
+										reviewsEnabled={settings.practicesEnabled}
+										reading={reviewReading(collections)}
+									/>
+								)}
 								<AddCollectionDialog
 									candidates={collections.available}
 									open={collections.addOpen}
