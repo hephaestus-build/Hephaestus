@@ -209,7 +209,8 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private @Nullable Boolean storedToolChoice(Workspace workspace, Long modelId) {
-        return workspaceLlmModelRepository
+        return fixtureSql
+                .asCaller(workspaceLlmModelRepository)
                 .findByIdAndWorkspaceId(modelId, workspace.getId())
                 .orElseThrow()
                 .getForcedToolChoice();

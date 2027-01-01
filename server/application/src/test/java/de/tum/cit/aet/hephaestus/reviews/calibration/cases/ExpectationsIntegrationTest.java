@@ -214,18 +214,22 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheExpectationsWithTheirTestCase() {
         expectations.write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0));
 
-        owner.queryForObject(
-                "SELECT public.erase_evaluation_cases(?,ARRAY[?]::uuid[])", Long.class, workspace, work.caseId());
+        fixtureSql.write(jdbc -> assertThat(jdbc.queryForObject(
+                        "SELECT public.erase_evaluation_cases(?,ARRAY[?]::uuid[])",
+                        Long.class,
+                        workspace,
+                        work.caseId()))
+                .isOne());
 
         assertThat(stored()).isZero();
     }
 
     private List<UUID> casesToEraseFor(long account) {
-        return owner
-                .queryForList(
+        return fixtureSql
+                .read(jdbc -> jdbc.queryForList(
                         "SELECT id FROM public.person_evaluation_cases(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
                         UUID.class,
-                        account)
+                        account))
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
@@ -264,9 +268,12 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         service.softDelete(second);
 
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(
-                        () -> assertThat(accounts.findById(second).orElseThrow().getStatus())
-                                .isEqualTo(Account.Status.DELETED));
+                .untilAsserted(() -> assertThat(fixtureSql
+                                .asCaller(accounts)
+                                .findById(second)
+                                .orElseThrow()
+                                .getStatus())
+                        .isEqualTo(Account.Status.DELETED));
         assertThat(owner.queryForList("SELECT id FROM evaluation_case WHERE workspace_id=?", UUID.class, workspace))
                 .containsExactly(work.caseId());
         assertThat(expectations.ofCases(workspace, List.of(own.caseId(), aboutThem.caseId(), work.caseId())))

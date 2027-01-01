@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
 import java.util.Objects;
@@ -32,6 +33,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private long memberId;

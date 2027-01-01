@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -75,7 +76,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
                 processor.observe(HEAD, first, context);
                 pullRequests.flush();
                 Integer holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                var observer = threads.submit(() -> processor.observe(HEAD, second, context));
+                var observer = threads.submit(OrganizationJobs.capture(() -> processor.observe(HEAD, second, context)));
                 Awaitility.await()
                         .pollInSameThread()
                         .atMost(Duration.ofSeconds(20))

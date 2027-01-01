@@ -146,6 +146,13 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        // The test calls these itself. The dispatcher under test keeps its own and starts without an organization.
+        connections = fixtureSql.asCaller(connections);
+        connectionWebhooks = fixtureSql.asCaller(connectionWebhooks);
+        workspaces = fixtureSql.asCaller(workspaces);
+        tokens = fixtureSql.asCaller(tokens);
+        registrar = fixtureSql.asCaller(registrar);
+        reads = fixtureSql.asCaller(reads);
         PublicAddressRows.belongTo(jdbc, urls);
         reset(provider);
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hook-recovery"));

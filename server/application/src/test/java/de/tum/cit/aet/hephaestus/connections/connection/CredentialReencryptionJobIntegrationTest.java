@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -47,7 +46,6 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
-    @UnboundEntryPoint
     @Test
     void shouldCommitHealthyRowsAndExcludeCorruptRowsFromLaterBatches() {
         User owner = persistUser("rotation-owner-" + System.nanoTime());
@@ -89,7 +87,6 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** Its credential must move to the new key too: after the replacement, nobody has the old key. */
-    @UnboundEntryPoint
     @Test
     void shouldReEncryptTheCredentialOfAConnectionWhoseSettingsCannotBeRead() {
         Workspace workspace = createWorkspace(

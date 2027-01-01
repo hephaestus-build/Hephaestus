@@ -108,8 +108,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     void resolvesOldRowsWithoutSpendingTheirRetryWindowOrBlockingOtherWorkspaces() {
         var existing = handler("installation");
         var added = handler("installation_repositories");
-        var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
-        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
+        var first = fixtureSql.read(jdbc -> workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first")));
+        var second = fixtureSql.read(jdbc -> workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second")));
         try (var writer = server(existing, added);
                 var older = server(existing)) {
             long id = accept(writer, first.getId(), "github.?.?.installation_repositories");
@@ -151,8 +151,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void leavesANewerSubjectForItsParserWithoutBlockingOtherScopes() {
         var existing = handler("installation");
-        var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
-        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
+        var first = fixtureSql.read(jdbc -> workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first")));
+        var second = fixtureSql.read(jdbc -> workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second")));
         try (var server = server(existing)) {
             long unknown = accept(server, first.getId(), "github.?.?.installation");
             fixtureRows.update("UPDATE provider_event SET subject = 'github.next' WHERE id = ?", unknown);

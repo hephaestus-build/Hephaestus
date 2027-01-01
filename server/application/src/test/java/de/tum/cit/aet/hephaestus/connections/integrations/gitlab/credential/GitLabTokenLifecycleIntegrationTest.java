@@ -187,6 +187,12 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     // Each of them holds rotation back.
     @BeforeEach
     void permitRotation() {
+        // The test calls these itself, also from other threads. The upkeep under test keeps its own beans.
+        repository = fixtureSql.asCaller(repository);
+        workspaces = fixtureSql.asCaller(workspaces);
+        connections = fixtureSql.asCaller(connections);
+        tokenReplacement = fixtureSql.asCaller(tokenReplacement);
+        syncTargets = fixtureSql.asCaller(syncTargets);
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         SilentModeRows.turnOff(fixtureSql);
     }
@@ -772,7 +778,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                     "UPDATE shedlock SET lock_until = timezone('utc', CURRENT_TIMESTAMP) - INTERVAL '1 second' WHERE name = ?",
                     "gitlab-token-" + workspace);
             try (var successor = Executors.newSingleThreadExecutor()) {
-                successor.submit(() -> tokens.check(workspace, renewal)).get(20, TimeUnit.SECONDS);
+                successor
+                        .submit(() -> fixtureSql.asCaller(tokens).check(workspace, renewal))
+                        .get(20, TimeUnit.SECONDS);
             }
             return new GitLabTokenRotationClient.RotatedToken(
                     "stalled-rotated", LocalDate.now(ZoneOffset.UTC).plusDays(90));
@@ -916,7 +924,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(rotation.rotateToken(forWorkspace(second.getWorkspaceId()), any()))
                 .thenReturn(new GitLabTokenRotationClient.RotatedToken(
                         "second-renewed", LocalDate.now(ZoneOffset.UTC).plusDays(90)));
-        tokens.check(second.getWorkspaceId(), renewal);
+        fixtureSql.asCaller(tokens).check(second.getWorkspaceId(), renewal);
         assertThat(tokenOf(second)).isEqualTo("second-renewed");
         assertThat(output)
                 .contains("Token renewal held back, because the workspace is not known as the only holder")

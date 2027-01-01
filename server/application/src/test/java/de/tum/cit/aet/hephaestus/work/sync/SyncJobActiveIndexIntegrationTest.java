@@ -116,16 +116,19 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private SyncJob request(SyncJobRequest request) {
-        return requests.request(request, null).orElseThrow();
+        return fixtureSql.asCaller(requests).request(request, null).orElseThrow();
     }
 
     private SyncJobService.Started claim(SyncJob job) {
-        return Objects.requireNonNull(
-                transactions.execute(status -> Objects.requireNonNull(syncJobService.claim(job.getId(), 1L))));
+        return fixtureSql.read(jdbc -> Objects.requireNonNull(syncJobService.claim(job.getId(), 1L)));
     }
 
     private SyncJobStatus status(SyncJob started) {
-        return syncJobRepository.findById(started.getId()).orElseThrow().getStatus();
+        return fixtureSql
+                .asCaller(syncJobRepository)
+                .findById(started.getId())
+                .orElseThrow()
+                .getStatus();
     }
 
     @Test
@@ -284,7 +287,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 var statement = ddl.createStatement()) {
             ddl.setAutoCommit(false);
             try {
-                syncJobService.runClaimed(claim(started), handle -> {
+                fixtureSql.asCaller(syncJobService).runClaimed(claim(started), handle -> {
                     try {
                         statement.execute("LOCK TABLE sync_job IN ACCESS EXCLUSIVE MODE");
                     } catch (SQLException e) {

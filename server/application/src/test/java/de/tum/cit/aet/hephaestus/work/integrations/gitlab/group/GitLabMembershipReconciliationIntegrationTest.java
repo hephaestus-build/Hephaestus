@@ -381,11 +381,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 COURSE_ID);
         bindServer(other, otherId);
         long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
-        var otherCourse = groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root"));
-        var otherTeam = groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"));
+        var others = OrganizationJobs.workspace(other.getId());
+        var otherCourse =
+                others.call(() -> groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root")));
+        var otherTeam = others.call(
+                () -> groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")));
 
         assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
-        assertThat(groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"))
+        assertThat(others.call(() -> groups.store(
+                                otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child")))
                         .getId())
                 .isEqualTo(otherTeam.getId());
         assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, COURSE_ID)
@@ -396,7 +400,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         .orElseThrow()
                         .getName())
                 .isEqualTo(TEAM_1_PATH);
-        assertThat(groups.find(otherConnection, otherId, TEAM_1).orElseThrow().getName())
+        assertThat(others.call(() -> groups.find(otherConnection, otherId, TEAM_1))
+                        .orElseThrow()
+                        .getName())
                 .isEqualTo("Second child");
     }
 

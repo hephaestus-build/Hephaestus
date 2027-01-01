@@ -112,7 +112,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 "workspace_id", String.valueOf(scenario.workspace().getId())))));
 
         transactions.executeWithoutResult(status -> {
-            if (accountBound) owners.ofJob(Objects.requireNonNull(person.accountId()));
+            owners.ofPerson(accountBound ? person.accountId() : null, person.identities());
             store("review_check").erase(ofChecks, person);
         });
 
@@ -229,8 +229,11 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Freezes each store's selection, as the request's admission does. */
     private Map<String, PersonDataSelection> preview() {
-        return practices.contributors().stream()
-                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+        return Objects.requireNonNull(transactions.execute(status -> {
+            bindPerson();
+            return practices.contributors().stream()
+                    .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+        }));
     }
 
     /** Each store's frozen rows and the rows the scope selects now, as Resume merges them. */
@@ -259,11 +262,16 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> erased = new HashMap<>();
         practices.contributors().stream()
                 .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
-                .forEach(store -> erased.put(
-                        store.store(),
-                        Objects.requireNonNull(transactions.execute(
-                                status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)))));
+                .forEach(store -> erased.put(store.store(), Objects.requireNonNull(transactions.execute(status -> {
+                    bindPerson();
+                    return store.erase(Objects.requireNonNull(frozen.get(store.store())), person);
+                }))));
         return erased;
+    }
+
+    /** As the request binds the person in each of its transactions. */
+    private void bindPerson() {
+        owners.ofPerson(person.accountId(), person.identities());
     }
 
     private long count(String sql, Object argument) {

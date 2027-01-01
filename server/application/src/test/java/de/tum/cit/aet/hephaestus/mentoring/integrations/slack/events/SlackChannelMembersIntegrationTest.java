@@ -105,7 +105,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         }
         ada = accountId(admin);
         adaLink = link(ada, "UADA");
-        link(accountId(persistUser("personal")), "UBOB");
+        link(Objects.requireNonNull(persistAccount("personal").getId()), "UBOB");
     }
 
     @Test
