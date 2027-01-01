@@ -151,7 +151,7 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
         for (int i = 0; i < settings.size(); i++) {
             var token = new ConnectionFencingToken(i, IntegrationKind.GITHUB, 1, 1);
             when(connections.active(i, IntegrationKind.GITHUB))
-                    .thenReturn(List.of(new StoredConnection(i, token, true, settings.get(i), false, null)));
+                    .thenReturn(List.of(new StoredConnection(i, token, true, settings.get(i), false, null, null)));
         }
     }
 

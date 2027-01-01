@@ -6,7 +6,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.Test;
 class OutlineReadersTest {
     private static final String URL = "https://wiki.example.com";
     private final AccountIdentityQuery identities = mock();
-    private final GitProviderRegistry providers = mock();
     private final MembershipPageQuery members = mock();
     private final Removals removals = mock();
     private final Outline sources = mock();
@@ -35,7 +33,6 @@ class OutlineReadersTest {
     private final OutlineDocumentRepository documents = mock();
     private final OutlineReaders viewers = new OutlineReaders(
             identities,
-            providers,
             members,
             removals,
             new OutlineOriginPolicy(Set.of(URL)),
@@ -44,7 +41,7 @@ class OutlineReadersTest {
             choices,
             documents);
     private final Connection connection = new Connection(1, 2, "outline", "team");
-    private final Outline.Server server = new Outline.Server(connection, true, URL, URL, null);
+    private final Outline.Server server = new Outline.Server(connection, true, URL, URL, null, 3L);
 
     @Test
     void shouldRequireTheExactActiveOwnerAndCurrentGrant() {
@@ -52,7 +49,6 @@ class OutlineReadersTest {
         when(sources.access(1, access.connectionId())).thenReturn(Optional.of(access));
         when(sources.accepts(access, Outline.Check.CURRENT)).thenReturn(true);
         when(members.isCurrentMember(1, 7)).thenReturn(true);
-        when(providers.findProviderId("OUTLINE", URL)).thenReturn(Optional.of(3L));
         when(identities.activeLinksForAccount(7L))
                 .thenReturn(List.of(
                         new AccountIdentityQuery.IdentityView(1L, 3L, "owner", "team"),

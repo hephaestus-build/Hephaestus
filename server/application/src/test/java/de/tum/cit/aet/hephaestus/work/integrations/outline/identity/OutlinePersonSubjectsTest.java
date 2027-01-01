@@ -41,20 +41,20 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
     void shouldFindThePersonOnlyAtTheConnectionsOfTheirTeam() {
         outline();
         // The connection of a removed Outline counts too: its documents stay until the erasure.
-        when(sources.at(Set.of(ORIGIN)))
+        when(sources.at(Set.of(OUTLINE)))
                 .thenReturn(List.of(source(21L, 7L, true, "team-a"), source(22L, 8L, false, "team-a"), other()));
 
         assertThat(subjects.of(person(new PersonIdentity(OUTLINE, "ada", "team-a"))))
-                .containsExactly(new At(7L, 21L, ORIGIN, "team-a", "ada"), new At(8L, 22L, ORIGIN, "team-a", "ada"));
+                .containsExactly(new At(7L, 21L, "ada"), new At(8L, 22L, "ada"));
     }
 
     @Test
     void shouldFindAnIdentityWithoutATeamAtEachTeamOfItsServer() {
         outline();
-        when(sources.at(Set.of(ORIGIN))).thenReturn(List.of(source(21L, 7L, true, "team-a"), other()));
+        when(sources.at(Set.of(OUTLINE))).thenReturn(List.of(source(21L, 7L, true, "team-a"), other()));
 
         assertThat(subjects.of(person(new PersonIdentity(OUTLINE, "ada", null))))
-                .containsExactly(new At(7L, 21L, ORIGIN, "team-a", "ada"), new At(9L, 23L, ORIGIN, "team-b", "ada"));
+                .containsExactly(new At(7L, 21L, "ada"), new At(9L, 23L, "ada"));
     }
 
     @Test

@@ -72,7 +72,6 @@ class PersonDataServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void createService() {
-        Mockito.lenient().when(resolver.atEveryAddress(ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
         Mockito.lenient()
                 .when(modules.withSources(eq(DataOwner.Owner.REVIEWS), ArgumentMatchers.any()))
                 .thenAnswer(call -> call.getArgument(1));

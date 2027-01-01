@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -48,8 +47,6 @@ class RestoredPersonErasures {
     private final JdbcTemplate jdbc;
     private final AccountDeletion accounts;
     private final TransactionTemplate transactions;
-    private final PersonDataScopeResolver scopes;
-    private final PersonDataRegistry registry;
     private final RestoredPeople people;
 
     /**
@@ -58,22 +55,13 @@ class RestoredPersonErasures {
      */
     boolean isUnclaimedAccountOf(long accountId, List<PersonIdentity> person) {
         if (!people.neverClaimed(accountId)) return false;
-        return atEveryAddress(person)
-                .containsAll(jdbc.query(
-                        """
+        return person.containsAll(jdbc.query(
+                """
                 SELECT provider_id, provider_user_key, NULLIF(provider_team_id, '') FROM identity WHERE account_id = ?
                 """,
-                        (row, index) -> new PersonIdentity(
-                                row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
-                        accountId));
-    }
-
-    private Set<PersonIdentity> atEveryAddress(List<PersonIdentity> person) {
-        Set<PersonIdentity> addresses = new HashSet<>(person);
-        for (var identity : person)
-            for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, identity.providerId()))
-                addresses.add(new PersonIdentity(alias, identity.subject(), identity.teamId()));
-        return addresses;
+                (row, index) ->
+                        new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
+                accountId));
     }
 
     private record Erasing(UUID request, long accountId) {}
@@ -101,7 +89,7 @@ class RestoredPersonErasures {
                 .stream()
                 .filter(erasing -> {
                     var erased = scopeIdentities(erasing.request());
-                    return erased.contains(identity) && atEveryAddress(person).containsAll(erased);
+                    return erased.contains(identity) && person.containsAll(erased);
                 })
                 .map(Erasing::accountId)
                 .findFirst()
@@ -127,8 +115,7 @@ class RestoredPersonErasures {
 
     /**
      * Whether recovery leaves the native identity as it is: it is restricted and no request is open for it, or the open
-     * one is the account's own, which resumes on the account path. Only the request records the progress of an erasure. A
-     * restriction that came from another address of the team has no request, and the data at this address can remain.
+     * one is the account's own, which resumes on the account path. Only the request records the progress of an erasure.
      */
     boolean identityDone(PersonIdentity identity, long accountId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
@@ -146,31 +133,6 @@ class RestoredPersonErasures {
                 identity.subject(),
                 identity.teamId(),
                 Long.toString(accountId)));
-    }
-
-    /**
-     * The identities that still need the erasure of a person whose address the restored database lacks. The person's team
-     * can be there under an earlier address, for example when the restore goes back to before a move.
-     */
-    List<PersonIdentity> unfinishedAtKnownAddresses(
-            String providerType, String subject, @Nullable String teamId, @Nullable Long accountId) {
-        return TeamPersonAddresses.known(jdbc, providerType, subject, PersonIdentity.providerTeamId(teamId), accountId)
-                .stream()
-                .filter(identity -> !identityDone(identity, Objects.requireNonNullElse(accountId, -1L)))
-                .toList();
-    }
-
-    /** Whether the restored database has rows of the person at this address, so that a restriction alone is not enough. */
-    boolean holdsRowsOf(PersonIdentity identity) {
-        return Boolean.TRUE.equals(transactions.execute(
-                status -> registry.select(scopes.resolve(null, List.of(identity))).values().stream()
-                        .anyMatch(selection -> !selection.rows().isEmpty())));
-    }
-
-    /** Keeps a later sync from storing an erased person at an address that has no rows of them. */
-    void restrict(List<PersonIdentity> identities) {
-        transactions.executeWithoutResult(
-                status -> identities.forEach(identity -> TeamPersonAddresses.restrict(jdbc, identity)));
     }
 
     /**

@@ -38,7 +38,7 @@ record RecoveryManifest(
 
         private final FailureReason reason;
 
-        private Refused(FailureReason reason) {
+        Refused(FailureReason reason) {
             super(reason.name());
             this.reason = reason;
         }

@@ -85,6 +85,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 true,
                 new OutlineConfig(serverUrl, team),
                 true,
+                null,
                 null);
     }
 

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -23,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -77,7 +75,6 @@ class OutlineParts implements ItemParts<Scope> {
     private final OutlineWorkRepository documents;
     private final OutlineReaders viewers;
     private final OutlineDocumentPermission permissions;
-    private final GitProviderRegistry providers;
     private final ObjectProvider<ConnectionClients> clients;
     private final TransactionOperations transactions;
 
@@ -216,7 +213,7 @@ class OutlineParts implements ItemParts<Scope> {
         if (rows.isEmpty()) return Gap.UNAVAILABLE;
         var first = rows.getFirst();
         if (first.documentId() != entry.id() || first.revision() != entry.revision()) return Gap.UNAVAILABLE;
-        var provider = providers.findProviderId("OUTLINE", Objects.requireNonNull(server.serverUrl()));
+        var provider = Optional.ofNullable(server.serverId());
         if (provider.isEmpty()) return Gap.REFUSED;
         var writers = permissions.identities(server.workspaceId(), entry.id());
         var page = new OutlinePage(

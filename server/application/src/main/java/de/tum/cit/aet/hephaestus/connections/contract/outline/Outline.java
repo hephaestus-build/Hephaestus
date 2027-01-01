@@ -16,14 +16,15 @@ public interface Outline {
 
     Optional<Server> recorded(long workspaceId, long connectionId);
 
-    List<Server> at(Set<String> origins);
+    List<Server> at(Set<Long> serverIds);
 
     record Server(
             Connection connection,
             boolean active,
             @Nullable String serverUrl,
             @Nullable String origin,
-            @Nullable RateLimitSnapshot limit) {
+            @Nullable RateLimitSnapshot limit,
+            @Nullable Long serverId) {
         public long workspaceId() {
             return connection.workspaceId();
         }

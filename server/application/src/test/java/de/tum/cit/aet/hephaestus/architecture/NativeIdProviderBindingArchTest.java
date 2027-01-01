@@ -71,11 +71,10 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("db29d77dff2751abdf8f70804e13c02c6605966663916fe3fb478f779feb24e3");
 
-    // A person's choice counts at each address of their Outline team, so this predicate binds the team, or the server
-    // where there is no team, and never one provider. Pin its text so a change to it needs a review of this test.
+    // The guard binds the server, team and document. Pin it so that each change gets a review.
     private static final String OUTLINE_PERSON_GUARD = normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD);
     private static final boolean REVIEWED_OUTLINE_PERSON_GUARD = fingerprint(OUTLINE_PERSON_GUARD)
-            .equals("0d8788cc2a62a5aff73d20bb0014c7bbcb98059d41f309725a0b5949bd8bd499");
+            .equals("bf811fc7d938f54dece2d901954ea610cef5b3b336dd439385d3ad843f682b43");
 
     private record Violation(Path file, long line, String predicate, String statement) {
 
@@ -220,7 +219,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         assertThat(violations).isEmpty();
 
         for (String binding : List.of(
-                "p.outline_origin=:#{#source.origin()}",
+                "p.provider_id=:#{#source.serverId()}",
                 "p.provider_team_id=:#{#source.providerTeamId()}",
                 "a.workspace_id=d.workspace_id",
                 "a.connection_id=d.connection_id",

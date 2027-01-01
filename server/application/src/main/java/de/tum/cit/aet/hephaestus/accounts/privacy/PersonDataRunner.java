@@ -23,7 +23,6 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -261,7 +260,6 @@ final class PersonDataRunner {
                     }
                     PersonDataRequest r = lockAdmittedErasure(id);
                     if (r == null) return false;
-                    // The step erases at every address of the person, which the request itself does not name.
                     scopes.bind(admitted.scope());
                     var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
                     if (!inventory.containsAll(completed.keySet()))
@@ -447,12 +445,12 @@ final class PersonDataRunner {
     }
 
     /** Two administrators with valid tokens must not authorize each other's erasure concurrently. */
-    boolean lockAccountsAndReadEligibility(
-            long administratorId, @Nullable Long personAccountId, List<Long> unclaimedAccounts) {
-        var ids = new HashSet<>(unclaimedAccounts);
-        ids.add(administratorId);
-        if (personAccountId != null) ids.add(personAccountId);
-        TeamPersonAddresses.lockAccounts(jdbc, ids);
+    boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
+        jdbc.queryForList(
+                "SELECT id FROM account WHERE id IN (?, ?) ORDER BY id FOR NO KEY UPDATE",
+                Long.class,
+                administratorId,
+                personAccountId);
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND organization_admin)",
                 Boolean.class,
@@ -516,7 +514,7 @@ final class PersonDataRunner {
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
             // A step needs the same locks as approval, but keeps the approval it already has.
-            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId(), List.of());
+            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId());
         } else if (person.accountId() != null) {
             // Erasing the administrator clears the reference too. Only a person with an account can self-delete.
             var accountStatus = jdbc.queryForObject(

@@ -1460,7 +1460,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var administrator = persistAccount("Recovery administrator");
         administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
-        identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        long slackServer = Objects.requireNonNull(identityProviders
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
+                .getId());
         long workspaceId = workspace.getId();
         jdbc.update("""
                 INSERT INTO slack.participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out)
@@ -1470,8 +1472,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
                  "administratorAccountId":%d,"facts":[{"kind":"PERSON_ERASED","refs":{"externalCopiesRemoved":false,
-                 "identities":[{"providerType":"SLACK","serverUrl":"https://slack.com","teamId":"TA","subject":"U1"}]}}]}
-                """.formatted(administrator.getId());
+                 "identities":[{"providerType":"SLACK","serverId":%d,"teamId":"TA","subject":"U1"}]}}]}
+                """.formatted(administrator.getId(), slackServer);
 
         for (int attempt = 0; attempt < 2; attempt++) {
             // Restore the rows and the journal so the second run must apply the fact again.
@@ -2031,14 +2033,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
-                  "identities":[{"providerType":"GITHUB","serverUrl":"%s","subject":"%d","teamId":null}]}}]}
+                  "identities":[{"providerType":"GITHUB","serverId":%d,"subject":"%d","teamId":null}]}}]}
                 """.formatted(
                         Instant.now().truncatedTo(ChronoUnit.MICROS),
                         used,
-                        identityProviders
-                                .findById(developer.getProviderId())
-                                .orElseThrow()
-                                .getServerUrl(),
+                        developer.getProviderId(),
                         developer.getNativeId()));
 
         assertThat(admits(consent, developer)).as("after the recovery").isFalse();
@@ -2737,7 +2736,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** The facts are older and name another account, so only the identity says that the person is erased. */
     @ParameterizedTest(name = "the erasure is {0}")
-    @ValueSource(strings = {"in this run", "in this run, at another spelling of the address", "in the backup"})
+    @ValueSource(strings = {"in this run", "in the backup"})
     void shouldMakeNoAccountForAnErasedIdentityThatOlderFactsOfAnotherAccountName(
             String erasure, @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("erased-elsewhere-" + System.nanoTime());
@@ -2747,8 +2746,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         accounts.saveAndFlush(administrator);
         long erased = above(JournalIdSequence.ACCOUNT);
         String identities = identitiesOf(provider, "119");
-        if (erasure.contains("spelling"))
-            identities = identities.replace(provider.getBaseUrl(), provider.getBaseUrl() + "/gitlab");
         String erasureFact = "";
         if (erasure.equals("in the backup")) databaseTestUtils.erase(identity.providerId(), "119", "");
         else erasureFact = """
@@ -2904,11 +2901,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%1$d,"decidedAt":"2026-05-01T00:00:00Z","choice":"NO_AI","identities":[
-                   {"providerType":"GITLAB","serverUrl":"%3$s/a","subject":"118","linkedAt":"2026-02-01T00:00:00Z"}]}},
+                   {"providerType":"GITLAB","serverId":%3$d,"subject":"118","linkedAt":"2026-02-01T00:00:00Z"}]}},
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%2$d,"identities":[
-                   {"providerType":"GITLAB","serverUrl":"%3$s/b","subject":"118","linkedAt":"2026-03-01T00:00:00Z"}]}}]}
-                """.formatted(account, account + 1, host));
+                   {"providerType":"GITLAB","serverId":%4$d,"subject":"118","linkedAt":"2026-03-01T00:00:00Z"}]}}]}
+                """.formatted(account, account + 1, one.getId(), other.getId()));
 
         assertThat(completionValue(events, "person_data.recovery.identities.not_reached"))
                 .isEqualTo(0);
@@ -2986,18 +2983,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 account);
     }
 
-    private static String identitiesOf(LoginProvider provider, String subject) {
+    private String identitiesOf(LoginProvider provider, String subject) {
         return """
-                [{"providerType":"GITLAB","serverUrl":"%s","subject":"%s"}]""".formatted(provider.getBaseUrl(), subject);
+                [{"providerType":"GITLAB","serverId":%d,"subject":"%s"}]""".formatted(namespace(provider), subject);
     }
 
-    private static String identitiesOf(LoginProvider provider, String subject, String linkedAt) {
+    private String identitiesOf(LoginProvider provider, String subject, String linkedAt) {
         return """
-                [{"providerType":"GITLAB","serverUrl":"%s","subject":"%s","linkedAt":"%s"}]""".formatted(provider.getBaseUrl(), subject, linkedAt);
+                [{"providerType":"GITLAB","serverId":%d,"subject":"%s","linkedAt":"%s"}]""".formatted(namespace(provider), subject, linkedAt);
     }
 
-    private static String choiceFact(
-            long account, String choice, String decidedAt, LoginProvider provider, String subject) {
+    private String choiceFact(long account, String choice, String decidedAt, LoginProvider provider, String subject) {
         return """
                 {"kind":"AI_CHOICE_NARROWED","recordedAt":"%2$s",
                  "refs":{"accountId":%1$d,"decidedAt":"%2$s","choice":"%3$s","identities":%4$s}}
@@ -3901,8 +3897,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     jdbc,
                                     beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions),
-                                    beans.getBean(PersonDataScopeResolver.class),
-                                    beans.getBean(PersonDataRegistry.class),
                                     beans.getBean(RestoredPeople.class)),
                             beans.getBeanProvider(RestrictedRowRepair.class)
                                     .orderedStream()

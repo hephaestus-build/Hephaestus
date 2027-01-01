@@ -226,15 +226,8 @@ public final class ItemReadRule {
     public record Header(long workspaceId, long documentId, long storedWorkspaceId, long storedDocumentId) {}
 
     public record DocumentSource(Header header, @Nullable String serverUrl, boolean active, boolean originAllowed) {}
-    /** Other addresses contribute only their AI choice. An absent profile there has no choice. */
-    public record DocumentWriter(Writer primary, int otherAddresses, List<Optional<AiChoice>> choices) {
-        public DocumentWriter {
-            choices = List.copyOf(choices);
-        }
-    }
     /** Processing and recorded standings. Neither asks for a particular member's access to the collection. */
-    public record Document(
-            DocumentSource source, SourceReadAudience audience, int expected, List<DocumentWriter> people)
+    public record Document(DocumentSource source, SourceReadAudience audience, int expected, List<Writer> people)
             implements Facts {
         public Document {
             people = List.copyOf(people);
@@ -260,16 +253,9 @@ public final class ItemReadRule {
     private static Optional<Refusal> documentRefusal(Document document) {
         var connection = connectionRefusal(document.source());
         if (connection.isPresent()) return connection;
-        for (DocumentWriter writer : document.people()) {
-            var refusal = writerRefusal(writer.primary(), document.audience());
+        for (Writer writer : document.people()) {
+            var refusal = writerRefusal(writer, document.audience());
             if (refusal.isPresent()) return refusal;
-            if (document.audience() == SourceReadAudience.PROCESSING) {
-                for (var choice : writer.choices()) {
-                    var other = choiceRefusal(choice.orElse(null), document.audience());
-                    if (other.isPresent()) return other;
-                }
-                if (writer.choices().size() != writer.otherAddresses()) return Optional.of(Refusal.UNAVAILABLE);
-            }
         }
         return unless(document.people().size() == document.expected(), Refusal.UNAVAILABLE);
     }

@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The same two queries however many people a copy names, because it is asked before each call to a model. It decides
  * about each person as a capture does through {@link ExactPersonIdentityResolver#accountFor},
- * {@link TeamPersonAddresses} and {@link PersonRemovals}: {@code LinkedPersonAiChoicesIntegrationTest} asks
+ * and {@link PersonRemovals}: {@code LinkedPersonAiChoicesIntegrationTest} asks
  * both the same cases.
  */
 @Component
@@ -41,11 +41,6 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         boolean of(PersonCopyIdentity person) {
             return type.equals(person.providerType())
                     && origin.filter(person.providerOrigin()::equals).isPresent();
-        }
-
-        /** The same team and user are one person at each address of the team. */
-        boolean ofTheTeam(PersonCopyIdentity person) {
-            return type.equals(person.providerType()) && person.teamId() != null && optionalTeam(person);
         }
     }
 
@@ -105,7 +100,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                     return new Address(rs.getLong(1), type, ProviderNamespace.of(type, rs.getString(3)));
                 })
                 .stream()
-                .filter(address -> people.stream().anyMatch(person -> address.of(person) || address.ofTheTeam(person)))
+                .filter(address -> people.stream().anyMatch(person -> address.of(person)))
                 .collect(Collectors.toMap(Address::id, Function.identity()));
         var ids = new SqlArrayValue("bigint", addresses.keySet().toArray());
         var subjects = new SqlArrayValue(
@@ -155,8 +150,6 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                 if (here && (sameTeam || (optionalTeam(person) && link.teamId() == null))) return true;
                 continue;
             }
-            // At another address of the team only their choice counts.
-            if (link.noAi() && link.address().ofTheTeam(person) && sameTeam) return true;
             if (!here || !(sameTeam || (optionalTeam(person) && person.teamId() == null))) continue;
             if (link.noAi() || link.ended() || (writer && !link.activeOrUnclaimed())) return true;
             accounts.add(link.accountId());

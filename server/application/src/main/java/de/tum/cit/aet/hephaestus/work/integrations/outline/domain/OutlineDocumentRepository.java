@@ -90,16 +90,15 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /**
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
-     * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
      * caller asks {@code Outline} for the active connection first and passes it as
      * {@code source}. Without one, nothing may be read.
      */
     String PERSON_PROJECTION_GUARD = """
             AND d.connection_id=:#{#source.connectionId()}
+            AND CAST(:#{#source.serverId()} AS bigint) IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM person_view p
-              WHERE p.refuses_ai AND p.outline_origin IS NOT NULL
+              WHERE p.refuses_ai AND p.provider_id=:#{#source.serverId()}
                 AND p.provider_team_id=:#{#source.providerTeamId()}
-                AND (p.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
                 AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
                   OR EXISTS (SELECT 1 FROM outline.document_collaborator a
                     WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
@@ -186,6 +185,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
           AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()} AND u.checked_at <= :#{#reader.now()}
           AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
+          AND link.provider_id=:#{#source.serverId()} AND link.provider_team_id=:#{#source.providerTeamId()}
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
 

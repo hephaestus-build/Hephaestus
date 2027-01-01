@@ -5,8 +5,6 @@
 # src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
 src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
 
-# src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
-src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java:65 u.native_id =
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | c654257494a1b4a5e12b0cca66f1659dd4252e11bf0ed85ebeb1d1b849b57ad1

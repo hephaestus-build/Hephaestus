@@ -507,7 +507,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     String SELECT_STORED = """
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery$StoredConnection(
                 c.workspaceId, c.id, c.kind, c.lifecycleGeneration, c.credentialsGeneration, c.state, c.config,
-                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt)
+                CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END, c.activatedAt,c.serverId)
             FROM Connection c
             """;
 
@@ -522,8 +522,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
     @Query(SELECT_STORED + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId")
     Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind, long connectionId);
 
-    @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.origin IN :origins ORDER BY c.id")
-    List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
+    @Query(SELECT_STORED + "WHERE c.kind = :kind AND c.serverId IN :serverIds ORDER BY c.id")
+    List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<Long> serverIds);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return unique(findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(kind)));

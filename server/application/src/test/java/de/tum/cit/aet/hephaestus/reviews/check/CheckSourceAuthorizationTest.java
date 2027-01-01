@@ -384,23 +384,6 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
-    /** One person can have an account at each address of a team. No AI counts at both, a block only at its own. */
-    @Test
-    void shouldRefuseTheDevelopersOwnWordsWhenTheirAccountAtAnotherAddressChoseNoAi() {
-        var own = quotedPerson(5);
-        var about = resultBuilder(check).aboutAccountId(5L).aboutRole("AUTHOR").build();
-        account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
-        when(people.accountsAtOtherAddresses(new PersonIdentity(8, "native-5", null)))
-                .thenReturn(List.of(6L));
-        account(6, Account.Status.BLOCKED, AiChoice.CLOUD);
-        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
-                .isTrue();
-
-        account(6, Account.Status.ACTIVE, AiChoice.NO_AI);
-        assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
-                .isFalse();
-    }
-
     /** A copied identity that the resolver attributes to the account. */
     private PersonCopyIdentity quotedPerson(long accountId) {
         var subject = "native-" + accountId;

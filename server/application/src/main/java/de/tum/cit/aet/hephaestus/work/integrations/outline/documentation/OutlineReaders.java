@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -35,7 +34,6 @@ public class OutlineReaders {
     // The regular catalog interval is six hours. A missed renewal must close reads.
     public static final Duration MAX_AGE = Duration.ofHours(8);
     private final AccountIdentityQuery identities;
-    private final GitProviderRegistry providers;
     private final MembershipPageQuery members;
     private final Removals removals;
     private final OutlineOriginPolicy origins;
@@ -77,8 +75,7 @@ public class OutlineReaders {
     public Map<String, LinkedAccount> links(Server server, Collection<String> subjects) {
         var url = server.serverUrl();
         if (subjects.isEmpty() || url == null) return Map.of();
-        return providers
-                .findProviderId("OUTLINE", url)
+        return Optional.ofNullable(server.serverId())
                 .map(provider -> identities.activeLinks(provider, subjects, server.providerTeamId()))
                 .orElseGet(Map::of);
     }
@@ -144,9 +141,8 @@ public class OutlineReaders {
         var grant = current(workspaceId, server);
         if (grant.isEmpty()) return Optional.empty();
         var epoch = grant.get().grant();
-        var url = grant.get().serverUrl();
         var team = grant.get().teamId();
-        var provider = providers.findProviderId("OUTLINE", url);
+        var provider = Optional.ofNullable(server.serverId());
         if (provider.isEmpty()) return Optional.empty();
         var active = identities.activeLinksForAccount(accountId);
         var candidates = active.stream()

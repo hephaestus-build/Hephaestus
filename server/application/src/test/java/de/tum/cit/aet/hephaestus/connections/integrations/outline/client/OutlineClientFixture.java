@@ -45,7 +45,7 @@ public final class OutlineClientFixture {
             @Nullable String url,
             @Nullable String origin,
             @Nullable String team) {
-        return new Server(new Connection(workspace, id, "outline", team), active, url, origin, null);
+        return new Server(new Connection(workspace, id, "outline", team), active, url, origin, null, 31L);
     }
 
     public static OutlineApiClient client(ExchangeFunction outline, String... allowedOrigins) {
@@ -81,6 +81,7 @@ public final class OutlineClientFixture {
                 true,
                 new OutlineConfig(grant.serverUrl(), grant.teamId()),
                 true,
+                null,
                 null);
     }
 

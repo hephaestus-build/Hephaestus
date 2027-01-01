@@ -31,8 +31,6 @@ class RestoredPersonErasuresTest extends BaseUnitTest {
             jdbc,
             accounts,
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
-            mock(PersonDataScopeResolver.class),
-            mock(PersonDataRegistry.class),
             mock(RestoredPeople.class));
 
     @Test

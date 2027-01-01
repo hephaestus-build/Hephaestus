@@ -50,7 +50,8 @@ class OutlineOperationsTest {
                 true,
                 "https://wiki.example.com",
                 "https://wiki.example.com",
-                null);
+                null,
+                31L);
         var now = Instant.parse("2026-12-29T05:00:00Z");
         var viewer =
                 new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -59,6 +59,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         DocumentItemSource.class)
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true", "hephaestus.integration.outline.enabled=false")
+                .withBean(OwnerScope.class, () -> mock(OwnerScope.class))
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(Outline.class, () -> mock(Outline.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
@@ -72,7 +73,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                     assertThat(context).hasNotFailed();
                     assertThat(context)
                             .hasSingleBean(OutlinePersonSourceIdentityContributor.class)
-                            .hasSingleBean(OutlinePersonCopyScope.class)
                             .hasSingleBean(OutlineDocumentPermission.class)
                             .doesNotHaveBean(DocumentItemSource.class);
                 });
@@ -103,6 +103,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
                 .withBean(ChannelReaders.class, () -> mock(ChannelReaders.class))
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
+                .withBean(OwnerScope.class, () -> mock(OwnerScope.class))
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))

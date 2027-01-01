@@ -28,15 +28,10 @@ class PersonDataScopeResolver {
         return modules.withSources(Owner.REVIEWS, person);
     }
 
-    /**
-     * What an erasure of {@code person} selects and erases: also the rows at the other addresses of the person's team.
-     * The request keeps the scope of {@link #resolve}, so a delivery of the same preview never shows those rows.
-     */
+    /** The last batch can have left only part of the selection bound. */
     PersonScope forErasure(PersonScope person) {
-        PersonScope everywhere = identities.atEveryAddress(person);
-        // Resolving in groups leaves the last group bound, and the other addresses belong to the person too.
-        bind(everywhere);
-        return everywhere.equals(person) ? person : modules.withSources(Owner.REVIEWS, everywhere);
+        bind(person);
+        return person;
     }
 
     void bind(PersonScope person) {

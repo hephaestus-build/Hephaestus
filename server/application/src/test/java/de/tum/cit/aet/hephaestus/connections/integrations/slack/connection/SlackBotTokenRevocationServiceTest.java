@@ -413,7 +413,8 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
 
     private static StoredConnection connection(
             ConnectionFencingToken generations, String team, @Nullable Instant activatedAt) {
-        return new StoredConnection(WORKSPACE, generations, true, new SlackConfig(team, null, null), true, activatedAt);
+        return new StoredConnection(
+                WORKSPACE, generations, true, new SlackConfig(team, null, null), true, activatedAt, null);
     }
 
     private void activated(@Nullable Instant at) {

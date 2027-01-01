@@ -287,13 +287,12 @@ For a native identity in `identities`:
    For Slack, use the user ID and the Slack workspace ID.
    For Outline, use the user UUID.
    Never use a login, a display name or an email address in place of these IDs.
-2. Give the exact provider type and server URL from the restored provider inventory.
+2. Give the provider type and the server ID from the erasure record.
+   Check that the restored database has that server ID for the same provider type.
    Copy `linkedAt` from the fact. Leave it out if you do not know the time. A time in the future stops startup.
-3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
+3. Set `administratorAccountId` in the manifest to an active organization admin in the restored database.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
    It also needs one for a listed identity that no restored account links.
-   For an Outline identity with a team, this includes data of the person at another address of the team.
-   Without such data, an identity at an address that the restored database does not have needs no administrator.
    A finished erasure that already holds that identity makes the administrator unnecessary.
    Recovery also erases a restored account that nobody signed in to, if the fact lists each identity of that account.
    Any other restored account that links a listed identity stops startup with `IDENTITY_INVALID`. Correct the fact.
@@ -369,8 +368,8 @@ The manifest has this structure:
       "refs": {
         "accountId": 42,
         "identities": [
-          {"providerType": "GITHUB", "serverUrl": "https://github.com", "subject": "123456"},
-          {"providerType": "SLACK", "serverUrl": "https://slack.com", "subject": "U123456", "teamId": "T123456"}
+          {"providerType": "GITHUB", "serverId": 15, "subject": "123456"},
+          {"providerType": "SLACK", "serverId": 16, "subject": "U123456", "teamId": "T123456"}
         ],
         "externalCopiesRemoved": true
       }
@@ -470,19 +469,8 @@ What each fact does:
 - A namespace erasure replaces the login of the purged workspace again.
   It also replaces the login on each connection that the fact lists.
   It runs after the purges and the people. A login that is replaced already stays as it is.
-- An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
-  The restore has no data under it.
-- An Outline identity with a team is different, because the restored database can have the team at an earlier address.
-  Recovery erases the person at each Outline address that the restored database has.
-  At an address without data of the person, it only restricts the identity. That needs no administrator.
-  It leaves out these addresses:
-  - The identity already has a restriction there, and no open erasure holds it.
-    The address can have that restriction from another address of the team. Then its data can still be there.
-    [Request an erasure](./person-data-requests#erase-the-data) for the identity at that address.
-  - The account that the fact names links the identity there. The erasure of that account covers it.
-  - Somebody signed in to another account that links the identity there.
-
-  If no address remains, the identity counts as skipped.
+- If the server ID or provider type in an erasure does not match the inventory, recovery stops before the first erasure.
+  Another server can have the same team ID and user ID.
 - An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.
@@ -745,6 +733,9 @@ It does not quote the manifest or the identities.
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
    - For `RESTORE_POINT_FORMAT`, check `restorePoint` against the backup.
      Give it as an ISO 8601 time in a JSON string, to the microsecond at most.
+   - For `SERVER_MISSING`, check the server ID and provider type against the restricted incident record.
+     Keep all roles stopped until the restored database contains the server that the erasure names.
+     Do not substitute a server with the same address.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal if the manifest came from another release.
      Check the kind against the table in [Write the manifest](#write-the-manifest).

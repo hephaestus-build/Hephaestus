@@ -85,14 +85,11 @@ class ReviewWritersTest extends BaseUnitTest {
                 .isEmpty();
     }
 
-    /** Another address of the same team can link the person when this one does not. */
     @Test
-    void shouldFindTheWriterThroughAnotherAddressOfTheirTeam() {
+    void shouldLeaveAnUnlinkedWriterWithoutAnAccount() {
         when(identities.accountFor(WRITER)).thenReturn(Optional.empty());
-        when(identities.accountsAtOtherAddresses(WRITER)).thenReturn(List.of(5L));
-
         assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
-                .containsExactly(5L);
+                .isEmpty();
     }
 
     @Test

@@ -77,7 +77,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 ## Erase the data
 
 1. Write the account ID and the exact native identities of the person in your restricted incident record.
-   Give each identity with its provider type and server URL, and the Slack workspace ID for Slack.
+   Record the provider type, server ID and user ID. For Slack, also record the Slack workspace ID.
    After a database restore, you need them to erase the person again ([Reapply erasures after a restore](./erasure-recovery)).
    The erasure removes them from Hephaestus.
 2. If the preview shows **Feedback is still posted on providers**, remove each copy that it lists for you.
@@ -452,21 +452,10 @@ This happens when the erasure of its owner starts at the same moment.
 For Outline, erasure takes the person off each document: as its creator, its last editor and its collaborator.
 A document is the team's work, so its title and body stay.
 
-An Outline workspace can have more than one server address on your instance, for example before and after a move.
-The same Outline user of the same team is one person at each of these addresses:
-
-- The erasure takes the person off the team's documents at each address.
-  Its restriction applies there too.
-- A listed account of the person at another address ends too, if nobody signed in to it.
-  The hourly account deletion erases it.
-  The account stays if the erasure leaves out that address, as the next point says.
-- Another account can link the same Outline user at an address.
-  If somebody signed in to that account, the address stays out of the erasure.
-  That account ends only with an erasure of its own.
-- If a person chooses No AI, Hephaestus keeps the team's documents of that person from AI at each address.
-
-An Outline identity without a team stays at its own address.
-None of this signs a person in, links an account, or adds data to a delivery or an export.
+The request covers each workspace in the organization that uses the selected server.
+This includes workspaces where the person never signed in.
+If another server reports the same team ID and user ID, check that identity separately.
+An erasure or a No AI choice on one server does not apply to a separate account on the other server.
 
 While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.
 

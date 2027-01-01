@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.LongPredicate;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -71,11 +70,7 @@ public class ReviewWriters {
     /** Also through a link that the person disconnected: the work is still theirs. */
     private List<Long> accounts(RoleHolder writer) {
         try {
-            return Stream.concat(
-                            identities.accountFor(writer.identity()).stream(),
-                            identities.accountsAtOtherAddresses(writer.identity()).stream())
-                    .distinct()
-                    .toList();
+            return identities.accountFor(writer.identity()).stream().toList();
         } catch (ResponseStatusException conflict) {
             // Links to more than one account name no writer. The capture refuses such a person itself.
             if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return List.of();

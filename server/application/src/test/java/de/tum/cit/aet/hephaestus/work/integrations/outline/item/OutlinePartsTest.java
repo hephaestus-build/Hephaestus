@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
@@ -70,7 +69,7 @@ class OutlinePartsTest {
     private final OutlineWorkRepository documents = mock();
     private final ItemReads.Grants grants = mock();
     private final Outline.Server server =
-            new Outline.Server(new Connection(7, 21, "outline", "team"), true, ORIGIN, ORIGIN, null);
+            new Outline.Server(new Connection(7, 21, "outline", "team"), true, ORIGIN, ORIGIN, null, 11L);
     private final OutlineReaders.Reader viewer =
             new OutlineReaders.Reader(List.of("reader"), List.of(1L), NOW.minusSeconds(60), NOW, 3, 4);
     private final Occurrence first =
@@ -81,9 +80,7 @@ class OutlinePartsTest {
 
     @BeforeEach
     void bind() {
-        var providers = mock(GitProviderRegistry.class);
         var permissions = mock(OutlineDocumentPermission.class);
-        when(providers.findProviderId("OUTLINE", ORIGIN)).thenReturn(Optional.of(11L));
         when(permissions.identities(7, 19)).thenReturn(List.of(PersonIdentity.of(11, "writer", "team")));
         when(sources.active(7)).thenReturn(List.of(server));
         when(viewers.viewer(7, 42, server)).thenReturn(Optional.of(viewer));
@@ -101,7 +98,6 @@ class OutlinePartsTest {
                 documents,
                 viewers,
                 permissions,
-                providers,
                 clients,
                 TransactionOperations.withoutTransaction());
         reader = new OutlineIntegration(sources, mock(), mock(), parts, mock());
