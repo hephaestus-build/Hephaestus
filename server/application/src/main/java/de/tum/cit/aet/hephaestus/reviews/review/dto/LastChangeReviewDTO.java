@@ -3,17 +3,19 @@ package de.tum.cit.aet.hephaestus.reviews.review.dto;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ChangeReviewReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 public record LastChangeReviewDTO(@Nullable ChangeReviewDTO change) {
     public record ChangeReviewDTO(
-            long itemId,
-            String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long itemId,
+            @NonNull String title,
             @Nullable String url,
-            Instant seenAt,
-            String event,
+            @NonNull Instant seenAt,
+            @NonNull String event,
             @Nullable UUID reviewId,
             @Nullable ReviewStatus status,
             @Nullable ChangeReviewReason reason,
