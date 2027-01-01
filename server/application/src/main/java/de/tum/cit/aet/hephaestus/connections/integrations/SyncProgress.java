@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  * @param unitsCompleted   phase-local completed units (e.g. repositories done in this phase)
  * @param unitsTotal       phase-local total units, or {@code null} when genuinely not yet known
  */
+@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public record SyncProgress(
         @NonNull SyncPhase phase,
         @NonNull String currentStep,
