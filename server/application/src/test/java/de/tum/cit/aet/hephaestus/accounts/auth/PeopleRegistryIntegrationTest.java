@@ -291,7 +291,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         // The review of the newer check also judged the other account of the same person, in the same moment.
         var twin = new UUID(0, newer.getId().getLeastSignificantBits());
         jdbc.update("""
-                INSERT INTO review_check SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
+                INSERT INTO review_check SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?, 'outcome','MET'))).*
                 FROM review_check r WHERE id=?
                 """, twin.toString(), targetId, newer.getId());
         var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId()))

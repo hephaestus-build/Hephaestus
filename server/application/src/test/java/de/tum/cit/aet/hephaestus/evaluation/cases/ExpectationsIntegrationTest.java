@@ -263,7 +263,11 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var aboutThem = new Expectations.Key(savedCase(scenario), work.practiceId(), second, "AUTHOR");
         expectations.write(workspace, second, own, answer);
         expectations.write(workspace, first, aboutThem, answer);
-        expectations.write(workspace, first, work, answer);
+        expectations.write(
+                workspace,
+                first,
+                work,
+                new Expectations.Answer(version, CheckOutcome.MET, "A separate explanation.", 0));
 
         service.softDelete(second);
 
@@ -281,7 +285,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 .hasEntrySatisfying(
                         work.caseId(),
                         kept -> assertThat(kept).singleElement().satisfies(row -> {
-                            assertThat(row.why()).isEqualTo("The issue has it.");
+                            assertThat(row.why()).isEqualTo("A separate explanation.");
                             assertThat(row.changedBy()).isEqualTo(first);
                         }));
     }
