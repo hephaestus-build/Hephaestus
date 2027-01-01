@@ -22,21 +22,18 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.query(
                 """
                 WITH sources AS (
-                    SELECT workspace_id, id, source_tool FROM item
-                    WHERE (kind IN ('scm.issue','scm.pull_request') AND source_id=ANY(:issues))
-                       OR (kind='chat.thread' AND source_id=ANY(:threads))
-                       OR (kind='docs.document' AND id=ANY(:documentItems))
+                    SELECT i.workspace_id,i.id FROM item i JOIN\s"""
+                + de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.WORK + """
+                     w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                    WHERE w.id=ANY(:issues) AND i.kind IN ('github.issue','github.pull_request','gitlab.work_item','gitlab.merge_request')
+                    UNION ALL SELECT workspace_id,item_id FROM slack.thread WHERE id=ANY(:threads)
+                    UNION ALL SELECT workspace_id,id FROM item WHERE kind='docs.document' AND id=ANY(:documentItems)
                 )
                 SELECT workspace_id, id, bool_or(direct) FROM (
                     SELECT workspace_id, id, true AS direct FROM sources
                     UNION ALL
-                    SELECT child.workspace_id, child.id, false FROM sources s JOIN item child
-                        ON (child.workspace_id,child.parent_id)=(s.workspace_id,s.id)
-                        AND (
-                            child.source_tool IS NOT DISTINCT FROM s.source_tool
-                            -- A removed child can lose its mirror before migration and still hold personal copies.
-                            OR (child.removed_at IS NOT NULL AND child.source_tool IS NULL)
-                        )
+                    SELECT child.workspace_id,child.item_id,false FROM sources s JOIN item_connection child
+                        ON (child.workspace_id,child.parent_item_id)=(s.workspace_id,s.id)
                 ) matches GROUP BY workspace_id, id
                 """,
                 Map.of(

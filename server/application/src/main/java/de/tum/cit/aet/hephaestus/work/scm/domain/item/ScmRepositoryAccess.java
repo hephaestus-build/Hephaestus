@@ -48,7 +48,7 @@ public class ScmRepositoryAccess {
                 connection.kind(), workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
-    private ActiveConnection connection(
+    ActiveConnection connection(
             long workspaceId,
             long connectionId,
             StoredRepository repository,

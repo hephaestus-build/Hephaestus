@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -39,7 +39,7 @@ public class ExcludedRepositoryWithdrawalService {
     private final RepositoryMonitors monitors;
     private final StoredWorkReader work;
     private final IdentityProviderLookup identityProviders;
-    private final ItemIndexService items;
+    private final ScmItemQueryRepository items;
     private final WorkspaceQueries workspaces;
     private final WorkspaceScopeFilter scopeFilter;
     private final ApplicationEventPublisher eventPublisher;
@@ -86,7 +86,7 @@ public class ExcludedRepositoryWithdrawalService {
         List<Long> repositoryIds =
                 work.repositoryId(providerId, event.nativeId()).stream().toList();
         if (repositoryIds.isEmpty()) return 0;
-        var holders = new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));
+        var holders = new TreeSet<>(items.workspaces(repositoryIds.toArray(Long[]::new)));
         int failed = 0;
         for (long workspaceId : holders) {
             try {

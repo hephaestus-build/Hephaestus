@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -82,6 +84,7 @@ public class ReviewIntegrationData {
     private final AccountRepository accounts;
     private final MembershipRepository memberships;
     private final ItemRepository items;
+    private final ItemIndexService index;
     private final PracticeVersionService versions;
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
@@ -134,7 +137,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public Scenario scenario(PracticeDefinition definition) {
-        return scenario(new ItemKind("scm.pull_request"), definition);
+        return scenario(new ItemKind(ItemKind.GITHUB_PULL_REQUEST), definition);
     }
 
     @Transactional
@@ -152,11 +155,11 @@ public class ReviewIntegrationData {
         return scenario(
                 s.item().getKind(),
                 DefinitionTestFixtures.definition(),
-                Objects.requireNonNull(s.item().getSourceId()),
+                Long.parseLong(Objects.requireNonNull(s.item().getNativeId())),
                 s.practice().getSlug());
     }
 
-    private Scenario scenario(ItemKind kind, PracticeDefinition definition, long sourceId, String practiceSlug) {
+    private Scenario scenario(ItemKind kind, PracticeDefinition definition, long nativeId, String practiceSlug) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("s5-" + UUID.randomUUID());
         workspace.getFeatures().setPracticesEnabled(true);
         WorkspaceTestFixtures.saveWithSettings(workspaces, jdbcTemplate, workspace);
@@ -166,13 +169,7 @@ public class ReviewIntegrationData {
         membership.setWorkspace(workspace);
         membership.setRole(Membership.WorkspaceRole.OWNER);
         memberships.saveAndFlush(membership);
-        var item = new Item();
-        item.setWorkspaceId(workspace.getId());
-        item.setKind(kind);
-        item.setSourceTool(WorkspaceTestFixtures.toolOf(kind.value()));
-        item.setSourceId(sourceId);
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
+        var item = select(workspace.getId(), kind, nativeId, null, null);
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), practiceSlug, item.getKind(), definition, null, 0, account.getId()));
         return new Scenario(workspace, account, practice, item);
@@ -184,53 +181,35 @@ public class ReviewIntegrationData {
         return onOtherWork(s, s.item().getKind(), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
     }
 
-    /** The same developer and practice in the same workspace, on the work {@code sourceId} of {@code kind}. */
+    /** The same developer and practice in the same workspace, on the work {@code nativeId} of {@code kind}. */
     @Transactional
-    public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId) {
-        return onOtherWork(s, kind, sourceId, null);
+    public Scenario onOtherWork(Scenario s, ItemKind kind, long nativeId) {
+        return onOtherWork(s, kind, nativeId, null);
     }
 
     @Transactional
-    public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId, @Nullable Long connectionId) {
-        var item = new Item();
-        item.setConnectionId(connectionId);
-        if (connectionId == null) {
-            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind.value()));
-        } else {
-            item.setSourceTool(jdbc.sql("SELECT kind FROM connection WHERE workspace_id=:ws AND id=:id")
-                    .param("ws", s.workspace().getId())
-                    .param("id", connectionId)
-                    .query(String.class)
-                    .single());
-        }
-        item.setWorkspaceId(s.workspace().getId());
-        item.setKind(kind);
-        item.setSourceId(sourceId);
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
-        if (connectionId != null) {
-            jdbc.sql("SELECT item_connect(:ws, :item, :connection)")
-                    .param("ws", s.workspace().getId())
-                    .param("item", item.getId())
-                    .param("connection", connectionId)
-                    .query(Boolean.class)
-                    .single();
-        }
+    public Scenario onOtherWork(Scenario s, ItemKind kind, long nativeId, @Nullable Long connectionId) {
+        var item = select(s.workspace().getId(), kind, nativeId, connectionId, null);
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
+    }
+
+    private Item select(long workspaceId, ItemKind kind, long nativeId, @Nullable Long connection, @Nullable Long parent) {
+        long id;
+        if (kind.isCapturedWork()) {
+            index.submit(workspaceId, kind, nativeId);
+            id = index.findSubmission(workspaceId, kind.value(), nativeId).orElseThrow().itemId();
+        } else {
+            long owner = connection == null ? WorkFixtures.active(workspaceId, kind) : connection;
+            id = WorkFixtures.supply(workspaceId, owner, kind, Long.toString(nativeId), parent).itemId();
+        }
+        return items.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
     }
 
     /** The same developer and practice, on work under {@code root}. The connections of that import read it. */
     @Transactional
-    public Scenario onWorkUnder(Scenario s, long root, long sourceId) {
+    public Scenario onWorkUnder(Scenario s, long root, long nativeId) {
         var parent = items.findByIdAndWorkspaceId(root, s.workspace().getId()).orElseThrow();
-        var item = new Item();
-        item.setSourceTool(parent.getSourceTool());
-        item.setWorkspaceId(s.workspace().getId());
-        item.setKind(s.item().getKind());
-        item.setParentId(root);
-        item.setSourceId(sourceId);
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
+        var item = select(s.workspace().getId(), s.item().getKind(), nativeId, parent.getActingConnectionId(), root);
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 

@@ -28,6 +28,19 @@ import org.springframework.stereotype.Component;
 public class ScmItemAccess {
     private final ItemIndexService items;
     private final ScmItemRows rows;
+    private final ScmItemQueryRepository selections;
+
+    public Optional<Long> selectedRow(ItemRef item) {
+        var connection=item.connectionId();
+        if(connection==null) return Optional.empty();
+        return item.kind().isRepository()
+                ? selections.repositoryRow(item.workspaceId(),connection,item.itemId())
+                : selections.workRow(item.workspaceId(),connection,item.itemId(),item.kind().value());
+    }
+
+    public long rowId(ItemRef item) {
+        return selectedRow(item).orElseThrow(ScmItemAccess::invisible);
+    }
     private final StoredWorkReader stored;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
@@ -68,7 +81,7 @@ public class ScmItemAccess {
         if (!indexed.ref().equals(item))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Item reference does not match its workspace identity");
-        if (!indexed.connected())
+        if (item.connectionId()==null || selectedRow(item).isEmpty())
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable");
         return indexed.ref();
     }
@@ -79,8 +92,8 @@ public class ScmItemAccess {
 
     /** The item of one stored work that came through this connection; empty when it is removed. */
     Optional<ItemRef> findOnConnection(long workspaceId, long connectionId, ItemKind kind, long sourceId) {
-        return items.findOnConnection(workspaceId, connectionId, kind.value(), sourceId)
-                .flatMap(item -> find(workspaceId, item.itemId()));
+        return selections.work(workspaceId,connectionId,List.of(kind.value()),sourceId)
+                .map(ScmItemQueryRepository.Selection::item);
     }
 
     private static Optional<ItemRef> find(long itemId, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
@@ -117,9 +130,9 @@ public class ScmItemAccess {
         return findParent(item, kind, stored(item.workspaceId()));
     }
 
-    private static Optional<ItemRef> findParent(
+    private Optional<ItemRef> findParent(
             ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        Long parentId = item.parentId();
+        Long parentId = items.parentId(item).orElse(null);
         if (parentId == null) return Optional.empty();
         return find(parentId, stored)
                 .filter(parent -> parent.kind().equals(kind)
