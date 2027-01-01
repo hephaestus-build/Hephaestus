@@ -42,12 +42,9 @@ describe("label mapping", () => {
 		expect(subjectLabel(entry({ entityType: "WORKSPACE_TOKEN" })).label).toBe("Access token");
 	});
 	it("maps known types and actions to human labels", () => {
-		expect(entityTypeLabel("AGENT_CONFIG")).toBe("AI configuration");
+		expect(entityTypeLabel("WORKSPACE_LLM_MODEL")).toBe("Workspace model");
 		expect(entityTypeLabel("PRACTICE_DEFINITION")).toBe("Practice");
 		expect(actionLabel("CREATED")).toBe("Created");
-	});
-	it("names the end of team work without assuming a course", () => {
-		expect(entityTypeLabel("TEAM_WORK_RETENTION")).toBe("Team work end");
 	});
 	it("names a removed stopped project by its GitLab ID, because the path is not stored", () => {
 		expect(
@@ -56,11 +53,9 @@ describe("label mapping", () => {
 			).label,
 		).toBe("Work of a stopped GitLab project #7702");
 	});
-	it("names which purse a budget row is about, under either spelling", () => {
+	it("distinguishes the workspace budget from the cap on its own provider", () => {
 		expect(entityTypeLabel("WORKSPACE_INSTANCE_LLM_BUDGET")).toBe("Shared-model AI budget");
-		expect(entityTypeLabel("WORKSPACE_LLM_BUDGET")).toBe("Shared-model AI budget");
 		expect(entityTypeLabel("WORKSPACE_OWN_PROVIDER_LLM_BUDGET")).toBe("Own-provider AI cap");
-		expect(entityTypeLabel("WORKSPACE_BYO_LLM_BUDGET")).toBe("Own-provider AI cap");
 	});
 
 	// The audit panels offer, and accept as a filter, exactly the types this map labels.
@@ -124,7 +119,7 @@ describe("fieldChanges", () => {
 		expect(
 			fieldChanges(
 				entry({
-					entityType: "AGENT_CONFIG",
+					entityType: "WORKSPACE_LLM_CONNECTION",
 					changedKeys: ["llmApiKeySet"],
 					oldValue: '{"llmApiKeySet":false}',
 					newValue: '{"llmApiKeySet":true}',
@@ -217,18 +212,18 @@ describe("subjectLabel", () => {
 		expect(
 			subjectLabel(
 				entry({
-					entityType: "AGENT_CONFIG",
+					entityType: "WORKSPACE_LLM_MODEL",
 					entityId: "42",
 					newValue: '{"name":"GPT-5 reviewer"}',
 				}),
 			),
-		).toStrictEqual({ label: "AI configuration “GPT-5 reviewer”", hint: "AI configuration #42" });
+		).toStrictEqual({ label: "Workspace model “GPT-5 reviewer”", hint: "Workspace model #42" });
 	});
 	it("falls back to type + identifier without inventing a name", () => {
 		expect(
-			subjectLabel(entry({ entityType: "AGENT_CONFIG", entityId: "42", newValue: "{}" })),
+			subjectLabel(entry({ entityType: "WORKSPACE_LLM_MODEL", entityId: "42", newValue: "{}" })),
 		).toStrictEqual({
-			label: "AI configuration #42",
+			label: "Workspace model #42",
 		});
 	});
 	it("renders a slug identifier as-is", () => {
