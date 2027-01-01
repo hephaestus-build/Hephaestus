@@ -48,6 +48,26 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldAllowAProviderToReadItsOwnGrant() {
+        assertThat(TableUses.protectedTablesIn(
+                        "SELECT credentials_encrypted FROM figma.member_grant WHERE workspace_id=?"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseEvenNonsecretColumnsOfTheConnectionTable() {
+        for (String sql : Set.of(
+                "SELECT id FROM connection",
+                "SELECT f.id FROM figma.file f JOIN public.connection c ON c.id=f.connection_id",
+                "UPDATE connection SET state=? WHERE id=?",
+                "SELECT id FROM figma.file WHERE connection_id IN (SELECT id FROM public.\"connection\")")) {
+            assertThat(TableUses.protectedTablesIn(SourceSql.normalized(sql)))
+                    .as(sql)
+                    .containsExactly("connection");
+        }
+    }
+
+    @Test
     void shouldKeepEachProviderIndependentOfItsSiblings() {
         for (String tool : ProviderAdapters.TOOLS) {
             noClasses()

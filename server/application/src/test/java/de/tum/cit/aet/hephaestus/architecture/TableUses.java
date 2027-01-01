@@ -25,6 +25,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.modulith.core.ApplicationModules;
 
 /**
@@ -151,6 +152,13 @@ final class TableUses {
         }
     }
 
+    /** A provider may hold its own grants. Only the framework can read the credentials of a connection. */
+    static Set<String> protectedTablesIn(String sql) {
+        var protectedTables =
+                Set.of("connection", "login_provider", "loginprovider", "jwt_signing_key", "jwtsigningkey");
+        return tables(sql, protectedTables).stream().map(Named::table).collect(Collectors.toSet());
+    }
+
     /** The tables that normalized SQL names. */
     static Set<Named> tables(String sql, Set<String> known) {
         return named(sql, name -> {
@@ -251,17 +259,10 @@ final class TableUses {
                 classes,
                 path -> !ProviderAdapters.tool(path).isEmpty(),
                 Pattern.compile(SQL.pattern(), Pattern.CASE_INSENSITIVE));
-        var protectedTables =
-                Set.of("connection", "login_provider", "loginprovider", "jwt_signing_key", "jwtsigningkey");
-        var column = Pattern.compile(
-                "\\b(?:client_?secret|private_?key_?pem|token_?digest|credentials_?(?:encrypted|associated_?data|alg|key_?version))\\b",
-                Pattern.CASE_INSENSITIVE);
         var refused = new HashSet<Use>();
         queries.forEach((type, statements) -> {
             for (String text : statements) {
-                for (Named table : tables(text, protectedTables)) refused.add(new Use(type, table.table()));
-                var columns = column.matcher(text);
-                while (columns.find()) refused.add(new Use(type, columns.group()));
+                for (String table : protectedTablesIn(text)) refused.add(new Use(type, table));
             }
         });
         return refused;
