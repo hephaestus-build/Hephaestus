@@ -218,7 +218,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var id = save(tried).caseRef();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()-interval '1 day'
+                UPDATE calibration_capture SET captured_at=now()-interval '25 months'
                 WHERE id=?
                 """, id);
         assertThat(storedCases(tried)).isOne();

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -8,14 +10,22 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** The caller supplies the authenticated Review, turn or Case and its retention decision. */
 public interface WorkReads {
-    record Read(Authorized reader, UUID cause, Instant expiresAt) {}
+    Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
+
+    Matches find(long workspaceId, String provider, long accountId, Purpose purpose, Find query);
+
+    enum Owner { WORK, FINDING, CASE, TRACE }
+
+    record Read(Authorized reader, UUID cause, Owner owner) {}
+
+    /** Release the references when the owner ends. */
+    void release(long workspaceId, Owner kind, UUID ownerId);
 
     /** A reference names the exact projection that was opened, even when the provider has no version history. */
     record Reference(Address address, UUID object) {}
@@ -45,6 +55,8 @@ public interface WorkReads {
     default Candidates follow(Read read, Follow query) {
         return read.reader().follow(query);
     }
+
+    Matches followLinks(Read read, Follow query);
 
     Result open(Read read, Address address);
 

@@ -25,19 +25,20 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class PartReadsTest implements ItemReads.Grants {
-    private static final Address A = new Address("note", "a", "body", Optional.empty(), Optional.of("v1"));
-    private static final Address B = new Address("note", "b", "body", Optional.empty(), Optional.of("v1"));
+    private static final Address A = new Address("note", "1", "body", Optional.empty(), Optional.of("v1"));
+    private static final Address B = new Address("note", "2", "body", Optional.empty(), Optional.of("v1"));
     private static final Page PAGE = new Page(0, 10);
-    private Set<String> allowed = Set.of("a", "b");
+    private Set<String> allowed = Set.of("1", "2");
     private int checks;
     private int revokeAt = Integer.MAX_VALUE;
-    private final PartReads<Visibility> reads = new PartReads<>(
-            new NotebookProvider(Map.of(
-                            "a",
-                            new Note("a", "book", "author", "see [b]", Instant.EPOCH, "v1", true),
-                            "b",
-                            new Note("b", "book", "author", "next", Instant.EPOCH, "v1", true)))
-                    .integration(),
+    private final NotebookProvider provider = new NotebookProvider(
+                            Map.of(
+                                    "1",
+                                    new Note("1", "book", "author", "see [2]", Instant.EPOCH, "v1", true),
+                                    "2",
+                                    new Note("2", "book", "author", "next", Instant.EPOCH, "v1", true)),
+                            mock(NotebookTables.class));
+    private final PartReads<Visibility> reads = new PartReads<>(provider.integration(),
             this,
             "read");
 
@@ -57,7 +58,7 @@ class PartReadsTest implements ItemReads.Grants {
         var incoming = new Follow(B, "mentions", true, PAGE);
         assertEquals(List.of(B), reads.follow(outgoing).items());
         assertEquals(List.of(A), reads.follow(incoming).items());
-        for (String visible : List.of("a", "b")) {
+        for (String visible : List.of("1", "2")) {
             allowed = Set.of(visible);
             assertTrue(reads.follow(outgoing).items().isEmpty());
             assertTrue(reads.follow(incoming).items().isEmpty());
@@ -70,9 +71,9 @@ class PartReadsTest implements ItemReads.Grants {
         assertEquals(
                 Gap.INCOMPLETE,
                 reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
-        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "a", "private", Optional.empty(), A.version())));
-        assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
-        allowed = Set.of("b");
+        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "1", "private", Optional.empty(), A.version())));
+        assertEquals(Gap.UNAVAILABLE, reads.open(A.at("v2")));
+        allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
         assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());
     }
@@ -81,5 +82,44 @@ class PartReadsTest implements ItemReads.Grants {
     void rejectsChangedGrantAfterQuery() {
         revokeAt = 4;
         assertThrows(SecurityException.class, () -> reads.find(new Find("note", "", PAGE)));
+    }
+
+    @Test
+    void selectsOnePermittedImportPerItemBeforePaging() {
+        allowed = Set.of("2");
+        var second = new ItemReads.Grants() {
+            @Override
+            public Reader check(Request request) {
+                return new Reader(1, 7, 3, "origin", new ConnectionVersion(1, 1), Set.of("author"));
+            }
+
+            @Override
+            public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
+                return Optional.empty();
+            }
+        };
+        var imports = List.<ItemReads.Grants>of(this, second);
+        var page = PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE));
+        assertEquals(List.of(new ItemParts.Located(7, A, Optional.empty()), new ItemParts.Located(2, B, Optional.empty())), page.items());
+        var next = PartReads.find(provider.integration(), imports, "read", new Find("note", "", new Page(1, 1)));
+        assertEquals(List.of(new ItemParts.Located(2, B, Optional.empty())), next.items());
+        revokeAt = checks + 4;
+        assertThrows(SecurityException.class,
+                () -> PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE)));
+    }
+
+    @Test
+    void distinguishesExhaustiveSearchFromAChangingOrPagedList() {
+        var empty = reads.search(new Search(A, "absent", PAGE));
+        assertTrue(empty.items().isEmpty());
+        assertEquals(Optional.of("v1"), empty.completeAt());
+        var first = reads.find(new Find("note", "", new Page(0, 1)));
+        assertTrue(first.completeAt().isEmpty());
+        assertEquals(Optional.of(new Page(1, 1)), first.next());
+        var later = reads.find(new Find("note", "", first.next().orElseThrow()));
+        assertTrue(later.next().isEmpty());
+        assertTrue(later.completeAt().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new ItemParts.Candidates(
+                List.of(), Optional.of(Gap.REFUSED), Optional.empty(), Optional.of("v1")));
     }
 }

@@ -374,8 +374,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var id = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
-                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),CAST(? AS jsonb),'note',now())
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),repeat('a',64),CAST(? AS jsonb),'note',now())
                 """,
                 id,
                 workspace.getId(),

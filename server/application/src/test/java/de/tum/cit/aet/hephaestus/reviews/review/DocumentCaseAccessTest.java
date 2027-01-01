@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -36,8 +35,7 @@ class DocumentCaseAccessTest {
                 items,
                 admins,
                 mock(),
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new PracticeTrialProperties(Duration.ofDays(1)));
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var deps = new CaseAccess.Dependencies(
                 1L,
                 DocumentEvents.DOCUMENT.value(),

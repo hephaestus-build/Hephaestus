@@ -244,17 +244,17 @@ class AdmittedSourceOperationsTest {
     void shouldBindMentorReadsToTheAskingMemberAndRefuseAReviewGrant() {
         var operations = documents();
         var review = operations.capture(REVIEW, "9", null).orElseThrow();
-        var mentor = new Access(1, 7, "mentor", "conversation", 1, "PERSONAL");
+        var personal = new Access(1, 7, "personal", "conversation", 1, "PERSONAL");
         when(source.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
-        when(reader.read(mentor, pinned(31))).thenReturn(List.of(TEXT));
-        var answer = operations.capture(mentor, "9", null).orElseThrow();
+        when(reader.read(personal, pinned(31))).thenReturn(List.of(TEXT));
+        var answer = operations.capture(personal, "9", null).orElseThrow();
         verify(members, times(2))
                 .mayServe(new Members.Work(1, new Members.People(Set.of(7L)), ServingUse.PERSONAL_QUESTION, NOW));
-        assertThat(operations.permits(mentor, "9", "v2", review.dependencies())).isFalse();
-        assertThat(operations.permits(mentor, "9", "v2", answer.dependencies())).isTrue();
-        var peer = new Access(1, 8, "mentor", "conversation", 1, "PERSONAL");
+        assertThat(operations.permits(personal, "9", "v2", review.dependencies())).isFalse();
+        assertThat(operations.permits(personal, "9", "v2", answer.dependencies())).isTrue();
+        var peer = new Access(1, 8, "personal", "conversation", 1, "PERSONAL");
         assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
-        var system = new Access(1, 0, "mentor", "conversation", 1, "PERSONAL");
+        var system = new Access(1, 0, "personal", "conversation", 1, "PERSONAL");
         assertThat(operations.capture(system, "9", null)).isEmpty();
     }
 
@@ -436,7 +436,7 @@ class AdmittedSourceOperationsTest {
     @Test
     void shouldKeepASavedCaseAfterItsWorkChangedAndOnlyWhileItsPeopleAndAccessStand() {
         var operations = documents();
-        var admin = new Access(1, 7, "calibration", "case-id", 1, "OPERATIONAL");
+        var admin = new Access(1, 7, "case", "case-id", 1, "OPERATIONAL");
         var accounts = List.of(7L, 8L);
         when(reader.read(admin, pinned(31))).thenReturn(List.of(TEXT));
         when(source.pin(ITEM, new ItemVersion("v2", null))).thenReturn(pinned(31));
@@ -454,7 +454,7 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.permitsCase(admin, "9", accounts, copy.subList(1, copy.size())))
                 .isFalse();
         assertThat(operations.permitsCase(
-                        new Access(1, 8, "calibration", "case-id", 1, "OPERATIONAL"), "9", accounts, copy))
+                        new Access(1, 8, "case", "case-id", 1, "OPERATIONAL"), "9", accounts, copy))
                 .isFalse();
         assertThat(operations.permitsCase(REVIEW, "9", accounts, copy)).isFalse();
 

@@ -12,6 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
+import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,11 +27,18 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;
     private final Map<String, Kind> kinds;
+    private final ItemLinks<A> links;
     private final String purpose;
     private final String provider;
     private final AccessRule.Reader binding;
+    private final Optional<Shared> shared;
 
     public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose) {
+        this(integration, grants, purpose, Optional.empty());
+    }
+
+    public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, Optional<Shared> shared) {
+        this.shared = shared;
         provider = integration.connect().provider();
         binding = grants.check(new Request(purpose, Set.of()));
         reads = new ItemReads<>(
@@ -49,6 +59,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         source = integration.read().parts();
         kinds = Map.copyOf(source.kinds());
         this.purpose = purpose;
+        links = new ItemLinks<>(URI.create(binding.origin()), integration.read(), reads, this);
     }
 
     @Override
@@ -76,9 +87,66 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return kinds;
     }
 
+    @Override
+    public String purpose() {
+        return purpose;
+    }
+
+    @Override
+    public Optional<Shared> shared() {
+        return shared;
+    }
+
+    /** Ask the connection that owns the destination. A channel can have readers outside its members. */
+    public Optional<Set<Long>> audience(Address destination) {
+        if (!declared(destination) || accountId() != 0) return Optional.empty();
+        return reads.read(request(destination), access -> {
+            if (access.permitted().filter(ids -> !ids.contains(destination.item())).isPresent()
+                    || source.visibility(access, destination).isEmpty()) return Optional.empty();
+            return source.audience(access, destination).map(Set::copyOf)
+                    .filter(ids -> !ids.isEmpty() && ids.stream().allMatch(id -> id > 0));
+        });
+    }
+
+    @Override
+    public Optional<ItemContent.Target> match(URI uri) {
+        return links.match(uri);
+    }
+
+    @Override
+    public Optional<ItemContent.Target> resolve(URI uri) {
+        return links.resolve(uri);
+    }
+
+    @Override
+    public Optional<URI> link(ItemContent.Target target) {
+        return links.link(target);
+    }
+
+    @Override
+    public boolean covers(Address address) {
+        return visibility(address).isPresent();
+    }
+
+    @Override
+    public Optional<Kind> describe(Address address) {
+        var before = visibility(address);
+        if (before.isEmpty()) return Optional.empty();
+        var kind = kinds.get(address.kind());
+        if (kind == null) return Optional.empty();
+        var parts = new HashMap<String, String>();
+        kind.parts().forEach((part, description) -> {
+            var root = part.equals(address.part()) ? address
+                    : new Address(address.kind(), address.item(), part, Optional.empty(), Optional.empty());
+            if (visibility(root).isPresent()) parts.put(part, description);
+        });
+        if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
+        return Optional.of(new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations()));
+    }
+
     private boolean declared(Address address) {
         var kind = kinds.get(address.kind());
-        return kind != null && kind.parts().contains(address.part());
+        return kind != null && kind.parts().containsKey(address.part());
     }
 
     private Request request(Address address) {
@@ -90,7 +158,11 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (!declared(address)) return Optional.empty();
         return reads.read(request(address), access -> {
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
-            return source.visibility(access, address).filter(value -> !value.isBlank());
+            var projection = source.visibility(access, address).filter(value -> !value.isBlank());
+            if (accountId() != 0 || projection.isEmpty()) return projection;
+            boolean workspace = source.workspaceVisible(access, address);
+            return projection.filter(value -> shared.map(audience -> audience.covers(
+                    connectionId(), address, value, workspace, source.shareWithMembers())).orElse(workspace));
         });
     }
 
@@ -123,7 +195,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     @Override
     public Candidates follow(Follow follow) {
         var kind = kinds.get(follow.root().kind());
-        if (kind == null || !kind.relations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
+        if (kind == null || !kind.relations().containsKey(follow.relation())) return gap(Gap.UNSUPPORTED);
         return from(follow.root(), follow);
     }
 
@@ -137,7 +209,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private Candidates candidates(Query query, Request request) {
         var page = reads.read(request, access -> source.query(access, query));
-        if (page.items().size() > query.page().limit()) throw new IllegalStateException("Oversized result");
+        checkPage(query, page.items().size(), page.next(), page.completeAt());
         for (var item : page.items()) {
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
             if (query instanceof Search search
@@ -151,7 +223,45 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return page;
     }
 
+    public static <A extends AccessParameters> ItemParts.Matches find(
+            Integration<?, ?, ?, A> integration, List<ItemReads.Grants> grants, String purpose, Find find) {
+        var source = integration.read().parts();
+        if (!source.kinds().containsKey(find.kind()))
+            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        if (grants.isEmpty()) return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
+        var readers = grants.stream().map(grant -> new PartReads<>(integration, grant, purpose)).toList();
+        var first = readers.getFirst();
+        var byConnection = new HashMap<Long, PartReads<A>>();
+        for (var reader : readers) {
+            if (reader.workspaceId() != first.workspaceId() || reader.accountId() != first.accountId()
+                    || byConnection.put(reader.connectionId(), reader) != null) throw new SecurityException();
+        }
+        var result = ItemReads.together(readers.stream().map(reader -> reader.reads).toList(),
+                new Request(purpose, Set.of()), imports -> source.find(imports, find));
+        checkPage(find, result.items().size(), result.next(), result.completeAt());
+        for (var item : result.items()) {
+            var selected = byConnection.get(item.connectionId());
+            if (selected == null || !find.kind().equals(item.address().kind())
+                    || selected.visibility(item.address()).isEmpty()) throw new SecurityException();
+        }
+        return result;
+    }
+
+    private static void checkPage(Query query, int size, Optional<ItemParts.Page> next, Optional<String> completeAt) {
+        var page = query.page();
+        if (size > page.limit() || next.filter(value -> value.offset() <= page.offset()).isPresent())
+            throw new IllegalStateException("Invalid candidate page");
+        if (completeAt.isEmpty()) return;
+        var root = switch (query) {
+            case Find ignored -> Optional.<String>empty();
+            case Follow follow -> follow.root().version();
+            case Search search -> search.root().version();
+        };
+        if (page.offset() != 0 || (root.isPresent() && !root.equals(completeAt)))
+            throw new IllegalStateException("Unproved coverage");
+    }
+
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap));
+        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
     }
 }

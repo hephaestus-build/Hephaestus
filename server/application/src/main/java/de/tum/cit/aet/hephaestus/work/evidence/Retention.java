@@ -21,6 +21,10 @@ public record Retention(
         return now.atZone(ZoneOffset.UTC).minusMonths(historyMonths).toInstant();
     }
 
+    public Instant historyEnd(Instant lastActivity) {
+        return lastActivity.atZone(ZoneOffset.UTC).plusMonths(historyMonths).toInstant();
+    }
+
     public Instant traceCutoff(Instant now) {
         return now.minus(traceDays, ChronoUnit.DAYS);
     }

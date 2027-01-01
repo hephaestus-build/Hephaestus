@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,13 @@ import org.springframework.modulith.NamedInterface;
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
 @NamedInterface(name = "spi", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
+    /** Fixed destination of a shared answer. Connections rechecks the audience on every read. */
+    @NamedInterface(name = "integrations", propagate = false)
+    @FunctionalInterface
+    interface Shared {
+        boolean covers(long connection, Address address, String projection, boolean workspace, boolean members);
+    }
+
     /** Bound by Connections. No request can choose a reader, provider or workspace. */
     @NamedInterface(name = "integrations", propagate = false)
     sealed interface Authorized permits PartReads {
@@ -22,6 +30,21 @@ public interface ItemParts<A extends AccessParameters> {
         long accountId();
 
         String provider();
+
+        String purpose();
+
+        Optional<Shared> shared();
+
+        /** Index a link without fetching its destination. Following it verifies the exact place. */
+        Optional<ItemContent.Target> match(URI link);
+
+        Optional<ItemContent.Target> resolve(URI link);
+
+        Optional<URI> link(ItemContent.Target target);
+
+        boolean covers(Address address);
+
+        Optional<Kind> describe(Address address);
 
         Map<String, Kind> kinds();
 
@@ -37,22 +60,28 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Kind(Set<String> parts, Set<String> relations) {
+    record Kind(String common, String instructions, String filterHelp,
+            Map<String, String> parts, Map<String, String> relations) {
         public Kind {
-            parts = Set.copyOf(parts);
-            relations = Set.copyOf(relations);
-            if (parts.isEmpty()
-                    || parts.stream().anyMatch(String::isBlank)
-                    || relations.stream().anyMatch(String::isBlank)) throw new IllegalArgumentException();
+            parts = Map.copyOf(parts);
+            relations = Map.copyOf(relations);
+            if (common.isBlank() || instructions.isBlank() || filterHelp.isBlank() || parts.isEmpty()
+                    || !valid(parts) || !valid(relations)) throw new IllegalArgumentException("Invalid item declaration");
+        }
+
+        private static boolean valid(Map<String, String> entries) {
+            return entries.entrySet().stream().allMatch(entry -> !entry.getKey().isBlank()
+                    && !entry.getValue().isBlank() && entry.getValue().length() <= 1024);
         }
     }
 
-    /** The member names an independently readable file, thread or other native unit. */
+    /** The item is the decimal Work ID. The member identifies one independently readable file or comment. */
     @NamedInterface(name = "integrations", propagate = false)
     record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
         public Address {
             if (kind.isBlank()
-                    || item.isBlank()
+                    || !item.matches("[1-9][0-9]{0,18}")
+                    || Long.parseLong(item) <= 0
                     || part.isBlank()
                     || member.filter(String::isBlank).isPresent()
                     || version.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
@@ -77,7 +106,11 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Find(String kind, String filter, Page page) implements Query {}
+    record Find(String kind, String filter, Page page) implements Query {
+        public Find {
+            if (kind.isBlank() || filter.length() > 1024) throw new IllegalArgumentException();
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
@@ -99,9 +132,10 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Candidates(List<Address> items, Optional<Gap> gap) {
+    record Candidates(List<Address> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
         public Candidates {
             items = List.copyOf(items);
+            coverage(gap, next, completeAt);
         }
     }
 
@@ -116,12 +150,58 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
+    record Located(long connectionId, Address address, Optional<String> place) {
+        public Located {
+            if (connectionId <= 0 || place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    record Matches(List<Located> items, Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+        public Matches {
+            items = List.copyOf(items);
+            coverage(gap, next, completeAt);
+        }
+    }
+
+    /** Only an exhaustive list at a known revision can establish absence. */
+    private static void coverage(Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
+        if (completeAt.filter(String::isBlank).isPresent() || completeAt.isPresent() == gap.isPresent()
+                || (next.isPresent() && !gap.equals(Optional.of(Gap.INCOMPLETE))))
+            throw new IllegalArgumentException("A result needs a fixed revision or a gap");
+    }
+
+    /** Choose one permitted import per item before filtering, sorting and paging. */
+    default Matches find(List<ItemAccess<A>> imports, Find find) {
+        if (imports.size() != 1) return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        var access = imports.getFirst();
+        var result = query(access, find);
+        return new Matches(result.items().stream()
+                .map(item -> new Located(access.parameters().connectionId(), item, Optional.empty())).toList(), result.gap(), result.next(), result.completeAt());
+    }
+
     Map<String, Kind> kinds();
 
     Candidates query(ItemAccess<A> access, Query query);
 
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /** A system or shared read must not follow a link to a narrower audience. */
+    default boolean workspaceVisible(ItemAccess<A> access, Address address) {
+        return false;
+    }
+
+    /** All readers of the destination as linked account IDs. Empty means the full audience is unknown. */
+    default Optional<Set<Long>> audience(ItemAccess<A> access, Address destination) {
+        return Optional.empty();
+    }
+
+    /** Only opt in when the same projection can be checked for each member independently. */
+    default boolean shareWithMembers() {
+        return false;
+    }
 
     Answer open(ItemAccess<A> access, Address address);
 }
