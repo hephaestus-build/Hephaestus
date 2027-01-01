@@ -11,9 +11,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @RawCheckAccess
 @NamedInterface(name = "check", propagate = false)
+@Transactional(readOnly = true)
 public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     List<Evidence> findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(
             long workspaceId, Collection<UUID> checkIds);
@@ -38,6 +41,7 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
             @Param("workspaceId") long workspaceId, @Param("checkIds") Collection<UUID> checkIds);
 
     /** Clears the words of every quote of these checks, where they are and who wrote them. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE evidence SET quote = NULL, source_path = NULL, path = NULL, part_native_id = NULL,

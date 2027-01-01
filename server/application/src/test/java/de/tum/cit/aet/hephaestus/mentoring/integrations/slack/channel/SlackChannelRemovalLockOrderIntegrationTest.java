@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -85,6 +86,10 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private Workspace workspace;
     private long workspaceId;
@@ -169,7 +174,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                         },
                         FENCE));
 
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND ended_at IS NULL",
                         Long.class,
                         workspaceId))
@@ -254,7 +259,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 .as("the removal erased the event with the channel's other events")
                 .hasMessage("erased-during-processing");
         assertThat(storedEvents()).isZero();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.channel_consent_event WHERE workspace_id = ? AND to_state = 'REVOKED'",
                         Long.class,
                         workspaceId))
@@ -271,7 +276,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private Long storedEvents() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Long.class, workspaceId));
     }
 }

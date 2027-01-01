@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -49,6 +50,10 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     PlatformTransactionManager transactions;
@@ -104,11 +109,13 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
         mirrored.work().select(target.workspaceId(), target.connectionId());
-        jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
+        fixtureRows.update(
+                "UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
-        jdbc.update("UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", StoredWorkFixtures.mirrorId(target));
+        fixtureRows.update(
+                "UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", StoredWorkFixtures.mirrorId(target));
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-        jdbc.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
+        fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
     }
 
@@ -132,7 +139,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(target, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isTrue();
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + StoredWorkFixtures.workTable(jdbc, source) + " SET "
                         + (provider == IdentityProviderType.GITHUB ? "body" : "description") + "=? WHERE id=?",
                 "Description that now explains why",
@@ -194,17 +201,17 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId());
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
         mirrored.work().select(target.workspaceId(), target.connectionId());
-        jdbc.update("UPDATE gitlab.merge_request SET deleted_at=now() WHERE id=?", source);
+        fixtureRows.update("UPDATE gitlab.merge_request SET deleted_at=now() WHERE id=?", source);
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
-        jdbc.update("UPDATE gitlab.merge_request SET deleted_at=NULL WHERE id=?", source);
+        fixtureRows.update("UPDATE gitlab.merge_request SET deleted_at=NULL WHERE id=?", source);
         assertThat(sourceAccess.permits(target, purpose)).isTrue();
-        jdbc.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
+        fixtureRows.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
         assertStillMissing(source, outsideTheRevision(IdentityProviderType.GITLAB));
     }
 
     private void clear(long source, List<String> columns) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + StoredWorkFixtures.workTable(jdbc, source) + " SET " + String.join("=NULL,", columns)
                         + "=NULL WHERE id=?",
                 source);
@@ -212,7 +219,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
     /** No read fills a missing field: each stays NULL in the stored row. */
     private void assertStillMissing(long source, List<String> columns) {
-        var row = jdbc.queryForMap(
+        var row = fixtureRows.queryForMap(
                 "SELECT " + String.join(",", columns) + " FROM " + StoredWorkFixtures.workTable(jdbc, source)
                         + " WHERE id=?",
                 source);

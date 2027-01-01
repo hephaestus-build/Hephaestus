@@ -3,8 +3,9 @@ import type { Progress, RunEvent } from "#src/contract/graph.ts";
 import type { Coverage, Read, PinnedRead, Reason, Version, Query } from "#src/contract/kit.ts";
 import { earlierStep, inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
+import type { ImageInput } from "./images.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
-import { model } from "./models.ts";
+import { imageBudget, model } from "./models.ts";
 import { partsOf } from "./parts.ts";
 import { readNames } from "./reads.ts";
 import {
@@ -20,7 +21,7 @@ import {
 	type ReviewStart,
 } from "./schema.ts";
 import { wait, selector } from "./signals.ts";
-import { type Host, sha, policy } from "./transport.ts";
+import { type Host, imageInput, sha, policy } from "./transport.ts";
 
 const source = z.strictObject({
 	state: z.literal("available"),
@@ -194,16 +195,22 @@ export async function runReview(host: Host, a: ReviewStart) {
 	// This invocation has a single owner, audience and pin. The validated query includes its cursor.
 	// Share the pending read, but record coverage separately for each caller.
 	const pages = new Map<string, Promise<PinnedRead>>();
+	const images = new Map<string, ImageInput>();
+	const startConversation = () =>
+		conversation(images, (inputs) => imageBudget(host.env.MODELS, host.binding.workspace, inputs));
 	async function readPage(key: string, q: Query) {
 		const { op, ...input } = q;
-		const r = await host.java(
-			op,
-			key,
-			{ owner: host.owner, pin, cause: a.cause, input },
-			pinnedRead(op),
-		);
+		const body = { owner: host.owner, pin, cause: a.cause, input };
+		const r = await host.java(op, key, body, pinnedRead(op));
 		if (!equal(r.receipt.pin, pin) || !equal(r.receipt.query, q)) {
 			throw new WorkflowError("UNAVAILABLE");
+		}
+		if (op === "open" && r.result.state === "opened" && r.result.image) {
+			const binding = { ...host.binding, owner: `run:${host.binding.run}` };
+			images.set(
+				r.receipt.id,
+				imageInput(host.env, binding, r.result.image, await sha(JSON.stringify([op, key])), body),
+			);
 		}
 		return r;
 	}
@@ -332,7 +339,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 		if (c.role !== prior.saved.role) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
-		sessions.set(JSON.stringify(where), conversation());
+		sessions.set(JSON.stringify(where), startConversation());
 		return prior;
 	}
 	// What the same step read and concluded in the earlier run is data for the model. The prompt
@@ -369,7 +376,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 		}
 		const group = [...where, String(c.round)];
 		const key = JSON.stringify(where);
-		const session = sessions.get(key) ?? conversation();
+		const session = sessions.get(key) ?? startConversation();
 		if (c.round > 1 && !sessions.has(key)) {
 			throw new WorkflowError("WORKFLOW_FAILED");
 		}
@@ -393,6 +400,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 							calls.push(call);
 						},
 						tool,
+						[...session.visible.values()],
 					),
 				target,
 				session,

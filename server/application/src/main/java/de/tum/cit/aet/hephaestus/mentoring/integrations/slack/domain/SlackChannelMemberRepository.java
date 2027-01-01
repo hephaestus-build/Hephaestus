@@ -6,8 +6,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of {@link SlackChannelMembers}, which binds their owner before each statement. */
+@Transactional(readOnly = true)
 interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel, Long> {
     /** The people whom the policy of the table shows to the bound person. The statement still names its own rows. */
     String BOUND_PEOPLE = """
@@ -27,6 +30,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("teamId") String teamId,
             @Param("channelId") String channelId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         INSERT INTO slack.channel_member (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)
@@ -40,6 +44,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("channelId") String channelId,
             @Param("users") String[] users);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         DELETE FROM slack.channel_member
@@ -53,6 +58,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("channelId") String channelId,
             @Param("users") String[] users);
 
+    @Transactional
     @Modifying
     @NativeQuery("""
         DELETE FROM slack.channel_member
@@ -65,10 +71,12 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
             @Param("channelId") String channelId,
             @Param("user") String user);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId")
     void deleteChannel(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
         DELETE FROM slack.team_member
@@ -96,6 +104,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
     void deleteBoundPeople(@Param("workspaceId") long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A person who unlinks Slack leaves the lists of every workspace")
     @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE" + BOUND_PEOPLE)

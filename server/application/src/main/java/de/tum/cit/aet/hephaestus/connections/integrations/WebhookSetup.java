@@ -24,6 +24,11 @@ public interface WebhookSetup {
     /** Whether the stored webhook posts to the address that this server gives it now. It sends no request. */
     boolean isCurrent(Binding binding, WebhookSet.Hook webhook);
 
+    /** When subscriptions depend on selection, also check that the registration covers the selected contexts. */
+    default Optional<Boolean> subscriptionsComplete(Binding binding) {
+        return Optional.empty();
+    }
+
     /**
      * Compares the stored webhooks with the ones that the connection needs. It changes nothing. An exception counts as
      * {@link Reason#NO_ANSWER}.
@@ -119,9 +124,14 @@ public interface WebhookSetup {
             @Nullable Long projectId,
             String url,
             String secret,
-            @Nullable String route) {
+            @Nullable String route,
+            @Nullable String subscription) {
+        public NewWebhook(UUID id, @Nullable Long projectId, String url, String secret, @Nullable String route) {
+            this(id, projectId, url, secret, route, null);
+        }
+
         public WebhookSet.Hook created(String nativeId) {
-            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResource.fingerprint(url));
+            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResource.fingerprint(url), subscription);
         }
 
         @Override

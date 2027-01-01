@@ -22,8 +22,13 @@ public record ConnectAttempt(
         @Nullable Long connectionId,
         long lifecycleGeneration,
         @Nullable UUID appId) {
-    public ConnectAttempt(long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId,
-            @Nullable Long connectionId, long lifecycleGeneration) {
+    public ConnectAttempt(
+            long workspaceId,
+            IntegrationKind kind,
+            Instant issuedAt,
+            long actorAccountId,
+            @Nullable Long connectionId,
+            long lifecycleGeneration) {
         this(workspaceId, kind, issuedAt, actorAccountId, connectionId, lifecycleGeneration, null);
     }
 

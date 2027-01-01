@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -29,6 +30,7 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
     private WebTestClient client;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /** The table owner, which row-level security does not limit. */

@@ -12,14 +12,7 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
 
     public PersonSourceNamespace {
         var type = IdentityProviderType.valueOf(providerType);
-        if (type == IdentityProviderType.OIDC
-                || memberOnly(providerType)
-                || type.sourceOrigin(serverUrl).isEmpty())
+        if (type == IdentityProviderType.OIDC || type.sourceOrigin(serverUrl).isEmpty())
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
-    }
-
-    /** These identities belong to a person without a workspace source or a team key. */
-    public static boolean memberOnly(String kind) {
-        return "FIGMA".equals(kind);
     }
 }

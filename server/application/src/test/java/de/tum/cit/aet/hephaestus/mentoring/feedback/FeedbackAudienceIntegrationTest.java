@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -28,6 +29,10 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -62,7 +67,8 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
         UUID shown = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
         UUID said = rows.feedback(open.getReviewId(), open, "CONVERSATION", "READY", null, false);
         UUID kept = rows.feedback(open.getReviewId(), open, "ON_WORK", "READY", null, false);
-        jdbc.sql("UPDATE feedback SET audience = 'PRIVATE' WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE feedback SET audience = 'PRIVATE' WHERE id = :id")
                 .param("id", kept)
                 .update();
 
@@ -73,9 +79,11 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTakeTheAudienceFromTheReviewAndNotFromTheWriter() {
         UUID id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, audience,"
-                        + " reviewed_item_id) VALUES (:id, :ws, :review, :person, 'PRACTICE_PAGE', 'READY',"
-                        + " 'PRIVATE', :item)")
+        fixtureRows
+                .sql(
+                        "INSERT INTO feedback(id, workspace_id, review_id, person_account_id, destination, state, audience,"
+                                + " reviewed_item_id) VALUES (:id, :ws, :review, :person, 'PRACTICE_PAGE', 'READY',"
+                                + " 'PRIVATE', :item)")
                 .param("id", id)
                 .param("ws", workspace)
                 .param("review", open.getReviewId())
@@ -109,7 +117,8 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
         UUID id = rows.feedback(open.getReviewId(), open, "PRACTICE_PAGE", "READY", null, false);
         var operational = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
 
-        jdbc.sql("UPDATE text_source SET check_id = :check, review_audience = 'PERSONAL' WHERE feedback_id = :id")
+        fixtureRows
+                .sql("UPDATE text_source SET check_id = :check, review_audience = 'PERSONAL' WHERE feedback_id = :id")
                 .param("check", operational.getId())
                 .param("id", id)
                 .update();

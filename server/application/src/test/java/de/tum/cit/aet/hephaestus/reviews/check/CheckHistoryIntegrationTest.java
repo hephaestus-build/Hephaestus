@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -119,6 +120,10 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     SqlStatementCounter statements;
@@ -214,16 +219,16 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         switch (restriction) {
             case "hidden" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
                         check.getWorkspaceId(),
                         scenarioAccountId);
             case "left" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
                         check.getWorkspaceId(),
                         scenarioAccountId);
-            case "suspended" -> jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", scenarioAccountId);
+            case "suspended" -> fixtureRows.update("UPDATE account SET status='BLOCKED' WHERE id=?", scenarioAccountId);
             default -> throw new IllegalArgumentException(restriction);
         }
         assertThat(history.forDeveloper(check.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20))
@@ -240,14 +245,16 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseTheResultOfAColleagueFromTheNextReadAfterAnAdminLosesTheRole() {
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         long workspace = check.getWorkspaceId();
-        long admin = Objects.requireNonNull(jdbc.queryForObject(
+        long admin = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO account (display_name, status) VALUES ('Former admin', 'ACTIVE') RETURNING id",
                 Long.class));
-        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'ADMIN')", workspace, admin);
+        fixtureRows.update(
+                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'ADMIN')", workspace, admin);
         assertThat(history.find(workspace, check.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isPresent();
 
-        jdbc.update("UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?", workspace, admin);
+        fixtureRows.update(
+                "UPDATE membership SET role='MEMBER' WHERE workspace_id=? AND account_id=?", workspace, admin);
 
         assertThat(history.find(workspace, check.getId(), admin, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isEmpty();
@@ -292,7 +299,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                         workspace, negative.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                 .orElseThrow();
         var feedbackId = UUID.randomUUID();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
                         + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED','Explain the purpose.',?,?)",
                 feedbackId,
@@ -304,7 +311,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                 scenarioAccountId,
                 Timestamp.from(at),
                 Timestamp.from(at));
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal) VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 workspace,
@@ -322,7 +329,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
             var pending = admissions.pending(scenario, recheckAt, scenarioAccountId);
             assertThat(pending.review().getOrderedAt()).isAfter(responseAt);
             if (recheck.equals("QUEUED")) {
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE review SET status='QUEUED' WHERE workspace_id=? AND id=?",
                         workspace,
                         pending.review().getId());
@@ -517,13 +524,13 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
             case "another workspace" -> {
                 var other = data.scenario();
                 readIn = other.workspace().getId();
-                jdbc.update(
+                fixtureRows.update(
                         "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
                         readIn,
                         reader);
             }
             case "left" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?", workspace, reader);
             case "board review" -> new BoardReviewRows(JdbcClient.create(jdbc)).asBoardReview(check.getReviewId());
             case "withdrawn source" -> decide(purpose -> false);
@@ -534,7 +541,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID problemOf(ReviewCheck check) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT problem_id FROM finding WHERE workspace_id = ? AND check_id = ?",
                 UUID.class,
                 check.getWorkspaceId(),
@@ -733,7 +740,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
 
     private void describe(long work, String description) {
         String table = StoredWorkFixtures.workTable(jdbc, work);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + table + " SET " + (table.startsWith("github.") ? "body" : "description")
                         + " = ? WHERE id = ?",
                 description,

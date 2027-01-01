@@ -11,9 +11,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The notes of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic("Notes are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface NoteRepository extends JpaRepository<Note, Long> {
     Optional<Note> findByProviderIdAndNativeId(long providerId, long nativeId);
 
@@ -46,6 +49,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
     List<Note> findOnWhole(@Param("mergeRequestId") long mergeRequestId);
 
     /** Leaves a note as its author's erasure does. The database takes the author and the words with the mark. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true)
@@ -74,6 +78,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
             """, nativeQuery = true)
     List<Listed> findListed(@Param("workId") long workId, @Param("settled") Instant settled);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

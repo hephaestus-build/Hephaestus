@@ -92,6 +92,9 @@ final class ErasureOrder {
             new Step(MENTORING, "slack_participant_consent"),
             new Step(MENTORING, "slack_channel_member"),
             new Step(ACCOUNTS, "identity_restriction"),
+            // Revoking a grant also deletes the access records for its files.
+            new Step(WORK, "figma.file_access"),
+            new Step(WORK, "figma.member_grant"),
             new Step(WORK, "outline.document_user"),
             new Step(WORK, "outline.group_membership"),
             new Step(WORK, "outline.collection_membership"),

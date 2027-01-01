@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.Productfeedb
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -136,6 +137,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private ProductFeedbackDestination previous;
     private long author;
@@ -319,7 +324,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     void shouldNeedAnActiveAccountToTriageAReport(boolean resolved) {
         UUID report = savedForAdmins(null);
         long admin = account();
-        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ? AND NOT ?", report, resolved);
+        fixtureRows.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ? AND NOT ?", report, resolved);
         var before = triaged(report);
 
         var met = meetings.meet(
@@ -490,7 +495,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("pricing_state", "PRICED")
                 .containsEntry("measurement_verification", "VERIFIED")
                 .doesNotContainEntry("source_id", report);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
                         BigDecimal.class,
                         call))
@@ -506,7 +511,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         UUID call = draftCall(report).open();
         var bound = usage(call).get("cost_bound_usd");
         UUID settled = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
                     funding_source, call_state, initial_pricing_state, pricing_state, cost_usd, occurred_at, started_at)
                 VALUES (?, NULL, 'REPORT_DRAFT', 'PRODUCT_FEEDBACK_DRAFT', ?, 2, 'CHAT', 'INSTANCE', 'SETTLED',
@@ -514,7 +519,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 """, settled, report);
         var previous = usage(settled);
         UUID probe = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
                     funding_source, settle_after, call_state, initial_pricing_state, pricing_state, cost_usd,
                     occurred_at, started_at)
@@ -540,7 +545,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("measurement_verification", previous.get("measurement_verification"));
         assertThat(usage(probe)).isEqualTo(originalProbe);
         assertThat(usage(otherCall)).isEqualTo(originalCall);
-        assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE account_id = ?", UUID.class, author))
+        assertThat(fixtureRows.queryForList("SELECT id FROM product_feedback WHERE account_id = ?", UUID.class, author))
                 .containsExactly(other);
     }
 
@@ -609,7 +614,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.first()).isEqualTo(2L);
         assertThat(met.second()).isEqualTo("ENDED");
         assertThat(usage(call)).containsEntry("source_id", detached.get("source_id"));
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
                         BigDecimal.class,
                         call))
@@ -663,7 +668,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         UUID report = send(null, false);
         UUID call = draftCall(report).open();
         // An unclaimed account cannot submit a new report. Reproduce an existing row before the merge.
-        jdbc.update("UPDATE product_feedback SET account_id = ? WHERE id = ?", source, report);
+        fixtureRows.update("UPDATE product_feedback SET account_id = ? WHERE id = ?", source, report);
 
         people.absorbUnclaimed(verifiedClaim(author, source, identity));
 
@@ -672,7 +677,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Map<String, @Nullable Object> usage(UUID call) {
-        return jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", call);
+        return fixtureRows.queryForMap("SELECT * FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", call);
     }
 
     private void assertSettled(UUID report, UUID call) {
@@ -684,7 +689,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("cost_usd", null)
                 .containsEntry("unreported_calls", 1)
                 .doesNotContainEntry("source_id", report);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT cost_bound_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
                         BigDecimal.class,
                         call))
@@ -692,12 +697,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private void assertGone(UUID report) {
-        assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
+        assertThat(fixtureRows.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
                 .isEmpty();
     }
 
     private @Nullable String callState(UUID call) {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT call_state FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", String.class, call);
     }
 
@@ -708,7 +713,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     /** A person can send one report a minute. */
     private void sentAMinuteAgo() {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 minute'"
                         + " WHERE account_id = ?",
                 author);
@@ -736,7 +741,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     /** An admin can triage only a report that does not go to GitHub. */
     private UUID savedForAdmins(@Nullable Workspace workspace) {
         UUID report = send(workspace, false);
-        assertThat(jdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE product_feedback_filing SET state = 'SAVED', route = 'ADMINS' WHERE feedback_id = ?",
                         report))
                 .isOne();
@@ -748,12 +753,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Map<String, @Nullable Object> triaged(UUID report) {
-        return jdbc.queryForMap(
+        return fixtureRows.queryForMap(
                 "SELECT resolved_at, resolved_by_account_id FROM product_feedback WHERE id = ?", report);
     }
 
     private Map<String, @Nullable Object> destinationRow() {
-        return jdbc.queryForMap("SELECT * FROM product_feedback_destination");
+        return fixtureRows.queryForMap("SELECT * FROM product_feedback_destination");
     }
 
     /** A report with the box ticked, so it also records a choice. */
@@ -776,7 +781,8 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     private UUID privateReport() {
         UUID report = send(null, false);
-        assertThat(jdbc.update("UPDATE product_feedback_filing SET route = 'PRIVATE' WHERE feedback_id = ?", report))
+        assertThat(fixtureRows.update(
+                        "UPDATE product_feedback_filing SET route = 'PRIVATE' WHERE feedback_id = ?", report))
                 .isOne();
         return report;
     }
@@ -790,7 +796,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private @Nullable Long resolver(UUID report) {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT resolved_by_account_id FROM product_feedback WHERE id = ?", Long.class, report);
     }
 
@@ -854,7 +860,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Map<String, @Nullable Object> left() {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT (SELECT count(*) FROM product_feedback WHERE account_id = a.id) AS reports,
                        (SELECT count(*) FROM product_feedback_filing f JOIN product_feedback p ON p.id = f.feedback_id
                          WHERE p.account_id = a.id) AS filings,

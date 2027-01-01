@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -87,6 +88,10 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private PlatformTransactionManager manager;
@@ -201,7 +206,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** What Hephaestus holds against a new connection of the team. */
     private long rowsOfTheTeam() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM provider_resource_operation WHERE kind = 'SLACK' AND (parent_id = ? OR parent_id LIKE ? || '/%')",
                 Long.class, team, team));
     }
@@ -292,7 +297,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         new ConnectFinalization.Completed(key, null, "x".repeat(300), config, verified),
                         actorAccountId))
                 .hasStackTraceContaining("value too long for type character varying(256)");
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM provider_resource_operation WHERE kind = 'GITHUB' AND resource_id = ?",
                         Long.class,
                         key))
@@ -403,7 +408,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var removed = workspaces.save(WorkspaceTestFixtures.activeWorkspace("removed-" + UUID.randomUUID()));
         var attempt = firstAttempt(removed);
         var completed = firstExchange(removed, team);
-        jdbc.update("UPDATE workspace SET status = 'PURGED' WHERE id = ?", removed.getId());
+        fixtureRows.update("UPDATE workspace SET status = 'PURGED' WHERE id = ?", removed.getId());
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(attempt, completed))
                 .isInstanceOf(EntityNotFoundException.class);

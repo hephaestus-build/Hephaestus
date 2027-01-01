@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for {@link OAuthStateNonce}.
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Repository;
  * bound ({@link #markConsumedInWorkspace}). See {@link OAuthStateNonceStore} for the consume semantics.
  */
 @Repository
+@Transactional(readOnly = true)
 public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce, String> {
     Optional<OAuthStateNonce> findByNonceAndWorkspaceId(String nonce, long workspaceId);
 
@@ -38,6 +41,7 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
      *
      * @return 1 if this caller flipped the row from unconsumed → consumed; 0 otherwise.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE oauth_state_nonce n SET consumed_at = :now
@@ -70,11 +74,13 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
     List<OAuthStateNonce> findNewestUnconsumed(@Param("workspaceId") long workspaceId, @Param("since") Instant since);
 
     /** @return 0 if a callback used it first, or another request removed it */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             "DELETE FROM OAuthStateNonce n WHERE n.nonce = :nonce AND n.workspaceId = :workspaceId AND n.consumedAt IS NULL")
     int deleteUnconsumed(@Param("nonce") String nonce, @Param("workspaceId") long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         DELETE FROM OAuthStateNonce n
@@ -87,11 +93,13 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             @Param("actorAccountId") long actorAccountId,
             @Param("until") Instant until);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM OAuthStateNonce n WHERE n.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     /** Cleanup helper — drops rows older than the cutoff. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Retention prunes the expired nonces of every workspace")
     @Modifying
     @Query("DELETE FROM OAuthStateNonce n WHERE n.issuedAt < :cutoff")

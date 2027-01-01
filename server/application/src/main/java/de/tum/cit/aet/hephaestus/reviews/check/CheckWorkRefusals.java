@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
@@ -44,7 +44,7 @@ class CheckWorkRefusals {
     private final SourceSuppressions sources;
     private final ReviewPracticeQueries practices;
     private final JsonMapper json;
-    private final ClasspathSourceCatalogRegistry catalog;
+    private final ItemDescriptorRegistry descriptors;
 
     /** What tells which part of its work a check could read. */
     interface SourceReads {
@@ -87,7 +87,7 @@ class CheckWorkRefusals {
     /** Whether {@code purpose} may use each of these source kinds. A name that no source has refuses. */
     boolean permitsKinds(Collection<String> kinds, SourceUsePurpose purpose) {
         try {
-            return kinds.stream().allMatch(kind -> catalog.isSourceUsePermitted(new SourceKind(kind), purpose));
+            return kinds.stream().allMatch(kind -> descriptors.isSourceUsePermitted(new SourceKind(kind), purpose));
         } catch (IllegalArgumentException unavailable) {
             return false;
         }

@@ -8,7 +8,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlacement.Key> {
     @Query(value = "SELECT * FROM public.comment_receipts(:workspaceId, CAST(:ids AS uuid[]))", nativeQuery = true)
     List<CommentPlacement> receipts(long workspaceId, UUID[] ids);
@@ -19,12 +22,14 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
             nativeQuery = true)
     List<UUID> hold(long workspaceId, UUID[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(
             value =
                     "DELETE FROM comment_placement WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[])) RETURNING copy_id",
             nativeQuery = true)
     List<UUID> erase(long workspaceId, UUID[] ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(value = """
  INSERT INTO comment_placement (workspace_id,copy_id,owner_id,wanted,seen,state,readback,last_error,stop_reason,write_started_at,write_sent_at,write_key,write_marker,external_ref,external_url,thread_ref,edited_ref,edited_url,observed_key,observed_marker,posted_at)
@@ -32,6 +37,7 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
  """, nativeQuery = true)
     void insert(CommentPlacements.Receipt r);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -39,6 +45,7 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
             nativeQuery = true)
     int mark(long workspaceId, UUID id, String marker);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
  UPDATE comment_placement SET observed_marker=:marker,observed_key=:key,edited_ref=:#{#location.ref()},edited_url=:#{#location.url()},
@@ -55,6 +62,7 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
     String REMOVAL_REQUESTED = "copy_id=ANY(CAST(:removed AS uuid[]))";
 
     // A new removal supersedes an edit error. Recomputing the same wish must retain a removal error.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
  UPDATE comment_placement SET wanted=CASE WHEN\s""" + REMOVAL_REQUESTED + """
@@ -65,6 +73,7 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
  """, nativeQuery = true)
     void wish(long workspaceId, UUID ownerId, UUID[] removed);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
  UPDATE comment_placement SET wanted=CASE WHEN\s""" + REMOVAL_REQUESTED + """
@@ -78,6 +87,7 @@ interface CommentPlacementRows extends Repository<CommentPlacement, CommentPlace
  """, nativeQuery = true)
     void remove(long workspaceId, UUID ownerId, Collection<UUID> ids, UUID[] removed);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET seen='UNKNOWN', readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
@@ -87,6 +97,7 @@ UPDATE comment_placement SET seen='UNKNOWN', readback = CASE WHEN state = 'RETRA
 """, nativeQuery = true)
     int oweRemoval(long workspaceId, UUID ownerId, UUID copyId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET seen=CASE WHEN seen='GONE' AND edited_ref=:#{#location.ref()} THEN 'GONE' ELSE 'PRESENT' END,
@@ -100,6 +111,7 @@ UPDATE comment_placement SET seen=CASE WHEN seen='GONE' AND edited_ref=:#{#locat
     int confirmPosted(
             long workspaceId, UUID ownerId, UUID copyId, Instant postedAt, CommentPlacements.Location location);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET state='POSTED',seen=CASE WHEN seen='GONE' AND edited_ref=:#{#marker.nativeRef()} THEN 'GONE' ELSE 'PRESENT' END,posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
@@ -110,6 +122,7 @@ UPDATE comment_placement SET state='POSTED',seen=CASE WHEN seen='GONE' AND edite
 """, nativeQuery = true)
     int recoverPosted(long workspaceId, UUID ownerId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET seen='UNKNOWN', state = 'FAILED', stop_reason = NULL, last_error = :error, readback='ABSENT'
@@ -118,6 +131,7 @@ UPDATE comment_placement SET seen='UNKNOWN', state = 'FAILED', stop_reason = NUL
 """, nativeQuery = true)
     int recordAbsent(long workspaceId, UUID ownerId, UUID copyId, String error);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET write_sent_at = :at
@@ -126,6 +140,7 @@ UPDATE comment_placement SET write_sent_at = :at
 """, nativeQuery = true)
     int recordUnrecordedWriteSent(long workspaceId, UUID ownerId, Instant at);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
@@ -133,6 +148,7 @@ UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
 """, nativeQuery = true)
     int withholdPlanned(long workspaceId, UUID ownerId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET last_error=NULL,
@@ -143,6 +159,7 @@ UPDATE comment_placement SET last_error=NULL,
 """, nativeQuery = true)
     void askCorrectionAgain(long workspaceId, UUID ownerId, Collection<UUID> copyIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET seen=CASE WHEN state IN ('POSTED','WRITE_STARTED') AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
@@ -156,6 +173,7 @@ UPDATE comment_placement SET seen=CASE WHEN state IN ('POSTED','WRITE_STARTED') 
             @Nullable String readback,
             @Nullable String error);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET state=CASE WHEN posted_at IS NULL THEN state ELSE :state END,
@@ -172,6 +190,7 @@ UPDATE comment_placement SET state=CASE WHEN posted_at IS NULL THEN state ELSE :
 """, nativeQuery = true)
     int confirmCorrection(long workspaceId, UUID ownerId, UUID copyId, String state);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
@@ -180,6 +199,7 @@ UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
 """, nativeQuery = true)
     int withholdCopy(long workspaceId, UUID ownerId, UUID copyId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
 UPDATE comment_placement SET state='FAILED',readback='ABSENT',
@@ -189,6 +209,7 @@ UPDATE comment_placement SET state='FAILED',readback='ABSENT',
 """, nativeQuery = true)
     int failUnstarted(long workspaceId, UUID ownerId, boolean keepDeleted);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
  UPDATE comment_placement SET state='PLANNED',stop_reason=NULL,last_error=NULL
@@ -197,6 +218,7 @@ UPDATE comment_placement SET state='FAILED',readback='ABSENT',
  """, nativeQuery = true)
     int restoreUnsent(long workspaceId, UUID ownerId, Collection<UUID> ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE comment_placement SET seen='GONE',

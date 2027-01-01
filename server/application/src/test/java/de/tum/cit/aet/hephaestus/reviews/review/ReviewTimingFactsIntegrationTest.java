@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
@@ -36,6 +37,10 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @MockitoBean
     ItemMergeTimeQuery mergeTimes;
@@ -109,7 +114,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     private void linkMergeEvent(ReviewCheck check, long itemId, String foundBy, Instant at, boolean timeUnknown) {
         var event = UUID.randomUUID();
-        jdbc.sql(
+        fixtureRows
+                .sql(
                         "INSERT INTO"
                                 + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason)"
                                 + " VALUES(:id,:ws,:item,'github.pull_request.merged',:version,:at,:foundBy, CASE WHEN :unknown THEN 'TIME_UNKNOWN' END)")
@@ -122,7 +128,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .param("version", Objects.requireNonNull(check.getRevision()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);
-        jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
+        fixtureRows
+                .sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
                         + " WHERE workspace_id=:ws AND id=:id")
                 .param("event", event)
                 .param("ordered", Timestamp.from(at))
@@ -144,7 +151,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepUnknownEventTimeNullableAndRejectForeignTimelineRows() {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now());
-        jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=NULL WHERE workspace_id=:ws"
+        fixtureRows
+                .sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=NULL WHERE workspace_id=:ws"
                         + " AND id=:id")
                 .param("ws", check.getWorkspaceId())
                 .param("id", check.getReviewId())
@@ -247,7 +255,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     private void posted(UUID reviewId, String checks, Instant at) {
         var id = UUID.randomUUID();
-        jdbc.sql(
+        fixtureRows
+                .sql(
                         "INSERT INTO"
                                 + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,checks,created_at,delivered_at)"
                                 + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED',CAST(:checks AS jsonb),:at,:at)")
@@ -280,7 +289,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void withheld(UUID reviewId, Instant at) {
-        jdbc.sql(
+        fixtureRows
+                .sql(
                         "INSERT INTO"
                                 + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,created_at)"
                                 + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")

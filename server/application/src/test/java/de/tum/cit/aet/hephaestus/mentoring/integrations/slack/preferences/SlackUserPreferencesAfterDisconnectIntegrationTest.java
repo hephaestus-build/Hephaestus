@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -59,6 +60,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ConnectionRepository connections;
@@ -246,7 +251,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         link("UNEW", account, null);
         patch(false).expectStatus().isOk();
         String previous = Objects.requireNonNull(preferencesOfTeam().getFirst().bindingRevision());
-        assertThat(jdbc.update("""
+        assertThat(fixtureRows.update("""
             UPDATE connection SET credentials_generation=credentials_generation+1
             WHERE workspace_id=? AND kind='SLACK' AND provider_team_id=?
             """, workspace.getId(), team)).isOne();
@@ -401,7 +406,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     /** The Slack users whose withdrawal in this workspace the privacy journal holds. */
     private List<@Nullable String> withdrawalsInTheJournal() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT jsonb_array_elements_text(refs->'slackUserIds') FROM privacy_journal"
                         + " WHERE kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId' = ?",
                 String.class,
@@ -409,7 +414,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private @Nullable Integer withdrawalFactsInTheJournal() {
-        return jdbc.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT count(*) FROM privacy_journal"
                         + " WHERE kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId' = ?",
                 Integer.class,
@@ -484,7 +489,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?, now())",
                 workspace.getId(),
@@ -497,7 +502,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private List<@Nullable String> messageTimestamps() {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT slack_ts FROM slack.message WHERE workspace_id = ? ORDER BY slack_ts",
                 String.class,
                 workspace.getId());
@@ -512,7 +517,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                         "1700000000.000000",
                         1,
                         Arrays.toString(members).replace('[', '{').replace(']', '}'));
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM slack.thread WHERE workspace_id=? AND connection_id=? AND item_id=?",
                 Long.class,
                 workspace.getId(),
@@ -521,7 +526,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private List<Long> participants(long thread) {
-        Long[] ids = jdbc.queryForObject(
+        Long[] ids = fixtureRows.queryForObject(
                 "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 thread);

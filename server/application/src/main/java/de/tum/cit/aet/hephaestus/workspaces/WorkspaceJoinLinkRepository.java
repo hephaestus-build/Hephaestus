@@ -5,7 +5,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoinLink, Long> {
     @Query(
             value =
@@ -19,6 +22,7 @@ public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoin
             """, nativeQuery = true)
     boolean admits(@Param("workspaceId") long workspaceId, @Param("token") String token);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO workspace_join_link(workspace_id, token, created_at, expires_at)
@@ -28,6 +32,7 @@ public interface WorkspaceJoinLinkRepository extends JpaRepository<WorkspaceJoin
             """, nativeQuery = true)
     void replace(@Param("workspaceId") long workspaceId, @Param("token") String token);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM workspace_join_link WHERE workspace_id = :workspaceId", nativeQuery = true)
     int revoke(@Param("workspaceId") long workspaceId);

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.PersonalEcho;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.WorkspaceContextSnapshot;
@@ -56,6 +57,10 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -88,7 +93,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         adminId = Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
         long spaceId = PersonalSpaceFixtures.insert(jdbc, ownerId);
         slug = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, spaceId));
+                fixtureRows.queryForObject("SELECT slug FROM workspace WHERE id = ?", String.class, spaceId));
     }
 
     @Test

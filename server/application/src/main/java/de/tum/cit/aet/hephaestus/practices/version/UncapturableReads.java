@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -13,15 +14,11 @@ public record UncapturableReads(String currentContract, List<PracticeReadSource>
     }
 
     public static @Nullable UncapturableReads of(
-            ClasspathSourceCatalogRegistry catalogs, PracticeReads reads, String itemKind) {
-        var current = catalogs.current();
+            ItemDescriptorRegistry descriptors, PracticeReads reads, String itemKind) {
+        var available = descriptors.sourcesFor(itemKind);
         var sources = reads.sources().stream()
-                .filter(read -> current.source(read.source())
-                        .filter(contract -> contract.appliesTo(itemKind))
-                        .isEmpty())
+                .filter(read -> !available.contains(read.source()))
                 .toList();
-        return sources.isEmpty()
-                ? null
-                : new UncapturableReads(current.version().value(), sources);
+        return sources.isEmpty() ? null : new UncapturableReads(SourceContractVersion.VERSION, sources);
     }
 }

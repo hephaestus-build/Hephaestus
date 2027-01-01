@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
@@ -72,6 +73,10 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     JsonMapper mapper;
@@ -201,7 +206,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         save("explain-the-change", folder("Explain why the change is needed."));
         save("name-the-risk", folder("Name the risk of the change."));
         long workspace = scenario.workspace().getId();
-        jdbc.update("UPDATE practice SET position = 9 WHERE workspace_id = ? AND slug = 'name-the-risk'", workspace);
+        fixtureRows.update(
+                "UPDATE practice SET position = 9 WHERE workspace_id = ? AND slug = 'name-the-risk'", workspace);
 
         http.patch()
                 .uri(root() + "/practice-drafts/explain-the-change/state")
@@ -254,7 +260,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     void shouldListAVersionThatThisReleaseCannotReadAndRefuseToEditIt(String missing) {
         var slug = scenario.practice().getSlug();
         var current = String.valueOf(scenario.practice().getCurrentVersion().getId());
-        var old = String.valueOf(jdbc.queryForObject(
+        var old = String.valueOf(fixtureRows.queryForObject(
                 """
                 INSERT INTO practice_version(workspace_id, practice_id, number, definition)
                 SELECT workspace_id, practice_id, 9, definition #- CAST(? AS text[])
@@ -398,7 +404,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         versionRows.saveAndFlush(new PracticeVersion(practice, 2, mapper.valueToTree(current), null, true, null));
         var proposed = save(practice.getSlug(), folder("Explain the risk."));
 
-        jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());
+        fixtureRows.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());
 
         assertThat(proposalIds()).containsExactly(proposed.versionId());
         assertThat(dismiss(proposed.versionId())).isEqualTo(204);
@@ -454,7 +460,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     long dismissalRows() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
                         + " AND 'dismissed' = ANY(changed_keys)",
                 Long.class,
@@ -523,7 +529,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private String trialStatus(UUID id) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT status FROM review WHERE workspace_id = ? AND id = ?",
                 String.class,
                 scenario.workspace().getId(),
@@ -571,7 +577,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         // A call of a stopped trial can still be open: its charge stays, and it does not hold the deletion.
         data.openCall(trial.review());
         // The trial belongs to another requester and an earlier version of this draft.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED', completed_at=now() WHERE workspace_id=? AND id=?",
                 scenario.workspace().getId(),
                 trial.review().getId());
@@ -595,12 +601,13 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .isNotFound()
                 .expectBody(Void.class);
 
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM review WHERE id = ?",
                         Long.class,
                         trial.review().getId()))
                 .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM practice WHERE id = ?", Long.class, practice.getId()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM practice WHERE id = ?", Long.class, practice.getId()))
                 .isZero();
     }
 
@@ -679,7 +686,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
     /** Reads a draft practice by its id, which no state filter hides. */
     private Practice draft(String slug) {
-        Long id = jdbc.queryForObject(
+        Long id = fixtureRows.queryForObject(
                 "SELECT id FROM practice WHERE workspace_id = ? AND slug = ?",
                 Long.class,
                 scenario.workspace().getId(),

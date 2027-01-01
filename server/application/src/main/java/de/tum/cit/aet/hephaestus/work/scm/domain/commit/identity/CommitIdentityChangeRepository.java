@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The record of changed commit links. Each write states its old and new user, its reason and its time. */
 @Repository
+@Transactional(readOnly = true)
 public interface CommitIdentityChangeRepository extends JpaRepository<CommitIdentityChange, Long> {
     /** {@code newUserId} 0 clears the link, because the provider says that no account owns the email. */
     @WorkspaceAgnostic("Instance-wide correction of shared commit rows, bound to one repository")

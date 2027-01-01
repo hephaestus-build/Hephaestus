@@ -214,7 +214,7 @@ class LockedConnectionLookup implements ConnectionLookup {
                         && webhooks.admits(
                                 workspaceId, id, webhook.registration(), webhook.hook(), webhook.projectId());
             case Subscription subscription ->
-                subscription.route().equals(webhooks.find(workspaceId, id).route());
+                webhooks.find(workspaceId, id).admits(subscription.nativeId(), subscription.route());
             case Team team ->
                 team.id().equals(connection.getProviderAccountId())
                         && Objects.equals(team.appId(), connection.getAppId());

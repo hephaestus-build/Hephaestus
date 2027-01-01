@@ -10,7 +10,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     /** The function deletes only the captures of this workspace. */
     @Query(
@@ -73,6 +76,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
      * Ends the text of each quote that the account wrote and that a check of this work still holds, also in a check
      * about somebody else. The row and its digest stay.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE evidence e SET quote=NULL
@@ -94,6 +98,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     /**
      * Ends the text of each quote of these items that a check of other work still holds. The row and its digest stay.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE evidence e SET quote=NULL
@@ -101,6 +106,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     int endQuotesOf(long ws, Long[] itemIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "DELETE FROM review_check WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))",
@@ -111,6 +117,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
      * Forgets that a review judged a practice on an item once all of its checks for them are in {@code ids}. The
      * identities that this record copied go with it.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM review_item m WHERE m.workspace_id=:ws AND EXISTS(
@@ -144,6 +151,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     List<UUID> lockSightedProblems(long ws, UUID[] ids);
 
     /** A problem goes with the last check that says something about it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM problem p WHERE p.workspace_id=:ws AND p.id=ANY(CAST(:problems AS uuid[]))
@@ -160,27 +168,33 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = "SELECT id FROM review_check WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceChecks(long ws);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM review_item WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceMembers(long ws);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM review_check WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceChecks(long ws);
 
     /** A problem belongs to its item and to no check, so no deletion of a check takes it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM problem WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceProblems(long ws);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM review WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceReviews(long ws);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM review_batch WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceBatches(long ws);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM review_schedule WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSchedules(long ws);
@@ -196,6 +210,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
      * Two checks of the two accounts for one item, practice, role and workflow need no rule here, also when one
      * review holds both: they stay, and one replaces the other as soon as both name the claimed account.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Moves immutable check attribution between two globally locked, verified accounts")
     @Modifying
     @Query(
@@ -207,6 +222,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
      * Both accounts can hold a problem of one item, practice and role under one key. They were found as two problems
      * and stay two: the moved one keeps its findings and gets a key that no workflow gives.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Moves the subject of each problem between two globally locked, verified accounts")
     @Modifying
     @Query(value = """
@@ -219,6 +235,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     int reassignProblems(long claimed, long unclaimed);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Moves the writers of each quote between two globally locked, verified accounts")
     @Modifying
     @Query(
@@ -244,6 +261,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     List<UUID> runtimeChecks(long ws, List<UUID> reviews);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_target SET closure=NULL,closure_digest=NULL,thread=NULL
@@ -251,6 +269,7 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     int clearRuntimeClosures(long ws, List<UUID> reviews);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM run_event e USING review_assignment a

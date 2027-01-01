@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -42,6 +43,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient fixtureRows;
 
     @Autowired
     private WebTestClient http;
@@ -356,7 +361,8 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewCheck createdAt(ReviewCheck check, Instant at) {
-        jdbc.sql("UPDATE review SET created_at = :at, completed_at = :completed WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE review SET created_at = :at, completed_at = :completed WHERE id = :id")
                 .param("at", Timestamp.from(at))
                 .param("completed", Timestamp.from(at.plusSeconds(600)))
                 .param("id", check.getReviewId())
@@ -381,7 +387,8 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var completed = accepted.plusSeconds(secondsPastAcceptance);
         var check = data.check(of, CheckOutcome.MET, at, accepted);
         data.run(check.getWorkspaceId(), check.getReviewId(), at.plusSeconds(30), at.plusSeconds(60), completed);
-        jdbc.sql("UPDATE review SET completed_at = :completed WHERE id = :id")
+        fixtureRows
+                .sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
                 .param("id", check.getReviewId())
                 .update();

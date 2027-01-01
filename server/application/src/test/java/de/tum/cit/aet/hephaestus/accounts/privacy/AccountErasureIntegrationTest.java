@@ -1511,7 +1511,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         connections.saveAndFlush(token);
         jdbc.update(
                 "INSERT INTO connection(workspace_id, kind, credentials_associated_data, state, config)"
-                        + " SELECT workspace_id, 'FIGMA', 'unreadable', 'ACTIVE', '{\"mode\":\"FIGMA\"}'"
+                        + " SELECT workspace_id, 'RETIRED', 'unreadable', 'ACTIVE', '{\"mode\":\"RETIRED\"}'"
                         + " FROM connection WHERE id=?",
                 connection);
 

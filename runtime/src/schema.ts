@@ -2,7 +2,14 @@ import { compile } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Runtime } from "#src/contract/boundary.ts";
 import type { Answer, Query, Quote, Read, Reason } from "#src/contract/review.ts";
-import { readSchemas, readResults, type ReadName, type ReadResult } from "#src/contract/work.ts";
+import {
+	byline,
+	type Byline,
+	readSchemas,
+	readResults,
+	type ReadName,
+	type ReadResult,
+} from "#src/contract/work.ts";
 import { readNames } from "./reads.ts";
 
 export const id = z
@@ -189,6 +196,7 @@ const receipt = z.strictObject({
 	matches: natural,
 });
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
+const validByline = compile(byline);
 const page = span.extend({
 	id,
 	path: z.string().max(4096),
@@ -196,6 +204,7 @@ const page = span.extend({
 	plain: z.string(),
 	receipt: id,
 	author: id.optional(),
+	byline: z.custom<Byline>((raw) => validByline.check(raw)).optional(),
 });
 export const read = z
 	.strictObject({
@@ -524,15 +533,11 @@ function proven(
 		c.search.matches === 0 &&
 		(q.op === "search" || q.op === "follow") &&
 		q.item === c.search.pin.work &&
-		q.part === c.scope &&
 		q.member === undefined &&
 		q.cursor === undefined &&
 		(q.op === "search"
-			? q.text === c.expected
-			: q.relation === "issues" &&
-				q.incoming !== true &&
-				q.part === "record" &&
-				c.expected === "issue reference") &&
+			? q.part === c.scope && q.text === c.expected
+			: q.incoming !== true && q.relation === c.scope && q.relation === c.expected) &&
 		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
 	);
 }

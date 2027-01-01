@@ -19,7 +19,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewItem.Id> {
     /**
      * Whether an item {@code m} of the review {@code r} still waits for a run. A run dates the item when it closes the
@@ -45,6 +48,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<ItemEndState> endStates(long ws, UUID id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO review_person(workspace_id,review_id,account_id,role)

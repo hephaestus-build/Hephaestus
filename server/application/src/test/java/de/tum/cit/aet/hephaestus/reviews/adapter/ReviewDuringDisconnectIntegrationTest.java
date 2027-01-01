@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -76,6 +77,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
     private IdentityRepository identities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient sql;
 
     @Autowired

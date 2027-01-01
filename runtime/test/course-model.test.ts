@@ -72,3 +72,50 @@ for (const discussion of ["comments", "discussion"] as const) {
 		model.verify();
 	});
 }
+
+void test("the design reviewer requires the frame pixels before it judges the design", () => {
+	const model = new CourseModel({
+		title: "Limits",
+		passage: "Ten",
+		place: "6:7",
+		frameImage: "AQID",
+		explanation: "There is room for ten.",
+		objection: "See below.",
+		comment: "Why ten?",
+		correction: "I missed it.",
+		discussion: "comments",
+	});
+	const prompt = JSON.stringify({
+		instruction: "Explain the fallback in Limits.",
+		evidence: [
+			{
+				receipt: { pin: { work: "4" } },
+				pages: [{ source: "pages", revision: "42", path: "6:7", lines: [[1, "Ten"]] }],
+			},
+		],
+	});
+	const answer = (tool: string, pixels?: string) =>
+		model.answer({
+			model: "stand-in",
+			stream: false,
+			tools: [{ function: { name: tool } }],
+			messages: [
+				{ role: "user", content: prompt },
+				...(pixels === undefined
+					? []
+					: [
+							{
+								role: "user",
+								content: [
+									{ type: "image_url", image_url: { url: `data:image/png;base64,${pixels}` } },
+								],
+							},
+						]),
+			],
+		}).body;
+	const open = answer("open");
+	assert.ok(open.includes("image") && open.includes("6:7"));
+	assert.throws(() => answer("respond"));
+	assert.throws(() => answer("respond", "AAAA"));
+	assert.match(answer("respond", "AQID"), /NOT_MET/u);
+});

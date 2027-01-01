@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanRequests.SetMentori
 import de.tum.cit.aet.hephaestus.mentoring.plan.OwnMentoringPlanDTO.OwnMilestoneDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plan.PlanDocument.Milestone;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -94,6 +95,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -361,7 +366,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var afterJoining = new Milestone("settled", "First week done", null, BigDecimal.TEN);
         ok(publish(create(Plans.plan(List.of(Plans.MERGED, afterJoining), List.of()))));
         // 23:30 in UTC is the next day in Berlin.
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE membership SET joined_at = TIMESTAMPTZ '2027-01-04 23:30:00Z' WHERE workspace_id = ? AND account_id = ?",
                 workspace,
                 ada);
@@ -447,14 +452,17 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         milestone(ada, plan, "merged", OwnMilestoneStatus.DONE, 0);
         String all = "SELECT account_id FROM mentoring_plan_person_milestone";
 
-        assertThat(asOwner(ada, () -> jdbc.queryForList(all, Long.class))).containsExactly(ada);
-        assertThat(asOwner(bo, () -> jdbc.queryForList(all, Long.class))).isEmpty();
-        assertThat(jdbc.queryForList(all, Long.class)).as("nobody is bound").isEmpty();
-        assertThat(asOwner(bo, () -> jdbc.update("UPDATE mentoring_plan_person_milestone SET days_later = 1")))
+        assertThat(asOwner(ada, () -> fixtureRows.queryForList(all, Long.class)))
+                .containsExactly(ada);
+        assertThat(asOwner(bo, () -> fixtureRows.queryForList(all, Long.class))).isEmpty();
+        assertThat(fixtureRows.queryForList(all, Long.class))
+                .as("nobody is bound")
+                .isEmpty();
+        assertThat(asOwner(bo, () -> fixtureRows.update("UPDATE mentoring_plan_person_milestone SET days_later = 1")))
                 .isZero();
         assertThatThrownBy(() -> asOwner(
                         bo,
-                        () -> jdbc.update(
+                        () -> fixtureRows.update(
                                 "INSERT INTO mentoring_plan_person_milestone"
                                         + " (account_id, plan_id, milestone, workspace_id, days_later, left_out)"
                                         + " VALUES (?, ?, 'release', ?, 3, false)",
@@ -464,11 +472,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .rootCause()
                 .hasMessageContaining("row-level security");
         String seen = "SELECT plan_id FROM own_mentoring_plans(?, NULL)";
-        assertThat(jdbc.queryForList(seen, UUID.class, workspace))
+        assertThat(fixtureRows.queryForList(seen, UUID.class, workspace))
                 .as("nobody is bound")
                 .isEmpty();
         long outsider = id(persistAccount("Oz Outsider"));
-        assertThat(asOwner(outsider, () -> jdbc.queryForList(seen, UUID.class, workspace)))
+        assertThat(asOwner(outsider, () -> fixtureRows.queryForList(seen, UUID.class, workspace)))
                 .as("no member")
                 .isEmpty();
     }
@@ -642,7 +650,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var erasing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update(
+                () -> fixtureRows.update(
                         "UPDATE account SET status = 'DELETING', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", ada));
 
         var changing = CompletableFuture.supplyAsync(
@@ -837,7 +845,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         plan = ok(status(plan, MentoringPlanStatus.WITHDRAWN));
         delete(plan, plan.revision()).expectStatus().isNoContent().expectBody(Void.class);
 
-        var entries = jdbc.queryForList(
+        var entries = fixtureRows.queryForList(
                 "SELECT action, actor_account_id, concat_ws(' ', old_value, new_value) AS said FROM config_audit_event"
                         + " WHERE entity_type = 'MENTORING_PLAN' AND entity_id = ? AND workspace_id = ? ORDER BY id",
                 plan.id().toString(),

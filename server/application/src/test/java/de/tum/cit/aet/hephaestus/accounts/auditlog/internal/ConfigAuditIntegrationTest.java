@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -78,6 +79,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private EntityManager entityManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Test

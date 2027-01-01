@@ -138,6 +138,11 @@ export const inspect = z.strictObject({
 	query: z.union([
 		z.strictObject({
 			op: z.literal("timeline"),
+			section: z.literal("entries"),
+			ids: z.array(z.uuid()).min(1).max(50),
+		}),
+		z.strictObject({
+			op: z.literal("timeline"),
 			section: z.enum(["snapshot", "changes", "page", "entry", "thread", "turn", "submission"]),
 			conversation: id.optional(),
 			id: z.uuid().optional(),

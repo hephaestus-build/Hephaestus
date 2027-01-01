@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -574,6 +575,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @MockitoBean
@@ -1107,7 +1109,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private Fixture fixture(boolean eligibleForSweep) {
         var workspace = WorkspaceTestFixtures.saveWithSettings(
-                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
+                workspaces, fixtureSql, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null, null));

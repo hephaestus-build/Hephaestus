@@ -9,11 +9,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * GitLab's groups, which the workspaces of one server share. Each query starts from the groups that the workspace
  * connected, so an id from a request reaches nothing else.
  */
+@Transactional(readOnly = true)
 interface GitLabPlaceRepository extends Repository<User, Long> {
     /** The connected groups and every group below them, once for each connection that reaches it. */
     String TREE = """
@@ -166,6 +169,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
     Set<Long> hidden(long workspaceId);
 
     /** Returns 0 if the group is not in a group that the workspace connected. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "WITH RECURSIVE" + " " + TREE + """
         INSERT INTO gitlab.workspace_group_settings (workspace_id, group_id, hidden)

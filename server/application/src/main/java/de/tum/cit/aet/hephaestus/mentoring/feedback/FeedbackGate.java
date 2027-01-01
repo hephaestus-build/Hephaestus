@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -77,6 +79,7 @@ public class FeedbackGate {
     private final List<ItemSource> sources;
     private final Clock clock;
     private final Members members;
+    private final WorkDeclarations declarations;
 
     /**
      * The work that the feedback is for its developer. A copy on the work was asked for with the review. The practice
@@ -230,7 +233,7 @@ public class FeedbackGate {
                 && support.stream()
                         .allMatch(check -> Objects.equals(check.getAboutAccountId(), feedback.getDeveloperId()))
                 && support.stream().map(ReviewCheck::getId).distinct().count() == expectedChecks
-                && reads.deliverable(support);
+                && reads.deliverable(support, feedback.getDestination());
         var basis = reads.basis(support, sourceStates);
         boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
@@ -422,6 +425,7 @@ public class FeedbackGate {
         private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
         private @Nullable Set<UUID> deliverable;
+        private @Nullable Map<Long, WorkDeclarations.Declaration> selected;
 
         GateReads(long workspaceId) {
             this.workspaceId = workspaceId;
@@ -441,6 +445,8 @@ public class FeedbackGate {
                     .map(Feedback::getReviewId)
                     .collect(Collectors.toSet());
             if (!waiting.isEmpty()) stoppedByReview.putAll(stoppedPractices.ofReviews(workspaceId, waiting));
+            selected = declarations.selected(
+                    workspaceId, support.stream().map(ReviewCheck::getItemId).collect(Collectors.toSet()));
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
@@ -481,7 +487,22 @@ public class FeedbackGate {
                     developerId, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
-        boolean deliverable(List<ReviewCheck> support) {
+        boolean deliverable(List<ReviewCheck> support, FeedbackDestination destination) {
+            var required = switch (destination) {
+                case ON_WORK -> CopyCapability.SUMMARY;
+                case PRACTICE_PAGE -> CopyCapability.PRACTICE_PAGE;
+                case CONVERSATION -> CopyCapability.CONVERSATION;
+            };
+            var active = selected;
+            var offered = active == null
+                    ? declarations.selected(
+                            workspaceId,
+                            support.stream().map(ReviewCheck::getItemId).collect(Collectors.toSet()))
+                    : active;
+            for (var check : support) {
+                var declaration = offered.get(check.getItemId());
+                if (declaration == null || !declaration.destinations().contains(required)) return false;
+            }
             var known = deliverable;
             if (known == null)
                 return evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)

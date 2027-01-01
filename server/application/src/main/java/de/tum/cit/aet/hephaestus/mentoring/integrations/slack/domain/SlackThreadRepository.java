@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Scoped access to Slack thread aggregates. Every finder carries the {@code workspace_id} predicate the tenancy
  * {@code StatementInspector} requires.
  */
+@Transactional(readOnly = true)
 public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>, SlackThreadMessages {
     Optional<SlackThread> findByWorkspaceIdAndId(Long workspaceId, Long id);
 

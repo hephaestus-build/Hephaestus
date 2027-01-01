@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackS
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -181,6 +182,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SyncRequests requests;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

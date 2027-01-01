@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Passkeys belong to accounts, not workspaces")
+@Transactional(readOnly = true)
 public interface PasskeyChallengeRepository extends JpaRepository<PasskeyChallenge, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
@@ -19,8 +22,10 @@ public interface PasskeyChallengeRepository extends JpaRepository<PasskeyChallen
     Optional<PasskeyChallenge> consumeCandidate(
             UUID id, @Nullable Long accountId, UUID tokenId, String purpose, Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     void deleteByAccountId(Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM PasskeyChallenge c WHERE c.expiresAt < :now")
     void deleteByExpiresAtBefore(Instant now);

@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -210,6 +211,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -306,7 +311,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         disconnect(connection);
 
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?, ?, ?, ?, ?)",
                         Long.class,
                         dead,
@@ -333,7 +338,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(meeting.secondWaited()).isFalse();
         assertThat(meeting.second()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(meeting.first()).isFalse();
-        assertThat(jdbcTemplate.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, held))
+        assertThat(fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, held))
                 .isEmpty();
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
@@ -346,7 +351,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(status -> {
-                            byte[] payload = Objects.requireNonNull(jdbcTemplate.queryForObject(
+                            byte[] payload = Objects.requireNonNull(fixtureRows.queryForObject(
                                     "SELECT payload FROM provider_event WHERE id = ?", byte[].class, held));
                             if (namedStep && !attempt.claim("slack.message.ingest")) return;
                             new SlackThreadTestSupport(jdbcTemplate)
@@ -378,7 +383,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertErased(conversation);
         // Both ends committed: the one of the removal step and the one of the admin.
         assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_REMOVED", "CONNECTION_ERASED");
-        assertThat(jdbcTemplate.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, claimed.id()))
+        assertThat(fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, claimed.id()))
                 .isEmpty();
     }
 
@@ -407,7 +412,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         new SlackThreadTestSupport(jdbcTemplate, connection.getId()).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
-        jdbcTemplate.update("""
+        fixtureRows.update("""
                 UPDATE slack.channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
                 WHERE workspace_id = ?
                 """, workspaceId);
@@ -427,7 +432,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(consumer.claimAndHandle()).isTrue();
 
         assertThat(eventState("EvNew")).isEqualTo("DONE");
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT author_slack_user_id || ':' || text FROM slack.message WHERE workspace_id = ?",
                         String.class,
                         workspaceId))
@@ -484,7 +489,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         long otherQueued =
                 StoredEventHandling.stored(eventStore, jdbcTemplate, neighbour.getId(), "slack.TOTHER.CERASE.message");
         // Not due, so the claims below cannot take it.
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET available_at = clock_timestamp() + interval '1 hour' WHERE id = ?",
                 otherQueued);
         var paused = workspaceRepository.findById(workspaceId).orElseThrow();
@@ -503,7 +508,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the pause holds every other event")
                 .isFalse();
 
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT state FROM provider_event WHERE delivery_key = 'EvRemoved'", String.class))
                 .isEqualTo("DONE");
         assertRemovedWithItsData(conversation);
@@ -511,7 +516,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
         assertErased(conversation);
         assertThat(stored().getEraseAfter()).isNull();
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?)",
                         Long.class,
                         queued,
@@ -544,7 +549,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the pause holds every other event")
                 .isFalse();
         assertThat(eventState("slack-EvSigned")).isEqualTo("DONE");
-        assertThat(jdbcTemplate.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, waiting))
+        assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, waiting))
                 .isEqualTo("QUEUED");
         assertRemovedWithItsData(conversation);
         assertThat(Objects.requireNonNull(stored().getEraseAfter()))
@@ -575,7 +580,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepARestoredInstallationAfterTheRestoreHoldEndedUntilAnAdminConnectsAgain() {
         var conversation = seedConversation();
-        jdbcTemplate.update("""
+        fixtureRows.update("""
                 INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
                 VALUES (1, clock_timestamp() - interval '1 minute', clock_timestamp(), '{}')
                 """);
@@ -611,7 +616,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT event_type FROM connection_audit WHERE connection_id = ?",
                         String.class,
                         connection.getId()))
@@ -683,7 +688,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsHandledAgain() {
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(1));
-        var payload = jdbcTemplate.queryForObject(
+        var payload = fixtureRows.queryForObject(
                 "SELECT payload FROM provider_event WHERE delivery_key = 'EvRepeated'", byte[].class);
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -695,7 +700,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         // The event is queued with its payload, as after a server that stopped before it could record the end of its
         // work.
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(0));
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, available_at = clock_timestamp(), payload = ?"
                         + " WHERE delivery_key = 'EvRepeated'",
                 payload);
@@ -734,7 +739,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(stored().getEraseAfter()).isNull();
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT state FROM provider_event WHERE id IN (?, ?) AND octet_length(payload) > 0 ORDER BY id",
                         String.class,
                         dead,
@@ -759,8 +764,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldApplyAQueuedDeletionOrEditToTheDataThatAReconnectKeeps(boolean deleted) {
         seedConversation();
-        jdbcTemplate.update(
-                "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
+        fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         String change = deleted
                 ? "\"subtype\":\"message_deleted\",\"deleted_ts\":\"" + TS + "\""
                 : "\"subtype\":\"message_changed\",\"message\":{\"ts\":\"" + TS
@@ -780,7 +784,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(consumer.claimAndHandle()).isTrue();
         reconnect();
 
-        assertThat(jdbcTemplate.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT text, deleted_at IS NOT NULL AS deleted FROM slack.message"
                                 + " WHERE workspace_id = ? AND slack_ts = ?",
                         workspaceId,
@@ -807,7 +811,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var conversation = seedConversation();
         uninstall(TEAM, "app_uninstalled", "EvRemoved");
         Instant date = Instant.now().plusSeconds(3);
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE connection SET erase_after = ? WHERE id = ?", Timestamp.from(date), connection.getId());
 
         // The person connects just before the date, and the date passes before that commits.
@@ -840,7 +844,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seedConversation();
         new SlackThreadTestSupport(jdbcTemplate)
                 .seedMessage(workspaceId, TEAM, CHANNEL, "1700000000.000200", TS, "a message of the member");
-        jdbcTemplate.update(
+        fixtureRows.update(
                 "UPDATE slack.message SET author_account_id = ?, author_slack_user_id = 'UMEMBER' WHERE slack_ts = ?",
                 memberId,
                 "1700000000.000200");
@@ -906,7 +910,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable String eventState(String deliveryKey) {
-        return jdbcTemplate.queryForObject(
+        return fixtureRows.queryForObject(
                 "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 String.class,
                 workspaceId,
@@ -945,7 +949,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void makeDue() {
-        assertThat(jdbcTemplate.update(
+        assertThat(fixtureRows.update(
                         "UPDATE connection SET erase_after = now() - interval '1 minute' WHERE id = ?",
                         connection.getId()))
                 .isOne();
@@ -953,7 +957,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The facts about this connection, in the order of their commits. */
     private List<@Nullable String> facts() {
-        return jdbcTemplate.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT kind FROM privacy_journal WHERE refs ->> 'connectionId' = ? ORDER BY id",
                 String.class,
                 Long.toString(connection.getId()));
@@ -1002,10 +1006,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
                 .isFalse();
         // The thread is gone, and its item ended with it.
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.thread WHERE workspace_id=?", Long.class, workspaceId))
                 .isZero();
-        assertThat(jdbcTemplate.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='slack.thread'",
                         Boolean.class,
                         workspaceId))

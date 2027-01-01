@@ -21,11 +21,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The lists of {@link GitHubOwnWork}. {@code users} are the developer's users on the server {@code provider}, and
  * {@code repositories} those whose work of other people the developer can read.
  */
+@Transactional(readOnly = true)
 interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
     String LATEST = " ORDER BY coalesce(w.updated_at,w.created_at) DESC NULLS LAST,w.id DESC LIMIT :limit";
 

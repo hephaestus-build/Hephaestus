@@ -89,7 +89,8 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
                 verified.issuedAt(),
                 verified.actorAccountId(),
                 stored.getConnectionId(),
-                stored.getLifecycleGeneration(), verified.appId());
+                stored.getLifecycleGeneration(),
+                verified.appId());
     }
 
     /**

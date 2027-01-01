@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Objects;
@@ -40,6 +41,10 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Test
     void shouldEndAuthorizationOnceWhenAnAdminPausesTwiceAndResumes() {
@@ -128,7 +133,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
         transactions.executeWithoutResult(status -> {
             lifecycle.suspendWorkspace("rollback");
             assertThat(generation(id)).isEqualTo(before + 1);
-            assertThat(jdbc.queryForObject(
+            assertThat(fixtureRows.queryForObject(
                             "SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
                     .isEqualTo("SUSPENDED");
             status.setRollbackOnly();
@@ -144,12 +149,12 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
         long space = PersonalSpaceFixtures.insert(jdbc, owner);
         long id = slack(space, ConnectionState.DISCONNECTED);
         // Force the increment to fail before the purge can delete the space.
-        jdbc.update("UPDATE connection SET authorization_generation = ? WHERE id = ?", Long.MAX_VALUE, id);
+        fixtureRows.update("UPDATE connection SET authorization_generation = ? WHERE id = ?", Long.MAX_VALUE, id);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(owner)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasRootCauseMessage("ERROR: bigint out of range");
-        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, space))
+        assertThat(fixtureRows.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, space))
                 .isEqualTo("ACTIVE");
         assertThat(generation(id)).isEqualTo(Long.MAX_VALUE);
     }
@@ -170,7 +175,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private long generation(long id) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT authorization_generation FROM connection WHERE id = ?", Long.class, id));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT authorization_generation FROM connection WHERE id = ?", Long.class, id));
     }
 }

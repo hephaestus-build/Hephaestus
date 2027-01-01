@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -88,7 +89,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -101,9 +101,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
- * disconnects and leaves nothing at its provider, through its own beans alone. Its source
- * namespace and the database checks that name each tool are the edits that a new tool still needs outside its folder, and
- * {@link TestTool} borrows them.
+ * disconnects and leaves nothing at its provider, through its own beans alone.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
  * A second tool, with documents, shows its words, shelves, documents and numbers through its own beans alone.
  */
@@ -157,6 +155,10 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private QuillroomStore store;
 
     @BeforeEach
@@ -181,7 +183,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         deliver("signed", HttpStatus.ACCEPTED);
         deliver("signed", HttpStatus.ACCEPTED);
 
-        assertThat(jdbc.queryForList("SELECT workspace_id FROM provider_event WHERE provider = 'figma'", Long.class))
+        assertThat(fixtureRows.queryForList(
+                        "SELECT workspace_id FROM provider_event WHERE provider = 'sixth'", Long.class))
                 .as("one event for the workspace of the team, also when the tool sends it again")
                 .containsExactly(connected.getWorkspaceId());
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -191,13 +194,13 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(event.name()).isEqualTo("changed");
             assertThat(event.workspaceId()).isEqualTo(connected.getWorkspaceId());
         });
-        assertThat(jdbc.queryForObject(
-                        "SELECT subject FROM provider_event WHERE provider = 'figma' AND workspace_id = ?",
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT subject FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
                         String.class,
                         connected.getWorkspaceId()))
-                .isEqualTo("figma.team-a.changed");
-        assertThat(jdbc.queryForObject(
-                        "SELECT source_server_url FROM provider_event WHERE provider = 'figma' AND workspace_id = ?",
+                .isEqualTo("sixth.team-a.changed");
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT source_server_url FROM provider_event WHERE provider = 'sixth' AND workspace_id = ?",
                         String.class,
                         connected.getWorkspaceId()))
                 .isEqualTo(TestTool.SERVER);
@@ -209,7 +212,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         deliver("forged", HttpStatus.UNAUTHORIZED);
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
 
@@ -255,7 +258,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("nothing is due before the time")
                 .isFalse();
         assertThat(Objects.requireNonNull(
-                                jdbc.queryForObject("SELECT available_at FROM provider_event", Timestamp.class))
+                                fixtureRows.queryForObject("SELECT available_at FROM provider_event", Timestamp.class))
                         .toInstant())
                 .isAfter(until.minusSeconds(1));
         assertThat(received.events()).isEmpty();
@@ -283,7 +286,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(WorkspaceConnectionRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
         deliver("signed", HttpStatus.ACCEPTED);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_event", Long.class))
                 .isZero();
     }
 
@@ -307,7 +310,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(received.removed())
                 .containsExactly(new Removed("team-a", new BearerToken(TOKEN_PREFIX + "team-a", null)));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_resource_operation", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM provider_resource_operation", Long.class))
                 .as("the tool confirmed the removal, so none waits")
                 .isZero();
         assertThat(connections.findByWorkspaceId(other.getId()))
@@ -428,7 +431,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void makeTheEventDue() {
-        assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
+        assertThat(fixtureRows.update(
+                        "UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
                 .isOne();
     }
 
@@ -436,7 +440,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void deliver(String signature, HttpStatus expected) {
         webTestClient
                 .post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/figma"))
+                .uri(ApiWebTestClient.root(context, "/webhooks/sixth"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Sixth", signature)
                 .bodyValue("{\"team\":\"team-a\"}")
@@ -517,12 +521,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Everything that a tool adds: one bean for each question that the shared code asks. */
     @TestConfiguration
     static class Adapter {
-        /** The database fixture borrows the key of a submission adapter. Replace its manifest too. */
-        @Bean
-        static BeanDefinitionRegistryPostProcessor withoutSubmissionManifest() {
-            return registry -> registry.removeBeanDefinition("figmaManifest");
-        }
-
         @Bean
         IntegrationManifest sixthManifest() {
             return new IntegrationManifest() {
@@ -549,7 +547,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         @Bean
         ConnectableTool sixthTool() {
-            return new ConnectableTool(TOOL, true, Set.of("/webhooks/figma"));
+            return new ConnectableTool(TOOL, true, Set.of("/webhooks/sixth"));
         }
 
         @Bean
@@ -678,7 +676,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return new VerificationResult.Verified(() -> "sixth-1", payload -> {
                         String team = payload.path("team").asString();
                         return new VerifiedEvent(
-                                "figma." + team + ".changed", new Team(TestTool.SERVER, team, null), false, List.of());
+                                "sixth." + team + ".changed", new Team(TestTool.SERVER, team, null), false, List.of());
                     });
                 }
             };

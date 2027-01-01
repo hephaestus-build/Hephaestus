@@ -442,7 +442,8 @@ public class WorkspaceRepositoryMonitorService {
                 return false;
             }
             boolean unchanged = locks.hold(workspaceId, authority.fencingToken())
-                    .filter(held -> held.version() == authority.version())
+                    .flatMap(held -> installations.selectionGeneration(workspaceId, authority.connectionId()))
+                    .filter(generation -> generation == captured.orElseThrow().selectionGeneration())
                     .flatMap(held -> sources.findForRequests(workspaceId, authority.connectionId()))
                     .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
                     .isPresent();
@@ -464,7 +465,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     /** The connection that an enumeration of the installation's repositories was started for. */
-    private record CapturedInstallation(long workspaceId, ActiveConnection connection) {}
+    private record CapturedInstallation(long workspaceId, ActiveConnection connection, long selectionGeneration) {}
 
     private Optional<CapturedInstallation> captureInstallation(long installationId) {
         return recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceId -> {
@@ -475,7 +476,9 @@ public class WorkspaceRepositoryMonitorService {
             var selected = matching.getFirst();
             return sources.findForRequests(workspaceId, selected.connectionId())
                     .filter(source -> source.equals(selected))
-                    .map(source -> new CapturedInstallation(workspaceId, source));
+                    .flatMap(source -> installations
+                            .selectionGeneration(workspaceId, source.connectionId())
+                            .map(generation -> new CapturedInstallation(workspaceId, source, generation)));
         });
     }
 

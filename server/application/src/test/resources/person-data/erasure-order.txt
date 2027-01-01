@@ -44,6 +44,8 @@ MENTORING slack_channel_consent_event
 MENTORING slack_participant_consent
 MENTORING slack_channel_member
 ACCOUNTS identity_restriction
+WORK figma.file_access
+WORK figma.member_grant
 WORK outline.document_user
 WORK outline.group_membership
 WORK outline.collection_membership

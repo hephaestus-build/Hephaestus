@@ -78,7 +78,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @BeforeEach
     void setUp() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         String suffix = UUID.randomUUID().toString();
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);

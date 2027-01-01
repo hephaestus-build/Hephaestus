@@ -74,20 +74,40 @@ const item = {
 };
 const candidates = obj({
 	state: lit("candidates"),
-	items: arr(obj({ ...item, version: opt(str()) }), { maxItems: 100 }),
+	items: arr(obj({ ...item, version: opt(str()), sourcePlaces: opt(arr(str())) }), {
+		maxItems: 100,
+	}),
 	cursor: opt(str()),
 	gap: opt(gap),
 	completeAt: opt(str()),
 });
+const value = str({ minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
+export const byline = obj({
+	providerId: value,
+	subject: value,
+	teamId: opt(value),
+	name: opt(value),
+	time: str({ pattern: String.raw`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$` }),
+	version: value,
+	accountId: opt(value),
+});
+export type Byline = Static<typeof byline>;
 const opened = obj({
 	state: lit("opened"),
 	...item,
 	version: str(),
 	evidence: str(),
+	image: opt(
+		obj({
+			mimeType: oneOf(["image/png", "image/jpeg"]),
+			sha256: str({ pattern: "^[0-9a-f]{64}$" }),
+		}),
+	),
 	cursor: opt(str()),
 	content: arr(
 		obj({
 			place: str(),
+			byline: opt(byline),
 			kind: oneOf(["text", "code", "table", "image", "file", "frame", "unreadable"]),
 			content: str(),
 		}),

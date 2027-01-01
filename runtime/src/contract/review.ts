@@ -1,4 +1,4 @@
-import type { ReadName, ReadInput, ReadResult } from "./work.ts";
+import type { Byline, ReadName, ReadInput, ReadResult } from "./work.ts";
 
 export type Some<T> = readonly [T, ...T[]];
 export interface Ref {
@@ -107,6 +107,7 @@ export type Page = Span & {
 	plain: string;
 	receipt: string;
 	author?: string;
+	byline?: Byline;
 };
 interface Omission {
 	source?: string;

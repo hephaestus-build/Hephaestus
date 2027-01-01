@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies.Reply;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -111,6 +112,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -127,8 +129,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @BeforeEach
     void connect() {
         // The baseline engages Silent Mode, and the egress guard refuses a post under it even after the lift.
-        silentBefore = SilentModeRows.isOn(jdbc);
-        SilentModeRows.turnOff(jdbc);
+        silentBefore = SilentModeRows.isOn(fixtureSql);
+        SilentModeRows.turnOff(fixtureSql);
         var admin = persistUser("slack-restore-admin");
         var space = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, admin);
         // This login gets an account that can sign in. An answer goes to no other account.
@@ -172,7 +174,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         + " WHERE workspace_id = ? AND restore_outcome = 'PENDING'",
                 workspace);
         jdbc.update("DELETE FROM restore_barrier");
-        SilentModeRows.set(jdbc, silentBefore);
+        SilentModeRows.set(fixtureSql, silentBefore);
         reset(slack);
     }
 
@@ -198,14 +200,14 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID id = answer(ANSWER);
         ActionTestSupport.raiseBarrier(context);
         history().thenReturn(new SlackMessageService.Matches(List.of(), false));
-        SilentModeRows.set(jdbc, silent);
+        SilentModeRows.set(fixtureSql, silent);
 
         checks.runDue();
         checks.runDue();
 
         assertThat(barrier.isUp()).isFalse();
         assertUnproven(id, "SLACK_MESSAGE_NOT_FOUND");
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         assertNeverPosted(id);
     }
 

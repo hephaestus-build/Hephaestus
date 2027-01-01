@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -257,7 +257,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .filter(practice -> practice.definition().about() == AboutRole.REVIEWER)
                 .toList();
         var mapper = JsonMapper.builder().build();
-        var exporter = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
+        var exporter = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, Clock.systemUTC());
         assertThat(provider.sourceKinds()).containsExactly(ReviewThreadContentSource.KIND);
 
         assertThat(reviewerPractices).hasSize(3).allSatisfy(practice -> {

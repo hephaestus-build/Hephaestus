@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The statements that remove the email of an erased person from commit rows. They set marks. The triggers of
@@ -15,6 +17,7 @@ import org.springframework.data.repository.query.Param;
  * {@link #deleteContributorsWithEmail} removes their row.
  */
 @org.springframework.stereotype.Repository
+@Transactional(readOnly = true)
 interface CommitErasureRepository extends Repository<Commit, Long> {
     /**
      * An erasure leaves commit {@code c} if the email is there beside the link of a user who is not erased and has it on
@@ -142,6 +145,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
      *
      * @return the number of cleared links
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
     @Modifying
     @Query(value = """
@@ -183,6 +187,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
      *
      * @return the number of commits with such a place
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
     @Modifying
     @Query(value = """
@@ -216,6 +221,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             @Param("email") String email,
             @Param("changedAt") Instant changedAt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Keyed removal of the unlinked contributor rows that hold the email of an erased person")
     @Modifying
     @Query(value = """
@@ -224,6 +230,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     int deleteUnlinkedContributorsWithEmail(@Param("commitIds") List<Long> commitIds, @Param("email") String email);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Keyed removal of the contributor rows that hold the email of an erased person")
     @Modifying
     @Query(value = """

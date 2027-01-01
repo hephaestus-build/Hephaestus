@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -86,6 +87,10 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "SLACK"})
@@ -222,12 +227,14 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
         var block = HeldTransaction.holdIn(
-                transactions, jdbc, () -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
+                transactions,
+                jdbc,
+                () -> fixtureRows.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
         var callback = CompletableFuture.supplyAsync(() -> store.tryConsume(nonce, binding));
         block.commitAfter(callback);
 
         assertThat(callback.get(20, TimeUnit.SECONDS)).isFalse();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT consumed_at IS NULL FROM oauth_state_nonce WHERE nonce = ?", Boolean.class, nonce))
                 .isTrue();
     }

@@ -162,6 +162,9 @@ erDiagram
     }
 
     IntegrationApp {
+        VARCHAR(128) native_app_id UK
+        VARCHAR(10) native_app_type UK
+        TEXT signing_secret
         UUID id PK
         BIGINT organization_id FK
         BIGINT workspace_id FK

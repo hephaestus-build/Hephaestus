@@ -2,30 +2,46 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Open the issue before committing",
-	inputs: ["record", "commits", "issues", "targets"],
+	inputs: ["description", "commits", "closes", "mentions", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["record", "commits", "issues"] as const;
+	const scopes = ["description", "commits", "closes", "mentions"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part = await kit.open({
-				item: kit.pin.work,
-				part: scope,
-				...(cursor === undefined ? {} : { cursor }),
-			});
+			const at = cursor === undefined ? {} : { cursor };
+			const part =
+				scope === "closes" || scope === "mentions"
+					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
+					: await kit.open({ item: kit.pin.work, part: scope, ...at });
 			evidence.push(part);
+			for (const link of part.result.state === "candidates" ? part.result.items : []) {
+				if (link.version === undefined || link.version === "") {
+					missing.push({ reason: "INCOMPLETE" });
+					break;
+				}
+				const opened = await kit.open({
+					item: link.item,
+					part: link.part,
+					member: link.member,
+					version: link.version,
+				});
+				evidence.push(opened);
+				if (opened.receipt.status !== "complete") {
+					missing.push(...opened.receipt.omitted);
+				}
+			}
 			if (part.receipt.status === "complete") {
 				break;
 			}
 			cursor = part.receipt.cursor;
 			if (
-				part.receipt.matches > part.pages.length ||
+				(part.result.state !== "candidates" && part.receipt.matches > part.pages.length) ||
 				cursor === undefined ||
 				seen.has(cursor) ||
 				evidence.length >= 128
@@ -42,43 +58,27 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const pages = (scope: string) =>
-			evidence.filter((r) => r.receipt.scope === scope).flatMap((r) => r.pages);
-		const linked = parse(pages("issues")[0]?.text ?? "");
-		const commits = pages("commits").map((p) => parse(p.text));
-		if (!linked || !Array.isArray(linked.items) || commits.some((c) => !c)) {
-			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-		}
-
-		const dated = commits.map((commit) => ({
-			commit,
-			time: typeof commit?.authoredAt === "string" ? Date.parse(commit.authoredAt) : Number.NaN,
-		}));
-		const undated = dated.filter((item) => !Number.isFinite(item.time));
-		const earliest = undated.length > 0 ? undefined : dated.toSorted((a, b) => a.time - b.time)[0];
-		const items = linked.items.map((item: unknown, index: number) => {
-			const opened =
-				object(item) && typeof item.createdAt === "string"
-					? Date.parse(item.createdAt)
-					: Number.NaN;
+		const commits = evidence.filter((r) => r.receipt.scope === "commits").flatMap((r) => r.pages);
+		const times = [...Map.groupBy(commits, (p) => p.path.split(":")[0]).values()].map((group) =>
+			Date.parse(group.find((p) => p.path.endsWith(":authoredAt"))?.text ?? ""),
+		);
+		const earliest = times.length > 0 ? Math.min(...times) : Number.NaN;
+		const issues = evidence.flatMap((r) => {
+			if (r.receipt.query.op !== "open" || r.receipt.query.item === kit.pin.work) {
+				return [];
+			}
+			const created = Date.parse(r.pages.find((p) => p.path === "createdAt")?.text ?? "");
 			return {
-				index,
+				item: r.receipt.query.item,
 				openedNoLaterThanFirstCommit:
-					earliest && Number.isFinite(opened) ? opened <= earliest.time : null,
+					Number.isFinite(created) && Number.isFinite(earliest) ? created <= earliest : null,
 			};
 		});
-		const facts = {
-			firstCommit: earliest?.commit?.sha ?? null,
-			items,
-			commitsWithoutAuthorDate: undated.map((d) => d.commit?.sha),
-			unresolved: linked.unresolved,
-			otherRepositories: linked.otherRepositories,
-		};
-
 		return kit.agent(
 			"judge",
-			`Identify the issue this change implements. Compare its creation date with the first authored commit. Keep unresolved links and other repositories distinct. An unknown date cannot prove the order.` +
-				`\n${JSON.stringify(facts)}`,
+			`Compare the creation time of each linked issue with the earliest authored commit. If any authored date or the issue date is unknown, the order is unknown. Keep mentions and closing references distinct. Verify the source and the destination before drawing a conclusion. ${JSON.stringify(
+				issues,
+			)}`,
 			{
 				label: meta.name,
 				role: "judge",
@@ -90,15 +90,3 @@ export default (async (kit) => {
 		);
 	});
 }) satisfies Workflow;
-
-function object(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
-}

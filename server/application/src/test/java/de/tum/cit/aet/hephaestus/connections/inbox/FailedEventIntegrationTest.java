@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -60,6 +61,10 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -174,7 +179,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.errorClass")
                 .isEqualTo("com.example.Failure");
 
-        var row = jdbc.queryForMap("SELECT state, attempt, payload FROM provider_event WHERE id = ?", id);
+        var row = fixtureRows.queryForMap("SELECT state, attempt, payload FROM provider_event WHERE id = ?", id);
         assertThat(row.get("state")).isEqualTo("QUEUED");
         assertThat(row.get("attempt")).isEqualTo(0);
         assertThat(new String((byte[]) Objects.requireNonNull(row.get("payload")), StandardCharsets.UTF_8))
@@ -213,7 +218,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
 
-        Long actor = jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id);
+        Long actor = fixtureRows.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id);
         assertThat(authEvents.findAll().stream()
                         .filter(event -> event.getEventType() == AuthEvent.EventType.INSTANCE_EVENT_REPLAYED
                                 && ("{\"failedEventId\":" + id + "}").equals(event.getDetails()))
@@ -254,7 +259,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
         Long actor = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id));
+                fixtureRows.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id));
         var scope = new PersonScope(actor, List.of(), List.of());
         var replays = store("provider_event_replay");
 
@@ -269,7 +274,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(store("provider_event").select(scope).rows()).isEmpty();
         transactions.executeWithoutResult(
                 status -> assertThat(replays.erase(selected, scope)).isEqualTo(1));
-        assertThat(jdbc.queryForMap("SELECT state, replayed_by FROM provider_event WHERE id = ?", id))
+        assertThat(fixtureRows.queryForMap("SELECT state, replayed_by FROM provider_event WHERE id = ?", id))
                 .containsEntry("state", "QUEUED")
                 .containsEntry("replayed_by", null);
     }
@@ -286,7 +291,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selected = events.select(scope);
         transactions.executeWithoutResult(status -> events.erase(selected, scope));
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?)",
                         Long.class,
                         named,
@@ -305,7 +310,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherUser = dead(workspace.getId(), "other-user", "{\"user_id\":900010}", "gitlab");
         long otherProvider = dead(workspace.getId(), "other-provider", payload);
         long otherSource = dead(workspace.getId(), "other-source", payload, "gitlab");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET source_server_url = ? WHERE id = ?",
                 "https://other.gitlab.example.test",
                 otherSource);
@@ -315,7 +320,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selected = events.select(scope);
         transactions.executeWithoutResult(status -> events.erase(selected, scope));
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM provider_event WHERE id IN (?, ?, ?, ?)",
                         Long.class,
                         named,
@@ -345,7 +350,8 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selected = events.select(scope);
         transactions.executeWithoutResult(status -> events.erase(selected, scope));
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, entityOnly))
+        assertThat(fixtureRows.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, entityOnly))
                 .containsExactly(entityOnly);
     }
 
@@ -360,7 +366,8 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selected = events.select(scope);
         transactions.executeWithoutResult(status -> events.erase(selected, scope));
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, otherUser))
+        assertThat(fixtureRows.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, otherUser))
                 .containsExactly(otherUser);
     }
 
@@ -368,7 +375,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldDeleteAnInstallationFailedEventAfterItsRetention() {
         long expired = dead(null, "expired");
         long kept = dead(null, "kept");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET ended_at = now() - CAST(? AS interval) WHERE id = ?",
                 properties.failedEventRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
                 expired);
@@ -376,7 +383,8 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, expired, kept))
+        assertThat(fixtureRows.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, expired, kept))
                 .containsExactly(kept);
     }
 
@@ -406,11 +414,11 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 false,
                 ProviderEvents.from("https://" + provider + ".com"),
                 payload.getBytes(StandardCharsets.UTF_8))));
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'com.example.Failure' "
                         + "WHERE delivery_key = ?",
                 delivery);
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
     }
 }

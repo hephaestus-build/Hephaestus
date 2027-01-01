@@ -16,6 +16,7 @@
             "actions::spi",
             "connections::connection",
             "connections::contract",
+            "connections::figma",
             "connections::github",
             "connections::gitlab",
             "connections::inbox",

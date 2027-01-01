@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Holds domain-agnostic queries for the work.scm domain. Scope-filtered queries (those that join
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface PullRequestReviewRepository extends JpaRepository<PullRequestReview, Long> {
     /** Every workspace's reviews. Only tests call it, to check what sync stored; production code reads by scope. */
     @Override

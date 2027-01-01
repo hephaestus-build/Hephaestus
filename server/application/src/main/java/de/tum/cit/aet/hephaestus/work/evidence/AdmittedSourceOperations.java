@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -47,10 +48,10 @@ class AdmittedSourceOperations implements SourceOperations {
     private final ItemOrigins.References origins;
     private final IntegrationManifestRegistry manifests;
     private final Connections connections;
+    private final ItemReaders readers;
     private final ItemDescriptorRegistry descriptors;
     private final ItemSourceRegistry sources;
     private final List<ItemSourceAccess> permissions;
-    private final ClasspathSourceCatalogRegistry catalog;
     private final Members members;
     private final People people;
     private final Clock clock;
@@ -58,6 +59,20 @@ class AdmittedSourceOperations implements SourceOperations {
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public Optional<Snapshot> capture(Access access, String work, @Nullable String revision) {
+        if (access.automaticReview()) {
+            if (revision == null || !access.ownerKind().equals("review")) return Optional.empty();
+            var now = clock.instant();
+            // The pin holds the destination, not a copy of the work. Each read checks access again.
+            return destination(access, work, revision, 0)
+                    .map(keys -> new Snapshot(
+                            revision,
+                            now,
+                            Instant.MAX,
+                            keys,
+                            List.of(),
+                            List.of(),
+                            UUID.randomUUID().toString()));
+        }
         return copy(access, work, revision);
     }
 
@@ -121,6 +136,10 @@ class AdmittedSourceOperations implements SourceOperations {
     @Override
     public boolean permits(Access access, String work, String revision, List<String> dependencies) {
         if (!validRevision(revision) || dependencies.isEmpty()) return false;
+        if (access.automaticReview())
+            return destination(access, work, revision, 0)
+                    .filter(dependencies::equals)
+                    .isPresent();
         try {
             return resolve(access, work, clock.instant())
                     .flatMap(read -> authorize(access, read, revision))
@@ -186,6 +205,10 @@ class AdmittedSourceOperations implements SourceOperations {
     public boolean permitsReader(
             Access original, long readerAccountId, String work, String revision, List<String> dependencies) {
         if (readerAccountId <= 0 || !validRevision(revision) || dependencies.isEmpty()) return false;
+        if (original.automaticReview())
+            return destination(original, work, revision, readerAccountId)
+                    .filter(dependencies::equals)
+                    .isPresent();
         if (readerAccountId == original.accountId()) return permits(original, work, revision, dependencies);
         if (!Set.of("review", "run").contains(original.ownerKind())
                 || !Set.of("PERSONAL", "OPERATIONAL").contains(original.audience())) return false;
@@ -238,6 +261,45 @@ class AdmittedSourceOperations implements SourceOperations {
         return value.length() <= 1024 && !value.isBlank();
     }
 
+    /** A system Review has no personal grant. Bind the same destination as WorkTools.pinned. */
+    private Optional<List<String>> destination(Access access, String work, String revision, long viewer) {
+        if (!validRevision(revision) || work.length() > 19) return Optional.empty();
+        try {
+            long id = Long.parseLong(work);
+            long workspace = access.workspaceId();
+            if (id <= 0 || !Long.toString(id).equals(work) || !mayServe(access, access.audience(), clock.instant()))
+                return Optional.empty();
+            var selected =
+                    items.find(workspace, id).filter(row -> !row.removed()).map(ItemIndexService.IndexedItem::ref);
+            if (selected.isEmpty()) return Optional.empty();
+            var item = selected.get();
+            var connection = item.connectionId();
+            if (connection == null || item.workspaceId() != workspace || item.itemId() != id) return Optional.empty();
+            var bound = readers.review(workspace, connection, item.kind().value(), work, revision);
+            var address = bound.address();
+            var projection = bound.reader().visibility(address);
+            if (projection.isEmpty()) return Optional.empty();
+            if (viewer > 0) {
+                var member = readers.bind(workspace, connection, viewer, ItemReaders.Purpose.VIEW);
+                if (!member.visibility(address).equals(projection)) return Optional.empty();
+            }
+            var keys = descriptors.descriptorFor(item.kind()).flatMap(descriptor -> dependencies(item, descriptor));
+            if (keys.isEmpty() || !projection.equals(bound.reader().visibility(address))) return Optional.empty();
+            var result = new ArrayList<>(keys.get());
+            result.add(new CanonicalDigest()
+                    .add(item.kind().value())
+                    .add(address.part())
+                    .add(revision)
+                    .add(projection.get())
+                    .add(access.audience())
+                    .add(Long.toString(access.generation()))
+                    .hex());
+            return Optional.of(sealed(result));
+        } catch (IllegalArgumentException | SecurityException denied) {
+            return Optional.empty();
+        }
+    }
+
     private Optional<Read> resolve(Access access, String work, Instant requestedAt) {
         if (work.length() > 19) return Optional.empty();
         long id = Long.parseLong(work);
@@ -268,8 +330,7 @@ class AdmittedSourceOperations implements SourceOperations {
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
         if (descriptor.isEmpty()) return Optional.empty();
-        var operation =
-                SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose, catalog.current());
+        var operation = SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose);
         if (operation.isEmpty()) return Optional.empty();
         var source = sources.findSource(item);
         if (source.isEmpty()) return Optional.empty();
@@ -352,7 +413,6 @@ class AdmittedSourceOperations implements SourceOperations {
         // in the binding, because both grow while the work goes on.
         var item = read.item();
         var binding = new CanonicalDigest()
-                .add(catalog.catalogDigest())
                 .add(read.operation().key())
                 .add(read.operation().version().value())
                 .add(read.operation().purpose().name())

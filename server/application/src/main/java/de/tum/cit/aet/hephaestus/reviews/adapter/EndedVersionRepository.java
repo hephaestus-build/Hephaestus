@@ -8,7 +8,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface EndedVersionRepository extends Repository<ReviewCheck, UUID> {
 
     /** The board reviews after {@code after}, in ID order. */
@@ -43,6 +46,7 @@ interface EndedVersionRepository extends Repository<ReviewCheck, UUID> {
     List<UUID> holdingContent(long ws, UUID[] reviews);
 
     /** Clears the report of each trial, which can quote the work it read (ADR 0118). */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(
             value = "UPDATE review SET report=NULL WHERE workspace_id=:ws AND id=ANY(CAST(:reviews AS uuid[]))"

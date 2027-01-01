@@ -2,12 +2,12 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Change dependencies deliberately",
-	inputs: ["record", "change", "commits", "targets"],
+	inputs: ["description", "change", "commits", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["record", "change", "commits"] as const;
+	const scopes = ["description", "change", "commits"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {

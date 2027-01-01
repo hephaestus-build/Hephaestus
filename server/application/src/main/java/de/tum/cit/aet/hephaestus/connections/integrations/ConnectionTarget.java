@@ -11,7 +11,10 @@ import org.jspecify.annotations.Nullable;
  * @param connectionId the connection that the caller reconnects or changes, or null when the caller named none
  */
 public record ConnectionTarget(
-        IntegrationKind kind, long workspaceId, @Nullable Long connectionId, @Nullable UUID appId) {
+        IntegrationKind kind,
+        long workspaceId,
+        @Nullable Long connectionId,
+        @Nullable UUID appId) {
     public ConnectionTarget(IntegrationKind kind, long workspaceId, @Nullable Long connectionId) {
         this(kind, workspaceId, connectionId, null);
     }

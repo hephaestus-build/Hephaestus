@@ -5,10 +5,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import type { FigJamBoardPage, FigJamNoteNode, Tool } from "@/api/types.gen";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
+import { pullRequestDetail } from "@/integrations/github/components/work-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { boardInsights, boards } from "@/stories/figjam-boards";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -32,6 +34,9 @@ function serveBoards() {
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 		http.get("*/workspaces/acme/tools", () => HttpResponse.json([figma])),
+		http.get("*/workspaces/acme/work/figma/files", () =>
+			HttpResponse.json({ files: [], incomplete: false }),
+		),
 		http.get("*/workspaces/acme/work/figma/insights", () => HttpResponse.json(boardInsights)),
 		http.get("*/workspaces/acme/work/figma/boards", ({ request }) => {
 			lists.push(new URL(request.url).searchParams);
@@ -50,7 +55,7 @@ it.each(["yours", "workspace"])("lists the reader's own boards in %s", async (vi
 	const lists = serveBoards();
 	renderRouteAtWithRouter(`/w/acme/work?view=${view}&tool=figma`);
 
-	const table = await screen.findByRole("table", { name: "Boards" }, ROUTE_RENDER_WAIT);
+	const table = await screen.findByRole("table", { name: "Designs" }, ROUTE_RENDER_WAIT);
 	within(table).getByRole("link", { name: /Closed stops: what riders need/u });
 	expect(lists.at(-1)?.has("from")).toBe(true);
 	// The read refuses a person.
@@ -63,7 +68,7 @@ it("never shows the reader's boards as those of another person", async () => {
 	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&person=member.7");
 
 	await screen.findByText("Boards are private", {}, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("table", { name: "Boards" })).toBeNull();
+	expect(screen.queryByRole("table", { name: "Designs" })).toBeNull();
 	expect(lists).toStrictEqual([]);
 });
 
@@ -171,4 +176,115 @@ it.each([
 
 	await screen.findByText("Content unavailable", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Keep the stop.")).toBeNull();
+});
+
+const design = {
+	id: "93",
+	kind: "figma.file",
+	reference: exampleWireReference({
+		provider: "FIGMA",
+		sourceKey: "17",
+		id: "93",
+		itemId: "93",
+		kind: "figma.file",
+		title: "Checkout",
+		noun: { one: "Figma design", many: "Figma designs" },
+		path: "Project 362",
+	}),
+};
+
+it("filters connected designs by project without showing a personal submission as a project file", async () => {
+	const lists = serveBoards();
+	const names: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/work/figma/files", ({ request }) => {
+			names.push(new URL(request.url).searchParams.get("name") ?? "");
+			return HttpResponse.json({ files: [design], incomplete: false });
+		}),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=figma&project=362");
+	const table = await screen.findByRole("table", { name: "Designs" }, ROUTE_RENDER_WAIT);
+	within(table).getByRole("link", { name: /Checkout/u });
+	expect(names.at(-1)).toBe("folder:362");
+	expect(lists).toHaveLength(0);
+	expect(within(table).queryByText(/Sent by you/u)).toBeNull();
+	const user = userEvent.setup();
+	await user.click(screen.getByRole("button", { name: "Clear" }));
+	await waitFor(() => expect(lists).toHaveLength(1));
+	expect(router.state.location.search.project).toBeUndefined();
+	expect(names.at(-1)).toBe("");
+	expect(
+		(await screen.findAllByText(/Sent by you/u, {}, ROUTE_RENDER_WAIT)).length,
+	).toBeGreaterThan(0);
+});
+
+it.each([
+	["frame:6:7", "41"],
+	["a link in a pull request", "39"],
+])("opens %s with its picture at version %s", async (anchor, revision) => {
+	serveBoards();
+	const opens: URLSearchParams[] = [];
+	const png =
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+	const work = { item: design, revision: "41", asOf: "2026-12-20T14:00:00Z", relations: [] };
+	const frame = { place: "6:7", kind: "FRAME", content: "FRAME Pay" };
+	server.use(
+		http.get("*/workspaces/acme/work/figma/files/93", ({ request }) => {
+			const params = new URL(request.url).searchParams;
+			if (params.get("part") === "frame") {
+				opens.push(params);
+				return HttpResponse.json({
+					work: { ...work, revision },
+					parts: [frame, { place: "6:8", kind: "TEXT", content: "TEXT Save card" }],
+					image: { mimeType: "image/png", data: png, sha256: "8".repeat(64) },
+				});
+			}
+			return HttpResponse.json({ work, parts: [frame] });
+		}),
+	);
+	if (anchor.startsWith("frame:")) {
+		renderRouteAtWithRouter("/w/acme/work/items/93?type=figma.file#" + anchor);
+	} else {
+		const links: (string | null)[] = [];
+		const reference = pullRequestDetail.work.reference;
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { linkHosts: ["www.figma.com"] })]),
+			),
+			http.get("*/workspaces/acme/work/items/18", () =>
+				HttpResponse.json({
+					item: { id: "18", kind: reference.kind, reference },
+					history: [],
+					relations: [],
+					asOf: work.asOf,
+					github: {
+						...pullRequestDetail,
+						body: "See [the checkout frame](https://www.figma.com/design/abc123/Payment?node-id=6-7&version-id=39&t=ignore).",
+					},
+				}),
+			),
+			http.get("*/workspaces/acme/work/links/resolve", ({ request }) => {
+				links.push(new URL(request.url).searchParams.get("url"));
+				return HttpResponse.json({
+					itemId: "93",
+					kind: "figma.file",
+					part: "frame",
+					place: "6:7",
+					version: revision,
+				});
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work/items/18?type=github.pull_request");
+		const link = await screen.findByRole("link", { name: "the checkout frame" }, ROUTE_RENDER_WAIT);
+		expect(links).toHaveLength(0);
+		await userEvent.setup().click(link);
+		await waitFor(() =>
+			expect(links).toEqual(["https://www.figma.com/design/abc123?node-id=6-7&version-id=39"]),
+		);
+	}
+	const picture = await screen.findByRole("img", { name: "FRAME Pay" }, ROUTE_RENDER_WAIT);
+	expect(picture.getAttribute("src")).toBe("data:image/png;base64," + png);
+	expect(opens.at(-1)?.get("member")).toBe("6:7");
+	expect(opens.at(-1)?.get("version")).toBe(revision);
+	screen.getByText("TEXT Save card");
 });

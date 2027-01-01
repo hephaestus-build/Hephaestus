@@ -13,7 +13,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
@@ -45,6 +48,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     String findNewestSourceKey(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("name") String name);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -75,6 +79,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             FoundBy foundBy,
             @Nullable Long actorUserId) {}
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id, stop_reason)
@@ -86,6 +91,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     int insertSettledIfAbsent(@Param("row") SettledOccasion row);
 
     /** Records an occasion with no pinned version once per name and fence; the caller holds the item lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -146,6 +152,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     /**
      * Replaces the retained records on an item by a statement of why they are gone; the occasions stay.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -156,6 +163,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reason") String reason);
 
     /** Only a workspace purge has no connection. Work that another connection reads keeps its evidence. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE item_event e SET evidence = jsonb_build_object('unretained', CAST(:reason AS text))
@@ -168,6 +176,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     int forgetScmEvidence(long workspaceId, @Nullable Long connectionId, String reason);
 
     /** For the removal of a workspace, after its reviews. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ItemEvent e WHERE e.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
@@ -196,6 +205,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
      * Pins the version and replaces retained evidence with its completed record. Null and durable removal statements
      * survive even when completion read an earlier record.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "UPDATE item_event SET item_version = :itemVersion, pin_due_at = NULL, "
@@ -242,12 +252,14 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
         """, nativeQuery = true)
     List<UUID> lockExpired(long workspaceId, Instant before, Set<UUID> ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "DELETE FROM item_event WHERE workspace_id = :workspaceId AND occurred_at < :before AND id IN :ids",
             nativeQuery = true)
     int deleteExpired(long workspaceId, Instant before, List<UUID> ids);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE item_event SET stop_reason=:reason,pin_due_at=NULL
@@ -256,6 +268,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
         """, nativeQuery = true)
     int stop(long workspaceId, long itemId, UUID id, String reason);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Work retries only unresolved versions and publishes each request with its workspace.")
     @Query(value = """
         WITH due AS MATERIALIZED (

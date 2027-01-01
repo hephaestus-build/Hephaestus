@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
 import { conversation, investigate } from "#src/investigate.ts";
-import { answer } from "#src/schema.ts";
+import { answer, assess, read } from "#src/schema.ts";
 
 const pin = {
 	work: "work",
@@ -11,7 +11,7 @@ const pin = {
 	asOf: "2026-01-01T00:00:00Z",
 	manifest: { id: "m", digest: "m" },
 };
-const query = { op: "open", item: "work", part: "record" } as const;
+const query = { op: "open", item: "work", part: "description" } as const;
 const citation = { source: "s", revision: "r", from: 1, to: 2, quote: "one\n  two" };
 const page = {
 	...citation,
@@ -25,7 +25,7 @@ const original: Read = {
 	receipt: {
 		id: "r",
 		query,
-		scope: "record",
+		scope: "description",
 		pin,
 		status: "complete",
 		omitted: [],
@@ -831,13 +831,13 @@ void test("a rejected decision identifies the field without changing the model a
 	}
 });
 
-void test("a complete change and record distinguish an empty list of issues from an omitted source", async () => {
+void test("a complete change and description distinguish no closing links from an omitted source", async () => {
 	const issues: Read = {
 		receipt: {
 			...original.receipt,
-			id: "issues",
-			scope: "issues",
-			query: { op: "open", item: "work", part: "issues" },
+			id: "closes",
+			scope: "closes",
+			query: { op: "follow", item: "work", part: "description", relation: "closes" },
 			matches: 0,
 			scanned: 0,
 			total: 0,
@@ -846,7 +846,7 @@ void test("a complete change and record distinguish an empty list of issues from
 	};
 	const about = {
 		...changeTarget,
-		practice: { ...changeTarget.practice, required: ["record", "change", "issues"] },
+		practice: { ...changeTarget.practice, required: ["description", "change", "closes"] },
 	} satisfies Target;
 	const description = {
 		...original,
@@ -858,7 +858,7 @@ void test("a complete change and record distinguish an empty list of issues from
 		async () => assert.fail("unexpected read"),
 		async (messages, _index, model) => {
 			assert.ok(model?.tools[0]?.function.parameters.properties?.observations !== undefined);
-			assert.match(messages[0]?.content ?? "", /issues: complete, 0 entries/u);
+			assert.match(messages[0]?.content ?? "", /closes: complete, 0 entries/u);
 			return say({
 				outcome: "DOES_NOT_APPLY",
 				summary: "The change closes no issue.",
@@ -907,7 +907,8 @@ void test("a missing reference cites the verified empty search without an unrela
 	const receipt = {
 		...original.receipt,
 		id: "no-reference",
-		query: { op: "follow", item: "work", part: "record", relation: "issues" },
+		scope: "closes",
+		query: { op: "follow", item: "work", part: "description", relation: "closes" },
 		matches: 0,
 	} satisfies Read["receipt"];
 	const draft = {
@@ -915,8 +916,8 @@ void test("a missing reference cites the verified empty search without an unrela
 		summary: "Link the issue.",
 		observations: [
 			{
-				missing: "issue reference",
-				statement: "No issue in the title, description or branch.",
+				missing: "closes",
+				statement: "The description does not close an issue.",
 				severity: "MINOR",
 			},
 		],
@@ -933,13 +934,29 @@ void test("a missing reference cites the verified empty search without an unrela
 	assert.ok(value.kind === "check" && value.judgment.outcome === "NOT_MET");
 	assert.deepEqual(value.judgment.findings[0], {
 		kind: "missing",
-		expected: "issue reference",
-		scope: "record",
+		expected: "closes",
+		scope: "closes",
 		search: receipt,
 		quotes: [],
 		statement: draft.observations[0]?.statement,
 		severity: "MINOR",
 	});
+	const finding = value.judgment.findings[0];
+	assert.equal(finding.kind, "missing");
+	assert.deepEqual(assess(value, [{ receipt, pages: [] }]).faults, []);
+	for (const invalid of [
+		{ scope: "description" },
+		{ expected: "other" },
+		{ search: { ...receipt, query: { ...receipt.query, incoming: true } } },
+		{ search: { ...receipt, query: { ...receipt.query, cursor: "next" } } },
+	]) {
+		const candidate = { ...finding, ...invalid };
+		const bad: unknown = { kind: "check", judgment: { ...value.judgment, findings: [candidate] } };
+		assert.equal(
+			assess(bad, [{ receipt: invalid.search ?? receipt, pages: [] }]).faults[0]?.reason,
+			"UNPROVEN_ABSENCE",
+		);
+	}
 	await assert.rejects(
 		investigate(
 			{ ...options, tools: false },
@@ -1192,4 +1209,49 @@ void test("a decision keeps the observation with an exact quote and never the on
 			quotes: [{ source: "source-2", revision: "r", from: 1, to: 1, quote: exact }],
 		},
 	]);
+});
+
+void test("only the displayed attribution reaches the model in either Review prompt", async () => {
+	const byline = {
+		providerId: "hidden-provider",
+		subject: "hidden-subject",
+		teamId: "hidden-team",
+		accountId: "hidden-account",
+		name: "Nia",
+		time: "2026-01-01T00:00:00Z",
+		version: "comment-v2",
+	};
+	const { quote, ...evidencePage } = page;
+	const attributed = { ...change, pages: [{ ...evidencePage, author: byline.accountId, byline }] };
+	const saved = read.parse(attributed);
+	assert.deepEqual(saved.pages[0]?.byline, byline);
+	assert.equal(saved.pages[0].author, byline.accountId);
+	assert.ok(
+		!read.safeParse({ ...change, pages: [{ ...evidencePage, byline: { ...byline, time: "bad" } }] })
+			.success,
+	);
+	for (const short of [true, false]) {
+		await investigate(
+			{ ...options, tools: short ? false : {} },
+			[saved],
+			async () => assert.fail(),
+			async (messages) => {
+				const content = messages[0]?.content ?? "";
+				assert.doesNotMatch(content, /hidden-/u);
+				for (const visible of [byline.name, byline.time, byline.version]) {
+					assert.ok(content.includes(visible));
+				}
+				return say(
+					short
+						? {
+								outcome: "MET",
+								summary: "Checked.",
+								observations: [{ page: 1, quote: quote.split("\n")[0], statement: "Checked." }],
+							}
+						: good,
+				);
+			},
+			{ ...changeTarget, about: { kind: "account", role: "reviewer", id: byline.accountId } },
+		);
+	}
 });

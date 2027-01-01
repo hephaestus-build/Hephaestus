@@ -316,11 +316,15 @@ const before = await texts("12");
 assert.equal(before[2], "USER 11");
 await accepted(revise("12", "1700000002.000001", "Revised question"));
 await accepted(revise("12", "1700000001.000001", "Stale revision"));
+await world.until("the original delivery is corrected", async () => {
+	const all = await texts("12");
+	return all.at(-1) === "You said: Revised question";
+});
 assert.deepEqual(await texts("12"), [
 	"USER 12",
 	"You said: USER 12",
 	"Revised question",
-	"You said: USER 11",
+	"You said: Revised question",
 ]);
 const revised = await page("12");
 assert.equal(revised[2]?.id, original.id);

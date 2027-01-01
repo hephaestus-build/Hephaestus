@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -126,6 +127,10 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private Workspace workspace;
     private User owner;
 
@@ -169,7 +174,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(channel("C1").getConsentAnnouncedAt()).isNull();
         assertThat(currentState("C1")).isEqualTo(ConsentState.ACTIVATING);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id=? AND kind='SLACK_CONSENT'",
                         Long.class,
                         workspace.getId()))
@@ -205,11 +210,11 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(List.of("posting", "not_posted"));
         postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
         seedChannel(workspace.getId(), "C4", ConsentState.ACTIVE, Instant.now());
-        jdbc.update("UPDATE slack.channel SET connection_id=NULL WHERE slack_channel_id='C4'");
+        fixtureRows.update("UPDATE slack.channel SET connection_id=NULL WHERE slack_channel_id='C4'");
         postReadersNotice(List.of("C2", "C4")).expectStatus().isNotFound();
         postReadersNotice(List.of()).expectStatus().isBadRequest();
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT payload->>'channelId' FROM agent_action WHERE workspace_id=? AND kind='SLACK_CONSENT'",
                         String.class,
                         workspace.getId()))
@@ -349,7 +354,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         messageRepository.insertIfAbsent(mine, "T1", "C2", "100.1", null, "U1", null, "hello");
         messageRepository.insertIfAbsent(mine, "T2", "C1", "100.4", null, "U1", null, "hello");
         messageRepository.insertIfAbsent(other, "T1", "C1", "100.5", null, "U1", null, "hello");
-        jdbc.update("UPDATE slack.message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
+        fixtureRows.update("UPDATE slack.message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
 
         assertThat(messageRepository.countByChannel(mine, "T1"))
                 .extracting(count -> count.getChannelId() + " " + count.getMessages())
@@ -368,7 +373,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void optOut(Workspace chosenIn, String slackUserId, boolean optedOut, long later) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO slack.participant_consent (workspace_id, slack_team_id, slack_user_id,"
                         + " ingestion_opted_out, decided_at) VALUES (?,'T1',?,?,?)",
                 chosenIn.getId(),
@@ -384,9 +389,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void link(long slack, String teamId, String slackUserId, String name) {
-        long account = Objects.requireNonNull(
-                jdbc.queryForObject("INSERT INTO account(display_name) VALUES (?) RETURNING id", Long.class, name));
-        jdbc.update(
+        long account = Objects.requireNonNull(fixtureRows.queryForObject(
+                "INSERT INTO account(display_name) VALUES (?) RETURNING id", Long.class, name));
+        fixtureRows.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,?,now(),'MANUAL')",
                 account,
@@ -396,7 +401,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void eraseIn(long slack, String teamId, String slackUserId) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,?,'ERASED')",
                 UUID.randomUUID(),

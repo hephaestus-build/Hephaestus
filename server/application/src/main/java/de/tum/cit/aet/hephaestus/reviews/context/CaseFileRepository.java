@@ -6,8 +6,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The stored files of saved cases, read by capture and owner only. */
+@Transactional(readOnly = true)
 interface CaseFileRepository extends Repository<CalibrationFile, UUID> {
     /** One stored file with its content. */
     interface StoredFile {
@@ -30,6 +33,7 @@ interface CaseFileRepository extends Repository<CalibrationFile, UUID> {
             @Param("accountId") long accountId,
             @Param("captureId") UUID captureId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO calibration_file(id,workspace_id,account_id,capture_id,path,sha256,permissions,content)

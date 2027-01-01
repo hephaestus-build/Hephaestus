@@ -502,6 +502,7 @@ export type AuthEventEventType =
 	| "PERSON_DATA_ERASURE_REQUESTED"
 	| "APP_ROLE_CHANGED"
 	| "ORGANIZATION_ROLE_CHANGED"
+	| "ORGANIZATION_CREATED"
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
 	| "WORKSPACE_ELEVATION"
@@ -514,6 +515,7 @@ export type AuthEventEventType =
 	| "WORKSPACE_LLM_CONNECTION_CHANGE"
 	| "WORKSPACE_TOKEN_REPLACEMENT"
 	| "WORKSPACE_TOKEN_CONNECTION"
+	| "WORKSPACE_REVIEW_PERMISSION"
 	| "WORKSPACE_CREATION_WITH_TOKEN"
 	| "LLM_CONNECTION_CREATED"
 	| "LLM_CONNECTION_UPDATED"
@@ -1422,11 +1424,22 @@ export type ConfigurationRequirement = string;
  */
 export type ConfigurationStatus = string;
 
+export type ConfirmFigmaFile = {
+	fileKey: string;
+};
+
 export type ConfirmPublicAddressRequest = {
 	/**
 	 * The configuredAddress as read
 	 */
 	address: string;
+};
+
+/**
+ * Connect Figma. Open the returned address to approve the workspace app.
+ */
+export type ConnectFigmaRequest = {
+	kind: "FIGMA";
 };
 
 /**
@@ -2581,7 +2594,10 @@ export type CreateConnectionRequest =
 	  } & ConnectSlackRequest)
 	| ({
 			kind: "OUTLINE";
-	  } & ConnectOutlineRequest);
+	  } & ConnectOutlineRequest)
+	| ({
+			kind: "FIGMA";
+	  } & ConnectFigmaRequest);
 
 /**
  * The active connection, or what an admin must do first. Exactly one of the two is present.
@@ -2734,6 +2750,11 @@ export type CreateLoginProviderRequest = {
 
 export type CreateMentoringPlanRequest = {
 	draft: MentoringPlanDocument;
+};
+
+export type CreateOrganizationRequest = {
+	host: string;
+	name: string;
 };
 
 export type CreatePracticeGroupRequest = {
@@ -4442,6 +4463,51 @@ export type FigJamTableNode = {
 	rows: number;
 };
 
+export type FigmaAuthorization = {
+	url: string;
+};
+
+export type FigmaCheck = {
+	files?: number;
+	name: string;
+};
+
+export type FigmaFileList = {
+	files: Array<AdmittedWorkItem>;
+	incomplete?: boolean;
+	nextOffset?: number;
+};
+
+export type FigmaFilePage = {
+	gap?: ItemPartsGap;
+	image?: FigmaImage;
+	parts: Array<FigmaPart>;
+	work: WorkItemPage;
+};
+
+export type FigmaImage = {
+	data: string;
+	mimeType: string;
+	sha256: string;
+};
+
+export type FigmaPart = {
+	content: string;
+	kind: ItemContentKind;
+	place: string;
+};
+
+export type FigmaReturn = {
+	code: string;
+	state: string;
+};
+
+export type FigmaSelection = {
+	id: string;
+	scope: string;
+	workspaceVisible?: boolean;
+};
+
 export type FileNote = {
 	body: string;
 	kind: "FILE_NOTE";
@@ -5887,6 +5953,8 @@ export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 
 export type IssueState = "OPEN" | "CLOSED" | "MERGED";
 
+export type ItemContentKind = "TEXT" | "CODE" | "TABLE" | "IMAGE" | "FILE" | "FRAME" | "UNREADABLE";
+
 export type ItemEvent = {
 	decidedAt: string | null;
 	foundBy: FoundBy;
@@ -5921,6 +5989,8 @@ export type ItemFacts = {
 	facts: Array<ItemFact>;
 	item: ItemRef;
 };
+
+export type ItemPartsGap = "UNAVAILABLE" | "REFUSED" | "TOO_LARGE" | "UNSUPPORTED" | "INCOMPLETE";
 
 export type ItemRef = {
 	id: string;
@@ -7124,6 +7194,29 @@ export type OffsetPageDtoLlmModelPrice = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoOrganizationView = {
+	content: Array<OrganizationView>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoProfileReview = {
 	content: Array<ProfileReview>;
 	/**
@@ -7397,6 +7490,16 @@ export type OperatorStatementSettings = {
 
 export type OrganizationAdminRequest = {
 	granted: boolean;
+};
+
+export type OrganizationState = "ACTIVE" | "SUSPENDED" | "ERASING";
+
+export type OrganizationView = {
+	first: boolean;
+	host: string;
+	id: number;
+	name: string;
+	state: OrganizationState;
 };
 
 export type OutcomeVector = {
@@ -11410,6 +11513,11 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
+export type SelectFigmaFiles = {
+	scope: string;
+	workspaceVisible: boolean;
+};
+
 export type Session = {
 	sessionId: string;
 };
@@ -13694,6 +13802,14 @@ export type WorkLatest = {
 	 * The type of the work, such as `github.pull_request`
 	 */
 	type: string;
+};
+
+export type WorkLinkTarget = {
+	itemId: string;
+	kind: string;
+	part: string;
+	place?: string;
+	version?: string;
 };
 
 export type WorkMessage = {
@@ -16740,6 +16856,69 @@ export type AdminCountLoginProviderDependentAccountsResponses = {
 
 export type AdminCountLoginProviderDependentAccountsResponse =
 	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
+
+export type ListOrganizationsData = {
+	body?: never;
+	path?: never;
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/admin/organizations";
+};
+
+export type ListOrganizationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOrganizationsError = ListOrganizationsErrors[keyof ListOrganizationsErrors];
+
+export type ListOrganizationsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoOrganizationView;
+};
+
+export type ListOrganizationsResponse =
+	ListOrganizationsResponses[keyof ListOrganizationsResponses];
+
+export type CreateOrganizationData = {
+	body: CreateOrganizationRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/organizations";
+};
+
+export type CreateOrganizationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateOrganizationError = CreateOrganizationErrors[keyof CreateOrganizationErrors];
+
+export type CreateOrganizationResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationView;
+};
+
+export type CreateOrganizationResponse =
+	CreateOrganizationResponses[keyof CreateOrganizationResponses];
 
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
@@ -25065,6 +25244,295 @@ export type UpdateConnectionCollectionResponses = {
 
 export type UpdateConnectionCollectionResponse =
 	UpdateConnectionCollectionResponses[keyof UpdateConnectionCollectionResponses];
+
+export type RevokeFigmaAccessData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access";
+};
+
+export type RevokeFigmaAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeFigmaAccessError = RevokeFigmaAccessErrors[keyof RevokeFigmaAccessErrors];
+
+export type RevokeFigmaAccessResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type RevokeFigmaAccessResponse =
+	RevokeFigmaAccessResponses[keyof RevokeFigmaAccessResponses];
+
+export type StartFigmaAccessData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access";
+};
+
+export type StartFigmaAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type StartFigmaAccessError = StartFigmaAccessErrors[keyof StartFigmaAccessErrors];
+
+export type StartFigmaAccessResponses = {
+	/**
+	 * OK
+	 */
+	200: FigmaAuthorization;
+};
+
+export type StartFigmaAccessResponse = StartFigmaAccessResponses[keyof StartFigmaAccessResponses];
+
+export type ConfirmFigmaFileData = {
+	body: ConfirmFigmaFile;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/files";
+};
+
+export type ConfirmFigmaFileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ConfirmFigmaFileError = ConfirmFigmaFileErrors[keyof ConfirmFigmaFileErrors];
+
+export type ConfirmFigmaFileResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type ConfirmFigmaFileResponse = ConfirmFigmaFileResponses[keyof ConfirmFigmaFileResponses];
+
+export type FinishFigmaAccessData = {
+	body: FigmaReturn;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/return";
+};
+
+export type FinishFigmaAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type FinishFigmaAccessError = FinishFigmaAccessErrors[keyof FinishFigmaAccessErrors];
+
+export type FinishFigmaAccessResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type FinishFigmaAccessResponse =
+	FinishFigmaAccessResponses[keyof FinishFigmaAccessResponses];
+
+export type CheckFigmaSelectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query: {
+		scope: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/check";
+};
+
+export type CheckFigmaSelectionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CheckFigmaSelectionError = CheckFigmaSelectionErrors[keyof CheckFigmaSelectionErrors];
+
+export type CheckFigmaSelectionResponses = {
+	/**
+	 * OK
+	 */
+	200: FigmaCheck;
+};
+
+export type CheckFigmaSelectionResponse =
+	CheckFigmaSelectionResponses[keyof CheckFigmaSelectionResponses];
+
+export type ListFigmaSelectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections";
+};
+
+export type ListFigmaSelectionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListFigmaSelectionsError = ListFigmaSelectionsErrors[keyof ListFigmaSelectionsErrors];
+
+export type ListFigmaSelectionsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<FigmaSelection>;
+};
+
+export type ListFigmaSelectionsResponse =
+	ListFigmaSelectionsResponses[keyof ListFigmaSelectionsResponses];
+
+export type SelectFigmaFilesData = {
+	body: SelectFigmaFiles;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections";
+};
+
+export type SelectFigmaFilesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SelectFigmaFilesError = SelectFigmaFilesErrors[keyof SelectFigmaFilesErrors];
+
+export type SelectFigmaFilesResponses = {
+	/**
+	 * OK
+	 */
+	200: FigmaSelection;
+};
+
+export type SelectFigmaFilesResponse = SelectFigmaFilesResponses[keyof SelectFigmaFilesResponses];
+
+export type RemoveFigmaSelectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		selection: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections/{selection}";
+};
+
+export type RemoveFigmaSelectionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveFigmaSelectionError =
+	RemoveFigmaSelectionErrors[keyof RemoveFigmaSelectionErrors];
+
+export type RemoveFigmaSelectionResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type RemoveFigmaSelectionResponse =
+	RemoveFigmaSelectionResponses[keyof RemoveFigmaSelectionResponses];
 
 export type GetConnectionMembersData = {
 	body?: never;
@@ -35447,6 +35915,82 @@ export type GetFigJamBoardResponses = {
 
 export type GetFigJamBoardResponse = GetFigJamBoardResponses[keyof GetFigJamBoardResponses];
 
+export type ListFigmaFilesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		name?: string;
+		offset?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/figma/files";
+};
+
+export type ListFigmaFilesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListFigmaFilesError = ListFigmaFilesErrors[keyof ListFigmaFilesErrors];
+
+export type ListFigmaFilesResponses = {
+	/**
+	 * OK
+	 */
+	200: FigmaFileList;
+};
+
+export type ListFigmaFilesResponse = ListFigmaFilesResponses[keyof ListFigmaFilesResponses];
+
+export type GetFigmaFileData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: {
+		part?: string;
+		member?: string;
+		version?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/figma/files/{itemId}";
+};
+
+export type GetFigmaFileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFigmaFileError = GetFigmaFileErrors[keyof GetFigmaFileErrors];
+
+export type GetFigmaFileResponses = {
+	/**
+	 * OK
+	 */
+	200: FigmaFilePage;
+};
+
+export type GetFigmaFileResponse = GetFigmaFileResponses[keyof GetFigmaFileResponses];
+
 export type GetFigJamInsightsData = {
 	body?: never;
 	path: {
@@ -36870,6 +37414,42 @@ export type GetWorkItemResponses = {
 };
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
+
+export type ResolveWorkLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		url: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/links/resolve";
+};
+
+export type ResolveWorkLinkErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResolveWorkLinkError = ResolveWorkLinkErrors[keyof ResolveWorkLinkErrors];
+
+export type ResolveWorkLinkResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkLinkTarget;
+};
+
+export type ResolveWorkLinkResponse = ResolveWorkLinkResponses[keyof ResolveWorkLinkResponses];
 
 export type ListOutlineReadableCollectionsData = {
 	body?: never;

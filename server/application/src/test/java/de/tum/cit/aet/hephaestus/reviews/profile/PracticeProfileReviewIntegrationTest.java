@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -88,6 +89,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     OwnerScope owners;
@@ -210,7 +215,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldShowOnlyTheReadersCheckDuringAndAfterTheReviewUntilOff() {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO review_check SELECT (jsonb_populate_record(r,
                 jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
             FROM review_check r WHERE id=?
@@ -224,7 +229,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.checks[0].id")
                 .isEqualTo(check.getId().toString());
-        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", check.getReviewId());
+        fixtureRows.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", check.getReviewId());
         get(path)
                 .expectStatus()
                 .isOk()
@@ -233,7 +238,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.checks[0].id")
                 .isEqualTo(check.getId().toString());
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
                 scenario.practice().getId());
         get(path).expectStatus().isNotFound();
@@ -248,7 +253,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPageTheSamePersonsWorkInOnlyTheRequestedWorkspace() {
         var other = data.inAnotherWorkspace(scenario);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO membership(workspace_id,account_id) VALUES(?,?)",
                 other.workspace().getId(),
                 scenario.account().getId());
@@ -426,11 +431,11 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         UUID target = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,last_position)
                 VALUES (?,?,?,'{}','[]',now(),0)
                 """, workspace, review, run);
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
                     person_account_id,role,closed_at,check_id)
                 SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
@@ -449,7 +454,8 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .satisfies(kept -> assertThat(kept.getStatus()).isEqualTo(ReviewStatus.RUNNING))
                 .satisfies(kept -> assertThat(kept.isCancelRequested()).isFalse());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isEqualTo(1);
 
         // The author passes the check of the run. The seeded document is not stored at a tool, so the request can end

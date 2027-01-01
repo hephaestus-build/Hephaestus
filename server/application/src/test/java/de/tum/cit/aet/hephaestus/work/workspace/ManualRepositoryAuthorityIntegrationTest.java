@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -141,6 +142,10 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private JdbcTemplate proof;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private long readerId;
 
@@ -557,7 +562,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** The stored repositories and projects that the workspace follows. */
     private List<Long> followedPlaces(Workspace workspace) {
-        return proof.query("""
+        return fixtureRows.query("""
                 SELECT p.id FROM github.repository p JOIN github.connected_repository c USING (provider_id, native_id)
                 WHERE c.workspace_id = ?
                 UNION ALL
@@ -567,8 +572,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private boolean stored(String table, long id) {
-        return Boolean.TRUE.equals(
-                proof.queryForObject("SELECT EXISTS (SELECT 1 FROM " + table + " WHERE id = ?)", Boolean.class, id));
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE id = ?)", Boolean.class, id));
     }
 
     private Place repository(IdentityProvider provider, long nativeId, String path) {

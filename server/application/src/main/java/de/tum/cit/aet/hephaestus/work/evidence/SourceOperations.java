@@ -47,6 +47,12 @@ public interface SourceOperations {
             }
         }
 
+        public boolean automaticReview() {
+            return accountId == 0
+                    && (ownerKind.equals("review") || ownerKind.equals("run"))
+                    && (audience.equals("PERSONAL") || audience.equals("OPERATIONAL"));
+        }
+
         /**
          * Whether the account reads the work with its own rights. A conversation answers one person, and a saved case
          * serves an admin. A review serves the person it is about, or as a trial the admin who started it.
