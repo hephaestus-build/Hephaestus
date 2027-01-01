@@ -7929,12 +7929,10 @@ CREATE TABLE public.review_practice (
     practice_version_id bigint,
     status character varying(16) DEFAULT 'QUEUED'::character varying NOT NULL,
     reason character varying(48),
-    capture_decision jsonb,
     method jsonb,
     sealed_feedback_mode character varying(16),
     about character varying(16),
     CONSTRAINT ck_review_practice_about CHECK (((about)::text = ANY ((ARRAY['AUTHOR'::character varying, 'REVIEWER'::character varying, 'ASSIGNEE'::character varying, 'MERGER'::character varying])::text[]))),
-    CONSTRAINT ck_review_practice_decision CHECK (((capture_decision IS NULL) OR (jsonb_typeof(capture_decision) = 'object'::text))),
     CONSTRAINT ck_review_practice_method CHECK (((method IS NULL) OR ((jsonb_typeof(method) = 'object'::text) AND (((((method - 'models'::text) - 'modelDigest'::text) - 'epoch'::text) - 'engineBuild'::text) = '{}'::jsonb) AND
 CASE
     WHEN (jsonb_typeof((method -> 'models'::text)) = 'array'::text) THEN COALESCE(((method ->> 'modelDigest'::text) = (public.review_model_digest((method -> 'models'::text)))::text), false)
@@ -14286,14 +14284,16 @@ END $$;
 REVOKE ALL ON FUNCTION public.release_artifacts(bigint,text,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.release_artifacts(bigint,text,uuid) TO hephaestus_app;
 
-CREATE FUNCTION public.release_finding_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.release_owned_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM public.release_artifacts(OLD.workspace_id,'FINDING',OLD.id);
+    PERFORM public.release_artifacts(OLD.workspace_id,TG_ARGV[0],OLD.id);
     RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.release_finding_artifacts() FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.release_owned_artifacts() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
-    FOR EACH ROW EXECUTE FUNCTION public.release_finding_artifacts();
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('FINDING');
+CREATE TRIGGER release_check_artifacts AFTER DELETE ON public.review_check
+    FOR EACH ROW EXECUTE FUNCTION public.release_owned_artifacts('CHECK');
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.
