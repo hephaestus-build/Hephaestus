@@ -33,7 +33,7 @@ interface Run {
 	id: string;
 }
 interface Session {
-	kind: "calibration";
+	kind: "case";
 	id: string;
 }
 type Owner = Run | Durable | Session;

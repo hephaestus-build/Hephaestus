@@ -150,7 +150,7 @@ export function metered(
 		const session = binding.owner.startsWith("session:") ? binding.owner.slice(8) : undefined;
 		const owner =
 			session === undefined
-				? { kind: "calibration", id: binding.owner.slice(12) }
+				? { kind: "case", id: binding.owner.slice(12) }
 				: { kind: "session", address: session };
 		// A durable session's role is its kind: `personal` or `work`.
 		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
