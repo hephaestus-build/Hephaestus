@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -30,11 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ItemReadersAdapter implements ItemReaders {
-    private static final Set<String> PLACES = Set.of(
-            ItemKind.GITHUB_ISSUE,
-            ItemKind.GITHUB_PULL_REQUEST,
-            ItemKind.GITLAB_MERGE_REQUEST,
-            ItemKind.GITLAB_WORK_ITEM);
+    private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
 
     private final WorkItems work;
     private final ScmItemQueryRepository places;
@@ -79,14 +77,11 @@ class ItemReadersAdapter implements ItemReaders {
     private Map<Long, Located> locate(long workspaceId, Set<Long> ids) {
         var items = present(workspaceId, ids);
         var located = new HashMap<Long, Located>();
-        if (!items.isEmpty())
-            for (var row : places.nodes(workspaceId, List.copyOf(items.keySet()))) {
-                var item = items.get(row.getId());
-                if (item != null
-                        && row.getConnectedProviderId() != null
-                        && Objects.equals(item.connectionId(), row.getConnectionId()))
-                    located.put(row.getId(), new Located(item, row.getRepositoryId()));
-            }
+        if(!items.isEmpty()) for(var row:places.nodes(workspaceId,List.copyOf(items.keySet()))) {
+            var item=items.get(row.getId());
+            if(item!=null && row.getConnectedProviderId()!=null && Objects.equals(item.connectionId(),row.getConnectionId()))
+                located.put(row.getId(),new Located(item,row.getRepositoryId()));
+        }
         return located;
     }
 

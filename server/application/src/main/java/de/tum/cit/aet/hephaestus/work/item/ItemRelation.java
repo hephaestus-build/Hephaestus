@@ -7,6 +7,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -28,6 +29,7 @@ public class ItemRelation {
             @Column(name = "to_item_id") long toItemId) {}
 
     @EmbeddedId
+    @Getter
     private Key id;
 
     @Column(name = "occurrence_id", columnDefinition = "text")

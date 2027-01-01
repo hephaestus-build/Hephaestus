@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
@@ -83,9 +82,8 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                     found.target(),
                     found.serverUrl(),
                     found.work().repository().path(),
-                    item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)
-                            ? items.parent(item, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))
-                                    .itemId()
+                    item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                            ? items.parent(item,ScmItemEvents.PULL_REQUEST).itemId()
                             : item.itemId(),
                     author == null ? null : author.getId(),
                     found.work().createdAt());
@@ -95,11 +93,11 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     @Override
     public Optional<ActionTargets.Address> address(long workspaceId, long itemId) {
         return monitored(workspaceId, itemId)
-                .filter(found -> found.item().kind().isChange())
+                .filter(found -> found.item().kind().equals(ScmItemEvents.PULL_REQUEST))
                 .map(found -> new ActionTargets.Address(
                         found.manifest().kind(),
                         Objects.requireNonNull(found.item().connectionId()),
-                        found.item().kind().value(),
+                        ScmItemEvents.PULL_REQUEST.value(),
                         found.work().repository().nativeId() + "#"
                                 + found.work().number()));
     }
@@ -107,17 +105,15 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     @Override
     public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
         var key = ACTION_ITEM.matcher(item);
-        if ((!ItemKind.GITHUB_PULL_REQUEST.equals(kind) && !ItemKind.GITLAB_MERGE_REQUEST.equals(kind))
-                || !key.matches()) return Optional.empty();
-        var change = new ItemKind(kind);
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) || !key.matches()) return Optional.empty();
         long nativeId = Long.parseLong(key.group(1));
         int number = Integer.parseInt(key.group(2));
         return stored.monitored(workspaceId).stream()
                 .filter(row ->
                         row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
                 .findFirst()
-                .flatMap(row -> stored.numbered(row.repository().id(), change, number))
-                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, change, id))
+                .flatMap(row -> stored.numbered(row.repository().id(), ScmItemEvents.PULL_REQUEST, number))
+                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, id))
                 .flatMap(this::monitored)
                 .map(found -> new ActionTargets.Located(
                         found.item().itemId(),
@@ -148,16 +144,15 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     private Optional<StoredWork> stored(ItemRef item) {
         Long sourceId = items.selectedRow(item).orElse(null);
         if (sourceId == null) return Optional.empty();
-        if (item.kind().isIssue()) return stored.issue(sourceId).map(StoredIssue::work);
-        if (item.kind().isChange()) return stored.change(sourceId).map(StoredChange::work);
-        if (item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
-            var parent = items.findParent(item, new ItemKind(ItemKind.GITHUB_PULL_REQUEST))
-                    .orElse(null);
+        if (item.kind().equals(ScmItemEvents.ISSUE))
+            return stored.issue(sourceId).map(StoredIssue::work);
+        if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
+            return stored.change(sourceId).map(StoredChange::work);
+        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
+            var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
             if (parent == null) return Optional.empty();
             return stored.review(sourceId)
-                    .filter(review -> items.selectedRow(parent)
-                            .filter(id -> id == review.changeId())
-                            .isPresent())
+                    .filter(review -> items.rowId(parent)==review.changeId())
                     .flatMap(review -> stored.change(review.changeId()))
                     .map(StoredChange::work);
         }

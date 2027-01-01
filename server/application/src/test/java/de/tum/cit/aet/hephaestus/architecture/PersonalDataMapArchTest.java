@@ -80,10 +80,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "tool_action",
             // Whether a workspace allows an action of a tool, and when it chose. The audit entry names who changed it.
             "workspace_action_setting",
-            // Which connection reads a repository, a thread or a document, and until when. No person.
+            // The connection that can read an item.
             "item_connection",
-            // The ids of the items whose lists the transaction still brings up to date. No person.
-            "item_stale",
+            // A relation names two items on the same connection.
+            "item_relation",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
@@ -147,7 +147,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github.webhook_redelivery_position",
-            "identity_provider",
+            "integration_server",
+            "integration_app",
+            "organization",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
             "privacy_journal_prune_floor", // Only the instance journal retention boundary.
             "jwt_signing_key",

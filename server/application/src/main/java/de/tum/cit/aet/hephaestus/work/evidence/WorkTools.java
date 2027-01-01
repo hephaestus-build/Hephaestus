@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import java.util.TreeSet;
+
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -98,7 +100,7 @@ public class WorkTools {
 
             String token = input.required("item").asString();
             if (!token.matches("item:[1-9][0-9]{0,18}(:[a-f0-9]{64})?")) return gap(Gap.REFUSED);
-            var id = token.split(":")[1];
+            var id = token.split(":", 3)[1];
             long item = Long.parseLong(id);
             var kind = items.kinds(root.workspaceId(), Set.of(item)).get(item);
             if (kind == null) return gap(Gap.REFUSED);
@@ -110,8 +112,8 @@ public class WorkTools {
                     .orElseThrow(SecurityException::new);
             var part = input.required("part").asString();
             var declaration = source.kinds().get(kind);
-            if (!declaration.parts().containsKey(part))
-                return unknown("part", declaration.parts().keySet());
+            if (declaration == null) return gap(Gap.REFUSED);
+            if (!declaration.parts().containsKey(part)) return unknown("part", declaration.parts().keySet());
             var member = optional(input, "member");
             var version = optional(input, "version");
             for (var bound : fixed) {
@@ -159,8 +161,7 @@ public class WorkTools {
                             new Follow(address, relation, input.path("incoming").asBoolean(false), page);
                     if (relation.equals("links")) yield list(connections, work.followLinks(bound, query));
                     if (!declaration.relations().containsKey(relation)) {
-                        var names =
-                                new java.util.TreeSet<>(declaration.relations().keySet());
+                        var names = new TreeSet<>(declaration.relations().keySet());
                         names.add("links");
                         yield unknown("relation", names);
                     }
