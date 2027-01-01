@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncSchedules;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
@@ -54,7 +54,7 @@ public class SyncStatusService implements ConnectionProgress {
     private final SyncJobRepository syncJobRepository;
     private final ConnectionActivityRepository connectionActivityRepository;
     private final List<ConnectionSyncStateProvider> providers;
-    private final List<IntegrationSyncRunner> runners;
+    private final SyncSchedules schedules;
 
     public SyncStatusService(
             SyncConnections syncConnections,
@@ -63,7 +63,7 @@ public class SyncStatusService implements ConnectionProgress {
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             List<ConnectionSyncStateProvider> providers,
-            List<IntegrationSyncRunner> runners,
+            SyncSchedules schedules,
             WorkReferences words) {
         this.words = words;
         this.syncConnections = syncConnections;
@@ -72,15 +72,11 @@ public class SyncStatusService implements ConnectionProgress {
         this.syncJobRepository = syncJobRepository;
         this.connectionActivityRepository = connectionActivityRepository;
         this.providers = List.copyOf(providers);
-        this.runners = List.copyOf(runners);
+        this.schedules = schedules;
     }
 
     private @Nullable ConnectionSyncStateProvider providerFor(IntegrationKind kind) {
         return resolveSingle(providers, ConnectionSyncStateProvider::kind, kind);
-    }
-
-    private @Nullable IntegrationSyncRunner runnerFor(IntegrationKind kind) {
-        return resolveSingle(runners, IntegrationSyncRunner::kind, kind);
     }
 
     private static <T> @Nullable T resolveSingle(
@@ -107,7 +103,7 @@ public class SyncStatusService implements ConnectionProgress {
         WorkspaceConnectionRef ref = connection.toRef();
         // Same predicate triggerSync guards BACKFILL with, so the UI offers the action exactly when the
         // request would be accepted. No runner registered for this kind → no backfill.
-        IntegrationSyncRunner runner = runnerFor(connection.kind());
+        var runner = schedules.readers().get(connection.kind());
         boolean backfillSupported = runner != null && runner.supportsBackfill();
         ConnectionSyncDetails providerDetails =
                 provider == null ? ConnectionSyncDetails.empty() : provider.describe(ref, connectionId);
@@ -315,7 +311,7 @@ public class SyncStatusService implements ConnectionProgress {
                     "Cannot trigger a " + type + " sync. A client can trigger only RECONCILIATION and BACKFILL syncs.");
         }
 
-        IntegrationSyncRunner runner = runnerFor(connection.kind());
+        var runner = schedules.readers().get(connection.kind());
         if (runner == null || (type == SyncJobType.BACKFILL && !runner.supportsBackfill())) {
             throw new SyncNotSupportedException(connection.kind());
         }
@@ -349,10 +345,12 @@ public class SyncStatusService implements ConnectionProgress {
     /** The publication is answered once the request is stored. */
     void syncAfterConnection(ConnectionAccessRestoredEvent event) {
         if (event.readAfter() == null) return;
-        var runner = runnerFor(event.kind());
-        if (runner == null) return;
-        // A replay carries only the key. The installed runner declares its family.
-        var kind = runner.kind();
+        // A replay carries only the key. The installed declaration supplies its family.
+        var kind = schedules.readers().keySet().stream()
+                .filter(event.kind()::equals)
+                .findFirst()
+                .orElse(null);
+        if (kind == null) return;
         // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
         if (event.initial() && kind.family() == IntegrationFamily.MESSAGING) return;
         var source = syncConnections
