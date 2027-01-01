@@ -1,6 +1,6 @@
 # ADR 0198: The server has ten modules, and each rule has one owner
 
-**Status:** Superseded by [ADR 0210](0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md)
+**Status:** Superseded by [ADR 0210](0210-each-server-module-uses-only-lower-modules.md)
 **Date:** 2026-12-25
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-25.

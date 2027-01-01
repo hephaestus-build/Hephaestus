@@ -1,4 +1,4 @@
-# ADR 0210: The server has twelve modules, and each uses only lower ones
+# ADR 0210: Each server module uses only lower modules
 
 **Status:** Accepted
 **Date:** 2027-01-01
@@ -20,8 +20,8 @@ The ten names also did not match the web app, the API or the product words.
 ## Considered options
 
 1. **Move the code into the ten modules of ADR 0198.** Connections, Work and Actions stay three modules, although each integration needs all three.
-2. **Keep the twelve packages and the design of ten beside them.** Nothing moves. Each reader translates between two maps.
-3. **Twelve modules with product names, each divided into parts.** **Chosen.** Code moves once. Context becomes large, so its parts need an order too.
+2. **Keep the packages and the design of ten beside them.** Nothing moves. Each reader translates between two maps.
+3. **Modules with product names, each divided into parts.** **Chosen.** Code moves once. Context becomes large, so its parts need an order too.
 
 ## Decision
 

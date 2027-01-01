@@ -224,7 +224,7 @@
 	"docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md",
 	"docs/decisions/0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md",
 	"docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md",
-	"docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md",
+	"docs/decisions/0210-each-server-module-uses-only-lower-modules.md",
 	"docs/user/accessibility.mdx",
 	"docs/user/activity.mdx",
 	"docs/user/ai-code-review.mdx",

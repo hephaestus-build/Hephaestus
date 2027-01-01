@@ -113,7 +113,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
 - [0208](0208-the-web-app-groups-code-by-module-and-part.md) The web app groups code by module and part.
 - [0209](0209-a-part-of-the-web-app-reads-its-own-data-in-a-hook-or-a-container-and-a-view-takes-props.md) A part of the web app reads its own data in a hook or a container, and a view takes props.
-- [0210](0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md) The server has twelve modules, and each uses only lower ones.
+- [0210](0210-each-server-module-uses-only-lower-modules.md) Each server module uses only lower modules.
 
 ### Not built yet
 
