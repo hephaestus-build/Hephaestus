@@ -154,7 +154,10 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
     }
 
     public void checkPolicies(IntegrationTable table, String tool) {
-        String workspace = "(workspace_id = required_workspace())";
+        checkPolicies(table, tool, "(workspace_id = required_workspace())");
+    }
+
+    public void checkPolicies(IntegrationTable table, String tool, String workspace) {
         var expected = new ArrayList<Policy>();
         expected.add(new Policy("*", workspace, workspace));
         for (var part : table.parts()) {

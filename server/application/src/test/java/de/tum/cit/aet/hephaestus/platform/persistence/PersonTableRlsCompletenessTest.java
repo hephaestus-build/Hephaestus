@@ -223,6 +223,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : REQUIRED_WORKSPACE;
         for (var catalog : catalogs) {
             if (!(catalog instanceof IntegrationTables tool)) continue;
             for (var declaration : tool.tables()) {
@@ -230,12 +231,12 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 new IntegrationSchema(jdbc)
                         .checkPolicies(
                                 declaration,
-                                table.substring(0, table.indexOf('.')).toUpperCase(Locale.ROOT));
+                                table.substring(0, table.indexOf('.')).toUpperCase(Locale.ROOT),
+                                policy);
                 assertInvokerViews(table);
                 return;
             }
         }
-        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : REQUIRED_WORKSPACE;
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
     }
