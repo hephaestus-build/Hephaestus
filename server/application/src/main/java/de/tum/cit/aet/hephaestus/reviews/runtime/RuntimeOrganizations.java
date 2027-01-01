@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -18,8 +19,10 @@ class RuntimeOrganizations {
     private final RuntimeDirectory directory;
     private final OrganizationJobs jobs;
 
-    OrganizationContext workspace(long workspace) {
-        return resolve(directory.workspace(workspace));
+    <T> T inWorkspace(long workspace, Supplier<T> callback) {
+        return resolve(directory.workspace(workspace))
+                .bind()
+                .call(() -> OrganizationJobs.workspace(workspace).call(callback::get));
     }
 
     OrganizationContext report(String run) {

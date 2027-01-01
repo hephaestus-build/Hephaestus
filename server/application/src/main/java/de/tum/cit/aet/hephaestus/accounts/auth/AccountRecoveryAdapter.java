@@ -98,11 +98,7 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                 WHERE account_id = ? AND consumed_at IS NULL AND created_at <= ?
                 """, at, accountId, at);
         for (var contributor : contributors) contributor.revokeAll(accountId, through);
-        jdbc.update("""
-                UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = ?
-                WHERE account_id = ? AND status IN ('PENDING', 'APPROVED', 'ACTIVE') AND created_at <= ?
-                  AND (CAST(? AS uuid) IS NULL OR client_session_id IS NULL OR client_session_id <> ?)
-                """, at, accountId, at, keepSessionId, keepSessionId);
+        grants.revokeForRecovery(accountId, through, keepSessionId);
         jdbc.update("""
                 UPDATE client_session SET revoked_at = ?, revoked_reason = ?
                 WHERE account_id = ? AND revoked_at IS NULL AND created_at <= ?

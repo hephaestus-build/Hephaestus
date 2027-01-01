@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +33,7 @@ public class ResearchDisclosureAccountErasureAdapter {
     private final PrivacyJournal journal;
 
     @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("Erasure unlinks this account from disclosures in all its workspaces")
     public void eraseAccount(long accountId) {
         unlinkRows(accountId, null);
         disclosures.unlinkCreator(accountId);
@@ -39,6 +41,7 @@ public class ResearchDisclosureAccountErasureAdapter {
 
     /** Drops the account link and records a removal fact only when an obligation starts. */
     @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("The selection identifies account links in disclosures across workspaces")
     public long unlink(long accountId, List<UUID> selected) {
         return unlinkRows(accountId, selected);
     }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -125,6 +126,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
     }
 
     @Transactional
+    @WorkspaceAgnostic("Remove actions that name the erased account in all its workspaces")
     public void eraseAccount(long accountId) {
         String identities = jdbc.queryForObject("""
                 SELECT COALESCE(jsonb_agg(jsonb_build_object('providerId', provider_id,

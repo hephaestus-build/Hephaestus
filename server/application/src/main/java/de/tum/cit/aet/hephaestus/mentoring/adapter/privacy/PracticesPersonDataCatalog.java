@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -248,6 +249,7 @@ public class PracticesPersonDataCatalog
     private final ErasedPlanWords planWords;
 
     @Override
+    @WorkspaceAgnostic("A person can receive feedback in several workspaces")
     public Set<UUID> reviewIds(long accountId) {
         return Set.copyOf(jdbc.query(
                 "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
@@ -256,6 +258,7 @@ public class PracticesPersonDataCatalog
     }
 
     @Override
+    @WorkspaceAgnostic("Erasure clears copies and feedback for this account in all its workspaces")
     public void eraseAccount(long accountId) {
         jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
         owners.ofJob(accountId);
